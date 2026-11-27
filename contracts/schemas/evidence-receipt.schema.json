@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "evidence-receipt.schema.json",
+  "title": "证据回执（单个指标）",
+  "description": "docs/ai-and-scoring.md §3.3：结论→证据（原文及所在轮）→行动/示范。observed 必须带 1–5 等级、句段内唯一匹配的短引与诊断/行动/示范；not_observed 只带原因，不得记为 0 分或低分。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["code", "status"],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "code": { "$ref": "common.schema.json#/$defs/CriterionCode" },
+    "status": { "$ref": "../enums.json#/$defs/CriterionStatus" },
+    "level": {
+      "title": "等级",
+      "description": "1–5 整数；2/4 为相邻锚点中间表现；仅 observed 时存在。",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "evidence": {
+      "title": "证据",
+      "description": "指向该次提交快照内已确认学生作答的句段；不得引用角色话轮或跨快照。",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": { "$ref": "#/$defs/EvidenceRef" }
+    },
+    "finding": {
+      "title": "结论",
+      "description": "本次观察到的行为结论，不复述学生原话。",
+      "$ref": "common.schema.json#/$defs/NonEmptyText"
+    },
+    "action": {
+      "title": "行动",
+      "description": "下一次能做什么；可执行、不过度承诺。",
+      "$ref": "common.schema.json#/$defs/NonEmptyText"
+    },
+    "example": {
+      "title": "示范说法",
+      "description": "示范不是学生真实经历，必须明示为示范。",
+      "$ref": "common.schema.json#/$defs/NonEmptyText"
+    },
+    "notObservedReason": { "$ref": "../enums.json#/$defs/NotObservedReason" },
+    "note": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+    "stability": { "$ref": "#/$defs/Stability" }
+  },
+  "allOf": [
+    {
+      "if": { "type": "object", "required": ["status"], "properties": { "status": { "const": "observed" } } },
+      "then": {
+        "type": "object",
+        "required": ["level", "evidence", "finding", "action", "example"]
+      }
+    },
+    {
+      "if": { "type": "object", "required": ["status"], "properties": { "status": { "const": "not_observed" } } },
+      "then": {
+        "type": "object",
+        "required": ["notObservedReason"],
+        "not": { "required": ["level", "evidence"] }
+      }
+    },
+    {
+      "if": { "type": "object", "required": ["status"], "properties": { "status": { "const": "not_applicable" } } },
+      "then": {
+        "type": "object",
+        "not": { "required": ["level", "evidence"] }
+      }
+    }
+  ],
+  "$defs": {
+    "EvidenceRef": {
+      "title": "证据引用",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["utteranceId", "segmentId", "quote"],
+      "properties": {
+        "utteranceId": { "$ref": "common.schema.json#/$defs/UtteranceId" },
+        "segmentId": { "$ref": "common.schema.json#/$defs/SegmentId" },
+        "quote": { "$ref": "common.schema.json#/$defs/QuoteText" },
+        "startCp": {
+          "title": "起始码点",
+          "description": "服务端在句段内唯一匹配后计算，不由模型提供。",
+          "type": "integer",
+          "minimum": 0
+        },
+        "endCp": {
+          "title": "结束码点（不含）",
+          "description": "Unicode 码点半开区间 [startCp, endCp)。",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "Stability": {
+      "title": "复采样稳定性",
+      "description": "研究版每份报告两次独立低温复采样；差 ≤1 级取首个有效主采样，否则追加一次复评，仍不一致弃权并标 rater_disagreement。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["samples", "primaryLevel", "resampleLevel", "delta", "agreement"],
+      "properties": {
+        "samples": { "const": 2 },
+        "primaryLevel": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "resampleLevel": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
+        "delta": { "type": "integer", "minimum": 0, "maximum": 4 },
+        "agreement": { "enum": ["exact", "within_tolerance", "disagreement"] }
+      }
+    }
+  }
+}

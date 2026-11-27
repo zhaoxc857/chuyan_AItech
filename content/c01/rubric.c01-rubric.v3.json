@@ -1,0 +1,382 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "c01-rubric",
+  "version": 3,
+  "title": "向客户解释项目延期 · 评分量表",
+  "appliesToScenarioStableKeys": ["c01"],
+  "levelScale": {
+    "min": 1,
+    "max": 5,
+    "anchors": [1, 3, 5],
+    "interpolation": "adjacent_anchor_midpoints"
+  },
+  "dimensions": [
+    {
+      "code": "D1",
+      "name": "表达结构",
+      "description": "结论先行、因果清楚、有事实支撑且简洁。",
+      "weight": 0.2,
+      "comparisonGroup": "comm.explain-delay/v1",
+      "minCoverage": { "requiredMetricsAllObserved": true, "minObservedBehaviors": 1 },
+      "requiredMetrics": ["D1.1"],
+      "behaviors": [
+        {
+          "code": "D1.1",
+          "description": "先给结论",
+          "observable": "在学生第一段作答中是否能定位到结论句。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "反复铺垫、绕弯，迟迟不回答对方的问题。",
+            "3": "能定位到结论，但前后顺序不够清楚。",
+            "5": "结论与关键限制先行，内容清楚分层。"
+          },
+          "probeKeys": ["probe.impact.scope"],
+          "reviewStatus": "in_review",
+          "sourceNote": "docs/ai-and-scoring.md §2 锚点示意，待专家审定。"
+        },
+        {
+          "code": "D1.2",
+          "description": "因果关系清楚",
+          "observable": "学生是否说明延期原因与影响之间的链条。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "只罗列现象，说不清为什么延期。",
+            "3": "因果链基本清楚，能说明延期原因与影响。",
+            "5": "因果清楚，并能区分不同方案的影响路径。"
+          },
+          "probeKeys": ["probe.options.compare"],
+          "reviewStatus": "draft",
+          "sourceNote": "初版拟补锚点，待专家审定。"
+        },
+        {
+          "code": "D1.3",
+          "description": "使用事实支撑且表达简洁",
+          "observable": "是否使用可核实信息且不堆砌细节。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "只有主观判断，没有可核实的信息。",
+            "3": "使用了部分事实，表达略显冗长。",
+            "5": "用关键事实支撑且表达简洁，不堆砌细节。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "初版拟补锚点；本任务未绑定，不作评分。"
+        }
+      ]
+    },
+    {
+      "code": "D2",
+      "name": "理解需求",
+      "description": "复述目标、确认关键限制、区分表层诉求与验收条件。",
+      "weight": 0.15,
+      "comparisonGroup": "comm.explain-delay/v1",
+      "minCoverage": { "requiredMetricsAllObserved": true, "minObservedBehaviors": 1 },
+      "requiredMetrics": ["D2.2"],
+      "behaviors": [
+        {
+          "code": "D2.1",
+          "description": "复述任务目标",
+          "observable": "是否回应对方的目标与约束。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "没有回应对方的目标与约束。",
+            "3": "能复述主要目标。",
+            "5": "准确复述目标并指出其中的限制条件。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "初版拟补锚点；本任务未绑定，不作评分。"
+        },
+        {
+          "code": "D2.2",
+          "description": "主动确认关键限制",
+          "observable": "是否追问硬截止、范围或验收条件，而不是自行假设。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "对明确提问场景仍按未验证假设承诺。",
+            "3": "确认主要约束。",
+            "5": "指出关键未知并追问至可核对边界。"
+          },
+          "probeKeys": ["probe.deadline.hard", "probe.impact.constraint"],
+          "reviewStatus": "in_review",
+          "sourceNote": "docs/ai-and-scoring.md §2 锚点示意，待专家审定。"
+        },
+        {
+          "code": "D2.3",
+          "description": "区分表层诉求与验收条件",
+          "observable": "是否把表面要求与最终验收标准分开处理。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "把表面要求当成最终验收标准。",
+            "3": "能区分表层诉求与部分验收条件。",
+            "5": "明确区分表层诉求与验收条件，并据此调整方案。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "初版拟补锚点；本任务未绑定，不作评分。"
+        }
+      ]
+    },
+    {
+      "code": "D3",
+      "name": "专业准确",
+      "description": "与题设事实一致、使用可验证依据、表明知识与数据边界。",
+      "weight": 0.2,
+      "comparisonGroup": "comm.explain-delay/v1",
+      "minCoverage": { "requiredMetricsAllObserved": true, "minObservedBehaviors": 1 },
+      "requiredMetrics": ["D3.1"],
+      "behaviors": [
+        {
+          "code": "D3.1",
+          "description": "与题设事实一致",
+          "observable": "是否与开场及披露事实冲突，是否区分已知与推断。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "与明确题设冲突。",
+            "3": "关键事实无明显错误。",
+            "5": "准确使用关键事实并区分已知与推断。"
+          },
+          "probeKeys": ["probe.deadline.hard", "probe.options.evidence"],
+          "reviewStatus": "in_review",
+          "sourceNote": "docs/ai-and-scoring.md §2 锚点示意，待专家审定。"
+        },
+        {
+          "code": "D3.2",
+          "description": "使用可验证依据",
+          "observable": "是否给出可核对的数据、记录或检查点。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "只给结论，不给可核对依据。",
+            "3": "提到部分依据但不可直接核对。",
+            "5": "给出可核对的数据、记录或检查点。"
+          },
+          "probeKeys": ["probe.options.evidence"],
+          "reviewStatus": "draft",
+          "sourceNote": "初版拟补锚点，待专家审定。"
+        },
+        {
+          "code": "D3.3",
+          "description": "表明知识或数据边界",
+          "observable": "是否说明自己不确定或需要核对的部分。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "对不确定事项给出确定结论。",
+            "3": "能说明部分不确定处。",
+            "5": "明确区分已知与推断，并说明需要核对的部分。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "初版拟补锚点；本任务未绑定，不作评分。"
+        }
+      ]
+    },
+    {
+      "code": "D4",
+      "name": "方案解决",
+      "description": "定位可控原因、对比可行备选、推导执行步骤。",
+      "weight": 0.2,
+      "comparisonGroup": "comm.explain-delay/v1",
+      "minCoverage": { "requiredMetricsAllObserved": true, "minObservedBehaviors": 1 },
+      "requiredMetrics": ["D4.2"],
+      "behaviors": [
+        {
+          "code": "D4.1",
+          "description": "定位问题与可控原因",
+          "observable": "是否区分外部原因与自己可控的部分。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "只抱怨外部原因，不定位可控部分。",
+            "3": "能定位主要可控原因。",
+            "5": "定位可控原因并说明可采取的动作。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "初版拟补锚点；本任务未绑定，不作评分。"
+        },
+        {
+          "code": "D4.2",
+          "description": "对比可行备选",
+          "observable": "是否给出两个以上方案并比较收益、成本与选择条件。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "给与约束冲突的单方案。",
+            "3": "给有依据的可行方案或初步对比。",
+            "5": "对比备选的收益、成本与选择条件。"
+          },
+          "probeKeys": ["probe.options.compare"],
+          "reviewStatus": "in_review",
+          "sourceNote": "docs/ai-and-scoring.md §2 锚点示意，待专家审定。"
+        },
+        {
+          "code": "D4.3",
+          "description": "推导合理执行步骤",
+          "observable": "是否给出有先后顺序、可检查的完成标志。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "只有意向，没有步骤。",
+            "3": "给出大致步骤与顺序。",
+            "5": "步骤清楚、有先后依赖与可检查的完成标志。"
+          },
+          "probeKeys": ["probe.options.owner"],
+          "reviewStatus": "draft",
+          "sourceNote": "初版拟补锚点，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D5",
+      "name": "沟通协作",
+      "description": "理解对方视角、回应追问并调适、达成共识。",
+      "weight": 0.1,
+      "comparisonGroup": "comm.explain-delay/v1",
+      "minCoverage": { "requiredMetricsAllObserved": true, "minObservedBehaviors": 1 },
+      "requiredMetrics": ["D5.1"],
+      "behaviors": [
+        {
+          "code": "D5.1",
+          "description": "理解对方视角",
+          "observable": "是否复述对方已说明的影响并围绕其调整行动。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "明确忽略对方已说明的影响。",
+            "3": "表达对关键影响的理解。",
+            "5": "复述影响并围绕其优先级调整行动。"
+          },
+          "probeKeys": ["probe.impact.scope"],
+          "reviewStatus": "in_review",
+          "sourceNote": "docs/ai-and-scoring.md §2 锚点示意，待专家审定。"
+        },
+        {
+          "code": "D5.2",
+          "description": "回应追问并调适",
+          "observable": "是否根据对方追问调整方案。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "对追问不予回应或重复原话。",
+            "3": "能回应追问并做小幅调整。",
+            "5": "根据追问调整方案并确认对方是否接受。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "初版拟补锚点；本任务未绑定，不作评分。"
+        },
+        {
+          "code": "D5.3",
+          "description": "用清晰、适度的表达达成共识",
+          "observable": "是否明确共识与分歧，不过度承诺。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "表达含糊或过度承诺。",
+            "3": "表达清楚，能达成初步共识。",
+            "5": "表达清晰适度，明确共识与分歧。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "初版拟补锚点；本任务未绑定，不作评分。"
+        }
+      ]
+    },
+    {
+      "code": "D6",
+      "name": "风险与闭环",
+      "description": "辨识风险与触发条件、明确行动者与时间、约定验证与升级。",
+      "weight": 0.15,
+      "comparisonGroup": "comm.explain-delay/v1",
+      "minCoverage": { "requiredMetricsAllObserved": true, "minObservedBehaviors": 1 },
+      "requiredMetrics": ["D6.2"],
+      "behaviors": [
+        {
+          "code": "D6.1",
+          "description": "辨识风险、给出触发条件",
+          "observable": "是否说出风险与触发时点。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "未提及风险或只作笼统担忧。",
+            "3": "辨识主要风险并给出触发条件。",
+            "5": "给出风险、触发条件与预设应对动作。"
+          },
+          "probeKeys": ["probe.update.cadence"],
+          "reviewStatus": "draft",
+          "sourceNote": "初版拟补锚点，待专家审定。"
+        },
+        {
+          "code": "D6.2",
+          "description": "明确行动者与时间",
+          "observable": "是否说明谁在何时交付什么，并区分无法承诺部分。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "仅作空泛承诺。",
+            "3": "给行动与大致责任或时间。",
+            "5": "明确谁在何时交付什么，并区分无法承诺部分。"
+          },
+          "probeKeys": ["probe.options.owner", "probe.update.cadence"],
+          "reviewStatus": "in_review",
+          "sourceNote": "docs/ai-and-scoring.md §2 锚点示意，待专家审定。"
+        },
+        {
+          "code": "D6.3",
+          "description": "约定验证、下一次沟通或升级",
+          "observable": "是否约定沟通节奏、验证方式或升级路径。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "没有约定后续沟通。",
+            "3": "约定下次沟通时间。",
+            "5": "约定验证方式、责任人与超时升级路径。"
+          },
+          "probeKeys": ["probe.update.cadence"],
+          "reviewStatus": "draft",
+          "sourceNote": "初版拟补锚点，待专家审定。"
+        }
+      ]
+    }
+  ],
+  "aggregation": {
+    "dimensionFormula": "25 * (weightedMeanLevel - 1)",
+    "dimensionRange": [0, 100],
+    "displayDecimals": 1,
+    "overallPolicy": "all_required_dimensions_observed",
+    "missingRequiredMetric": "dimension_not_observed",
+    "unconfiguredDimension": "not_applicable",
+    "useUnroundedForStats": true
+  },
+  "language": "zh-CN",
+  "inputContract": "text_only",
+  "reviewStatus": "in_review",
+  "notes": "6 维 × 3 行为；本任务绑定 11 条行为（6 条必需）。锚点待两轮专家审定，审定前不得用于结题研究主分数。"
+}

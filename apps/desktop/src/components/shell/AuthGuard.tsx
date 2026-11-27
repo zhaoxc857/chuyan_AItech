@@ -1,0 +1,93 @@
+"use client";
+
+/**
+ * 路由守卫（布局级实现）。
+ *
+ * `output: 'export'` 下没有服务端中间件，因此守卫在客户端 hydration 后执行，
+ * 语义与参考项目的 `router.beforeEach` 一致：
+ *
+ * - 未登录访问受保护页 → 跳 `/login?redirect=<原路径>`；
+ * - 已登录访问认证页（welcome / register / login / guest）→ 跳 `/catalog`；
+ * - 公开页：welcome / register / login / guest / not-found。
+ *
+ * 主体从服务端会话解析（GET /me），客户端不传 ownerId / 角色。
+ *
+ * 渲染策略：**只有已知受保护路径**在会话解析完成前显示加载态，其余一律直接渲染
+ * 子内容。这样静态 HTML 一定包含真实页面内容（qa 可直接断言 welcome / register /
+ * login / guest / not-found 的锚点），而已登录用户访问受保护页没有任何额外闪烁。
+ */
+import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { auth } from "@/stores/auth";
+import { bootstrapSettings } from "@/lib/settings";
+import { Skeleton } from "@/components/ui/Skeleton";
+
+/** 需要登录的路径前缀（其余均为公开页）。 */
+const PROTECTED_PATHS = [
+  "/catalog",
+  "/scenario",
+  "/practice",
+  "/report",
+  "/history",
+  "/progress",
+  "/account",
+];
+
+/** 已登录时应避开的认证入口页。 */
+const AUTH_ENTRY_PATHS = new Set(["/welcome", "/register", "/login", "/guest"]);
+
+function isProtected(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return PROTECTED_PATHS.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+function GuardFallback(): React.JSX.Element {
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4">
+      <div className="w-full max-w-content-narrow" aria-busy="true">
+        <Skeleton className="mb-3 h-6 w-1/3" />
+        <Skeleton className="mb-2 h-4 w-full" />
+        <Skeleton className="h-4 w-2/3" />
+        <p className="mt-4 text-help text-ink-soft">正在读取登录状态…</p>
+      </div>
+    </div>
+  );
+}
+
+export function AuthGuard({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      // 设置读取必须早于 auth.init()：auth.init() → api.me() → apiMode() 依赖设置里的
+      // mode / apiBaseUrl。若读到默认 mock 而非用户覆盖的 live，浏览器下冷加载会被
+      // 弹回 /login 一次（t12 finding #2）。settings.ts 已在模块顶层同步读过一次，
+      // 这里再兜一次，把「顺序」这个不变量本地化，防止将来重构把模块初始化挪走。
+      bootstrapSettings();
+      await auth.init();
+      if (cancelled) return;
+      setReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const authenticated = auth.isAuthenticated();
+    if (!authenticated && isProtected(pathname)) {
+      router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
+      return;
+    }
+    if (authenticated && pathname !== null && AUTH_ENTRY_PATHS.has(pathname)) {
+      router.replace("/catalog");
+    }
+  }, [ready, pathname, router]);
+
+  if (!ready && isProtected(pathname)) return <GuardFallback />;
+  return <>{children}</>;
+}

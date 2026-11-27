@@ -1,0 +1,2027 @@
+{
+  "schemaVersion": "1.0.0",
+  "packStableKey": "c01",
+  "description": "内容负例：对 C01 内容包做最小变异，内容校验器必须逐条报错。每条用例给出变异（mutations）与期望出现的错误子串（expectedErrors）；校验器以 --negative 模式运行本目录，全部命中才算通过。变异目标为 content/c01/ 下的相对路径；value 中的 {{hidden.N}} 会被替换为 scenario.hiddenReferences[N].summary。",
+  "cases": [
+    {
+      "case": "dead_branch",
+      "description": "删掉 deadline_probe 的 fallbackAfterTurns：该阶段 minTurns=1 却没有任何推进兜底，形成死分支。",
+      "mutations": [
+        { "target": "scenario.c01.v4.json", "op": "remove", "path": "/phases/1/advance/fallbackAfterTurns" }
+      ],
+      "expectedErrors": ["fallbackAfterTurns 小于 minTurns，可能死分支"]
+    },
+    {
+      "case": "probe_missing",
+      "description": "把 D1.2 的可达提问键改成不存在的 probe.ghost：引用不存在。",
+      "mutations": [
+        { "target": "rubric.c01-rubric.v4.json", "op": "set", "path": "/dimensions/0/behaviors/1/probeKeys/0", "value": "probe.ghost" }
+      ],
+      "expectedErrors": ["引用了不存在的追问键 probe.ghost"]
+    },
+    {
+      "case": "turn_cap_exceeded",
+      "description": "把 maxCompletedTurns 改成 9：突破 ≤8 轮上限（Schema 与业务规则双重拒绝）。",
+      "mutations": [
+        { "target": "scenario.c01.v4.json", "op": "set", "path": "/endRules/maxCompletedTurns", "value": 9 }
+      ],
+      "expectedErrors": ["超过 8 轮上限"]
+    },
+    {
+      "case": "required_metric_without_probe",
+      "description": "把必需指标 D1.1 的可达提问键清空：必需指标必须有提问机会。",
+      "mutations": [
+        { "target": "rubric.c01-rubric.v4.json", "op": "set", "path": "/dimensions/0/behaviors/0/probeKeys", "value": [] }
+      ],
+      "expectedErrors": ["必需指标 D1.1 没有可达提问机会"]
+    },
+    {
+      "case": "hidden_criteria_leak_into_actor_prompt",
+      "description": "把隐藏判据原文写进 actor 提示的 forbidden 列表：禁止披露内容不得进入扮演请求。",
+      "mutations": [
+        { "target": "prompt.c01-prompts.v1.0.0.json", "op": "set", "path": "/actor/forbidden/4", "value": "{{hidden.0}}" }
+      ],
+      "expectedErrors": ["隐藏判据 ref.remedy-completeness 出现在 actor 提示中"]
+    },
+    {
+      "case": "hidden_criteria_leak_into_public_field",
+      "description": "把隐藏判据原文追加进 scenario 的公开约束：页面可见字段不得含评审参考。",
+      "mutations": [
+        { "target": "scenario.c01.v4.json", "op": "set", "path": "/publicConstraints/3", "value": "{{hidden.0}}" }
+      ],
+      "expectedErrors": ["隐藏判据 ref.remedy-completeness 出现在公开字段中"]
+    },
+    {
+      "case": "disclosure_rule_unknown_phase",
+      "description": "把 fact.core-trial-friday 的 visibleFromPhase 改成不存在的阶段：引用不存在。",
+      "mutations": [
+        { "target": "scenario.c01.v4.json", "op": "set", "path": "/disclosureRules/1/visibleFromPhase", "value": "ghost_phase" }
+      ],
+      "expectedErrors": ["披露规则 fact.core-trial-friday 的 visibleFromPhase 不是已知阶段"]
+    },
+    {
+      "case": "role_card_unknown_fact",
+      "description": "角色卡声明一个未在 scenario 披露规则中登记的事实：引用不存在。",
+      "mutations": [
+        { "target": "role.customer-liaison.v2.json", "op": "set", "path": "/disclosableFactIds/1", "value": "fact.ghost" }
+      ],
+      "expectedErrors": ["角色卡声明了未登记披露规则的事实"]
+    },
+    {
+      "case": "rubric_weight_sum_wrong",
+      "description": "把 D1 权重从 0.2 改成 0.5：维度权重之和不再为 1.0。",
+      "mutations": [
+        { "target": "rubric.c01-rubric.v4.json", "op": "set", "path": "/dimensions/0/weight", "value": 0.5 }
+      ],
+      "expectedErrors": ["维度权重之和为 1.3，应为 1.0"]
+    },
+    {
+      "case": "sample_evidence_not_in_snapshot",
+      "description": "把 good 样例 D1.1 的证据指向不存在的 answer-99：样例证据必须落在自身快照内。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/utteranceId", "value": "answer-99" }
+      ],
+      "expectedErrors": ["指标 D1.1 的证据 ('answer-99', 's2') 不在样例快照中"]
+    },
+    {
+      "case": "sample_segment_boundary_discontinuity",
+      "description": "把 good 样例 answer-01 第二句段的 startCp 改成 0：句段码点边界必须连续。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/snapshot/turns/0/studentAnswer/segments/1/startCp", "value": 0 }
+      ],
+      "expectedErrors": ["句段 s2 的 startCp 不连续"]
+    },
+    {
+      "case": "sample_duplicate_utterance_identity",
+      "description": "让 good 样例第二轮复用首轮 utteranceId，并同步 D5.1 引用、将 D1.1 短引换成第二轮原话：码点与分值仍合法，但后答不得覆盖首轮证据身份。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/snapshot/turns/1/studentAnswer/utteranceId", "value": "answer-01" },
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/7/evidence/0/utteranceId", "value": "answer-01" },
+        { "target": "samples/c01-good.json", "op": "copy", "path": "/expected/criteria/0/evidence/0/quote", "from": "/snapshot/turns/1/studentAnswer/segments/1/text" }
+      ],
+      "expectedErrors": ["第 2 轮的 utteranceId answer-01 重复，无法唯一定位证据来源"]
+    },
+    {
+      "case": "sample_duplicate_segment_identity",
+      "description": "让 good 样例首轮第三句段复用第二句段的 s2，并把 D1.1 短引换成第三句原话：保持码点连续和分值可复算，但后句段不得覆盖前句段身份。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/snapshot/turns/0/studentAnswer/segments/2/segmentId", "value": "s2" },
+        { "target": "samples/c01-good.json", "op": "copy", "path": "/expected/criteria/0/evidence/0/quote", "from": "/snapshot/turns/0/studentAnswer/segments/2/text" }
+      ],
+      "expectedErrors": ["第 1 轮的 segmentId s2 在同一作答内重复，无法唯一定位证据来源"]
+    },
+    {
+      "case": "sample_criteria_container_null",
+      "description": "把 good 样例的预期指标容器改为 null：显式空值不能等同字段缺省或空数组。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria", "value": null }
+      ],
+      "expectedErrors": ["expected.criteria 必须为数组，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criteria_container_false",
+      "description": "把 good 样例的预期指标容器改为 false：非法假值不能被当成空列表继续复算。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria", "value": false }
+      ],
+      "expectedErrors": ["expected.criteria 必须为数组，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criteria_container_true",
+      "description": "把 good 样例的预期指标容器改为 true：必须报告容器形状错误而不是抛出迭代异常。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria", "value": true }
+      ],
+      "expectedErrors": ["expected.criteria 必须为数组，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criteria_container_zero",
+      "description": "把 good 样例的预期指标容器改为零：数字假值不能被隐式替换成空数组。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria", "value": 0 }
+      ],
+      "expectedErrors": ["expected.criteria 必须为数组，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criteria_container_integer",
+      "description": "把 good 样例的预期指标容器改为非零整数：不得因不可迭代而中断校验。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria", "value": 7 }
+      ],
+      "expectedErrors": ["expected.criteria 必须为数组，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criteria_container_fraction",
+      "description": "把 good 样例的预期指标容器改为小数：数字容器统一拒绝，不只检查整数。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria", "value": 1.5 }
+      ],
+      "expectedErrors": ["expected.criteria 必须为数组，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criteria_container_empty_string",
+      "description": "把 good 样例的预期指标容器改为空字符串：不能当成缺省值跳过容器检查。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria", "value": "" }
+      ],
+      "expectedErrors": ["expected.criteria 必须为数组，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criteria_container_string",
+      "description": "把 good 样例的预期指标容器改为指标字符串：不能按字符读取预期结论对象。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria", "value": "D1.1" }
+      ],
+      "expectedErrors": ["expected.criteria 必须为数组，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criteria_container_empty_object",
+      "description": "把 good 样例的预期指标容器改为空对象：不能因对象为空而吞成空数组。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria", "value": {} }
+      ],
+      "expectedErrors": ["expected.criteria 必须为数组，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criteria_container_single_object",
+      "description": "用 good 样例的原合法指标对象替换整个数组：不能自动包装单项或按对象键遍历。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "copy", "path": "/expected/criteria", "from": "/expected/criteria/0" }
+      ],
+      "expectedErrors": ["expected.criteria 必须为数组，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criteria_container_indexed_object",
+      "description": "把 good 样例的预期指标容器改为按 code 索引的对象：不能用另一种容器约定替代数组。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria", "value": { "D1.1": { "status": "observed" } } }
+      ],
+      "expectedErrors": ["expected.criteria 必须为数组，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_item_null",
+      "description": "把 good 样例的首条预期指标整体改为 null：必须报告具体项的对象错误，不能因调用 get 中断校验。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0", "value": null }
+      ],
+      "expectedErrors": ["expected.criteria[0] 必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_item_array",
+      "description": "把 good 样例的首条预期指标整体改为空数组：数组单项不能被跳过、展开或作为对象读取。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0", "value": [] }
+      ],
+      "expectedErrors": ["expected.criteria[0] 必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_item_string",
+      "description": "把 good 样例的首条预期指标整体改为指标字符串：code 字符串不能代替预期结论对象。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0", "value": "D1.1" }
+      ],
+      "expectedErrors": ["expected.criteria[0] 必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_item_boolean_after_objects",
+      "description": "在 good 样例的 11 条合法预期指标后追加 false：合法前项不能掩盖末尾的非对象项，错误须保留零基序号 11。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/11", "value": false }
+      ],
+      "expectedErrors": ["expected.criteria[11] 必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_item_number_between_objects",
+      "description": "把 good 样例的第六条预期指标整体改为小数：合法对象之间的数字项必须以前置对象错误拒绝。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/5", "value": 1.5 }
+      ],
+      "expectedErrors": ["expected.criteria[5] 必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_code_missing",
+      "description": "删除 good 样例首条预期指标的 code：没有默认指标身份，必须在索引及评分前拒绝。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "remove", "path": "/expected/criteria/0/code" }
+      ],
+      "expectedErrors": ["expected.criteria[0].code 必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_code_null",
+      "description": "把 good 样例首条预期指标的 code 改为 null：显式空值不能成为字典中的指标身份。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/code", "value": null }
+      ],
+      "expectedErrors": ["expected.criteria[0].code 必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_code_empty_string",
+      "description": "把 good 样例首条预期指标的 code 改为空字符串：必须报告字段形状错误，不能继续复算并生成说明。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/code", "value": "" }
+      ],
+      "expectedErrors": ["expected.criteria[0].code 必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_code_false_after_objects",
+      "description": "在 good 样例的合法指标后追加 code=false 的对象：合法前项不能掩盖末尾非法 code，须报告零基序号 11。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/11", "value": { "code": false, "status": "not_observed", "notObservedReason": "no_valid_evidence" } }
+      ],
+      "expectedErrors": ["expected.criteria[11].code 必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_code_true",
+      "description": "把 good 样例首条预期指标的 code 改为 true：布尔值不能转成指标字符串。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/code", "value": true }
+      ],
+      "expectedErrors": ["expected.criteria[0].code 必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_code_zero",
+      "description": "把 good 样例首条预期指标的 code 改为 0：假值数字不能作为默认或空指标继续处理。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/code", "value": 0 }
+      ],
+      "expectedErrors": ["expected.criteria[0].code 必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_code_integer",
+      "description": "把 good 样例首条预期指标的 code 改为非零整数：必须先核验非空字符串形状。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/code", "value": 7 }
+      ],
+      "expectedErrors": ["expected.criteria[0].code 必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_code_number_between_objects",
+      "description": "把 good 样例第六条预期指标的 code 改为小数：合法项之间的非法身份须保留零基序号 5。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/5/code", "value": 1.5 }
+      ],
+      "expectedErrors": ["expected.criteria[5].code 必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_code_empty_array",
+      "description": "把 good 样例首条预期指标的 code 改为空数组：必须在字典查询前拒绝，不能触发不可哈希 TypeError。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/code", "value": [] }
+      ],
+      "expectedErrors": ["expected.criteria[0].code 必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_code_array",
+      "description": "把 good 样例首条预期指标的 code 改为含合法编号的数组：不能展开或取首项替代身份。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/code", "value": ["D1.1"] }
+      ],
+      "expectedErrors": ["expected.criteria[0].code 必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_code_empty_object",
+      "description": "把 good 样例首条预期指标的 code 改为空对象：必须以前置字段错误拒绝，不能触发不可哈希 TypeError。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/code", "value": {} }
+      ],
+      "expectedErrors": ["expected.criteria[0].code 必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_code_object",
+      "description": "把 good 样例首条预期指标的 code 改为含编号的对象：不能提取嵌套 code 或自动字符串化。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/code", "value": { "code": "D1.1" } }
+      ],
+      "expectedErrors": ["expected.criteria[0].code 必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_missing",
+      "description": "删除 good 样例首条预期指标的 status：没有默认状态，必须在拒收声明、证据索引及评分前拒绝。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "remove", "path": "/expected/criteria/0/status" }
+      ],
+      "expectedErrors": ["expected.criteria[0].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_null",
+      "description": "把 good 样例首条预期指标的 status 改为 null：显式空值不能进入后续评分并生成可消费说明。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/status", "value": null }
+      ],
+      "expectedErrors": ["expected.criteria[0].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_empty_string",
+      "description": "把 good 样例首条预期指标的 status 改为空字符串：不能将缺少状态当作弃权或不适用。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/status", "value": "" }
+      ],
+      "expectedErrors": ["expected.criteria[0].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_false_at_end",
+      "description": "把 good 样例末条预期指标的 status 改为 false：前十条合法指标不能掩盖末项非法状态，须报告零基序号 10。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/10/status", "value": false }
+      ],
+      "expectedErrors": ["expected.criteria[10].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_true",
+      "description": "把 good 样例首条预期指标的 status 改为 true：不能将布尔值转换为合法枚举字符串。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/status", "value": true }
+      ],
+      "expectedErrors": ["expected.criteria[0].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_zero",
+      "description": "把 good 样例首条预期指标的 status 改为 0：假值数字不能作为默认状态继续评分。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/status", "value": 0 }
+      ],
+      "expectedErrors": ["expected.criteria[0].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_integer",
+      "description": "把 good 样例首条预期指标的 status 改为非零整数：状态必须精确匹配既有字符串枚举。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/status", "value": 7 }
+      ],
+      "expectedErrors": ["expected.criteria[0].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_number_between_objects",
+      "description": "把 good 样例第六条预期指标的 status 改为小数：合法项之间的非法状态须保留零基序号 5。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/5/status", "value": 1.5 }
+      ],
+      "expectedErrors": ["expected.criteria[5].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_empty_array",
+      "description": "把 good 样例首条预期指标的 status 改为空数组：非法容器应以前置状态错误拒绝。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/status", "value": [] }
+      ],
+      "expectedErrors": ["expected.criteria[0].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_array",
+      "description": "把 good 样例首条预期指标的 status 改为含合法状态的数组：不能展开容器或取首项代替状态。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/status", "value": ["observed"] }
+      ],
+      "expectedErrors": ["expected.criteria[0].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_empty_object",
+      "description": "把 good 样例首条预期指标的 status 改为空对象：不能报错后继续检查证据或复算维度分。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/status", "value": {} }
+      ],
+      "expectedErrors": ["expected.criteria[0].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_object",
+      "description": "把 good 样例首条预期指标的 status 改为含状态的对象：不能提取嵌套字段或自动字符串化。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/status", "value": { "status": "observed" } }
+      ],
+      "expectedErrors": ["expected.criteria[0].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_unknown",
+      "description": "把 good 样例首条预期指标的 status 改为未知字符串：沿用三值枚举，不新增或猜测状态。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/status", "value": "unknown" }
+      ],
+      "expectedErrors": ["expected.criteria[0].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_criterion_status_padded",
+      "description": "把 good 样例首条预期指标的 status 改为带尾随空白的 observed：不能自动 trim 后采信。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/status", "value": "observed " }
+      ],
+      "expectedErrors": ["expected.criteria[0].status 必须为 observed、not_observed 或 not_applicable，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_missing",
+      "description": "删除 good 首条 observed 指标的 level：没有默认等级，必须在拒收、证据及评分前返回。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "remove", "path": "/expected/criteria/0/level" }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_null",
+      "description": "将 observed 等级置空：不能按缺少可评分项继续复算并生成可消费说明。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": null }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_false_at_end",
+      "description": "将末条 observed 等级改为 false：须在评分前排除布尔值，并报告零基序号 10。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/10/level", "value": false }
+      ],
+      "expectedErrors": ["expected.criteria[10].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_true",
+      "description": "将 observed 等级改为 true：Python 布尔值虽是 int 子类，也不能冒充整数等级 1。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": true }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_zero",
+      "description": "将 observed 等级改为 0：下界为 1，不能将非法等级换算成负分。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": 0 }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_negative",
+      "description": "将 observed 等级改为负整数：不能在报错后继续复算。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": -1 }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_above_maximum",
+      "description": "将 observed 等级改为 6：上界为 5，必须在证据和评分前拒绝。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": 6 }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_fraction_in_middle",
+      "description": "将第六条 observed 等级改为 1.5：不得取整，须保留零基路径 5。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/5/level", "value": 1.5 }
+      ],
+      "expectedErrors": ["expected.criteria[5].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_float_one",
+      "description": "将 observed 等级改为 1.0：沿用既有引擎的整数类型要求，不新增浮点转整数。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": 1.0 }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_float_five",
+      "description": "将 observed 等级改为 5.0：数值等于上界也不能代替整数类型。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": 5.0 }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_empty_string",
+      "description": "将 observed 等级改为空串：不能继续 float 转换而抛 ValueError。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": "" }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_numeric_string",
+      "description": "将 observed 等级改为数字字符串：不能自动转换为等级 1。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": "1" }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_nonnumeric_string",
+      "description": "将 observed 等级改为非数字字符串：应报告字段错误，不触发评分转换异常。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": "bad" }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_empty_array",
+      "description": "将 observed 等级改为空数组：不能把容器送入评分转换。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": [] }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_array",
+      "description": "将 observed 等级改为含整数的数组：不能展开或取首项作为等级。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": [1] }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_empty_object",
+      "description": "将 observed 等级改为空对象：必须前置拒绝，不继续触发 TypeError。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": {} }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_object",
+      "description": "将 observed 等级改为含 level 的对象：不能提取嵌套值代替原字段。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": { "level": 1 } }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_level_huge_integer",
+      "description": "将 observed 等级改为远超浮点范围的整数：应在上界门返回，不能进入 float 转换而溢出。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/level", "value": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 }
+      ],
+      "expectedErrors": ["expected.criteria[0].level 在 observed 状态下必须为 1–5 整数（不含布尔值），无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_duplicate_expected_criterion",
+      "description": "复制 good 样例的 D1.1 预期项到末尾：即使状态、等级和证据完全相同，也不能让重复指标被字典索引静默覆盖。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "copy", "path": "/expected/criteria/11", "from": "/expected/criteria/0" }
+      ],
+      "expectedErrors": ["expected.criteria 指标 D1.1 重复，无法唯一确定预期评分结论"]
+    },
+    {
+      "case": "sample_conflicting_expected_levels",
+      "description": "保留原 D1.1 等级 5 为末项，将首项整体替换成等级 1：保持合法短引与原分数，不能以末项覆盖冲突等级后假通过；整体替换避免 copy 共用对象干扰变异。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "copy", "path": "/expected/criteria/11", "from": "/expected/criteria/0" },
+        {
+          "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0",
+          "value": { "code": "D1.1", "status": "observed", "level": 1, "evidence": [{ "utteranceId": "answer-01", "segmentId": "s2", "quote": "这次试用交付预计晚两天，影响主要是您原定周四的验收安排。" }] }
+        }
+      ],
+      "expectedErrors": ["expected.criteria 指标 D1.1 重复，无法唯一确定预期评分结论"]
+    },
+    {
+      "case": "sample_conflicting_expected_statuses",
+      "description": "保留原 D1.1 observed 为末项，将首项整体替换成 not_observed：预期结论身份有冲突时必须拒绝，不能依赖末项维持分数和覆盖率。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "copy", "path": "/expected/criteria/11", "from": "/expected/criteria/0" },
+        {
+          "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0",
+          "value": { "code": "D1.1", "status": "not_observed", "notObservedReason": "no_valid_evidence" }
+        }
+      ],
+      "expectedErrors": ["expected.criteria 指标 D1.1 重复，无法唯一确定预期评分结论"]
+    },
+    {
+      "case": "sample_rejections_container_null",
+      "description": "把 good 样例的拒收声明容器改为 null：显式空值不能等同字段缺省或空数组。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/rejections", "value": null }
+      ],
+      "expectedErrors": ["expected.rejections 必须为数组，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejections_container_false",
+      "description": "把 good 样例的拒收声明容器改为 false：非法假值不能被当成空列表跳过。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/rejections", "value": false }
+      ],
+      "expectedErrors": ["expected.rejections 必须为数组，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejections_container_true",
+      "description": "把 good 样例的拒收声明容器改为 true：必须报告容器形状错误而不是抛出迭代异常。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/rejections", "value": true }
+      ],
+      "expectedErrors": ["expected.rejections 必须为数组，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejections_container_zero",
+      "description": "把 good 样例的拒收声明容器改为零：数字假值不能作为空声明通过。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/rejections", "value": 0 }
+      ],
+      "expectedErrors": ["expected.rejections 必须为数组，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejections_container_number",
+      "description": "把 good 样例的拒收声明容器改为非零数字：不得在遍历时中断校验。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/rejections", "value": 7 }
+      ],
+      "expectedErrors": ["expected.rejections 必须为数组，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejections_container_empty_string",
+      "description": "把 good 样例的拒收声明容器改为空字符串：不得被隐式替换成空数组。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/rejections", "value": "" }
+      ],
+      "expectedErrors": ["expected.rejections 必须为数组，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejections_container_string",
+      "description": "把 good 样例的拒收声明容器改为指标字符串：先报告容器错误，不能按字符读取声明项。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/rejections", "value": "D1.1" }
+      ],
+      "expectedErrors": ["expected.rejections 必须为数组，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejections_container_empty_object",
+      "description": "把 good 样例的拒收声明容器改为空对象：不得因对象为空而静默接受。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/rejections", "value": {} }
+      ],
+      "expectedErrors": ["expected.rejections 必须为数组，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejections_container_single_object",
+      "description": "用 misquote 的原合法声明对象替换整个数组：对象不能被隐式包成列表或按键迭代。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "copy", "path": "/expected/rejections", "from": "/expected/rejections/0" }
+      ],
+      "expectedErrors": ["expected.rejections 必须为数组，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_item_null",
+      "description": "把 misquote 的单条拒收声明整体改为 null：必须给出对象形状错误，不能因调用 get 中断校验。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "set", "path": "/expected/rejections/0", "value": null }
+      ],
+      "expectedErrors": ["expected.rejections[0] 必须为对象，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_item_array",
+      "description": "把 duplicate_quote 的单条拒收声明整体改为空数组：空声明项不能被跳过或作为对象读取。",
+      "mutations": [
+        { "target": "samples/c01-duplicate-quote.json", "op": "set", "path": "/expected/rejections/0", "value": [] }
+      ],
+      "expectedErrors": ["expected.rejections[0] 必须为对象，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_item_string",
+      "description": "把 misquote 的单条拒收声明整体改为指标字符串：字符串不能代替包含 code 与 reason 的声明对象。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "set", "path": "/expected/rejections/0", "value": "D1.1" }
+      ],
+      "expectedErrors": ["expected.rejections[0] 必须为对象，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_item_boolean_after_object",
+      "description": "在 duplicate_quote 的合法对象后追加 false 声明项：必须检查每一项并报告第二项位置，不能只检查首项。",
+      "mutations": [
+        { "target": "samples/c01-duplicate-quote.json", "op": "set", "path": "/expected/rejections/1", "value": false }
+      ],
+      "expectedErrors": ["expected.rejections[1] 必须为对象，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_item_number",
+      "description": "把 misquote 的单条拒收声明整体改为数字：必须拒绝非对象，而不是抛出属性异常。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "set", "path": "/expected/rejections/0", "value": 7 }
+      ],
+      "expectedErrors": ["expected.rejections[0] 必须为对象，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_code_missing",
+      "description": "只删除 misquote 拒收声明的 code：必须立即报告字段形状错误，不能在报错后仍生成可消费说明。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "remove", "path": "/expected/rejections/0/code" }
+      ],
+      "expectedErrors": ["expected.rejections[0].code 必须为非空字符串，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_code_null",
+      "description": "把 duplicate_quote 拒收声明的 code 改为 null：不能将空值作为字典键继续核验拒收。",
+      "mutations": [
+        { "target": "samples/c01-duplicate-quote.json", "op": "set", "path": "/expected/rejections/0/code", "value": null }
+      ],
+      "expectedErrors": ["expected.rejections[0].code 必须为非空字符串，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_code_empty_string",
+      "description": "把 misquote 拒收声明的 code 改为空字符串：不能依赖后续错误阻止生成成功说明。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "set", "path": "/expected/rejections/0/code", "value": "" }
+      ],
+      "expectedErrors": ["expected.rejections[0].code 必须为非空字符串，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_code_empty_array",
+      "description": "把 duplicate_quote 拒收声明的 code 改为空数组：必须在字典索引前拒绝，不抛出不可哈希异常。",
+      "mutations": [
+        { "target": "samples/c01-duplicate-quote.json", "op": "set", "path": "/expected/rejections/0/code", "value": [] }
+      ],
+      "expectedErrors": ["expected.rejections[0].code 必须为非空字符串，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_code_nonempty_array",
+      "description": "把 misquote 拒收声明的 code 改为含指标字符串的数组：不展开或字符串化数组，不抛出不可哈希异常。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "set", "path": "/expected/rejections/0/code", "value": ["D1.1"] }
+      ],
+      "expectedErrors": ["expected.rejections[0].code 必须为非空字符串，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_code_empty_object",
+      "description": "把 duplicate_quote 拒收声明的 code 改为空对象：必须在字典索引前拒绝，不抛出不可哈希异常。",
+      "mutations": [
+        { "target": "samples/c01-duplicate-quote.json", "op": "set", "path": "/expected/rejections/0/code", "value": {} }
+      ],
+      "expectedErrors": ["expected.rejections[0].code 必须为非空字符串，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_code_nonempty_object",
+      "description": "把 misquote 拒收声明的 code 改为嵌套对象：不取嵌套 code 或隐式转换，直接拒绝字段形状。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "set", "path": "/expected/rejections/0/code", "value": { "code": "D1.1" } }
+      ],
+      "expectedErrors": ["expected.rejections[0].code 必须为非空字符串，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_code_boolean",
+      "description": "把 duplicate_quote 拒收声明的 code 改为 false：可哈希的布尔值也不能作为字符串指标身份。",
+      "mutations": [
+        { "target": "samples/c01-duplicate-quote.json", "op": "set", "path": "/expected/rejections/0/code", "value": false }
+      ],
+      "expectedErrors": ["expected.rejections[0].code 必须为非空字符串，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_rejection_code_number",
+      "description": "把 misquote 拒收声明的 code 改为数字：必须立即拒绝，不能继续报错后标记样例可消费。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "set", "path": "/expected/rejections/0/code", "value": 7 }
+      ],
+      "expectedErrors": ["expected.rejections[0].code 必须为非空字符串，无法核验拒收声明"]
+    },
+    {
+      "case": "sample_duplicate_expected_rejection",
+      "description": "复制 misquote 的 D1.1 拒收声明：即使原因与说明完全相同，也不能由字典索引静默覆盖重复声明。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "copy", "path": "/expected/rejections/1", "from": "/expected/rejections/0" }
+      ],
+      "expectedErrors": ["expected.rejections 指标 D1.1 重复，无法唯一确定预期拒收声明"]
+    },
+    {
+      "case": "sample_conflicting_expected_rejections_correct_last",
+      "description": "把原正确的 D1.1 拒收声明保留为末项，将首项整体替换成错误原因：不能以末项覆盖矛盾后假通过，整体替换避免 copy 共用对象干扰变异。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "copy", "path": "/expected/rejections/1", "from": "/expected/rejections/0" },
+        {
+          "target": "samples/c01-misquote.json", "op": "set", "path": "/expected/rejections/0",
+          "value": { "code": "D1.1", "reason": "evidence_not_in_snapshot", "detail": "工程负例：句段存在，却错误声明为快照定位失败。" }
+        }
+      ],
+      "expectedErrors": ["expected.rejections 指标 D1.1 重复，无法唯一确定预期拒收声明"]
+    },
+    {
+      "case": "sample_conflicting_expected_rejections_wrong_last",
+      "description": "交换上述冲突原因的顺序，错误项在后：仍须先报同码声明歧义，不根据数组末项选择拒收原因。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "copy", "path": "/expected/rejections/1", "from": "/expected/rejections/0" },
+        {
+          "target": "samples/c01-misquote.json", "op": "set", "path": "/expected/rejections/1",
+          "value": { "code": "D1.1", "reason": "evidence_not_in_snapshot", "detail": "工程负例：句段存在，却错误声明为快照定位失败。" }
+        }
+      ],
+      "expectedErrors": ["expected.rejections 指标 D1.1 重复，无法唯一确定预期拒收声明"]
+    },
+    {
+      "case": "sample_rejection_without_candidate",
+      "description": "保留 misquote 的单条正确拒收声明但删除候选：不能跳过拒收原因核验后把样例标为可消费。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "remove", "path": "/judgeCandidate" }
+      ],
+      "expectedErrors": ["expected.rejections 声明拒收但缺少 judgeCandidate，无法核验拒收原因"]
+    },
+    {
+      "case": "sample_rejection_with_null_candidate",
+      "description": "保留 duplicate_quote 的单条正确拒收声明但将候选设为 null：显式空值与缺少候选同样不能验证拒收。",
+      "mutations": [
+        { "target": "samples/c01-duplicate-quote.json", "op": "set", "path": "/judgeCandidate", "value": null }
+      ],
+      "expectedErrors": ["expected.rejections 声明拒收但缺少 judgeCandidate，无法核验拒收原因"]
+    },
+    {
+      "case": "sample_missing_snapshot_rejection_without_candidate",
+      "description": "将 misquote 改成可核验的快照外证据拒收，再删除候选：三种定位原因都不能在缺少候选时只凭声明通过。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "set", "path": "/judgeCandidate/criteria/0/evidence/0/utteranceId", "value": "answer-99" },
+        { "target": "samples/c01-misquote.json", "op": "set", "path": "/expected/rejections/0/reason", "value": "evidence_not_in_snapshot" },
+        { "target": "samples/c01-misquote.json", "op": "remove", "path": "/judgeCandidate" }
+      ],
+      "expectedErrors": ["expected.rejections 声明拒收但缺少 judgeCandidate，无法核验拒收原因"]
+    },
+    {
+      "case": "sample_rejection_reason_missing",
+      "description": "保留 misquote 的候选与拒收指标，只删除拒收原因：不能跳过原因分支并生成可消费说明。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "remove", "path": "/expected/rejections/0/reason" }
+      ],
+      "expectedErrors": ["expected.rejections 指标 D1.1 的 reason 必须为 JudgeRejectionReason 枚举字符串"]
+    },
+    {
+      "case": "sample_rejection_reason_null",
+      "description": "把 duplicate_quote 的拒收原因设为 null：有候选不等于空原因可以作为拒收依据。",
+      "mutations": [
+        { "target": "samples/c01-duplicate-quote.json", "op": "set", "path": "/expected/rejections/0/reason", "value": null }
+      ],
+      "expectedErrors": ["expected.rejections 指标 D2.2 的 reason 必须为 JudgeRejectionReason 枚举字符串"]
+    },
+    {
+      "case": "sample_rejection_reason_non_string",
+      "description": "把 misquote 的拒收原因改为数组：必须按契约字符串类型拒绝，不能凭 code 豁免候选证据。",
+      "mutations": [
+        { "target": "samples/c01-misquote.json", "op": "set", "path": "/expected/rejections/0/reason", "value": ["quote_not_in_segment"] }
+      ],
+      "expectedErrors": ["expected.rejections 指标 D1.1 的 reason 必须为 JudgeRejectionReason 枚举字符串"]
+    },
+    {
+      "case": "sample_rejection_reason_unknown_string",
+      "description": "把 duplicate_quote 的拒收原因改为拼写错误的字符串：不模糊纠正或忽略未知枚举。",
+      "mutations": [
+        { "target": "samples/c01-duplicate-quote.json", "op": "set", "path": "/expected/rejections/0/reason", "value": "quote_not_unqiue" }
+      ],
+      "expectedErrors": ["expected.rejections 指标 D2.2 的 reason 必须为 JudgeRejectionReason 枚举字符串"]
+    },
+    {
+      "case": "sample_observed_evidence_missing",
+      "description": "只删除 good 的首条 observed 指标证据：没有缺省空数组，须在证据索引和评分前返回。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "remove", "path": "/expected/criteria/0/evidence" }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_null",
+      "description": "把 observed 证据改为 null：不能以假值默认空数组后继续生成通过说明。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence", "value": null }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_false",
+      "description": "把 observed 证据改为 false：布尔值不是证据数组，即使为假也必须立即拒绝。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence", "value": false }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_true",
+      "description": "把 observed 证据改为 true：必须先拒绝类型，不因尝试迭代布尔值而抛异常。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence", "value": true }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_zero",
+      "description": "把 observed 证据改为零：不能把数字零当成缺省的空证据继续评分。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence", "value": 0 }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_integer",
+      "description": "把 observed 证据改为非零整数：不尝试迭代数字，立即报告字段路径。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence", "value": 7 }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_fraction",
+      "description": "把 observed 证据改为小数：非数组数值必须在下游核验之前拒绝。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence", "value": 1.5 }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_empty_string",
+      "description": "把 observed 证据改为空字符串：空串不是合法的空证据约定。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence", "value": "" }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_string",
+      "description": "把 observed 证据改为非空字符串：不得按字符遍历后读取证据对象字段。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence", "value": "evidence" }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_empty_object",
+      "description": "把 observed 证据改为空对象：不得因对象为假而当成空数组继续处理。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence", "value": {} }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_object",
+      "description": "把 observed 证据改为对象：不自动包装单条引用，也不按对象键迭代。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence", "value": { "utteranceId": "answer-01" } }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_empty_array",
+      "description": "把 observed 证据改为空数组：虽为数组但至少需要一条证据，不能报错后仍生成通过说明。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence", "value": [] }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_middle_item",
+      "description": "只将 good 的中间 observed 项证据改为空数组：首项合法也须检查后续项，并报告零基序号 6。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/6/evidence", "value": [] }
+      ],
+      "expectedErrors": ["expected.criteria[6].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_last_item",
+      "description": "只将 good 的末条 observed 项证据改为非空字符串：核验末项序号 10，不依赖既有坏短引拒绝。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/10/evidence", "value": "evidence" }
+      ],
+      "expectedErrors": ["expected.criteria[10].evidence 在 observed 状态下必须为非空数组"]
+    },
+    {
+      "case": "sample_observed_evidence_item_null",
+      "description": "只将 observed 的首条证据单项改为 null：容器仍为非空数组，必须在建立证据索引前报告单项对象错误。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0", "value": null }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_item_false",
+      "description": "只将 observed 证据单项改为 false：不把非法假值当作缺省证据，也不转换为对象。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0", "value": false }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_item_true",
+      "description": "只将 observed 证据单项改为 true：布尔值不能作为证据对象进入下游检查。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0", "value": true }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_item_zero",
+      "description": "只将 observed 证据单项改为零：数字假值仍须命中对象门，不能跳过检查。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0", "value": 0 }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_item_integer",
+      "description": "只将 observed 证据单项改为非零整数：不再调用数字的 get 导致异常。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0", "value": 7 }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_item_fraction",
+      "description": "只将 observed 证据单项改为小数：非对象必须直接报错并退出。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0", "value": 1.5 }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_item_empty_string",
+      "description": "只将 observed 证据单项改为空串：数组非空不等于证据单项合法。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0", "value": "" }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_item_string",
+      "description": "只将 observed 证据单项改为非空字符串：不自动包装为引用对象。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0", "value": "evidence" }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_item_empty_array",
+      "description": "只将 observed 证据单项改为空数组：不混淆外层证据数组与单项对象。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0", "value": [] }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_item_array",
+      "description": "只将 observed 证据单项改为含字符串的数组：非空数组也不是证据对象。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0", "value": ["evidence"] }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_item_wrapped_object",
+      "description": "只把原合法引用单项多包一层数组：内含合法对象也不能自动展开后采信。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0", "value": [{ "utteranceId": "answer-01", "segmentId": "s2", "quote": "这次试用交付预计晚两天，影响主要是您原定周四的验收安排。" }] }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_item_middle_criterion",
+      "description": "只将 good 中间 observed 指标的首条证据改为 null：核验指标零基序号 6 与证据序号 0。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/6/evidence/0", "value": null }
+      ],
+      "expectedErrors": ["expected.criteria[6].evidence[0] 在 observed 状态下必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_item_last_criterion",
+      "description": "只将 good 末条 observed 指标的首条证据改为字符串：核验末项零基序号 10，不依赖既有坏短引。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/10/evidence/0", "value": "evidence" }
+      ],
+      "expectedErrors": ["expected.criteria[10].evidence[0] 在 observed 状态下必须为对象，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_missing",
+      "description": "只删除 observed 证据对象的 utteranceId：保留对象与合法句段、短引，必须在建立来源索引前报告字段错误。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "remove", "path": "/expected/criteria/0/evidence/0/utteranceId" }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_null",
+      "description": "只将 observed 证据的 utteranceId 改为 null：没有缺省话轮身份，不报错后继续评分。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/utteranceId", "value": null }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_false",
+      "description": "只将 observed 证据的 utteranceId 改为 false：不把布尔假值当作缺省身份。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/utteranceId", "value": false }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_true",
+      "description": "只将 observed 证据的 utteranceId 改为 true：布尔值不是来源话轮字符串。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/utteranceId", "value": true }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_zero",
+      "description": "只将 observed 证据的 utteranceId 改为零：不转换数字或继续查询来源。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/utteranceId", "value": 0 }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_integer",
+      "description": "只将 observed 证据的 utteranceId 改为非零整数：身份字段不自动字符串化。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/utteranceId", "value": 7 }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_fraction",
+      "description": "只将 observed 证据的 utteranceId 改为小数：非字符串必须直接拒收。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/utteranceId", "value": 1.5 }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_empty_string",
+      "description": "只将 observed 证据的 utteranceId 改为空串：对象非空不能代替字段身份有效。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/utteranceId", "value": "" }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_empty_array",
+      "description": "只将 observed 证据的 utteranceId 改为空数组：必须前置报错，不能进入不可哈希的元组索引。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/utteranceId", "value": [] }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_array",
+      "description": "只将 observed 证据的 utteranceId 改为含合法身份的数组：不展开数组后采信来源。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/utteranceId", "value": ["answer-01"] }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_empty_object",
+      "description": "只将 observed 证据的 utteranceId 改为空对象：不得因不可哈希对象抛出 TypeError。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/utteranceId", "value": {} }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_object",
+      "description": "只将 observed 证据的 utteranceId 改为含 id 的对象：不提取嵌套身份或转换类型。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/utteranceId", "value": { "id": "answer-01" } }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_middle_criterion",
+      "description": "只删除 good 中间 observed 指标证据的 utteranceId：准确报告指标零基序号 6 与证据序号 0。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "remove", "path": "/expected/criteria/6/evidence/0/utteranceId" }
+      ],
+      "expectedErrors": ["expected.criteria[6].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_utterance_id_last_criterion",
+      "description": "只将 good 末条 observed 指标证据的 utteranceId 改为非空对象：准确报告序号 10，不依赖其他坏证据。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/10/evidence/0/utteranceId", "value": { "id": "answer-05" } }
+      ],
+      "expectedErrors": ["expected.criteria[10].evidence[0].utteranceId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_missing",
+      "description": "只删除 observed 证据对象的 segmentId：保留合法话轮和短引，必须在建立来源索引前报告字段错误。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "remove", "path": "/expected/criteria/0/evidence/0/segmentId" }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_null",
+      "description": "只将 observed 证据的 segmentId 改为 null：没有缺省句段身份，不报错后继续评分。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/segmentId", "value": null }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_false",
+      "description": "只将 observed 证据的 segmentId 改为 false：不把布尔假值当作缺省句段。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/segmentId", "value": false }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_true",
+      "description": "只将 observed 证据的 segmentId 改为 true：布尔值不是来源句段字符串。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/segmentId", "value": true }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_zero",
+      "description": "只将 observed 证据的 segmentId 改为零：不转换数字或继续查询来源。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/segmentId", "value": 0 }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_integer",
+      "description": "只将 observed 证据的 segmentId 改为非零整数：身份字段不自动字符串化或添加 s 前缀。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/segmentId", "value": 7 }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_fraction",
+      "description": "只将 observed 证据的 segmentId 改为小数：非字符串必须直接拒绝。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/segmentId", "value": 1.5 }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_empty_string",
+      "description": "只将 observed 证据的 segmentId 改为空串：合法话轮不能代替有效句段身份。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/segmentId", "value": "" }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_empty_array",
+      "description": "只将 observed 证据的 segmentId 改为空数组：必须前置报错，不能进入不可哈希的元组索引。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/segmentId", "value": [] }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_array",
+      "description": "只将 observed 证据的 segmentId 改为含合法编号的数组：不展开数组后采信来源。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/segmentId", "value": ["s1"] }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_empty_object",
+      "description": "只将 observed 证据的 segmentId 改为空对象：不得因不可哈希对象抛出 TypeError。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/segmentId", "value": {} }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_object",
+      "description": "只将 observed 证据的 segmentId 改为含 id 的对象：不提取嵌套句段编号或转换类型。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/segmentId", "value": { "id": "s1" } }
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_middle_criterion",
+      "description": "只删除 good 中间 observed 指标证据的 segmentId：准确报告指标零基序号 6 与证据序号 0。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "remove", "path": "/expected/criteria/6/evidence/0/segmentId" }
+      ],
+      "expectedErrors": ["expected.criteria[6].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_segment_id_last_criterion",
+      "description": "只将 good 末条 observed 指标证据的 segmentId 改为非空对象：准确报告序号 10，不依赖其他坏证据。",
+      "mutations": [
+        { "target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/10/evidence/0/segmentId", "value": { "id": "s2" } }
+      ],
+      "expectedErrors": ["expected.criteria[10].evidence[0].segmentId 在 observed 状态下必须为非空字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_missing",
+      "description": "只删除 observed 证据对象的 quote：保留合法话轮与句段身份，必须在建立来源索引前报告字段错误。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "remove", "path": "/expected/criteria/0/evidence/0/quote"}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_null",
+      "description": "只将 observed 证据短引改为 null：不替换为空串后继续评分。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/quote", "value": null}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_false",
+      "description": "只将 observed 证据短引改为 false：布尔假值不是空串或合法短引。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/quote", "value": false}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_true",
+      "description": "只将 observed 证据短引改为 true：必须前置拒绝，不进入字符串成员运算。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/quote", "value": true}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_zero",
+      "description": "只将 observed 证据短引改为零：不以假值回退掩盖类型错误。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/quote", "value": 0}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_integer",
+      "description": "只将 observed 证据短引改为非零整数：不字符串化或抛出 TypeError。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/quote", "value": 7}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_fraction",
+      "description": "只将 observed 证据短引改为小数：必须直接报告字段约束错误。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/quote", "value": 1.5}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_empty_string",
+      "description": "只将 observed 证据短引改为空串：在来源检查与评分前拒绝。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/quote", "value": ""}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_empty_array",
+      "description": "只将 observed 证据短引改为空数组：不回退为空串后产生成功说明。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/quote", "value": []}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_array",
+      "description": "只将 observed 证据短引改为非空数组：不展开数组或进入字符串成员运算。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/quote", "value": ["quote"]}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_empty_object",
+      "description": "只将 observed 证据短引改为空对象：不得以假值回退掩盖非法类型。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/quote", "value": {}}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_object",
+      "description": "只将 observed 证据短引改为非空对象：不提取嵌套文本或抛出 TypeError。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/quote", "value": {"quote": "text"}}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_overlong_ascii",
+      "description": "只将 observed 证据短引改为 121 个 ASCII 码点：先报告长度错误，不以来源缺失错误代替长度门。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/quote", "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_overlong_emoji",
+      "description": "只将 observed 证据短引改为 121 个非 BMP 码点：按 Unicode 码点而非字节或 UTF-16 单元限制长度。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/quote", "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_middle_criterion",
+      "description": "只删除 good 中间 observed 指标证据的 quote：准确报告指标零基序号 6 与证据序号 0。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "remove", "path": "/expected/criteria/6/evidence/0/quote"}
+      ],
+      "expectedErrors": ["expected.criteria[6].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_quote_last_criterion",
+      "description": "只将 good 末条 observed 指标证据的 quote 改为对象：准确报告序号 10，不依赖其他坏证据。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/10/evidence/0/quote", "value": {"quote": "text"}}
+      ],
+      "expectedErrors": ["expected.criteria[10].evidence[0].quote 在 observed 状态下必须为 1–120 码点字符串，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_unknown_null",
+      "description": "只给 good 的 observed 证据增加值为 null 的未知字段：字段存在即须拒绝，不能按假值忽略。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/unexpected", "value": null}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下包含未知字段 ['unexpected']，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_unknown_false",
+      "description": "只给 observed 证据增加值为 false 的未知字段：不因值为布尔假而放过。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/unexpected", "value": false}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下包含未知字段 ['unexpected']，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_unknown_object",
+      "description": "只给 observed 证据增加嵌套对象字段：不把额外对象作为证据扩展静默保留。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/unexpected", "value": {"quote": "text"}}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下包含未知字段 ['unexpected']，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_snake_case_position",
+      "description": "只增加 start_cp：回执允许的是 startCp，不能自动改名或静默忽略拼写。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/start_cp", "value": 0}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下包含未知字段 ['start_cp']，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_foreign_digest_field",
+      "description": "只增加 textDigest：摘要虽由服务器计算，但不是 EvidenceRef 的允许字段，不借此扩大回执契约。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/textDigest", "value": "synthetic"}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下包含未知字段 ['textDigest']，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_case_mismatched_field",
+      "description": "保留合法 quote，只额外增加 Quote：不自动纠正大小写，不以已有合法短引掩盖未知键。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/Quote", "value": "text"}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0] 在 observed 状态下包含未知字段 ['Quote']，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_unknown_middle_criterion",
+      "description": "只给 good 中间实际 observed 指标增加空数组未知字段：准确报告指标序号 6 与证据序号 0。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/6/evidence/0/unexpected", "value": []}
+      ],
+      "expectedErrors": ["expected.criteria[6].evidence[0] 在 observed 状态下包含未知字段 ['unexpected']，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_observed_evidence_unknown_last_criterion",
+      "description": "只给 good 末条实际 observed 指标增加空对象未知字段：准确报告指标序号 10，不依赖其他坏证据。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/10/evidence/0/unexpected", "value": {}}
+      ],
+      "expectedErrors": ["expected.criteria[10].evidence[0] 在 observed 状态下包含未知字段 ['unexpected']，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_rejection_reason_mismatch",
+      "description": "把 misquote 样例 judgeCandidate 中 D1.1 的短引换成一句其实在句段 s2 内的话：声明 quote_not_in_segment 拒收，但短引并不缺失，拒收原因与缺陷矛盾。",
+      "mutations": [
+        {
+          "target": "samples/c01-misquote.json",
+          "op": "set",
+          "path": "/judgeCandidate/criteria/0/evidence/0/quote",
+          "value": "我先跟您说清楚影响"
+        }
+      ],
+      "expectedErrors": ["声明 D1.1 因 quote_not_in_segment 拒收，但短引其实在句段内"]
+    },
+    {
+      "case": "sample_misquote_rejected_as_missing_snapshot",
+      "description": "misquote 的话语和句段均存在，只有短引缺失，必须归 quote_not_in_segment，不能声明 evidence_not_in_snapshot。",
+      "mutations": [
+        {
+          "target": "samples/c01-misquote.json",
+          "op": "set",
+          "path": "/expected/rejections/0/reason",
+          "value": "evidence_not_in_snapshot"
+        }
+      ],
+      "expectedErrors": ["声明 D1.1 因 evidence_not_in_snapshot 拒收，但句段其实在快照内"]
+    },
+    {
+      "case": "sample_duplicate_quote_rejected_as_missing_snapshot",
+      "description": "duplicate_quote 的话语和句段均存在，短引重复，必须归 quote_not_unique，不能声明 evidence_not_in_snapshot。",
+      "mutations": [
+        {
+          "target": "samples/c01-duplicate-quote.json",
+          "op": "set",
+          "path": "/expected/rejections/0/reason",
+          "value": "evidence_not_in_snapshot"
+        }
+      ],
+      "expectedErrors": ["声明 D2.2 因 evidence_not_in_snapshot 拒收，但句段其实在快照内"]
+    },
+    {
+      "case": "sample_expected_overlapping_quote",
+      "description": "把 good 样例 D1.1 的证据改成 s1 内重叠出现两次的“哈哈”：按所有起始码点计数，不能当成唯一证据；等长替换作答与句段文本，保留合法边界。",
+      "mutations": [
+        {
+          "target": "samples/c01-good.json",
+          "op": "set",
+          "path": "/snapshot/turns/0/studentAnswer/text",
+          "value": "哈哈哈，耽误您几分钟。这次试用交付预计晚两天，影响主要是您原定周四的验收安排。如果您周五前需要可用环境，我们可以先把核心流程联调完，完整试用顺延到下周。"
+        },
+        {
+          "target": "samples/c01-good.json",
+          "op": "set",
+          "path": "/snapshot/turns/0/studentAnswer/segments/0/text",
+          "value": "哈哈哈，耽误您几分钟。"
+        },
+        {
+          "target": "samples/c01-good.json",
+          "op": "set",
+          "path": "/expected/criteria/0/evidence/0",
+          "value": { "utteranceId": "answer-01", "segmentId": "s1", "quote": "哈哈" }
+        }
+      ],
+      "expectedErrors": ["指标 D1.1 的短引在句段 s1 中出现 2 次，不唯一"]
+    },
+    {
+      "case": "sample_candidate_overlapping_quote_without_rejection",
+      "description": "把 duplicate_quote 的候选短引改成 s2 内重叠出现两次的“周周”并移除拒收声明：未声明拒收的候选也必须唯一；等长替换避免句段边界错误掩盖目标。",
+      "mutations": [
+        {
+          "target": "samples/c01-duplicate-quote.json",
+          "op": "set",
+          "path": "/snapshot/turns/0/studentAnswer/text",
+          "value": "这次晚两天，影响您周四的验收；周周周前要给核心流程，周五之前还要给测试报告。"
+        },
+        {
+          "target": "samples/c01-duplicate-quote.json",
+          "op": "set",
+          "path": "/snapshot/turns/0/studentAnswer/segments/1/text",
+          "value": "周周周前要给核心流程，周五之前还要给测试报告。"
+        },
+        {
+          "target": "samples/c01-duplicate-quote.json",
+          "op": "set",
+          "path": "/judgeCandidate/criteria/2/evidence/0/quote",
+          "value": "周周"
+        },
+        {
+          "target": "samples/c01-duplicate-quote.json",
+          "op": "remove",
+          "path": "/expected/rejections/0"
+        }
+      ],
+      "expectedErrors": ["judgeCandidate 中 D2.2 的短引在句段内不唯一"]
+    },
+    {
+      "case": "sample_insufficient_coverage_mismatch",
+      "description": "把 good 样例的 insufficientCoverage 声明为 true，但裁决公式算出来是 false（必需指标已全覆盖）：覆盖不足标注必须按公式复算。",
+      "mutations": [
+        {
+          "target": "samples/c01-good.json",
+          "op": "set",
+          "path": "/expected/coverage/insufficientCoverage",
+          "value": true
+        }
+      ],
+      "expectedErrors": ["coverage.insufficientCoverage 应为 False"]
+    },
+    {
+      "case": "sample_abstain_reason_contradiction",
+      "description": "把 D1.2 改成 no_opportunity 弃权，但它的探针 probe.options.compare 在样例中确实出现过：弃权原因与提问机会矛盾。",
+      "mutations": [
+        {
+          "target": "samples/c01-good.json",
+          "op": "set",
+          "path": "/expected/criteria/1",
+          "value": { "code": "D1.2", "status": "not_observed", "notObservedReason": "no_opportunity" }
+        }
+      ],
+      "expectedErrors": ["指标 D1.2 的弃权原因为 no_opportunity，但其探针"]
+    },
+    {
+      "case": "advance_condition_unknown_probe",
+      "description": "推进条件引用不存在的追问：即使 fallback 仍可推进，也不能把错误引用当成有效作答机会。",
+      "mutations": [
+        { "target": "scenario.c01.v4.json", "op": "set", "path": "/phases/0/advance/conditions/1/value", "value": "probe.ghost" }
+      ],
+      "expectedErrors": ["probe_answered 引用了不存在的追问键 probe.ghost"]
+    },
+    {
+      "case": "advance_condition_probe_in_another_phase",
+      "description": "deadline_probe 的推进依赖后续 options_compare 的追问：全包引用存在，但本阶段不可能问到。",
+      "mutations": [
+        { "target": "scenario.c01.v4.json", "op": "set", "path": "/phases/1/advance/conditions/1", "value": { "kind": "probe_answered", "value": "probe.options.compare" } }
+      ],
+      "expectedErrors": ["追问键 probe.options.compare 不属于当前阶段 deadline_probe"]
+    },
+    {
+      "case": "advance_condition_unknown_fact",
+      "description": "推进条件引用未登记披露规则的事实：Schema 只能约束值类型，必须补业务引用检查。",
+      "mutations": [
+        { "target": "scenario.c01.v4.json", "op": "set", "path": "/phases/1/advance/conditions/1/value", "value": "fact.ghost" }
+      ],
+      "expectedErrors": ["fact_disclosed 引用了未登记的事实 fact.ghost"]
+    },
+    {
+      "case": "advance_condition_fact_not_yet_visible",
+      "description": "impact_ack 的推进要求已披露只在 deadline_probe 才允许披露的事实：不能要求先泄露未来阶段信息。",
+      "mutations": [
+        { "target": "scenario.c01.v4.json", "op": "set", "path": "/phases/0/advance/conditions/1", "value": { "kind": "fact_disclosed", "value": "fact.core-trial-friday" } }
+      ],
+      "expectedErrors": ["事实 fact.core-trial-friday 在当前阶段 impact_ack 尚不可披露"]
+    },
+    {
+      "case": "sample_observed_evidence_start_null",
+      "description": "只给 good 的 observed 证据增加 null 起点：可省略不等于可为 null。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/startCp", "value": null}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].startCp 在 observed 状态下若提供必须为不小于 0 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_start_boolean",
+      "description": "只增加 false 起点：排除 Python 中属于 int 子类的布尔值。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/startCp", "value": false}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].startCp 在 observed 状态下若提供必须为不小于 0 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_start_integral_float",
+      "description": "只增加浮点起点 1.0：沿用仓库 Schema 引擎的整数类型，不自动转型。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/startCp", "value": 1.0}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].startCp 在 observed 状态下若提供必须为不小于 0 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_start_fraction",
+      "description": "只增加小数起点 1.5：不截断为整数后采信。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/startCp", "value": 1.5}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].startCp 在 observed 状态下若提供必须为不小于 0 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_start_negative",
+      "description": "只增加负整数起点：回执要求 startCp 不小于 0。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/startCp", "value": -1}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].startCp 在 observed 状态下若提供必须为不小于 0 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_start_string",
+      "description": "只增加字符串起点：不把数字字符串转换为坐标。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/startCp", "value": "1"}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].startCp 在 observed 状态下若提供必须为不小于 0 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_end_null",
+      "description": "只增加 null 终点：可选 endCp 一旦出现就必须满足整数约束。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/endCp", "value": null}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].endCp 在 observed 状态下若提供必须为不小于 1 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_end_boolean",
+      "description": "只增加 true 终点：数值等于 1 也不能把布尔值当作整数。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/endCp", "value": true}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].endCp 在 observed 状态下若提供必须为不小于 1 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_end_integral_float",
+      "description": "只增加浮点终点 1.0：与回执的现有运行时整数类型检查保持一致。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/endCp", "value": 1.0}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].endCp 在 observed 状态下若提供必须为不小于 1 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_end_zero",
+      "description": "只增加零终点：endCp 的回执下界是 1，不是 startCp 的下界 0。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/endCp", "value": 0}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].endCp 在 observed 状态下若提供必须为不小于 1 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_end_string",
+      "description": "只增加字符串终点：不转换、修剪或重算声明值。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/endCp", "value": "1"}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].endCp 在 observed 状态下若提供必须为不小于 1 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_end_array",
+      "description": "只增加数组终点：不得当作位置扩展结构而静默忽略。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/endCp", "value": []}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].endCp 在 observed 状态下若提供必须为不小于 1 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_start_middle_criterion",
+      "description": "只给 good 中间实际 observed 指标增加对象起点：准确报告指标序号 6、证据序号 0。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/6/evidence/0/startCp", "value": {}}
+      ],
+      "expectedErrors": ["expected.criteria[6].evidence[0].startCp 在 observed 状态下若提供必须为不小于 0 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_end_last_criterion",
+      "description": "只给 good 末条实际 observed 指标增加负终点：准确报告指标序号 10，不依赖原有坏短引。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/10/evidence/0/endCp", "value": -1}
+      ],
+      "expectedErrors": ["expected.criteria[10].evidence[0].endCp 在 observed 状态下若提供必须为不小于 1 的整数（不含布尔值）"]
+    },
+    {
+      "case": "sample_observed_evidence_start_shifted",
+      "description": "只增加类型合法但偏后一位的起点：唯一短引实际从句段码点 0 开始，不接受 1。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/startCp", "value": 1}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].startCp 与句段内唯一短引的码点位置不一致（应为 0，声明为 1）"]
+    },
+    {
+      "case": "sample_observed_evidence_end_inclusive",
+      "description": "只增加把末字符索引当终点的 27：28 码点短引的半开终点必须为 28。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/endCp", "value": 27}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].endCp 与句段内唯一短引的码点位置不一致（应为 28，声明为 27）"]
+    },
+    {
+      "case": "sample_observed_evidence_start_beyond_segment",
+      "description": "只增加合法非负整数 29：不能把超过 28 码点句段的起点当作唯一短引位置。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/startCp", "value": 29}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].startCp 与句段内唯一短引的码点位置不一致（应为 0，声明为 29）"]
+    },
+    {
+      "case": "sample_observed_evidence_end_beyond_segment",
+      "description": "只增加合法正整数 29：不能把越过句段末尾的终点作为正确回执断言。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/endCp", "value": 29}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].endCp 与句段内唯一短引的码点位置不一致（应为 28，声明为 29）"]
+    },
+    {
+      "case": "sample_observed_evidence_start_huge_mismatch",
+      "description": "只增加类型与下界合法的超大整数起点：不新增任意上限，而与实际唯一位置比较。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/startCp", "value": 10000000000000000000000000000000000000000}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].startCp 与句段内唯一短引的码点位置不一致（应为 0，声明为 10000000000000000000000000000000000000000）"]
+    },
+    {
+      "case": "sample_observed_evidence_end_huge_mismatch",
+      "description": "只增加类型与下界合法的超大整数终点：不自动截断、修正或改写输入。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/endCp", "value": 10000000000000000000000000000000000000000}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].endCp 与句段内唯一短引的码点位置不一致（应为 28，声明为 10000000000000000000000000000000000000000）"]
+    },
+    {
+      "case": "sample_observed_evidence_start_middle_location",
+      "description": "只给 good 中间实际 observed 指标增加错误起点 1：准确报告指标序号 6。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/6/evidence/0/startCp", "value": 1}
+      ],
+      "expectedErrors": ["expected.criteria[6].evidence[0].startCp 与句段内唯一短引的码点位置不一致（应为 0，声明为 1）"]
+    },
+    {
+      "case": "sample_observed_evidence_end_last_location",
+      "description": "只给 good 末条实际 observed 指标增加错误终点 29：实际半开终点为 30，准确报告指标序号 10。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/10/evidence/0/endCp", "value": 29}
+      ],
+      "expectedErrors": ["expected.criteria[10].evidence[0].endCp 与句段内唯一短引的码点位置不一致（应为 30，声明为 29）"]
+    },
+    {
+      "case": "sample_observed_evidence_count_first",
+      "description": "只替换 good 指标 0 的证据数组为 4 条不同来源、各自唯一定位的引用：超过回执最多三条边界，不新增语义评分或去重政策。",
+      "mutations": [
+        {
+          "target": "samples/c01-good.json",
+          "op": "set",
+          "path": "/expected/criteria/0/evidence",
+          "value": [
+            {
+              "utteranceId": "answer-01",
+              "segmentId": "s1",
+              "quote": "王经理，耽误您几分钟。"
+            },
+            {
+              "utteranceId": "answer-01",
+              "segmentId": "s2",
+              "quote": "这次试用交付预计晚两天，影响主要是您原定周四的验收安排。"
+            },
+            {
+              "utteranceId": "answer-01",
+              "segmentId": "s3",
+              "quote": "如果您周五前需要可用环境，我们可以先把核心流程联调完，完整试用顺延到下周。"
+            },
+            {
+              "utteranceId": "answer-02",
+              "segmentId": "s1",
+              "quote": "我先确认一下：您这边周五要的是核心流程可试，还是完整试用验收？"
+            }
+          ]
+        }
+      ],
+      "expectedErrors": [
+        "expected.criteria[0].evidence 在 observed 状态下最多允许 3 条证据（当前 4 条）"
+      ]
+    },
+    {
+      "case": "sample_observed_evidence_count_middle",
+      "description": "只替换 good 指标 6 的证据数组为 5 条不同来源、各自唯一定位的引用：超过回执最多三条边界，不新增语义评分或去重政策。",
+      "mutations": [
+        {
+          "target": "samples/c01-good.json",
+          "op": "set",
+          "path": "/expected/criteria/6/evidence",
+          "value": [
+            {
+              "utteranceId": "answer-01",
+              "segmentId": "s1",
+              "quote": "王经理，耽误您几分钟。"
+            },
+            {
+              "utteranceId": "answer-01",
+              "segmentId": "s2",
+              "quote": "这次试用交付预计晚两天，影响主要是您原定周四的验收安排。"
+            },
+            {
+              "utteranceId": "answer-01",
+              "segmentId": "s3",
+              "quote": "如果您周五前需要可用环境，我们可以先把核心流程联调完，完整试用顺延到下周。"
+            },
+            {
+              "utteranceId": "answer-02",
+              "segmentId": "s1",
+              "quote": "我先确认一下：您这边周五要的是核心流程可试，还是完整试用验收？"
+            },
+            {
+              "utteranceId": "answer-02",
+              "segmentId": "s2",
+              "quote": "如果是核心流程，我们两天内可以给出可试版本；完整验收我按原范围排，但要到下周。"
+            }
+          ]
+        }
+      ],
+      "expectedErrors": [
+        "expected.criteria[6].evidence 在 observed 状态下最多允许 3 条证据（当前 5 条）"
+      ]
+    },
+    {
+      "case": "sample_observed_evidence_count_last",
+      "description": "只替换 good 指标 10 的证据数组为 4 条不同来源、各自唯一定位的引用：超过回执最多三条边界，不新增语义评分或去重政策。",
+      "mutations": [
+        {
+          "target": "samples/c01-good.json",
+          "op": "set",
+          "path": "/expected/criteria/10/evidence",
+          "value": [
+            {
+              "utteranceId": "answer-01",
+              "segmentId": "s1",
+              "quote": "王经理，耽误您几分钟。"
+            },
+            {
+              "utteranceId": "answer-01",
+              "segmentId": "s2",
+              "quote": "这次试用交付预计晚两天，影响主要是您原定周四的验收安排。"
+            },
+            {
+              "utteranceId": "answer-01",
+              "segmentId": "s3",
+              "quote": "如果您周五前需要可用环境，我们可以先把核心流程联调完，完整试用顺延到下周。"
+            },
+            {
+              "utteranceId": "answer-02",
+              "segmentId": "s1",
+              "quote": "我先确认一下：您这边周五要的是核心流程可试，还是完整试用验收？"
+            }
+          ]
+        }
+      ],
+      "expectedErrors": [
+        "expected.criteria[10].evidence 在 observed 状态下最多允许 3 条证据（当前 4 条）"
+      ]
+    },
+    {
+      "case": "sample_resolvable_segment_id_four_digits",
+      "description": "同步将 good 首条指标的真实句段与引用改名为 s1234：来源仍可解析，但不符合共用 SegmentId 格式。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/snapshot/turns/0/studentAnswer/segments/1/segmentId", "value": "s1234"},
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/segmentId", "value": "s1234"}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 不符合共用 SegmentId 格式，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_resolvable_segment_id_uppercase",
+      "description": "同步将 good 中间实际 observed 指标的真实句段与引用改名为 S1：保持来源、短引和评分不变，只验证大小写格式。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/snapshot/turns/4/studentAnswer/segments/1/segmentId", "value": "S1"},
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/6/evidence/0/segmentId", "value": "S1"}
+      ],
+      "expectedErrors": ["expected.criteria[6].evidence[0].segmentId 不符合共用 SegmentId 格式，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_resolvable_segment_id_hyphen",
+      "description": "同步将 good 末条实际 observed 指标的真实句段与引用改名为 s-1：来源存在不代表格式合法，不新增编号连续规则。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/snapshot/turns/4/studentAnswer/segments/0/segmentId", "value": "s-1"},
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/10/evidence/0/segmentId", "value": "s-1"}
+      ],
+      "expectedErrors": ["expected.criteria[10].evidence[0].segmentId 不符合共用 SegmentId 格式，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_resolvable_segment_id_fullwidth_digit",
+      "description": "同步将 good 首条指标的真实句段与引用改名为 s１：非 ASCII 数字不能绕过共用格式，不自动规范化或修改输入。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/snapshot/turns/0/studentAnswer/segments/1/segmentId", "value": "s１"},
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/0/evidence/0/segmentId", "value": "s１"}
+      ],
+      "expectedErrors": ["expected.criteria[0].evidence[0].segmentId 不符合共用 SegmentId 格式，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_resolvable_segment_id_leading_space",
+      "description": "同步将 good 中间实际 observed 指标的真实句段与引用改名为前导空格的 s1：来源仍可解析，不自动 trim。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/snapshot/turns/4/studentAnswer/segments/1/segmentId", "value": " s1"},
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/6/evidence/0/segmentId", "value": " s1"}
+      ],
+      "expectedErrors": ["expected.criteria[6].evidence[0].segmentId 不符合共用 SegmentId 格式，无法核验预期评分结论"]
+    },
+    {
+      "case": "sample_resolvable_segment_id_trailing_space",
+      "description": "同步将 good 末条实际 observed 指标的真实句段与引用改名为尾随空格的 s1：只补共用格式门，不改变未知来源诊断或候选拒收。",
+      "mutations": [
+        {"target": "samples/c01-good.json", "op": "set", "path": "/snapshot/turns/4/studentAnswer/segments/0/segmentId", "value": "s1 "},
+        {"target": "samples/c01-good.json", "op": "set", "path": "/expected/criteria/10/evidence/0/segmentId", "value": "s1 "}
+      ],
+      "expectedErrors": ["expected.criteria[10].evidence[0].segmentId 不符合共用 SegmentId 格式，无法核验预期评分结论"]
+    }
+  ]
+}

@@ -1,0 +1,289 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "sample-01",
+  "kind": "primary",
+  "snapshotId": "3c8f5a71-9e2b-4c6d-8f0a-1b2c3d4e5f60",
+  "scenarioStableKey": "c01",
+  "judge": {
+    "provider": "mock",
+    "modelId": "mock-judge-a-v1",
+    "temperature": 0.2
+  },
+  "issuedCriteria": [
+    "D1.1",
+    "D1.2",
+    "D2.2",
+    "D3.1",
+    "D3.2",
+    "D4.2",
+    "D4.3",
+    "D5.1",
+    "D6.1",
+    "D6.2",
+    "D6.3"
+  ],
+  "criteria": [
+    {
+      "code": "D1.1",
+      "status": "observed",
+      "level": 5,
+      "evidence": [
+        {
+          "utteranceId": "answer-01",
+          "segmentId": "s2",
+          "quote": "这次试用交付预计晚两天，影响主要是您原定周四的验收安排。"
+        }
+      ],
+      "finding": "你先把结论和关键限制说清楚，再展开影响范围。",
+      "action": "继续保持结论先行；可以把「不能承诺的部分」也放进第一句。",
+      "example": "示范：这次交付晚两天，影响您周四的验收；我能承诺的是周五核心流程可试。"
+    },
+    {
+      "code": "D1.2",
+      "status": "observed",
+      "level": 4,
+      "evidence": [
+        {
+          "utteranceId": "answer-04",
+          "segmentId": "s3",
+          "quote": "两个方案我倾向A，因为它让您周五就能验证主流程；如果您更看重一次验收通过，我按B执行。"
+        }
+      ],
+      "finding": "你说明了两个方案各自的影响路径，因果关系清楚。",
+      "action": "可以再补一句「为什么倾向 A」，把取舍依据讲透。",
+      "example": "示范：我倾向 A，因为您周五就能验证主流程，风险也更集中。"
+    },
+    {
+      "code": "D2.2",
+      "status": "observed",
+      "level": 3,
+      "evidence": [
+        {
+          "utteranceId": "answer-03",
+          "segmentId": "s1",
+          "quote": "收到，您这边的硬截止是周五要核心流程可试，完整试用可以延后两天。"
+        }
+      ],
+      "finding": "你确认了主要约束（周五核心流程可试），但还没有追问到可核对的边界。",
+      "action": "再问一句验收标准由谁定、以什么为准。",
+      "example": "示范：我们以什么作为「核心流程可试」的验收标准？您看用这三条够吗？"
+    },
+    {
+      "code": "D3.1",
+      "status": "observed",
+      "level": 5,
+      "evidence": [
+        {
+          "utteranceId": "answer-03",
+          "segmentId": "s2",
+          "quote": "在承诺之前我需要核对联调进度，周五给核心流程我有把握，但我不敢把没验证完的功能说成已完成。"
+        }
+      ],
+      "finding": "你准确使用了「晚两天」「周五核心流程」这些关键事实，并区分了有把握与不敢承诺的部分。",
+      "action": "保持这种区分；需要核对的部分给出核对时间。",
+      "example": "示范：联调进度我今晚核对，明天上午10点前给您确认数。"
+    },
+    {
+      "code": "D3.2",
+      "status": "not_observed",
+      "notObservedReason": "no_opportunity",
+      "note": "本次会话未出现 probe.options.evidence 这一提问机会，因此弃权。"
+    },
+    {
+      "code": "D4.2",
+      "status": "observed",
+      "level": 3,
+      "evidence": [
+        {
+          "utteranceId": "answer-04",
+          "segmentId": "s1",
+          "quote": "有两个方案：方案A周五先开放核心流程试用，完整验收延到下周三；方案B整体延后两天，周五一次交付完整版本。"
+        }
+      ],
+      "finding": "你给了两个方案和对应时间，属于有依据的初步对比。",
+      "action": "把收益、成本并列出来，让对方能直接比较。",
+      "example": "示范：A 的成本是验收分两次，收益是周五可试；B 的成本是晚两天，收益是一次验收通过。"
+    },
+    {
+      "code": "D4.3",
+      "status": "observed",
+      "level": 4,
+      "evidence": [
+        {
+          "utteranceId": "answer-05",
+          "segmentId": "s2",
+          "quote": "周四16点前我发出验收时间表和风险清单，您当天18点前回复确认试用范围。"
+        }
+      ],
+      "finding": "你给出了有时间点的执行步骤，并包含对方需要回复的动作。",
+      "action": "给每一步加一个可检查的完成标志。",
+      "example": "示范：周四16点前发出时间表；以您回复确认作为这一步完成的标志。"
+    },
+    {
+      "code": "D5.1",
+      "status": "observed",
+      "level": 5,
+      "evidence": [
+        {
+          "utteranceId": "answer-02",
+          "segmentId": "s2",
+          "quote": "如果是核心流程，我们两天内可以给出可试版本；完整验收我按原范围排，但要到下周。"
+        }
+      ],
+      "finding": "你复述了对方关心的时间点，并围绕它调整了交付安排。",
+      "action": "继续保持；可以在复述后确认自己理解是否正确。",
+      "example": "示范：您的意思是周五必须先能试用，完整验收可以延后，我理解对吗？"
+    },
+    {
+      "code": "D6.1",
+      "status": "observed",
+      "level": 4,
+      "evidence": [
+        {
+          "utteranceId": "answer-05",
+          "segmentId": "s3",
+          "quote": "如果周五核心流程没达到可试标准，我会在周四12点前升级并说明原因，不拖到最后一刻。"
+        }
+      ],
+      "finding": "你说明了风险与触发时点，并承诺升级。",
+      "action": "把触发后的具体补救动作也写出来。",
+      "example": "示范：如果周四12点联调未达标，我先开放只读环境，并申请延后验收。"
+    },
+    {
+      "code": "D6.2",
+      "status": "observed",
+      "level": 5,
+      "evidence": [
+        {
+          "utteranceId": "answer-04",
+          "segmentId": "s2",
+          "quote": "我会在周四16点前给出验收时间表，并把风险清单发给您。"
+        }
+      ],
+      "finding": "你明确了谁在何时交付什么。",
+      "action": "把无法承诺的部分也一并说明，避免误解。",
+      "example": "示范：验收时间表我周四16点前给；合同调整我需要回去确认后回复。"
+    },
+    {
+      "code": "D6.3",
+      "status": "observed",
+      "level": 4,
+      "evidence": [
+        {
+          "utteranceId": "answer-05",
+          "segmentId": "s1",
+          "quote": "可以，约定每周三、周五17点各同步一次进展，有阻塞当天就说。"
+        }
+      ],
+      "finding": "你约定了沟通节奏和当天升级的条件。",
+      "action": "补一个超时未回复的升级路径。",
+      "example": "示范：若17点前我没有更新，您可以直接升级到我的主管。"
+    }
+  ],
+  "rejected": [
+    {
+      "code": "D9.9",
+      "status": "observed",
+      "level": 4,
+      "rejection": {
+        "reason": "unknown_criterion",
+        "detail": "应用清单中不存在 D9.9。"
+      }
+    },
+    {
+      "code": "D4.2",
+      "status": "observed",
+      "level": 7,
+      "evidence": [
+        {
+          "utteranceId": "answer-04",
+          "segmentId": "s1",
+          "quote": "有两个方案：方案A周五先开放核心流程试用，完整验收延到下周三。"
+        }
+      ],
+      "rejection": {
+        "reason": "invalid_level",
+        "detail": "等级必须是 1–5 的整数。"
+      }
+    },
+    {
+      "code": "D6.2",
+      "status": "observed",
+      "level": 5,
+      "evidence": [
+        {
+          "utteranceId": "role-05",
+          "segmentId": "s1",
+          "quote": "请最后确认谁在什么时间向我交付哪些可验证的材料"
+        }
+      ],
+      "rejection": {
+        "reason": "role_utterance_quoted",
+        "detail": "证据指向角色话轮，不是学生已确认作答。"
+      }
+    },
+    {
+      "code": "D1.1",
+      "status": "observed",
+      "level": 5,
+      "evidence": [
+        {
+          "utteranceId": "answer-99",
+          "segmentId": "s1",
+          "quote": "这次试用交付预计晚两天。"
+        }
+      ],
+      "rejection": {
+        "reason": "evidence_not_in_snapshot",
+        "detail": "utteranceId 不在本次提交快照内（跨快照引用）。"
+      }
+    },
+    {
+      "code": "D2.2",
+      "status": "observed",
+      "level": 5,
+      "evidence": [
+        {
+          "utteranceId": "answer-02",
+          "segmentId": "s1",
+          "quote": "周五之前必须完成核心流程"
+        }
+      ],
+      "rejection": {
+        "reason": "quote_not_in_segment",
+        "detail": "句段 s1 能解析到，但短引「周五之前必须完成核心流程」在该句段内一次都没出现（错引），服务端不自动模糊纠正。"
+      }
+    },
+    {
+      "code": "D4.3",
+      "status": "observed",
+      "level": 4,
+      "evidence": [
+        {
+          "utteranceId": "answer-05",
+          "segmentId": "s2",
+          "quote": "点"
+        }
+      ],
+      "rejection": {
+        "reason": "quote_not_unique",
+        "detail": "短引在句段 s2 内出现多次，无法唯一匹配。"
+      }
+    },
+    {
+      "code": "D3.2",
+      "status": "observed",
+      "level": 3,
+      "rejection": {
+        "reason": "missing_evidence",
+        "detail": "observed 必须带至少一条句段内唯一匹配的证据短引。"
+      }
+    }
+  ],
+  "usage": {
+    "inputTokens": 8420,
+    "outputTokens": 1960,
+    "latencyMs": 21400
+  },
+  "requestKey": "c01-snapshot-3c8f5a71-sample-01"
+}

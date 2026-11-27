@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "save-json",
+  "description": "同源本机 UI 只能请求系统保存对话框；路径由用户选择，不开放任意文件系统访问。",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["http://127.0.0.1:*", "http://localhost:*"]
+  },
+  "permissions": ["allow-save-json-file"]
+}

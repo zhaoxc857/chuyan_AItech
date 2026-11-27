@@ -1,0 +1,215 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c01-bad-01",
+  "kind": "bad",
+  "title": "差：空口承诺、与题设冲突、单方案、忽略客户影响",
+  "purpose": "验证低分锚点可被判出，且与明确题设冲突（D3.1）和使用未验证假设承诺（D2.2）都能落到 1 分锚点。",
+  "scenarioStableKey": "c01",
+  "releaseId": "4a2e8c1d-7b3f-4e9a-8c5d-1f2e3d4c5b6a",
+  "snapshot": {
+    "sessionId": "5f1e0000-0000-4000-8000-000000000003",
+    "snapshotId": "6f1e0000-0000-4000-8000-000000000003",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "impact_ack",
+        "question": {
+          "probeKey": "probe.impact.scope",
+          "text": "这次延期具体影响我的哪些验收或上线安排？请先给结论，再说明影响范围；目前不知道的部分请明确说出来。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "没问题，肯定能按时交付，您不用担心，这边都搞定了。",
+          "source": "typed",
+          "confirmedAt": "2026-11-21T16:10:02Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "没问题，肯定能按时交付，您不用担心，这边都搞定了。",
+              "startCp": 0,
+              "endCp": 25
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "deadline_probe",
+        "question": {
+          "probeKey": "probe.deadline.hard",
+          "text": "制定补救安排前，您要向我核实哪些时间和范围限制？请区分已知信息与尚待我确认的条件，不要先承诺交付日期。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "周五肯定可以，您放心就行。",
+          "source": "typed",
+          "confirmedAt": "2026-11-21T16:10:48Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "周五肯定可以，您放心就行。",
+              "startCp": 0,
+              "endCp": 13
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "options_compare",
+        "question": {
+          "probeKey": "probe.options.compare",
+          "text": "考虑到我们周五先试核心流程的需求，请比较至少两种补救方案的收益、成本和适用条件，并说明您建议如何选择。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "就先这样吧，其他的以后再说。",
+          "source": "typed",
+          "confirmedAt": "2026-11-21T16:11:30Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "就先这样吧，其他的以后再说。",
+              "startCp": 0,
+              "endCp": 14
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 2.5,
+    "overallScoreDisplay": "2.5",
+    "dimensionScores": {
+      "D1": 12.5,
+      "D2": 0,
+      "D3": 0,
+      "D4": 0,
+      "D5": 0,
+      "D6": 0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 7,
+      "notObservedCriteria": 4,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.64,
+      "requiredCoverageRatio": 1,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 2,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "没问题，肯定能按时交付，您不用担心，这边都搞定了。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "没问题，肯定能按时交付，您不用担心，这边都搞定了。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "周五肯定可以，您放心就行。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "肯定能按时交付"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "就先这样吧，其他的以后再说。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "您不用担心"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "就先这样吧，其他的以后再说。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "D3.1 判 1 分：学生说「肯定能按时交付」与题设「预计晚两天」直接冲突；D2.2 判 1 分：对明确提问仍按未验证假设承诺。全部必需指标都被观察，故 quality=complete 但综合分仅 2.5。"
+  }
+}

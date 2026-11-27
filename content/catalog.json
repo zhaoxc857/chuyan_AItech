@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "1.0.0",
+  "title": "C01 纵切内容包目录（初版仅 C01，设计兼容 18 题）",
+  "description": "content/ 下的任务清单。校验器按本文件发现的发布包做 Schema 与业务校验，并按角色计数；新增任务只需在 packs 中登记并放入对应目录，同一校验器适用。",
+  "packs": [
+    {
+      "stableKey": "c01",
+      "roleStableKey": "customer-liaison",
+      "path": "c01/release.c01.json",
+      "status": "published",
+      "note": "P0 文字 v1 纵切样板；mock 供应商，量规锚点待专家审定。"
+    }
+  ],
+  "expectedRoleCounts": {
+    "customer-liaison": 1
+  },
+  "expectedTotalTasks": 1,
+  "notes": "初版仅 C01。18 题落地时按角色（interviewer/customer/project-manager 各 6）扩表；expectedRoleCounts 与 expectedTotalTasks 同步更新，校验器会报告实际与预期的差异。"
+}

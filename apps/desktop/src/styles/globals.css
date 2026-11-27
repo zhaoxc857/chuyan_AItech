@@ -1,0 +1,595 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   墨与纸（Ink & Paper）· 设计令牌落地
+   基准：design.md §1–§7（上位文档 .local/design-foundation.md）
+   --------------------------------------------------------------------------
+   两层结构：
+   1) 运行时语义层 `--cs-*`：随 `<html data-theme>` 切换，是唯一事实来源。
+   2) Tailwind 主题层：`@theme inline` 承接随主题变化的颜色 / 阴影，
+      `@theme` 承接静态的字体 / 字号 / 字重 / 行高 / 间距 / 圆角 / 布局尺寸 / 断点。
+   组件样式不得硬编码任何色值 / 间距 / 圆角（design.md §7.4-7）。
+   深色主题的两处声明（`[data-theme="dark"]` 与 prefers-color-scheme）取值必须
+   完全一致，scripts/check-contrast.mjs 会逐条断言 parity，防止漂移。
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. 运行时语义层 · 浅色（默认）
+   -------------------------------------------------------------------------- */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* 背景 */
+  --cs-canvas: #EDF0F6;
+  --cs-surface: #FFFFFF;
+  --cs-sunken: #E3E9F2;
+  --cs-raised: #FFFFFF;
+  --cs-scrim: rgb(19 26 38 / 44%);
+
+  /* 文字 */
+  --cs-text-primary: #131A26;
+  --cs-text-secondary: #4B586D;
+  --cs-text-tertiary: #606876;
+  --cs-disabled-text: #606876;
+  --cs-disabled-bg: #E3E9F2;
+
+  /* 边框 */
+  --cs-border-subtle: #DCE2EC;
+  --cs-border-strong: #68748A;
+  /* 控件 hover 边框（design.md §4.4「边框加深至」的取值，单独成令牌以避免硬编码） */
+  --cs-border-strong-hover: #5F6B80;
+
+  /* 主色 · 砚蓝 */
+  --cs-primary: #2C4E92;
+  --cs-primary-hover: #35589E;
+  --cs-primary-active: #22406F;
+  --cs-primary-tint: #E8EEF9;
+  --cs-primary-tint-strong: #D8E3F6;
+  --cs-primary-on-tint: #1E3A6E;
+  --cs-on-primary: #FFFFFF;
+
+  /* 辅助色 · 青瓷 */
+  --cs-accent: #0B6E6D;
+  --cs-accent-hover: #0C7C7B;
+  --cs-accent-active: #08595A;
+  --cs-accent-tint: #E2F1F0;
+  --cs-accent-on-tint: #075857;
+  --cs-on-accent: #FFFFFF;
+
+  /* 语义色 */
+  --cs-success: #17714A;
+  --cs-success-tint: #E3F3EA;
+  --cs-success-on-tint: #0F5334;
+  --cs-warning: #8A5A00;
+  --cs-warning-tint: #FBF0DC;
+  --cs-warning-on-tint: #6B4600;
+  --cs-danger: #B3261E;
+  --cs-danger-hover: #C42B22;
+  --cs-danger-active: #93201A;
+  --cs-danger-tint: #FBE9E7;
+  --cs-danger-on-tint: #8C1D18;
+  --cs-info: #1F5FA8;
+  --cs-info-tint: #E6F0FA;
+  --cs-info-on-tint: #17497E;
+
+  /* 证据高亮 */
+  --cs-evidence-bg: #FDF3D7;
+  --cs-evidence-text: #5A4108;
+  --cs-evidence-mark: #A87C21;
+  --cs-evidence-tag-bg: #5A4108;
+  --cs-evidence-tag-text: #FFFFFF;
+
+  /* 焦点 / 图表 */
+  --cs-focus: #2C4E92;
+  --cs-chart-1: #2C4E92;
+  --cs-chart-2: #0B6E6D;
+  --cs-chart-3: #B0531F;
+  --cs-chart-4: #6A4C93;
+  --cs-chart-grid: #E3E9F2;
+  --cs-chart-axis-text: #4B586D;
+
+  /* 阴影 */
+  --cs-shadow-xs: 0 1px 2px rgb(19 26 38 / 6%);
+  --cs-shadow-sm: 0 1px 3px rgb(19 26 38 / 8%), 0 1px 2px rgb(19 26 38 / 4%);
+  --cs-shadow-md: 0 4px 12px rgb(19 26 38 / 10%), 0 1px 3px rgb(19 26 38 / 6%);
+  --cs-shadow-lg: 0 16px 40px rgb(19 26 38 / 16%), 0 2px 8px rgb(19 26 38 / 8%);
+}
+
+/* --------------------------------------------------------------------------
+   2. 运行时语义层 · 深色（显式选择）
+   -------------------------------------------------------------------------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --cs-canvas: #0E1420;
+  --cs-surface: #161E2C;
+  --cs-sunken: #0A1018;
+  --cs-raised: #1C2637;
+  --cs-scrim: rgb(4 7 12 / 62%);
+
+  --cs-text-primary: #E8EDF5;
+  --cs-text-secondary: #A8B6CB;
+  --cs-text-tertiary: #7E8DA3;
+  --cs-disabled-text: #7E8DA3;
+  --cs-disabled-bg: #0A1018;
+
+  --cs-border-subtle: #273245;
+  --cs-border-strong: #61748F;
+  --cs-border-strong-hover: #6E819E;
+
+  --cs-primary: #7FA0E8;
+  --cs-primary-hover: #93B0EE;
+  --cs-primary-active: #6B8FDF;
+  --cs-primary-tint: #1B2946;
+  --cs-primary-tint-strong: #243459;
+  --cs-primary-on-tint: #C3D3F5;
+  --cs-on-primary: #0E1420;
+
+  --cs-accent: #4FB3B1;
+  --cs-accent-hover: #63C2C0;
+  --cs-accent-active: #3B9C9A;
+  --cs-accent-tint: #10302F;
+  --cs-accent-on-tint: #A5DCDA;
+  --cs-on-accent: #06181A;
+
+  --cs-success: #4FBF8B;
+  --cs-success-tint: #10291F;
+  --cs-success-on-tint: #9BDCB9;
+  --cs-warning: #E0A94A;
+  --cs-warning-tint: #2B2210;
+  --cs-warning-on-tint: #F0CE93;
+  --cs-danger: #F0837C;
+  --cs-danger-hover: #F4978F;
+  --cs-danger-active: #D96A63;
+  --cs-danger-tint: #2E1715;
+  --cs-danger-on-tint: #F6B3AC;
+  --cs-info: #7FB2EE;
+  --cs-info-tint: #152438;
+  --cs-info-on-tint: #B9D4F7;
+
+  --cs-evidence-bg: #3A2E12;
+  --cs-evidence-text: #F2D9A0;
+  --cs-evidence-mark: #A07930;
+  --cs-evidence-tag-bg: #F2D9A0;
+  --cs-evidence-tag-text: #221A08;
+
+  --cs-focus: #8FB0F0;
+  --cs-chart-1: #7FA0E8;
+  --cs-chart-2: #4FB3B1;
+  --cs-chart-3: #E39A5F;
+  --cs-chart-4: #B39DDB;
+  --cs-chart-grid: #273245;
+  --cs-chart-axis-text: #A8B6CB;
+
+  --cs-shadow-xs: 0 1px 2px rgb(0 0 0 / 40%);
+  --cs-shadow-sm: 0 1px 3px rgb(0 0 0 / 45%), 0 1px 2px rgb(0 0 0 / 30%);
+  --cs-shadow-md: 0 4px 12px rgb(0 0 0 / 50%), 0 1px 3px rgb(0 0 0 / 35%);
+  --cs-shadow-lg: 0 16px 40px rgb(0 0 0 / 60%), 0 2px 8px rgb(0 0 0 / 40%);
+}
+
+/* --------------------------------------------------------------------------
+   3. 运行时语义层 · 深色（未显式选择时跟随系统）
+      与上一块取值一一对应；scripts/check-contrast.mjs 断言两者零分歧。
+   -------------------------------------------------------------------------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) {
+    color-scheme: dark;
+
+    --cs-canvas: #0E1420;
+    --cs-surface: #161E2C;
+    --cs-sunken: #0A1018;
+    --cs-raised: #1C2637;
+    --cs-scrim: rgb(4 7 12 / 62%);
+
+    --cs-text-primary: #E8EDF5;
+    --cs-text-secondary: #A8B6CB;
+    --cs-text-tertiary: #7E8DA3;
+    --cs-disabled-text: #7E8DA3;
+    --cs-disabled-bg: #0A1018;
+
+    --cs-border-subtle: #273245;
+    --cs-border-strong: #61748F;
+    --cs-border-strong-hover: #6E819E;
+
+    --cs-primary: #7FA0E8;
+    --cs-primary-hover: #93B0EE;
+    --cs-primary-active: #6B8FDF;
+    --cs-primary-tint: #1B2946;
+    --cs-primary-tint-strong: #243459;
+    --cs-primary-on-tint: #C3D3F5;
+    --cs-on-primary: #0E1420;
+
+    --cs-accent: #4FB3B1;
+    --cs-accent-hover: #63C2C0;
+    --cs-accent-active: #3B9C9A;
+    --cs-accent-tint: #10302F;
+    --cs-accent-on-tint: #A5DCDA;
+    --cs-on-accent: #06181A;
+
+    --cs-success: #4FBF8B;
+    --cs-success-tint: #10291F;
+    --cs-success-on-tint: #9BDCB9;
+    --cs-warning: #E0A94A;
+    --cs-warning-tint: #2B2210;
+    --cs-warning-on-tint: #F0CE93;
+    --cs-danger: #F0837C;
+    --cs-danger-hover: #F4978F;
+    --cs-danger-active: #D96A63;
+    --cs-danger-tint: #2E1715;
+    --cs-danger-on-tint: #F6B3AC;
+    --cs-info: #7FB2EE;
+    --cs-info-tint: #152438;
+    --cs-info-on-tint: #B9D4F7;
+
+    --cs-evidence-bg: #3A2E12;
+    --cs-evidence-text: #F2D9A0;
+    --cs-evidence-mark: #A07930;
+    --cs-evidence-tag-bg: #F2D9A0;
+    --cs-evidence-tag-text: #221A08;
+
+    --cs-focus: #8FB0F0;
+    --cs-chart-1: #7FA0E8;
+    --cs-chart-2: #4FB3B1;
+    --cs-chart-3: #E39A5F;
+    --cs-chart-4: #B39DDB;
+    --cs-chart-grid: #273245;
+    --cs-chart-axis-text: #A8B6CB;
+
+    --cs-shadow-xs: 0 1px 2px rgb(0 0 0 / 40%);
+    --cs-shadow-sm: 0 1px 3px rgb(0 0 0 / 45%), 0 1px 2px rgb(0 0 0 / 30%);
+    --cs-shadow-md: 0 4px 12px rgb(0 0 0 / 50%), 0 1px 3px rgb(0 0 0 / 35%);
+    --cs-shadow-lg: 0 16px 40px rgb(0 0 0 / 60%), 0 2px 8px rgb(0 0 0 / 40%);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   4. 静态令牌（不随主题变化）
+   -------------------------------------------------------------------------- */
+:root {
+  --cs-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei",
+    "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif;
+  --cs-font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", "Cascadia Mono",
+    "Consolas", "Liberation Mono", "Menlo", "Noto Sans Mono CJK SC", monospace;
+
+  --cs-sp-1: 4px;
+  --cs-sp-2: 8px;
+  --cs-sp-3: 12px;
+  --cs-sp-4: 16px;
+  --cs-sp-5: 20px;
+  --cs-sp-6: 24px;
+  --cs-sp-7: 32px;
+  --cs-sp-8: 40px;
+  --cs-sp-section: 48px;
+  --cs-sp-page-top: 24px;
+
+  --cs-radius-sm: 4px;
+  --cs-radius-md: 8px;
+  --cs-radius-lg: 12px;
+  --cs-radius-xl: 16px;
+  --cs-radius-full: 9999px;
+
+  --cs-content-max: 1120px;
+  --cs-content-max-narrow: 640px;
+  --cs-content-max-wide: 1280px;
+  --cs-content-max-answer: 760px;
+  --cs-rail-width: 248px;
+  --cs-rail-width-compact: 64px;
+  --cs-header-height: 72px;
+}
+
+/* --------------------------------------------------------------------------
+   5. Tailwind 主题层 · 随主题变化（颜色 / 阴影）→ @theme inline
+   -------------------------------------------------------------------------- */
+@theme inline {
+  /* 背景 */
+  --color-canvas: var(--cs-canvas);
+  --color-surface: var(--cs-surface);
+  --color-sunken: var(--cs-sunken);
+  --color-raised: var(--cs-raised);
+  --color-scrim: var(--cs-scrim);
+
+  /* 文字 */
+  --color-ink: var(--cs-text-primary);
+  --color-ink-soft: var(--cs-text-secondary);
+  --color-ink-faint: var(--cs-text-tertiary);
+  --color-disabled: var(--cs-disabled-text);
+  --color-disabled-bg: var(--cs-disabled-bg);
+
+  /* 边框 */
+  --color-line: var(--cs-border-subtle);
+  --color-line-strong: var(--cs-border-strong);
+  --color-line-strong-hover: var(--cs-border-strong-hover);
+
+  /* 主色 */
+  --color-primary: var(--cs-primary);
+  --color-primary-hover: var(--cs-primary-hover);
+  --color-primary-active: var(--cs-primary-active);
+  --color-primary-tint: var(--cs-primary-tint);
+  --color-primary-tint-strong: var(--cs-primary-tint-strong);
+  --color-primary-on-tint: var(--cs-primary-on-tint);
+  --color-on-primary: var(--cs-on-primary);
+
+  /* 辅助色 */
+  --color-accent: var(--cs-accent);
+  --color-accent-hover: var(--cs-accent-hover);
+  --color-accent-active: var(--cs-accent-active);
+  --color-accent-tint: var(--cs-accent-tint);
+  --color-accent-on-tint: var(--cs-accent-on-tint);
+  --color-on-accent: var(--cs-on-accent);
+
+  /* 语义色 */
+  --color-success: var(--cs-success);
+  --color-success-tint: var(--cs-success-tint);
+  --color-success-on-tint: var(--cs-success-on-tint);
+  --color-warning: var(--cs-warning);
+  --color-warning-tint: var(--cs-warning-tint);
+  --color-warning-on-tint: var(--cs-warning-on-tint);
+  --color-danger: var(--cs-danger);
+  --color-danger-hover: var(--cs-danger-hover);
+  --color-danger-active: var(--cs-danger-active);
+  --color-danger-tint: var(--cs-danger-tint);
+  --color-danger-on-tint: var(--cs-danger-on-tint);
+  --color-info: var(--cs-info);
+  --color-info-tint: var(--cs-info-tint);
+  --color-info-on-tint: var(--cs-info-on-tint);
+
+  /* 证据 */
+  --color-evidence-bg: var(--cs-evidence-bg);
+  --color-evidence-text: var(--cs-evidence-text);
+  --color-evidence-mark: var(--cs-evidence-mark);
+  --color-evidence-tag-bg: var(--cs-evidence-tag-bg);
+  --color-evidence-tag-text: var(--cs-evidence-tag-text);
+
+  /* 焦点 / 图表 */
+  --color-focus: var(--cs-focus);
+  --color-chart-1: var(--cs-chart-1);
+  --color-chart-2: var(--cs-chart-2);
+  --color-chart-3: var(--cs-chart-3);
+  --color-chart-4: var(--cs-chart-4);
+  --color-chart-grid: var(--cs-chart-grid);
+  --color-chart-axis: var(--cs-chart-axis-text);
+
+  /* 阴影（有意覆盖 Tailwind 默认 shadow-sm/md/lg 语义，见 design.md §7.4-4） */
+  --shadow-xs: var(--cs-shadow-xs);
+  --shadow-sm: var(--cs-shadow-sm);
+  --shadow-md: var(--cs-shadow-md);
+  --shadow-lg: var(--cs-shadow-lg);
+}
+
+/* --------------------------------------------------------------------------
+   6. Tailwind 主题层 · 静态（字体 / 字号 / 字重 / 行高 / 间距 / 圆角 / 布局 / 断点）
+   -------------------------------------------------------------------------- */
+@theme {
+  --font-sans: var(--cs-font-sans);
+  --font-mono: var(--cs-font-mono);
+
+  /* 字号（v4 组合语法：--text-* / --text-*--line-height / --text-*--font-weight） */
+  --text-display: 32px;
+  --text-display--line-height: 39px;
+  --text-display--font-weight: 600;
+  --text-h1: 24px;
+  --text-h1--line-height: 31px;
+  --text-h1--font-weight: 600;
+  --text-h2: 20px;
+  --text-h2--line-height: 27px;
+  --text-h2--font-weight: 600;
+  --text-h3: 18px;
+  --text-h3--line-height: 25px;
+  --text-h3--font-weight: 600;
+  --text-body: 15px;
+  --text-body--line-height: 26px;
+  --text-body--font-weight: 400;
+  --text-help: 13px;
+  --text-help--line-height: 21px;
+  --text-help--font-weight: 400;
+  --text-micro: 12px;
+  --text-micro--line-height: 18px;
+  --text-micro--font-weight: 500;
+
+  /* 字重（700 仅品牌字标与报告综合分） */
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* 间距：4px 基座 + 8px 主导 */
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+  --spacing-5: 20px;
+  --spacing-6: 24px;
+  --spacing-7: 32px;
+  --spacing-8: 40px;
+  --spacing-section: 48px;
+  --spacing-page-top: 24px;
+
+  /* 圆角 */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+
+  /* 布局尺寸 */
+  --spacing-content: 1120px;
+  --spacing-content-narrow: 640px;
+  --spacing-content-wide: 1280px;
+  --spacing-content-answer: 760px;
+  --spacing-rail: 248px;
+  --spacing-rail-compact: 64px;
+  --spacing-header: 72px;
+
+  /* 断点：wide / standard 用 Tailwind 默认 xl(1280) / lg(1024) 反向表达 */
+  --breakpoint-compact: 860px;
+  --breakpoint-narrow: 860px;
+}
+
+/* --------------------------------------------------------------------------
+   7. 基础层
+   -------------------------------------------------------------------------- */
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    accent-color: var(--cs-primary);
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--cs-canvas);
+    color: var(--cs-text-primary);
+    font-family: var(--cs-font-sans);
+    font-size: 15px;
+    line-height: 26px;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* 焦点环统一：2px + offset 2px（design.md §6.1） */
+  :focus-visible {
+    outline: 2px solid var(--cs-focus);
+    outline-offset: 2px;
+  }
+
+  /* 表单控件 focus 时额外让边框变主色（design.md §6.1） */
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    border-color: var(--cs-primary);
+  }
+
+  h1, h2, h3, h4 {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background-color: var(--cs-primary-tint-strong);
+    color: var(--cs-primary-on-tint);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   8. 组件级原子样式（无法用工具类表达的少数规则）
+   -------------------------------------------------------------------------- */
+@layer components {
+  /* 行内证据高亮：四通道之三（背景 / 文字色 / 2px 下划线），
+     第四通道「证据」pill 由 ::after 渲染（design.md §1.7） */
+  .evidence-mark {
+    background-color: var(--cs-evidence-bg);
+    color: var(--cs-evidence-text);
+    text-decoration: underline;
+    text-decoration-color: var(--cs-evidence-mark);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 2px;
+    border-radius: 2px;
+    padding: 0 1px;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .evidence-mark::after {
+    content: "证据";
+    display: inline-block;
+    margin-inline-start: 4px;
+    padding: 0 4px;
+    border-radius: var(--cs-radius-full);
+    background-color: var(--cs-evidence-tag-bg);
+    color: var(--cs-evidence-tag-text);
+    font-family: var(--cs-font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    vertical-align: 1px;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* 证据引文块：左侧 3px 实色条（design.md §1.7 / §4.9） */
+  .evidence-quote {
+    background-color: var(--cs-evidence-bg);
+    border-inline-start: 3px solid var(--cs-evidence-mark);
+    border-radius: var(--cs-radius-md);
+    padding: var(--cs-sp-3);
+    color: var(--cs-evidence-text);
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  /* 骨架屏 shimmer（reduced-motion 下降为静态，见下方 media query） */
+  .cs-skeleton {
+    background-image: linear-gradient(
+      90deg,
+      var(--cs-sunken) 0%,
+      var(--cs-canvas) 50%,
+      var(--cs-sunken) 100%
+    );
+    background-size: 200% 100%;
+    animation: cs-shimmer 1.4s linear infinite;
+  }
+
+  /* 加载指示器：圆环 + 一段高亮弧，currentColor 继承按钮文字色 */
+  .cs-spinner {
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: var(--cs-radius-full);
+    animation: cs-spin 0.8s linear infinite;
+  }
+
+  @keyframes cs-shimmer {
+    from {
+      background-position: -200% 0;
+    }
+    to {
+      background-position: 200% 0;
+    }
+  }
+
+  @keyframes cs-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* 表格数值列：等宽 + tabular-nums（design.md §4.7） */
+  .cs-numeric {
+    font-family: var(--cs-font-mono);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  /* 桌面端原生滚动条跟随主题 */
+  * {
+    scrollbar-color: var(--cs-border-strong) transparent;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   9. reduced-motion 整体降级（design.md §6.6）
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .cs-skeleton {
+    background-image: none;
+    background-color: var(--cs-sunken);
+    opacity: 0.7;
+    animation: none;
+  }
+
+  .cs-spinner {
+    animation-duration: 1.2s;
+  }
+
+  .cs-dialog-scrim {
+    backdrop-filter: none;
+  }
+}

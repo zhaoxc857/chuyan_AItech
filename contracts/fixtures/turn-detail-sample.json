@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "1.0.0",
+  "turnId": "8c7d6e5f-4a3b-4c2d-8e9f-0a1b2c3d4e5f",
+  "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+  "ordinal": 5,
+  "state": "COMPLETE",
+  "modality": "text",
+  "roleMode": "model",
+  "phaseCode": "next_update",
+  "question": {
+    "probeKey": "probe.update.cadence",
+    "text": "请最后确认谁在什么时间向我交付哪些可验证的材料、下次何时同步，以及遇到什么风险或超时后由谁升级处理；不能承诺的部分如何核实？",
+    "source": "model"
+  },
+  "utterances": [
+    {
+      "utteranceId": "role-05",
+      "role": "role",
+      "text": "请最后确认谁在什么时间向我交付哪些可验证的材料、下次何时同步，以及遇到什么风险或超时后由谁升级处理；不能承诺的部分如何核实？",
+      "source": "role_model",
+      "createdAt": "2026-11-21T15:49:40Z"
+    },
+    {
+      "utteranceId": "answer-05",
+      "role": "student",
+      "text": "可以，约定每周三、周五17点各同步一次进展，有阻塞当天就说。周四16点前我发出验收时间表和风险清单，您当天18点前回复确认试用范围。如果周五核心流程没达到可试标准，我会在周四12点前升级并说明原因，不拖到最后一刻。",
+      "source": "typed",
+      "confirmed": true,
+      "confirmedAt": "2026-11-21T15:50:02Z",
+      "createdAt": "2026-11-21T15:49:55Z",
+      "segments": [
+        {
+          "segmentId": "s1",
+          "text": "可以，约定每周三、周五17点各同步一次进展，有阻塞当天就说。",
+          "startCp": 0,
+          "endCp": 30
+        },
+        {
+          "segmentId": "s2",
+          "text": "周四16点前我发出验收时间表和风险清单，您当天18点前回复确认试用范围。",
+          "startCp": 30,
+          "endCp": 66
+        },
+        {
+          "segmentId": "s3",
+          "text": "如果周五核心流程没达到可试标准，我会在周四12点前升级并说明原因，不拖到最后一刻。",
+          "startCp": 66,
+          "endCp": 107
+        }
+      ]
+    }
+  ],
+  "asrDraft": null,
+  "failure": null,
+  "allowedActions": ["view_status", "submit", "abandon", "delete_session"],
+  "revision": 11,
+  "statusUrl": "/api/v1/sessions/d3779f2d-9388-4d00-a874-aa419578ea0a/turns/8c7d6e5f-4a3b-4c2d-8e9f-0a1b2c3d4e5f",
+  "createdAt": "2026-11-21T15:49:40Z",
+  "updatedAt": "2026-11-21T15:50:02Z"
+}

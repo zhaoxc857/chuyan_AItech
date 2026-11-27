@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>项目计划与进展</title><meta name="description" content="AI 职业情境模拟与能力诊断平台项目计划书，含当前阶段、后续里程碑与验收标准，2026年11月25日编制。">
+<style>
+:root {
+  --canvas:#edf2f7; --paper:#ffffff; --ink:#192d46;
+  --muted:#53677e; --accent:#176a70; --line:#d8e2ed;
+  --soft:#f1f7fa; --focus:#157b88;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:30px}
+body{margin:0;background:var(--canvas);color:var(--ink);font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif;font-size:15px;line-height:1.9}
+a{color:var(--accent);text-underline-offset:4px}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
+.skip{position:fixed;top:-80px;left:20px;z-index:9;background:white;padding:8px 16px}
+.skip:focus{top:12px}
+.layout{max-width:1390px;margin:0 auto;display:grid;grid-template-columns:242px minmax(0,1fr);gap:36px;padding:36px 28px 72px}
+.sidebar{position:sticky;top:28px;align-self:start;max-height:calc(100vh - 56px);overflow-y:auto;padding:8px 4px 24px}
+.project-name{font-weight:700;font-size:17px;line-height:1.65;margin:0 12px 18px}
+.nav-caption{color:var(--muted);font-size:13px;padding:8px 12px;border-top:2px solid var(--ink);margin-top:10px}
+.sidebar nav{display:flex;flex-direction:column;gap:3px}
+.sidebar nav a{font-size:13px;line-height:1.55;text-decoration:none;padding:9px 12px;color:var(--muted);border-left:3px solid transparent}
+.sidebar nav a:hover{background:#e2ebf3;color:var(--ink)}
+.sidebar nav a[aria-current="location"]{color:var(--ink);font-weight:700;background:white;border-color:var(--accent)}
+.sidebar-note{font-size:12px;color:var(--muted);margin:20px 12px 0;line-height:1.85}
+.document{min-width:0;background:var(--paper);padding:58px 58px 46px;border-top:8px solid var(--ink)}
+.cover{padding-bottom:28px;margin-bottom:28px;border-bottom:1px solid var(--line)}
+.cover-top{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--muted);font-size:13px;margin-bottom:26px}
+button{border:1px solid var(--line);background:white;color:var(--ink);font:inherit;font-size:13px;cursor:pointer;padding:7px 13px;border-radius:5px}
+button:hover{border-color:var(--accent);background:var(--soft)}
+.cover h1{font-family:"STZhongsong","Noto Serif SC","Songti SC","SimSun",serif;font-size:clamp(30px,3vw,42px);line-height:1.4;letter-spacing:.01em;font-weight:700;margin:0 0 18px}
+.cover .subtitle{font-size:17px;line-height:1.75;margin:0;color:var(--muted)}
+.cover .purpose{font-size:13px;color:var(--muted);margin:16px 0 0}
+.content>p,.content>ul,.content>ol{max-width:74ch}
+.content h2{font-size:24px;font-weight:700;margin:56px 0 23px;padding-bottom:12px;border-bottom:2px solid var(--line);line-height:1.5;scroll-margin-top:30px}
+.content h3{font-size:18px;margin:30px 0 14px;line-height:1.65}
+.content p{margin:0 0 16px}
+.content strong{font-weight:700}
+.content li{padding-left:4px;margin:8px 0}
+.content ul,.content ol{padding-left:23px}
+.content blockquote{margin:24px 0;padding:21px 25px;border-left:4px solid var(--accent);background:var(--soft);font-size:15px;line-height:1.95}
+.content blockquote p:last-child{margin-bottom:0}
+.content hr{border:0;border-top:1px solid var(--line);margin:30px 0}
+.table-wrap{width:100%;overflow-x:auto;margin:23px 0 25px;border:1px solid var(--line);border-radius:5px}
+table{border-collapse:collapse;width:100%;min-width:660px;font-size:13px;line-height:1.9;text-align:left;table-layout:fixed}
+th,td{padding:13px 15px;vertical-align:top;overflow-wrap:anywhere}
+th{background:var(--ink);color:white;font-weight:500;border-right:1px solid #53677e}
+th:last-child{border-right:0}
+td{border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+td:last-child{border-right:0}
+tr:last-child td{border-bottom:0}
+tr:nth-child(even) td{background:#f8fafc}
+td:first-child{font-weight:600}
+th:first-child,td:first-child{width:19%}
+.source-ref{color:var(--accent)}
+code{font-family:Consolas,"Microsoft YaHei",monospace;font-size:.9em;background:var(--soft);padding:2px 5px;border-radius:3px;overflow-wrap:anywhere}
+.footer{margin-top:50px;padding-top:20px;border-top:2px solid var(--ink);font-size:12px;color:var(--muted);line-height:1.85}
+.mobile-toc{display:none}
+@media(min-width:1180px){.document{padding-left:64px;padding-right:64px}}
+@media(max-width:1000px){.layout{grid-template-columns:205px minmax(0,1fr);gap:20px;padding:22px 18px 50px}.document{padding:36px 28px}.sidebar nav a{font-size:12px;padding:9px}.project-name{font-size:15px}}
+@media(max-width:760px){
+  html{scroll-padding-top:18px}
+  .layout{display:block;padding:12px 10px 35px}
+  .sidebar{display:none}
+  .document{padding:27px 20px;border-top-width:6px}
+  .cover-top{font-size:12px;margin-bottom:24px;align-items:flex-start}
+  .cover h1{font-size:29px}.cover .subtitle{font-size:16px}
+  .content h2{font-size:21px;margin-top:42px}.content h3{font-size:17px}
+  .content blockquote{padding:17px 17px;font-size:14px}
+  .content{font-size:14px}
+  .mobile-toc{display:block;margin:24px 0;border:1px solid var(--line);border-radius:5px;background:var(--soft)}
+  .mobile-toc summary{padding:12px 16px;cursor:pointer;font-weight:600}
+  .mobile-toc nav{display:flex;flex-direction:column;padding:0 16px 16px;gap:9px}
+  .mobile-toc a{text-decoration:none;font-size:13px}
+  .table-wrap{margin-left:0;margin-right:0}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@page{size:A4;margin:18mm 16mm}
+@media print{
+  body{background:white;font-size:10pt;line-height:1.7;color:#102338}
+  .layout{display:block;max-width:none;padding:0;margin:0}
+  .sidebar,.skip,.mobile-toc,.print-button{display:none!important}
+  .document{border:0;padding:0}
+  .cover{margin-bottom:20px;padding-bottom:20px}
+  .cover-top{margin-bottom:20px;font-size:9pt}
+  .cover h1{font-size:25pt;line-height:1.45}
+  .cover .subtitle{font-size:13pt}
+  .content>p,.content>ul,.content>ol{max-width:none}
+  .content h2{margin:25px 0 14px;font-size:15pt;break-after:avoid}
+  .content h3{margin:18px 0 10px;font-size:12pt;break-after:avoid}
+  .content p{margin-bottom:10px;orphans:3;widows:3}
+  .content li{margin:5px 0}
+  .content blockquote{padding:12px 14px;margin:15px 0;font-size:10pt;break-inside:avoid}
+  .table-wrap{overflow:visible;border-radius:0;margin:15px 0}
+  table{min-width:0;font-size:9pt;line-height:1.65}
+  th,td{padding:8px 9px}th{background:#e9eff5;color:#102338;border-color:#cad6e2}
+  thead{display:table-header-group}tr{break-inside:avoid}
+  .footer{margin-top:25px}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style></head>
+<body><a class="skip" href="#document">跳到计划书正文</a>
+<div class="layout">
+<aside class="sidebar" aria-label="计划书目录">
+<p class="project-name">职业情境模拟<br>与能力诊断平台</p>
+<div class="nav-caption">项目计划书目录</div><nav><a href="#一项目概述">一、项目概述</a><a href="#二总体目标与结题交付">二、总体目标与结题交付</a><a href="#三目前做到哪个阶段">三、目前做到哪个阶段</a><a href="#四后续建设方案">四、后续建设方案</a><a href="#五阶段计划与里程碑">五、阶段计划与里程碑</a><a href="#六下一轮两周迭代">六、下一轮两周迭代</a><a href="#七组织分工与协作机制">七、组织分工与协作机制</a><a href="#八研究与验收方案">八、研究与验收方案</a><a href="#九资源费用与主要风险">九、资源、费用与主要风险</a><a href="#十阶段性成果与汇报口径">十、阶段性成果与汇报口径</a><a href="#附编制依据与核查边界">附：编制依据与核查边界</a></nav>
+<p class="sidebar-note">现状与计划分别说明。测试数字引用已有记录；新增 BYOK 与内容管线仍需统一验收。源码引用可在 Markdown 版打开。</p>
+</aside>
+<main class="document" id="document" tabindex="-1">
+<header class="cover"><div class="cover-top"><span>阶段进展与实施计划<br>2026 年 11 月 25 日</span><button class="print-button" type="button">打印 / 保存为 PDF</button></div>
+<h1>AI 职业情境模拟<br>与能力诊断平台</h1>
+<p class="subtitle">项目计划书与阶段进展报告</p><p class="purpose">说明已完成什么、目前处于何阶段，以及如何推进到结题。</p></header>
+<details class="mobile-toc"><summary>查看章节目录</summary><nav aria-label="移动端章节目录"><a href="#一项目概述">一、项目概述</a><a href="#二总体目标与结题交付">二、总体目标与结题交付</a><a href="#三目前做到哪个阶段">三、目前做到哪个阶段</a><a href="#四后续建设方案">四、后续建设方案</a><a href="#五阶段计划与里程碑">五、阶段计划与里程碑</a><a href="#六下一轮两周迭代">六、下一轮两周迭代</a><a href="#七组织分工与协作机制">七、组织分工与协作机制</a><a href="#八研究与验收方案">八、研究与验收方案</a><a href="#九资源费用与主要风险">九、资源、费用与主要风险</a><a href="#十阶段性成果与汇报口径">十、阶段性成果与汇报口径</a><a href="#附编制依据与核查边界">附：编制依据与核查边界</a></nav></details>
+<article class="content"><p><strong>编制日期：2026 年 11 月 25 日</strong><br />
+<strong>项目周期：2026 年 10 月—2027 年 4 月</strong><br />
+<strong>现状基线：源码仍标识 v0.1.1，已有文字稳定化记录，另有尚未纳入该记录的 BYOK 与内容管线增量；后续日期和版本为建议计划，待按实际结题日及团队资源确认。</strong></p>
+<blockquote>
+<p><strong>当前阶段结论：项目已形成“单任务、文字通道、模拟模型”的端到端原型，完成过一轮关键源码稳定化及自动化回归；另已实现 BYOK 配置、安全凭据管理和独立连接测试代码，但尚未将真实模型接入训练与评分。目前处于文字原型稳定化收尾、模型接入基础已搭建而业务链待打通的阶段，尚不能认定完整平台、正式试点或实证研究已经完成。</strong></p>
+</blockquote>
+<hr />
+<h2 id="一项目概述">一、项目概述</h2>
+<h3 id="11-建设背景与定位">1.1 建设背景与定位</h3>
+<p>项目面向在校大学生的实习、求职及初入职场准备，围绕面试表达、客户沟通和项目协作提供低试错成本、可重复的职业情境训练。学生不是单纯与模型自由聊天，而是在明确目标和约束下完成任务，随后查看与自己作答对应的证据、改进建议，再进行针对性复练。</p>
+<p>项目拟形成“<strong>情境任务—文字/语音作答—结构化诊断—证据反馈—复练与成长对比</strong>”的闭环。平台定位为训练与教学辅助工具，不用于招聘筛选、心理诊断、人员排名或自动高风险考核。</p>
+<h3 id="12-建设原则">1.2 建设原则</h3>
+<ul>
+<li>**任务先于聊天：**任务有角色、目标、追问路径和结束条件。</li>
+<li>**证据先于结论：**诊断可回到学生原话；未观察到的行为不直接记为零分。</li>
+<li>**工程与研究分别验收：**软件能运行，不代表量表有效或训练已经产生效果。</li>
+<li>**先做可信样板，再规模扩展：**保留现有架构，先完善 C01，再验证多任务管线，最后形成完整题库。</li>
+<li>**模型接入采用 BYOK：**用户自备供应商账户及 API Key，开发者不提供共享密钥或调用额度。这是已确定的产品边界，不代表相关接入功能已完成。</li>
+</ul>
+<h2 id="二总体目标与结题交付">二、总体目标与结题交付</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>工作方向</th>
+<th>立项或交付目标</th>
+<th>最终应提供的证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>情境任务库</td>
+<td>面试官、客户、项目经理 3 类角色，每类 6 题，共 18 题</td>
+<td>逐题任务说明、角色卡、追问路径、评分映射、专家审核与发布版本</td>
+</tr>
+<tr>
+<td>能力评价</td>
+<td>6–8 个维度，每维 3–5 条行为指标；当前以 6 维×3 指标骨架推进</td>
+<td>完整锚点、修订记录、适用范围、内容审核和测量结果</td>
+</tr>
+<tr>
+<td>软件系统</td>
+<td>注册登录、任务选择、文字/语音作答、评分报告、历史记录，形成可用闭环</td>
+<td>冻结版本、可复现安装/运行说明、完整流程和异常恢复验收</td>
+</tr>
+<tr>
+<td>反馈与成长</td>
+<td>可追溯证据、可执行建议、个人历史与同口径对比</td>
+<td>报告与导出一致性、证据定位、可比性规则、复练路径</td>
+</tr>
+<tr>
+<td>评分质量</td>
+<td>立项要求 Cronbach’s α≥0.70、AI 对专家 ICC≥0.70</td>
+<td>适当测量结构、独立保留样本、盲评数据及可复算分析</td>
+</tr>
+<tr>
+<td>干预研究</td>
+<td>有效被试至少 60 人，每组至少 30 人，完成 4 周训练和前后测</td>
+<td>获准研究方案、招募与同意记录、数据字典、分析结果及偏离记录</td>
+</tr>
+<tr>
+<td>成果材料</td>
+<td>设计开发总结、软件著作权 1 项、论文 1 篇（投稿或录用）、调研报告 1 份、演示视频 1 个</td>
+<td>实际文档及提交/受理/投稿/录用等对应状态凭据</td>
+</tr>
+</tbody>
+</table></div>
+<p>**研究指标说明：**立项中 p&lt;0.05、效应量 d≥0.5 是待检验的目标，不是开发团队可以保证的结果。未达标时必须如实解释，不以调整样本或事后更换指标制造达标结论。α 的适用性须先经专家确认，不将不同能力维度混在一起计算以凑指标。</p>
+<p>**交付形态说明：**原立项提出 Web 原型；当前实现为 Next.js/React 界面与 Tauri Windows 桌面壳，配套本机后端。应向指导方确认桌面承载形式是否满足原立项要求，不能将桌面包等同于已经部署的公共 Web 服务。</p>
+<h2 id="三目前做到哪个阶段">三、目前做到哪个阶段</h2>
+<h3 id="31-阶段判断">3.1 阶段判断</h3>
+<p>按 2026 年 10 月为第 1 月计算，当前日历上处于<strong>第 2 月末</strong>。实际工程进度已从方案与环境搭建推进到<strong>单任务文字原型及稳定化</strong>，具备原计划中期文字版本的部分能力；但任务量、真实模型、专家审核和研究证据尚未配齐，不能据此宣布整个中期阶段提前完成。</p>
+<p>当前成果可概括为：</p>
+<blockquote>
+<p><strong>从“立项构想”推进到“有源码、有接口、有测试、有单题文字闭环的工程原型”；下一步要把模拟链路变为真实、可信、可交付的训练系统。</strong></p>
+</blockquote>
+<h3 id="32-分模块进度">3.2 分模块进度</h3>
+<p>本表中“已实现”主要指源码与调用路径已存在；“记录通过”指已有验收材料记载；两者都不自动等于当前安装包、真人研究或完整原生交互已经验收。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>模块</th>
+<th>当前可核验进展</th>
+<th>当前状态与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>总体设计与技术架构</td>
+<td>已有架构、领域/API、任务评分、交付研究设计及接口契约</td>
+<td>设计框架已形成；部分历史技术栈和供应商配置表述需与现状、BYOK 决策统一</td>
+</tr>
+<tr>
+<td>前后端与数据基础</td>
+<td>Next.js/React/Tauri 客户端，FastAPI API/Worker、PostgreSQL、迁移、异步作业队列</td>
+<td>工程底座已实现，不需要推倒重做</td>
+</tr>
+<tr>
+<td>账号与任务入口</td>
+<td>注册、登录、访客体验、目录、情境详情、账号设置等页面和接口</td>
+<td>文字训练入口已具备；正式使用仍受同意与数据边界约束</td>
+</tr>
+<tr>
+<td>文字训练闭环</td>
+<td>C01“向客户解释项目延期”：进入任务、文字作答、提交、异步评分、报告、历史</td>
+<td>单题原型已形成；当前模型仍为模拟模式，不等于真实 AI 训练有效</td>
+</tr>
+<tr>
+<td>报告与成长</td>
+<td>证据定位、加权分值、历史/成长对比、JSON 导出及失败恢复已有稳定化实现</td>
+<td>关键源码已完善；完整浏览器练习—报告—下载及原生保存仍待当前版本验收</td>
+</tr>
+<tr>
+<td>隐私与并发一致性</td>
+<td>已补充异步回写围栏、活跃数据库物理清理、经认证 API 事务幂等与版本保护</td>
+<td>已有代码和回归记录；备份恢复、外部供应商副本及完整同意撤回生命周期不在已完成声明内</td>
+</tr>
+<tr>
+<td>任务与量表</td>
+<td>当前仅 1 个 C01 发布包；量表为 6 维×3 指标骨架，C01 绑定其中 11 条；另已有多包加载、按任务隔离校验及合成双包回归代码</td>
+<td>有单题样板和多题管线增量，不是 18 题；机器发布、合成双包均不等于专家审定或跨题等值</td>
+</tr>
+<tr>
+<td>真实模型与 BYOK</td>
+<td>已有账号页配置、保存/替换/删除 Key、Windows 凭据管理，以及 OpenAI 兼容 Chat Completions 独立短文本连接测试代码</td>
+<td>BYOK 基础功能已有实现；真实供应商成功实测未在本次确认；连接测试与训练/评分隔离，Actor/Judge 仍仅 mock，不能写成真实训练全链完成</td>
+</tr>
+<tr>
+<td>语音通道</td>
+<td>设计已有，界面/接口保留扩展位置</td>
+<td>未形成真实录音—转写—确认—评分链路，不计为已交付</td>
+</tr>
+<tr>
+<td>桌面分发</td>
+<td>已有 Tauri、冻结后端及内嵌数据库打包基础和历史演练材料</td>
+<td>当前 v0.1.1 源码未对应重建、验收的新安装包；干净机器、升级和原生交互待验收</td>
+</tr>
+<tr>
+<td>调研、专家与实证</td>
+<td>已有研究方案、分析口径和部分统计工具</td>
+<td>本次核查材料未见足以确认调研交付、专家审定、正式被试研究及信效度达标的凭据；不能断言仓库外从未开展</td>
+</tr>
+<tr>
+<td>版本与成果管理</td>
+<td>Git 已初始化，已有版本清单与 QA 记录</td>
+<td>当前尚无初始提交和远程；未见可核验的软著、论文、调研报告及视频完成凭据</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="33-已有质量证据">3.3 已有质量证据</h3>
+<p>以下数字<strong>引用已有 v0.1.1 稳定化记录，不是本次编写计划书重新执行的测试结果，也不自动覆盖此后的 BYOK 与内容管线增量</strong>；不将定向回归数与完整套件数相加。当前源码还新增了 <code>0004_byok_connections</code> 迁移，旧版本清单的 <code>0003</code> 不能代表最新迁移 head，应在下一轮统一刷新版本与验收基线。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>检查方向</th>
+<th>现有记录</th>
+<th>能说明的范围</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>后端完整回归</td>
+<td>真实临时 PostgreSQL，486 passed、0 skipped、0 failed</td>
+<td>该次源码基线下的后端回归通过，不是生产或研究认证</td>
+</tr>
+<tr>
+<td>接口与内容校验</td>
+<td>契约 38 项、106 个响应示例；内容含 9 组合成样例和 14 条负例</td>
+<td>当前契约和 C01 机器约束有检查，不证明真实评分正确或题库完整</td>
+</tr>
+<tr>
+<td>静态质量与构建</td>
+<td>后端 Ruff/mypy、前端 lint/类型/构建及 130 对主题对比度、Tauri 源码检查通过</td>
+<td>工程质量门已有基础，不替代设备、无障碍、安装升级和原生保存实测</td>
+</tr>
+<tr>
+<td>页面与装配</td>
+<td>空 SQLite 装配 9/9；有静态导航、375px/1280px 菜单检查</td>
+<td>有局部运行证据，未覆盖当前版完整浏览器训练及下载流程</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>总体判断：工程基础已经成立，但当前主要证据来自合成数据和模拟模型。项目最需要补齐的是“真实模型与数据边界、专家审定内容、完整交付验收、实证证据”，而不是继续增加展示性页面。</strong></p>
+<h2 id="四后续建设方案">四、后续建设方案</h2>
+<h3 id="41-先收口文字稳定版">4.1 先收口文字稳定版</h3>
+<ul>
+<li>完成当前源码的完整浏览器链路、报告下载和失败恢复复验；补 Tauri 原生保存的成功、取消、覆盖及不可写目录。</li>
+<li>建立可追溯版本基线，绑定源码、依赖、数据库迁移、契约、内容及验收记录。</li>
+<li>重建冻结后端与桌面安装包，防止新界面与旧后端混装。</li>
+<li>明确数据清除承诺仅覆盖实际已验证范围；未完成的功能保持禁用或清楚标注，不显示假成功。</li>
+</ul>
+<h3 id="42-完成-byok-验收并接入真实文字模型">4.2 完成 BYOK 验收并接入真实文字模型</h3>
+<ul>
+<li>在已实现的账号级配置、凭据管理和独立连接测试基础上，补齐当前版本验收，不将其列为从零开发。</li>
+<li>现有代码采用 Windows 凭据管理器、不提供明文兜底；需实测保存/替换/删除、账号隔离、中断恢复及日志脱敏。用户 Key 不进入聊天、源码、报告或前端明文持久化。</li>
+<li>当前连接测试仅经用户确认后发送合成短文本，保存/启动不调用模型；后续训练调用需另行实现、说明与验收。</li>
+<li>将 BYOK 配置接入真正的 Actor/Judge 业务链；扮演与评审使用独立配置，记录实际模型、提示、参数、内容和评分策略版本。</li>
+<li>在每次真实外发前校验相应同意、撤回和删除状态；明确外发内容及供应商留存边界，不宣称真实调用全程离线。</li>
+<li>覆盖无效 Key、余额/额度不足、限流、超时、取消、供应商不可用和异常输出；重试有上限，不静默切换成假分或开发者付费账户。</li>
+<li>以独立保留样本及人工盲评验证反馈相关性、证据质量和评分一致性；模型接通不等于评分达标。</li>
+</ul>
+<h3 id="43-从单题样板扩展到-18-题">4.3 从单题样板扩展到 18 题</h3>
+<p>先校正并审核 C01 的角色视角、追问、作答机会和量表映射；在已新增的多包加载与隔离校验代码基础上，再增加两道指标组合不同的真实内容任务，验证发布、选题、评分与历史对比，而不是把合成双包回归当作题库交付或直接复制 17 份 C01。</p>
+<p>多任务管线通过后按三类角色分批完成 18 题。每题保留编写、独立复核、两轮专家修订及发布记录。训练题与用于前后测的保留题组区分管理，不能将反复背熟同一道题当作能力提升。</p>
+<h3 id="44-补齐真实语音及研究工具">4.4 补齐真实语音及研究工具</h3>
+<p>语音按“录音—上传—ASR—用户确认/修订转写—进入统一评分—清除临时音频”交付。权限拒绝、设备缺麦、识别失败、断网均能回到文字通道。语速、停顿等只能在验证后作为辅助观察，不直接等同于能力高低，也不与未校准的文字趋势混算。</p>
+<p>同步建设研究假名、时间点/题组、批准导出、盲评包、版本冻结和统计复算链；研究审批、专家邀请和招募准备从现在并行推进，不能等全部软件做完才启动。</p>
+<h2 id="五阶段计划与里程碑">五、阶段计划与里程碑</h2>
+<p>以下是以 2027 年 4 月结题为目标的<strong>建议排期，不是已获批准的工期承诺</strong>。实际截止日记为 D，需优先确认校方日期，并计入寒假、春节、专家及伦理审批档期。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>阶段与建议时间</th>
+<th>核心工作</th>
+<th>可检查交付物</th>
+<th>阶段出口</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A：2026.11.26—12.09</td>
+<td>v0.1.1 文字稳定化收口、版本基线、当前安装包重建及验收准备</td>
+<td>版本清单、完整流程记录、下载/恢复用例、已验证与未验证边界清单</td>
+<td>文字闭环和真实导出可复现；源码与包版本一致；阻塞问题有明确处置</td>
+</tr>
+<tr>
+<td>B：2026.12.10—12.31</td>
+<td>BYOK、真实 Actor/Judge、C01 审核和三题闭环</td>
+<td>用户凭据配置、真实调用回执、故障恢复、多包发布回归、首批专家意见</td>
+<td>真实作答影响反馈；模型可追溯；用户自备 Key 边界成立；不以 mock 冒充真调用</td>
+</tr>
+<tr>
+<td>C：2027 年 1 月</td>
+<td>分批完成 18 题及专家修订，接通真实语音，补研究导出和盲评工具</td>
+<td>18 题版本与审核台账、语音链路记录、研究数据字典及盲评包</td>
+<td>题库逐题过审；文字降级可用；研究数据可受控取得并追溯</td>
+</tr>
+<tr>
+<td>D：2027 年 2 月</td>
+<td>小样本预试、评分质量检查、统计工具校验、部署恢复验收、研究冻结</td>
+<td>预试报告、量表修订、独立评测结果、冻结版本及研究许可</td>
+<td>预定研究门槛获认可；未通过不得进入正式研究，必要时事前审批调整</td>
+</tr>
+<tr>
+<td>E：2027 年 3 月，按 D 倒排</td>
+<td>前测、4 周训练、后测、独立盲评、数据核验</td>
+<td>招募/同意台账、训练与偏离记录、前后测数据、盲评结果</td>
+<td>按预定标准核验有效样本和缺失；至少在 D−2 周完成干预及后测</td>
+</tr>
+<tr>
+<td>F：2027 年 4 月截止前</td>
+<td>统计分析与复核、论文/软著/调研/视频及结题归档</td>
+<td>可复算结果、总结报告、成果状态凭据、操作指南、演示材料</td>
+<td>软件、内容评分、干预证据、成果材料分别给出结论，不笼统宣布全通过</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="关键路径与时间底线">关键路径与时间底线</h3>
+<p><strong>获准研究方案与招募准备 → 任务/量表审定 → 真实模型及独立质量评测 → 预试与版本冻结 → 前测 → 四周干预 → 后测/盲评 → 分析与结题。</strong></p>
+<ul>
+<li>**D−9 周前：**确认研究许可、专家安排、BYOK 使用条件、招募渠道和数据处理边界。</li>
+<li>**D−7 周前：**完成预试并冻结研究版本、测量题组和统计方案。</li>
+<li>**D−6 周前：**完成前测并开始四周训练。</li>
+<li>**D−2 周前：**完成训练与后测，至少留两周分析、复核和整理材料；盲评工作量大时应更早启动。</li>
+<li>若实际截止日、审批或资源不支持上述窗口，应提前向指导方申请范围/时间调整，不在最后把模拟评分、未审题库或仅文字版包装为原计划全量交付。</li>
+</ul>
+<h2 id="六下一轮两周迭代">六、下一轮两周迭代</h2>
+<p>**建议窗口：2026 年 11 月 26 日—12 月 9 日。**本轮不以新增页面数量为目标，优先交付一份“可复现、可说明边界”的当前版本。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>优先级</th>
+<th>具体任务</th>
+<th>主要工作线</th>
+<th>验收方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P0</td>
+<td>核对范围、实际结题日、桌面/Web 交付形式及 BYOK 使用条件</td>
+<td>项目统筹</td>
+<td>一页经团队/指导方确认的范围与验收清单</td>
+</tr>
+<tr>
+<td>P0</td>
+<td>建立源码、依赖、迁移、内容、契约和验收的版本基线</td>
+<td>后端/数据与前端/交付</td>
+<td>从受控环境重现相同版本；资料不含 Key、个人材料和运行数据</td>
+</tr>
+<tr>
+<td>P0</td>
+<td>完整练习、评分、重试、证据定位、报告/历史下载及原生保存</td>
+<td>前端/体验与后端/数据</td>
+<td>合成测试账号实走；核对下载文件、失败状态与原始作答一致</td>
+</tr>
+<tr>
+<td>P0</td>
+<td>重建当前后端与桌面包，验证安装、启动及异常退出恢复</td>
+<td>后端/交付与前端/体验</td>
+<td>记录安装包标识、哈希、运行环境和问题，不复用旧包通过结论</td>
+</tr>
+<tr>
+<td>P0</td>
+<td>审核 C01 内容与量表，明确专家两轮评审流程</td>
+<td>内容/量表</td>
+<td>C01 修改清单、复核记录和后续审核日程；未签署不记为审定</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>验收已有 BYOK 配置/凭据/连接测试，设计接入训练和评分的独立配置</td>
+<td>后端/AI 与项目统筹</td>
+<td>配置生命周期、隔离与中断恢复记录及接入方案；不要求将真实 Key 发到聊天或提交仓库</td>
+</tr>
+<tr>
+<td>并行</td>
+<td>启动专家联系、研究许可、招募与调研资料盘点</td>
+<td>调研/实证</td>
+<td>审批待办、专家/招募时间表、已完成材料的证据清单</td>
+</tr>
+</tbody>
+</table></div>
+<p>若人力不足，先保证 P0 与审批/专家准备；不把真实模型、完整题库和语音全部挤进这一轮。</p>
+<h2 id="七组织分工与协作机制">七、组织分工与协作机制</h2>
+<p>沿用原立项职责，按五条工作线推进，具体负责人由团队内部确认；本文不复制个人联系方式。</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>工作线</th>
+<th>主要责任</th>
+<th>主要产出与依赖</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>项目统筹与交付</td>
+<td>范围、优先级、进度、审批协调、成果归档</td>
+<td>里程碑台账、风险清单、结题材料；确保交付形式与立项一致</td>
+</tr>
+<tr>
+<td>内容与评价量表</td>
+<td>角色卡、18 题脚本、行为锚点、专家审核、评分误判复核</td>
+<td>审定内容版本、保留评测集、专家修订记录；与研究共同定测量口径</td>
+</tr>
+<tr>
+<td>后端、模型与数据</td>
+<td>API/Worker、BYOK、安全凭据、真实适配器、数据生命周期及研究导出</td>
+<td>可追溯调用与评分、可靠作业、删除/恢复、数据字典和导出工具</td>
+</tr>
+<tr>
+<td>前端、语音与体验</td>
+<td>训练界面、录音确认、证据报告、历史/成长、下载、桌面交付</td>
+<td>完整可用流程及设备/无障碍/原生交互验收；不在前端计算权威分数</td>
+</tr>
+<tr>
+<td>调研与实证</td>
+<td>需求调研、竞品、研究许可、招募、施测、盲评和分析</td>
+<td>调研报告、研究协议、可复算结果；不得将开发样例混作正式研究样本</td>
+</tr>
+</tbody>
+</table></div>
+<p>采用<strong>两周一个迭代</strong>：开始时确认目标和验收门，结束时以可运行版本与证据演示，而非只报代码量。每周更新完成项、待验证项、阻塞项和依赖；研究冻结后修改模型、量表或任务需登记影响及审批，不静默混入正式数据。</p>
+<h2 id="八研究与验收方案">八、研究与验收方案</h2>
+<h3 id="81-系统验收">8.1 系统验收</h3>
+<ul>
+<li>使用合成账号完成账号/访客、选题、文字/语音、报告、历史、导出、退出和删除。</li>
+<li>覆盖断网、刷新、模型失败、额度不足、重复提交、任务取消、删除竞态及恢复。</li>
+<li>核对报告、历史/成长、导出三处的分数、证据、时间和版本一致。</li>
+<li>在目标 Windows 环境检查干净安装、普通权限、中文用户路径、端口冲突、异常退出、升级/备份恢复、键盘/读屏及原生保存；未测项目单列。</li>
+<li>任何对外试点前明确外发同意、供应商处理条件、删除责任和备份边界。</li>
+</ul>
+<h3 id="82-内容与评分验收">8.2 内容与评分验收</h3>
+<ul>
+<li>18 题逐题检查角色立场、追问可达性、指标作答机会和结束条件；专家两轮修改留痕。</li>
+<li>量表明确反映式或形成式结构及适当可靠性指标；不因软件输出了六维分数就认定结构有效。</li>
+<li>独立保留样本由至少两名评定者先盲评；对照冻结 AI 报告，按预定 ICC 口径复算，并报告区间、覆盖率、弃权及失效样本。</li>
+<li>研究期间固定模型、提示、参数、内容和量表版本；BYOK 不意味着允许每名参与者任意选模型后直接合并比较。</li>
+</ul>
+<h3 id="83-实证与成果验收">8.3 实证与成果验收</h3>
+<ul>
+<li>许可与知情同意完成后开展研究，平台使用、文本外发、音频/ASR 和参与研究分别说明。</li>
+<li>有效 60 人为立项目标下限；可按流失预留计划招募约 72–76 人，但正式数量须经样本量与可行性评估确认。</li>
+<li>采用预定等值前后测，完成四周训练；以盲评专家综合分作为主结局，AI 分作为次要或一致性结局。</li>
+<li>事前确定组间比较、效应量、缺失处理和偏离登记；报告不确定性及不显著结果，不承诺 60 人必然检出效果。</li>
+<li>系统可用、内容/评分质量、干预效果、软著/论文等成果分别验收。软著“提交/受理”不写成“获证”，论文“投稿”不写成“录用”。</li>
+</ul>
+<h2 id="九资源费用与主要风险">九、资源、费用与主要风险</h2>
+<h3 id="91-资源与费用边界">9.1 资源与费用边界</h3>
+<p>现有资源以源码、开发环境、个人设备和测试资产为基础。后续需要专家评审时间、合规研究支持、招募渠道、目标设备及受控研究数据空间。预算按审批台账管理，本文不填未经确认的金额。</p>
+<p>模型调用由用户使用自己的供应商账户及 Key，费用和额度随其账户规则承担；开发者不承诺免费调用、不配置平台共享 Key 兜底。试点与研究仍须事先确认凭据持有人、使用授权、统一模型配置和持续可用性，不能在开训后才发现参与者无法完成接入。专家、招募、设备、存储、签名等支出与模型调用费用分别核算。</p>
+<h3 id="92-风险与应对">9.2 风险与应对</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>风险</th>
+<th>对项目的影响</th>
+<th>应对及关闭标准</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>将 mock 闭环误认为真实 AI 完成</td>
+<td>汇报失真，研究无效</td>
+<td>界面、材料、版本记录明确标注来源；真实调用及独立评分评测分别验收</td>
+</tr>
+<tr>
+<td>BYOK 接入门槛与供应商变化</td>
+<td>用户无法训练、费用不清、模型口径不一</td>
+<td>提供安全配置和故障恢复；研究前确认统一配置、可用性与费用责任</td>
+</tr>
+<tr>
+<td>18 题量产或专家档期延迟</td>
+<td>阻塞测量与研究冻结</td>
+<td>先三题验证管线，再分批审定；专家安排现在启动，不用未审文件数充完成量</td>
+</tr>
+<tr>
+<td>量表/AI 评分质量不足</td>
+<td>无法支持有效诊断和研究结论</td>
+<td>独立样本、盲评、误判分析；不达标则修订或事前批准调整，不以一致的错分宣称可靠</td>
+</tr>
+<tr>
+<td>当前源码与安装包不一致</td>
+<td>演示或实际使用出现旧问题</td>
+<td>统一重建、版本清单与产物哈希；每个包绑定验收，不继承历史包通过数</td>
+</tr>
+<tr>
+<td>数据外发、清除和恢复边界不清</td>
+<td>隐私承诺不能兑现</td>
+<td>外发前检查同意；实测清除与恢复；区分活跃库、下载、备份和供应商副本</td>
+</tr>
+<tr>
+<td>审批、招募、寒假春节及四周干预冲突</td>
+<td>留不出完整研究与分析时间</td>
+<td>以 D 倒排并留缓冲；提前准备渠道和失访预案，必要时事前申请调整</td>
+</tr>
+<tr>
+<td>研发挤占研究和成果准备</td>
+<td>软件可演示但不能结题</td>
+<td>五线并行管理；暂缓 TTS、机构门户、排行榜、自动生成题库及多租户等非关键功能</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="十阶段性成果与汇报口径">十、阶段性成果与汇报口径</h2>
+<h3 id="101-目前可以明确汇报">10.1 目前可以明确汇报</h3>
+<ol type="1">
+<li>已完成项目核心架构、领域/接口、任务评分与研究交付方案的初步设计。</li>
+<li>已建立客户端、后端、数据库、异步评分和契约/内容校验的工程基础。</li>
+<li>已形成 C01 单任务文字训练与证据报告的原型，并完成 v0.1.1 一轮关键源码稳定化和有记录的自动化回归。</li>
+<li>已实现 BYOK 配置、安全凭据管理与独立连接测试代码，并新增多内容包管线基础；这批增量尚需纳入统一版本验收。</li>
+<li>已明确真实模型训练接入、任务扩展、语音、专家审定、实证和成果交付的实施顺序。</li>
+</ol>
+<h3 id="102-目前不能写成已完成">10.2 目前不能写成已完成</h3>
+<p>BYOK 驱动的真实 Actor/Judge 训练与评分、18 题专家审定、真实语音、当前源码对应的完整安装包验收、量表信效度、60 人四周研究以及未见凭据的软著/论文/调研/视频成果，均不能以设计、占位接口、历史记录或测试数量替代完成证明。</p>
+<h3 id="103-可直接用于阶段汇报的一段话">10.3 可直接用于阶段汇报的一段话</h3>
+<blockquote>
+<p>截至 2026 年 11 月 25 日，项目已从方案设计进入原型实现与稳定化阶段，形成了以 C01“向客户解释项目延期”为样板的文字训练、异步评分、证据反馈和历史记录工程链路，并有 v0.1.1 稳定化及自动化验证记录。当前源码又实现了用户自备 Key 的配置、安全凭据管理与独立连接测试，但训练和评分仍使用模拟模型，实际发布内容仍为单题，尚未达到完整题库、真实模型训练、语音及实证验收要求。下一阶段将先统一增量版本和端到端/安装验收，再接通 BYOK 的真实 Actor/Judge 链路并推进任务与量表专家审核，随后补齐语音和研究工具，争取在 2027 年 4 月结题前完成获准的四周实证及成果材料。</p>
+</blockquote>
+<h2 id="附编制依据与核查边界">附：编制依据与核查边界</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>依据</th>
+<th>用途与注意事项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原始立项申请书（本机留存）</td>
+<td>项目周期、18 题、量表、研究与成果承诺；本计划不复制人员身份与联系方式</td>
+</tr>
+<tr>
+<td><span class="source-ref" title="项目内文件：../README.md">README.md</span>、<span class="source-ref" title="项目内文件：../VERSION.md">VERSION.md</span></td>
+<td>当前源码范围、v0.1.1 标识及已知限制</td>
+</tr>
+<tr>
+<td><span class="source-ref" title="项目内文件：../qa/STABILIZATION-v0.1.1.md">v0.1.1 稳定化验收记录</span></td>
+<td>引用既有自动化结果与未验证边界，不把历史数字写成本次实跑</td>
+</tr>
+<tr>
+<td><span class="source-ref" title="项目内文件：project-assessment-2026-11-24.md">项目现状评估</span></td>
+<td>识别长期内容、模型、研究和交付差距；其中已被稳定化修复的问题不照搬为现存缺陷</td>
+</tr>
+<tr>
+<td><span class="source-ref" title="项目内文件：architecture.md">总体架构与范围</span>、<span class="source-ref" title="项目内文件：ai-and-scoring.md">任务与评分设计</span>、<span class="source-ref" title="项目内文件：delivery-and-study.md">交付与研究计划</span></td>
+<td>目标设计与验收约束；历史“尚无业务代码”及 Vue 等表述不用于判定当前实现</td>
+</tr>
+<tr>
+<td><span class="source-ref" title="项目内文件：../research/analysis_plan.md">研究分析口径</span>及当前关键源码/内容包</td>
+<td>研究目标、数据边界与实现定点核对；统计工具存在不等于研究已完成</td>
+</tr>
+<tr>
+<td><span class="source-ref" title="项目内文件：../apps/desktop/src/components/domain/ByokSettings.tsx:172">BYOK 账号组件</span>、<span class="source-ref" title="项目内文件：../services/platform/src/career_sim/api/routes/byok.py:144">配置 API</span>、<span class="source-ref" title="项目内文件：../services/platform/src/career_sim/providers/credentials.py:122">系统凭据</span>、<span class="source-ref" title="项目内文件：../services/platform/src/career_sim/providers/openai_compatible.py:314">独立连接测试</span></td>
+<td>证明已有配置/凭据/测试实现；连接测试单独使用 OpenAI 兼容协议，不等于真实训练和评分已接入</td>
+</tr>
+<tr>
+<td><span class="source-ref" title="项目内文件：../services/platform/src/career_sim/providers/registry.py:40">训练供应商注册表</span>、<span class="source-ref" title="项目内文件：../services/platform/migrations/versions/0004_byok_connections.py">当前新增迁移</span>、<span class="source-ref" title="项目内文件：../content/tools/validate_content.py:927">内容校验管线</span></td>
+<td>确认训练仍 mock，以及旧版本清单之后的迁移、多包增量；需统一刷新基线</td>
+</tr>
+</tbody>
+</table></div>
+<p>**本次核查方法：**阅读立项书、版本/验收记录，定点核对当前源码与内容，并检查 Git 基线。未重新运行完整测试、真实供应商、安装升级或研究流程；未使用真人研究数据，未调用真实模型。仓库外的审核、招募与成果状态须凭对应材料补充确认。</p>
+<p>**本文件性质：**基于当前可核验材料编制的阶段计划与进展报告，不是最终验收证书，也不是学校已批准的范围或预算变更。</p>
+</article>
+<footer class="footer">编制基准：2026 年 11 月 25 日。本阅读版与同名 Markdown 计划书内容一致。<br>仅为阶段计划与进展报告，不是最终验收证书、研究批准或预算变更凭据。</footer>
+</main></div><script>
+const headings = [...document.querySelectorAll('.content h2[id]')];
+const links = [...document.querySelectorAll('.sidebar nav a')];
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (!entry.isIntersecting) return;
+    links.forEach(link => {
+      if (link.hash.slice(1) === entry.target.id || decodeURIComponent(link.hash.slice(1)) === entry.target.id)
+        link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  });
+}, {rootMargin:'-5% 0px -75% 0px'});
+headings.forEach(heading => observer.observe(heading));
+document.querySelector('.print-button').addEventListener('click', () => window.print());
+document.querySelectorAll('.mobile-toc a').forEach(link => link.addEventListener('click', () => {
+  document.querySelector('.mobile-toc').open = false;
+}));
+</script></body></html>

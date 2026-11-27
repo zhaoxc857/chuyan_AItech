@@ -1,0 +1,1 @@
+{"packs": [{"stableKey": "c01", "path": "reference/release.json"}, {"stableKey": "synthetic-target", "path": "target/release.json"}], "expectedRoleCounts": {"customer-liaison": 2}, "expectedTotalTasks": 2}

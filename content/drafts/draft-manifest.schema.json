@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "未发布内容草稿来源清单（不用于生产发布）",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["draftId", "status", "authoredOn", "base", "parts", "notice"],
+  "properties": {
+    "draftId": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "status": { "const": "draft" },
+    "authoredOn": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "base": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["releaseId", "digest", "scenarioVersion", "rubricVersion"],
+      "properties": {
+        "releaseId": { "type": "string", "format": "uuid" },
+        "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "scenarioVersion": { "type": "integer", "minimum": 1 },
+        "rubricVersion": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "parts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "scenario", "rubric", "prompt", "scorerPolicy"],
+      "properties": {
+        "role": { "type": "string", "minLength": 1 },
+        "scenario": { "type": "string", "minLength": 1 },
+        "rubric": { "type": "string", "minLength": 1 },
+        "prompt": { "type": "string", "minLength": 1 },
+        "scorerPolicy": { "type": "string", "minLength": 1 }
+      }
+    },
+    "notice": { "type": "string", "minLength": 1 }
+  }
+}

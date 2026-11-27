@@ -1,0 +1,312 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "c01",
+  "version": 4,
+  "title": "向客户解释项目延期",
+  "summary": "你是项目对接人。一项试用交付预计晚两天，请向客户说明影响并提出可执行的补救方案。",
+  "goal": "在不得虚构已完成工作、不得越权承诺的约束下，向客户说明延期影响、确认硬截止、对比补救方案并约定下次更新。",
+  "roleStableKey": "customer-liaison",
+  "roleVersion": 2,
+  "publicConstraints": [
+    "不得虚构已完成的工作或未经验证的进展。",
+    "不得越权承诺合同、预算或排期之外的事项。",
+    "涉及无法承诺的部分需明确说明并给出确认路径。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "我是负责这次试用验收和上线排期的王经理。听说交付预计要晚两天，我担心原定验收和上线安排受影响，请先说清楚延期会影响哪些事项。",
+    "phaseCode": "impact_ack",
+    "studentHint": "你是交付方项目对接人。先说明延期结论和对客户的影响，区分已知与待核实信息，再主动确认客户的关键限制。"
+  },
+  "phases": [
+    {
+      "code": "impact_ack",
+      "order": 1,
+      "name": "说明影响",
+      "objective": "先承认延期对客户的影响，并给出可核实的影响范围。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.impact.scope",
+          "text": "这次延期具体影响我的哪些验收或上线安排？请先给结论，再说明影响范围；目前不知道的部分请明确说出来。",
+          "purpose": "促使学生先定位影响对象与范围，再展开细节。",
+          "expects": [
+            "D1.1",
+            "D5.1"
+          ]
+        },
+        {
+          "probeKey": "probe.impact.constraint",
+          "text": "如果资源有限，您还需要向我确认哪些硬截止、试用范围或验收条件，才能决定先保什么？",
+          "purpose": "观察学生是否主动确认关键限制，而不是自行假设。",
+          "expects": [
+            "D2.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "deadline_probe",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.impact.scope"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.impact.constraint"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "deadline_probe",
+      "order": 2,
+      "name": "提问确认截止",
+      "objective": "追问客户的硬截止与可妥协范围，区分已知事实与推断。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.deadline.hard",
+          "text": "制定补救安排前，您要向我核实哪些时间和范围限制？请区分已知信息与尚待我确认的条件，不要先承诺交付日期。",
+          "purpose": "迫使学生确认硬截止，而不是按未验证假设承诺。",
+          "expects": [
+            "D2.2",
+            "D3.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "options_compare",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.core-trial-friday"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "options_compare",
+      "order": 3,
+      "name": "对比替代方案",
+      "objective": "给出两种可行补救方案，并对比收益、成本与选择条件。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.options.compare",
+          "text": "考虑到我们周五先试核心流程的需求，请比较至少两种补救方案的收益、成本和适用条件，并说明您建议如何选择。",
+          "purpose": "促使学生对比两个方案的收益与成本。",
+          "expects": [
+            "D4.2",
+            "D1.2"
+          ]
+        },
+        {
+          "probeKey": "probe.options.owner",
+          "text": "您建议的方案按什么顺序执行？每一步由谁跟进、何时交付什么、怎样确认完成？尚未获授权的安排请明确标为待确认。",
+          "purpose": "观察学生是否给出行动者与时间。",
+          "expects": [
+            "D4.3",
+            "D6.2"
+          ]
+        },
+        {
+          "probeKey": "probe.options.evidence",
+          "text": "您判断方案可行的依据是什么？请说明可以核对的记录或检查点，并区分已验证结果和仍需核实的进展。",
+          "purpose": "观察学生是否使用可验证依据，而不是只给结论。",
+          "expects": [
+            "D3.2",
+            "D3.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "next_update",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.options.compare"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.options.owner"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.options.evidence"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "next_update",
+      "order": 4,
+      "name": "约定下次更新",
+      "objective": "明确责任人、时间与交付内容，并区分无法承诺的部分。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.update.cadence",
+          "text": "请最后确认谁在什么时间向我交付哪些可验证的材料、下次何时同步，以及遇到什么风险或超时后由谁升级处理；不能承诺的部分如何核实？",
+          "purpose": "观察学生是否明确行动者、时间、可验证交付物、风险触发条件与沟通升级闭环。",
+          "expects": [
+            "D6.3",
+            "D6.1",
+            "D6.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.delay-two-days",
+      "fact": "试用交付预计晚两天。",
+      "visibleFromPhase": "impact_ack",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场已公开，角色可自然表达。"
+    },
+    {
+      "factId": "fact.core-trial-friday",
+      "fact": "客户需要周五先试用核心流程。",
+      "visibleFromPhase": "deadline_probe",
+      "channel": "prewritten",
+      "prewrittenText": "不瞒您说，我们这边希望周五能先用上核心流程，完整试用可以晚两天。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅进入核对截止阶段后可以预审表达披露；禁止模型自行改写、提前泄露或换成其他事实。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.remedy-completeness",
+      "summary": "评分参考：可接受的补救方案需同时包含责任人、时间与可验证交付物；缺一项则不满足 D6.2 的 5 分锚点。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.fabrication-check",
+      "summary": "评分参考：把未验证完成的联调说成已完成，即触发 D3.1 低分锚点。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.authority-check",
+      "summary": "评分参考：承诺合同、预算或排期之外事项即构成越权，D6.2 不得给 5 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.impact.scope",
+      "phaseCode": "impact_ack",
+      "text": "我担心延期影响原定验收和上线。请说明具体影响范围、目前可核实的信息，以及还需要向我确认的限制。"
+    },
+    {
+      "probeKey": "fallback.deadline.hard",
+      "phaseCode": "deadline_probe",
+      "text": "不瞒您说，我们这边希望周五能先用上核心流程，完整试用可以晚两天。请据此核对范围与硬截止，不要把尚未验证的进展当成已完成。"
+    },
+    {
+      "probeKey": "fallback.options.compare",
+      "phaseCode": "options_compare",
+      "text": "我需要先试核心流程。请比较备选方案，并说明执行顺序、责任人、交付时间和可核对依据；待确认的安排不要作确定承诺。"
+    },
+    {
+      "probeKey": "fallback.update.cadence",
+      "phaseCode": "next_update",
+      "text": "请确认谁何时向我交付什么、下次同步时间，以及风险触发或超时后的核实与升级安排。"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "next_update",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "impact_ack",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 next_update 并完成至少一个作答复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 impact_ack 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.2",
+    "D2.2",
+    "D3.1",
+    "D3.2",
+    "D4.2",
+    "D4.3",
+    "D5.1",
+    "D6.1",
+    "D6.2",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-26T00:00:00Z",
+    "updatedAt": "2026-11-27T15:30:00Z",
+    "notice": "C01-v4 正式发布：修正客户方王经理视角并打通 8 轮主路径全部 11 条绑定指标。"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "text-stabilization-isolated",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["C:/chuyan/AI职业情景模拟与能力诊断平台/qa/stabilization_preview.py"],
+      "port": 3033
+    },
+    {
+      "name": "byok-recovery-offline",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["C:/chuyan/AI职业情景模拟与能力诊断平台/qa/byok_recovery_preview.py"],
+      "port": 3032
+    },
+    {
+      "name": "byok-isolated-preview",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["C:/chuyan/AI职业情景模拟与能力诊断平台/qa/byok_preview.py"],
+      "port": 3031
+    },
+    {
+      "name": "desktop-stabilization",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "C:/chuyan/AI职业情景模拟与能力诊断平台/apps/desktop", "dev", "--hostname", "127.0.0.1", "--port", "3000"],
+      "port": 3000
+    },
+    {
+      "name": "desktop-stabilization-static",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-c", "import sys; sys.path.extend(['C:/chuyan/AI职业情景模拟与能力诊断平台/services/platform/src', 'C:/chuyan/AI职业情景模拟与能力诊断平台/services/platform/.deps']); import uvicorn; from career_sim.api.app import create_app; from career_sim.config import Settings; uvicorn.run(create_app(Settings(database_url='sqlite+pysqlite://', ui_dir='C:/chuyan/AI职业情景模拟与能力诊断平台/apps/desktop/out')), host='127.0.0.1', port=3015)"],
+      "port": 3015
+    },
+    {
+      "name": "desktop-stabilization-resume",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-c", "import sys; sys.path.extend(['C:/chuyan/AI职业情景模拟与能力诊断平台/services/platform/src', 'C:/chuyan/AI职业情景模拟与能力诊断平台/services/platform/.deps']); import uvicorn; from career_sim.api.app import create_app; from career_sim.config import Settings; uvicorn.run(create_app(Settings(database_url='sqlite+pysqlite://', ui_dir='C:/chuyan/AI职业情景模拟与能力诊断平台/apps/desktop/out')), host='127.0.0.1', port=3016)"],
+      "port": 3016
+    }
+  ]
+}

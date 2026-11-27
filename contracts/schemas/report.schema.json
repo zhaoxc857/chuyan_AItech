@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "report.schema.json",
+  "title": "诊断报告回执",
+  "description": "docs/ai-and-scoring.md §3.3：按「结论→证据（原文及所在轮）→行动/示范」组织；quality=complete|partial|insufficient，仅 complete 给任务综合分；证据可定位到 utterance 与句段；「未观察到」不得渲染为 0。报告由固定模板组合结构字段生成，不为美化文本再调用模型。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "reportId",
+    "sessionId",
+    "scenarioStableKey",
+    "state",
+    "quality",
+    "dimensions",
+    "criteria",
+    "coverage",
+    "comparisonKey",
+    "generatedBy",
+    "generatedAt",
+    "notice"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "reportId": { "$ref": "common.schema.json#/$defs/Uuid" },
+    "sessionId": { "$ref": "common.schema.json#/$defs/Uuid" },
+    "snapshotId": { "$ref": "common.schema.json#/$defs/Uuid" },
+    "scenarioStableKey": { "$ref": "common.schema.json#/$defs/StableKey" },
+    "scenarioTitle": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+    "releaseId": { "$ref": "common.schema.json#/$defs/Uuid" },
+    "state": { "const": "REPORT_READY" },
+    "quality": { "$ref": "../enums.json#/$defs/Quality" },
+    "overallScore": {
+      "title": "任务综合分",
+      "description": "仅当该任务预定维度全部有效（quality=complete）时按冻结权重聚合；否则为 null，不得以默认分冒充诊断。",
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "overallScoreDisplay": {
+      "title": "展示值",
+      "description": "保留一位小数；统计使用未四舍五入值。",
+      "type": ["string", "null"],
+      "pattern": "^[0-9]{1,3}\\.[0-9]$"
+    },
+    "summary": {
+      "title": "简述",
+      "description": "模板生成的整体结论；证据不足时明确说明，不给分。",
+      "$ref": "common.schema.json#/$defs/NonEmptyText"
+    },
+    "dimensions": {
+      "title": "维度结果",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/DimensionResult" }
+    },
+    "criteria": {
+      "title": "指标回执",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "evidence-receipt.schema.json" }
+    },
+    "coverage": { "$ref": "#/$defs/Coverage" },
+    "comparisonKey": { "$ref": "#/$defs/ComparisonKey" },
+    "generatedBy": { "$ref": "#/$defs/GeneratedBy" },
+    "generatedAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+    "notice": {
+      "title": "用途声明",
+      "const": "本报告仅描述本次任务中的可观察行为，不推断人格、潜力、健康状态或岗位录用概率。"
+    },
+    "export": {
+      "title": "导出信息",
+      "description": "仅 GET /sessions/{id}/report/export 填充；脱敏副本不带系统内部标识与被其他方授权的数据。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deidentified", "notice", "exportedAt", "excludes"],
+      "properties": {
+        "deidentified": { "const": true },
+        "notice": { "const": "本导出为个人脱敏副本，仅用于培训用途自查。" },
+        "exportedAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+        "excludes": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "enum": [
+              "internal_job_ids",
+              "provider_raw_outputs",
+              "assessment_samples",
+              "other_party_authorized_data"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["export"] },
+      "then": {
+        "not": {
+          "anyOf": [
+            { "required": ["snapshotId"] },
+            { "required": ["releaseId"] }
+          ]
+        }
+      },
+      "else": { "required": ["snapshotId", "releaseId"] }
+    }
+  ],
+  "$defs": {
+    "DimensionResult": {
+      "title": "维度结果",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "name", "status", "score", "weight", "criteria", "observedCriteria"],
+      "properties": {
+        "code": { "$ref": "common.schema.json#/$defs/DimensionCode" },
+        "name": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "status": { "$ref": "../enums.json#/$defs/DimensionStatus" },
+        "score": {
+          "title": "维度分",
+          "description": "25 × (固定权重加权等级均值 − 1)，取值 0–100；not_observed/not_applicable 时为 null。",
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "weight": { "type": "number", "minimum": 0, "maximum": 1 },
+        "criteria": {
+          "title": "该维绑定的指标",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "common.schema.json#/$defs/CriterionCode" }
+        },
+        "observedCriteria": { "type": "integer", "minimum": 0, "maximum": 8 },
+        "notObservedReason": { "$ref": "../enums.json#/$defs/NotObservedReason" }
+      }
+    },
+    "Coverage": {
+      "title": "覆盖情况",
+      "description": "提前提交导致覆盖不足时必须如实标注；不足项显示「未观察到」，不渲染为 0。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "completedTurns",
+        "maxCompletedTurns",
+        "boundCriteria",
+        "observedCriteria",
+        "notObservedCriteria",
+        "notApplicableCriteria",
+        "requiredCriteria",
+        "requiredObservedCriteria",
+        "coverageRatio",
+        "requiredCoverageRatio",
+        "insufficientCoverage"
+      ],
+      "properties": {
+        "completedTurns": { "type": "integer", "minimum": 0, "maximum": 8 },
+        "maxCompletedTurns": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "boundCriteria": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "observedCriteria": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "notObservedCriteria": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "notApplicableCriteria": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "requiredCriteria": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "requiredObservedCriteria": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "coverageRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "requiredCoverageRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "insufficientCoverage": { "type": "boolean" }
+      }
+    },
+    "ComparisonKey": {
+      "title": "比较键",
+      "description": "docs/ai-and-scoring.md §4：来自比较组、等值校准版本、评分策略/量表/评审配置、施测语言与输入协定；任一项不同即不可比。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "comparisonGroup",
+        "equivalenceCalibrationVersion",
+        "scorerPolicyVersion",
+        "rubricVersion",
+        "promptVersion",
+        "providerProfileId",
+        "judgeModelId",
+        "language",
+        "inputContract",
+        "modality",
+        "scriptFallbackUsed",
+        "comparable"
+      ],
+      "properties": {
+        "comparisonGroup": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{2,47}/v[0-9]+$" },
+        "equivalenceCalibrationVersion": { "$ref": "common.schema.json#/$defs/Version" },
+        "scorerPolicyVersion": { "$ref": "common.schema.json#/$defs/Version" },
+        "rubricVersion": { "$ref": "common.schema.json#/$defs/IntegerVersion" },
+        "promptVersion": { "$ref": "common.schema.json#/$defs/Version" },
+        "providerProfileId": { "type": "string", "pattern": "^[a-z0-9-]{3,40}$" },
+        "judgeModelId": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "language": { "const": "zh-CN" },
+        "inputContract": { "enum": ["text_only", "text_or_voice"] },
+        "modality": { "$ref": "../enums.json#/$defs/Modality" },
+        "scriptFallbackUsed": { "type": "boolean" },
+        "comparable": { "type": "boolean" },
+        "incomparableReason": { "$ref": "../enums.json#/$defs/IncomparableReason" }
+      }
+    },
+    "GeneratedBy": {
+      "title": "生成配置",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "providerProfileId",
+        "actorModelId",
+        "judgeModelId",
+        "scorerPolicyVersion",
+        "promptVersion",
+        "samples",
+        "pipeline"
+      ],
+      "properties": {
+        "providerProfileId": { "type": "string", "pattern": "^[a-z0-9-]{3,40}$" },
+        "actorModelId": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "judgeModelId": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "scorerPolicyVersion": { "$ref": "common.schema.json#/$defs/Version" },
+        "promptVersion": { "$ref": "common.schema.json#/$defs/Version" },
+        "samples": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "pipeline": { "const": "actor_judge_separated" }
+      }
+    }
+  }
+}

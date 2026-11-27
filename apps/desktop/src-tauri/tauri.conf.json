@@ -1,0 +1,46 @@
+{
+  "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-config-schema/schema.json",
+  "productName": "AI 职业情境模拟与能力诊断平台",
+  "version": "0.1.1",
+  "identifier": "com.career-sim.desktop",
+  "build": {
+    "frontendDist": "../out",
+    "devUrl": "http://127.0.0.1:3000",
+    "beforeDevCommand": "pnpm dev",
+    "beforeBuildCommand": "pnpm build"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi", "nsis"],
+    "category": "Education",
+    "copyright": "AI 职业情境模拟与能力诊断平台",
+    "shortDescription": "AI 职业情境模拟与能力诊断平台（桌面端）",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "wix": {
+        "language": "zh-CN"
+      },
+      "nsis": {
+        "template": "nsis/installer.nsi",
+        "languages": ["SimpChinese", "English"]
+      }
+    },
+    "resources": {
+      "../../../services/platform/packaging/dist/career-sim": "career-sim/",
+      "../out": "career-sim/ui/"
+    }
+  }
+}

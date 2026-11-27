@@ -1,0 +1,14 @@
+{
+  "exportedAt": "2026-11-25T08:57:07.484Z",
+  "scope": "loaded_records",
+  "hasMore": false,
+  "records": [
+    {
+      "scenario": "向客户解释项目延期",
+      "startedAt": "2026-11-25T08:42:12.027Z",
+      "state": "REPORT_READY",
+      "quality": "complete",
+      "overallScore": 80
+    }
+  ]
+}

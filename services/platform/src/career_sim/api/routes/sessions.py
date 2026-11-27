@@ -1,0 +1,188 @@
+"""训练会话路由：创建/列表/详情/提交/重试/放弃/删除。
+
+对应 contracts/openapi/v1.json 的 sessions(9) 操作。
+写操作复用 ctx.session，由 ctx.remember 一次提交业务、作业和幂等回执。
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse, Response
+
+from career_sim.api.deps import (
+    PrincipalContext,
+    WriteContext,
+    current_principal,
+    get_session_factory,
+    require_if_match,
+    write_context,
+)
+from career_sim.api.schemas import SessionCreateRequest
+from career_sim.clock import utcnow
+from career_sim.errors import not_found
+from career_sim.usecases import training
+
+router = APIRouter(prefix="/sessions", tags=["sessions"])
+
+
+def _owned(session, principal_id, session_id: str):
+    training_session = training.get_owned_session(session, principal_id, session_id)
+    if training_session is None:
+        raise not_found()
+    return training_session
+
+
+@router.post("", operation_id="postSessions", status_code=201)
+def post_sessions(
+    body: SessionCreateRequest,
+    ctx: WriteContext = Depends(write_context),
+) -> JSONResponse:
+    """创建会话：锁 releaseId、校验训练告知与文本外发同意。"""
+    if ctx.replay is not None:
+        return ctx.replay
+    now = utcnow()
+    session = ctx.session
+    training_session = training.create_session(
+        session,
+        principal_id=ctx.principal.principal_id,
+        scenario_id=body.scenarioId,
+        release_id=body.releaseId,
+        modality=body.modality,
+        now=now,
+        creation_key=ctx.mutation_key,
+    )
+    detail = training.session_detail(session, training_session, ctx.principal.kind)
+    response = JSONResponse(status_code=201, content=detail)
+    ctx.remember(response)
+    return response
+
+
+@router.get("", operation_id="getSessions")
+def get_sessions(
+    cursor: str | None = Query(default=None, max_length=512),
+    limit: int = Query(default=20, ge=1, le=100),
+    principal: PrincipalContext = Depends(current_principal),
+    factory=Depends(get_session_factory),
+) -> dict:
+    """个人会话史：游标分页，按 (created_at, id) 固定排序；仅所有者。"""
+    with factory() as session:
+        return training.list_sessions(
+            session, principal.principal_id, cursor=cursor, limit=limit
+        )
+
+
+@router.get("/{sessionId}", operation_id="getSessionById")
+def get_session_by_id(
+    sessionId: str,
+    principal: PrincipalContext = Depends(current_principal),
+    factory=Depends(get_session_factory),
+) -> JSONResponse:
+    with factory() as session:
+        training_session = _owned(session, principal.principal_id, sessionId)
+        detail = training.session_detail(
+            session, training_session, principal.kind
+        )
+    return JSONResponse(status_code=200, content=detail)
+
+
+@router.post("/{sessionId}/submit", operation_id="postSessionSubmit", status_code=202)
+def post_submit(
+    sessionId: str,
+    request: Request,
+    ctx: WriteContext = Depends(write_context),
+) -> JSONResponse:
+    """提交封存并排队评分：快照与评分入队同事务。"""
+    if ctx.replay is not None:
+        return ctx.replay
+    now = utcnow()
+    session = ctx.session
+    training_session = ctx.owned_session(sessionId)
+    require_if_match(request, training_session.revision)
+    result = training.submit_session(
+        session, training=training_session, now=now, queue=ctx.queue
+    )
+    detail = training.session_detail(session, training_session, ctx.principal.kind)
+    payload = {
+        "sessionId": str(result.session_id),
+        "id": str(result.session_id),
+        "state": result.state,
+        "revision": result.revision,
+        "statusUrl": f"/api/v1/sessions/{result.session_id}",
+        "snapshotId": str(result.snapshot_id),
+        "detail": detail,
+    }
+    response = JSONResponse(status_code=202, content=payload)
+    ctx.remember(response)
+    return response
+
+
+@router.post(
+    "/{sessionId}/retry-score", operation_id="postSessionRetryScore", status_code=202
+)
+def post_retry_score(
+    sessionId: str,
+    request: Request,
+    ctx: WriteContext = Depends(write_context),
+) -> JSONResponse:
+    """重试评分：仅 SCORE_FAILED；沿用原快照，限制频率。"""
+    if ctx.replay is not None:
+        return ctx.replay
+    now = utcnow()
+    session = ctx.session
+    training_session = ctx.owned_session(sessionId)
+    require_if_match(request, training_session.revision)
+    result = training.retry_score(
+        session, training=training_session, now=now, queue=ctx.queue
+    )
+    payload = {
+        "sessionId": str(result.session_id),
+        "id": str(result.session_id),
+        "state": result.state,
+        "revision": result.revision,
+        "statusUrl": f"/api/v1/sessions/{result.session_id}",
+        "snapshotId": str(result.snapshot_id),
+    }
+    response = JSONResponse(status_code=202, content=payload)
+    ctx.remember(response)
+    return response
+
+
+@router.post("/{sessionId}/abandon", operation_id="postSessionAbandon", status_code=204)
+def post_abandon(
+    sessionId: str,
+    request: Request,
+    ctx: WriteContext = Depends(write_context),
+) -> Response:
+    """放弃会话。"""
+    if ctx.replay is not None:
+        return ctx.replay
+    now = utcnow()
+    session = ctx.session
+    training_session = ctx.owned_session(sessionId)
+    require_if_match(request, training_session.revision)
+    training.abandon_session(session, training=training_session, now=now)
+    response = Response(status_code=204)
+    ctx.remember(response)
+    return response
+
+
+@router.delete("/{sessionId}", operation_id="deleteSession", status_code=202)
+def delete_session(
+    sessionId: str,
+    request: Request,
+    ctx: WriteContext = Depends(write_context),
+) -> JSONResponse:
+    """删除单个会话：立即隐藏并取消未发布作业。"""
+    if ctx.replay is not None:
+        return ctx.replay
+    now = utcnow()
+    session = ctx.session
+    training_session = ctx.owned_session(sessionId)
+    require_if_match(request, training_session.revision)
+    payload = training.delete_session(session, training=training_session, now=now)
+    response = JSONResponse(status_code=202, content=payload)
+    ctx.remember(response)
+    return response
+
+
+__all__ = ["router"]

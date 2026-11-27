@@ -1,0 +1,22 @@
+{
+  "tasks": [
+    {
+      "id": "backend",
+      "cwd": ".local/claude-continuity/worktrees/backend",
+      "goal": "示例：只读检查 services/platform 当前实现与 docs/project-plan-2026-11-25.md 的差异，列出有源码依据的下一步任务，不修改业务代码。请替换为你的实际目标。",
+      "read_only": true,
+      "context_files": ["docs/project-plan-2026-11-25.md"],
+      "allowed_tools": ["Read", "Glob", "Grep"],
+      "depends_on": []
+    },
+    {
+      "id": "frontend",
+      "cwd": ".local/claude-continuity/worktrees/frontend",
+      "goal": "示例：只读检查 apps/desktop 当前实现与 docs/project-plan-2026-11-25.md 的差异，列出有源码依据的下一步任务，不修改业务代码。请替换为你的实际目标。",
+      "read_only": true,
+      "context_files": ["docs/project-plan-2026-11-25.md"],
+      "allowed_tools": ["Read", "Glob", "Grep"],
+      "depends_on": []
+    }
+  ]
+}

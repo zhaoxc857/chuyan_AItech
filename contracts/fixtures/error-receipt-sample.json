@@ -1,0 +1,238 @@
+{
+  "schemaVersion": "1.0.0",
+  "samples": [
+    {
+      "case": "turn_pending_on_submit",
+      "httpStatus": 409,
+      "method": "POST",
+      "path": "/api/v1/sessions/{id}/submit",
+      "body": {
+        "code": "TURN_PENDING",
+        "message": "当前轮次尚未结束",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+        "retryable": false
+      }
+    },
+    {
+      "case": "report_not_ready",
+      "httpStatus": 409,
+      "method": "GET",
+      "path": "/api/v1/sessions/{id}/report",
+      "body": {
+        "code": "REPORT_NOT_READY",
+        "message": "报告尚未就绪，请稍后重试。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4B",
+        "retryable": true
+      }
+    },
+    {
+      "case": "stale_revision_on_create_turn",
+      "httpStatus": 412,
+      "method": "POST",
+      "path": "/api/v1/sessions/{id}/turns",
+      "body": {
+        "code": "STALE_REVISION",
+        "message": "会话已被其他操作更新，请重新获取最新状态。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4C",
+        "retryable": false
+      }
+    },
+    {
+      "case": "idempotency_conflict",
+      "httpStatus": 409,
+      "method": "POST",
+      "path": "/api/v1/sessions",
+      "body": {
+        "code": "IDEMPOTENCY_CONFLICT",
+        "message": "同一个 Idempotency-Key 已用于不同内容的请求。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4D",
+        "retryable": false
+      }
+    },
+    {
+      "case": "release_changed",
+      "httpStatus": 409,
+      "method": "POST",
+      "path": "/api/v1/sessions",
+      "body": {
+        "code": "RELEASE_CHANGED",
+        "message": "该任务的发布版本已更换或已下架，请重新选择。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4E",
+        "retryable": false
+      }
+    },
+    {
+      "case": "consent_required_for_scored_practice",
+      "httpStatus": 403,
+      "method": "POST",
+      "path": "/api/v1/sessions",
+      "body": {
+        "code": "CONSENT_REQUIRED",
+        "message": "正式评分练习需要训练告知与文本外发同意；你也可以使用固定脚本演示。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4F",
+        "retryable": false
+      }
+    },
+    {
+      "case": "not_owner_returns_not_found",
+      "httpStatus": 404,
+      "method": "GET",
+      "path": "/api/v1/sessions/{id}",
+      "body": {
+        "code": "RESOURCE_NOT_FOUND",
+        "message": "未找到对应资源。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4G",
+        "retryable": false
+      }
+    },
+    {
+      "case": "unauthenticated",
+      "httpStatus": 401,
+      "method": "GET",
+      "path": "/api/v1/me",
+      "body": {
+        "code": "UNAUTHENTICATED",
+        "message": "请先登录或使用访客会话。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4H",
+        "retryable": false
+      }
+    },
+    {
+      "case": "text_too_long",
+      "httpStatus": 422,
+      "method": "POST",
+      "path": "/api/v1/sessions/{id}/turns",
+      "body": {
+        "code": "TEXT_TOO_LONG",
+        "message": "文字作答超过 1,500 码点上限。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4I",
+        "retryable": false,
+        "details": [
+          { "field": "text", "issue": "1562 码点，超过 1,500 上限" }
+        ]
+      }
+    },
+    {
+      "case": "audio_too_large",
+      "httpStatus": 413,
+      "method": "POST",
+      "path": "/api/v1/sessions/{id}/turns",
+      "body": {
+        "code": "AUDIO_TOO_LARGE",
+        "message": "录音超过 8 MiB 上限，请缩短录制或改用文字作答。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4J",
+        "retryable": false
+      }
+    },
+    {
+      "case": "audio_format_unsupported",
+      "httpStatus": 415,
+      "method": "POST",
+      "path": "/api/v1/sessions/{id}/turns",
+      "body": {
+        "code": "AUDIO_FORMAT_UNSUPPORTED",
+        "message": "不支持的录音格式，请改用文字作答。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4K",
+        "retryable": false
+      }
+    },
+    {
+      "case": "rate_limited_on_login",
+      "httpStatus": 429,
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "headers": { "Retry-After": 30 },
+      "body": {
+        "code": "RATE_LIMITED",
+        "message": "操作过于频繁，请稍后再试。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4L",
+        "retryable": true
+      }
+    },
+    {
+      "case": "score_retry_too_soon",
+      "httpStatus": 409,
+      "method": "POST",
+      "path": "/api/v1/sessions/{id}/retry-score",
+      "body": {
+        "code": "SCORE_RETRY_TOO_SOON",
+        "message": "评分重试过于频繁，请等待 60 秒后再试。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4M",
+        "retryable": true
+      }
+    },
+    {
+      "case": "provider_unavailable_on_submit",
+      "httpStatus": 503,
+      "method": "POST",
+      "path": "/api/v1/sessions/{id}/submit",
+      "headers": { "Retry-After": 20 },
+      "body": {
+        "code": "PROVIDER_UNAVAILABLE",
+        "message": "服务暂不可用，已保留你的进度，可稍后重试。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4N",
+        "retryable": true
+      }
+    },
+    {
+      "case": "if_match_required",
+      "httpStatus": 428,
+      "method": "POST",
+      "path": "/api/v1/sessions/{id}/submit",
+      "body": {
+        "code": "IF_MATCH_REQUIRED",
+        "message": "该写操作需要 If-Match 头。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4O",
+        "retryable": false
+      }
+    },
+    {
+      "case": "session_not_open",
+      "httpStatus": 409,
+      "method": "POST",
+      "path": "/api/v1/sessions/{id}/turns",
+      "body": {
+        "code": "SESSION_NOT_OPEN",
+        "message": "会话已不在开放状态，不能创建新轮次。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4P",
+        "retryable": false
+      }
+    },
+    {
+      "case": "turn_not_discardable",
+      "httpStatus": 409,
+      "method": "POST",
+      "path": "/api/v1/sessions/{id}/turns/{turnId}/discard",
+      "body": {
+        "code": "TURN_NOT_DISCARDABLE",
+        "message": "该轮次已确认，不能放弃。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4Q",
+        "retryable": false
+      }
+    },
+    {
+      "case": "handle_taken",
+      "httpStatus": 409,
+      "method": "POST",
+      "path": "/api/v1/auth/register",
+      "body": {
+        "code": "HANDLE_TAKEN",
+        "message": "该账号名已被使用，请换一个。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4S",
+        "retryable": false
+      }
+    },
+    {
+      "case": "invalid_credentials",
+      "httpStatus": 401,
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "body": {
+        "code": "INVALID_CREDENTIALS",
+        "message": "账号名或口令不正确。",
+        "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4T",
+        "retryable": false
+      }
+    }
+  ]
+}

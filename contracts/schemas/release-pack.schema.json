@@ -1,0 +1,368 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "release-pack.schema.json",
+  "title": "发布包（release pack）",
+  "description": "docs/ai-and-scoring.md §1 发布包：schemaVersion + roleVersion + scenarioVersion + rubricVersion + promptVersion + scorerPolicyVersion + providerProfile + digest。创建会话时锁定整包；下架只禁新会话，不覆盖历史快照。content 为冻结快照，内嵌 scenario/rubric 由各自 Schema 强校验。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "releaseId",
+    "stableKey",
+    "scenarioStableKey",
+    "roleVersion",
+    "scenarioVersion",
+    "rubricVersion",
+    "promptVersion",
+    "scorerPolicyVersion",
+    "providerProfile",
+    "digest",
+    "content",
+    "releaseStatus",
+    "publishedAt",
+    "review"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "releaseId": { "$ref": "common.schema.json#/$defs/Uuid" },
+    "stableKey": { "$ref": "common.schema.json#/$defs/StableKey" },
+    "scenarioStableKey": { "$ref": "common.schema.json#/$defs/StableKey" },
+    "roleVersion": { "$ref": "common.schema.json#/$defs/IntegerVersion" },
+    "scenarioVersion": { "$ref": "common.schema.json#/$defs/IntegerVersion" },
+    "rubricVersion": { "$ref": "common.schema.json#/$defs/IntegerVersion" },
+    "promptVersion": { "$ref": "common.schema.json#/$defs/Version" },
+    "scorerPolicyVersion": { "$ref": "common.schema.json#/$defs/Version" },
+    "providerProfile": { "$ref": "#/$defs/ProviderProfile" },
+    "digest": {
+      "$ref": "common.schema.json#/$defs/Sha256Digest",
+      "description": "对 content 做 JCS（RFC 8785）规范化后取 sha256；联调基线可为文档化占位值，真实发布包必须由工具计算。"
+    },
+    "content": {
+      "title": "冻结内容快照",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "scenario", "rubric", "prompt", "scorerPolicy"],
+      "properties": {
+        "role": { "$ref": "#/$defs/RoleCard" },
+        "scenario": { "$ref": "scenario.schema.json" },
+        "rubric": { "$ref": "rubric.schema.json" },
+        "prompt": { "$ref": "#/$defs/PromptPack" },
+        "scorerPolicy": { "$ref": "#/$defs/ScorerPolicy" }
+      }
+    },
+    "contentRefs": {
+      "title": "依赖版本引用",
+      "description": "与 content 内各对象的 (stableKey, version) 一致；用于发布审计与内容检索。",
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "stableKey", "version"],
+        "properties": {
+          "kind": { "enum": ["role", "scenario", "rubric", "prompt", "scorerPolicy"] },
+          "stableKey": { "$ref": "common.schema.json#/$defs/StableKey" },
+          "version": { "type": ["string", "integer"], "pattern": "^[0-9]+(\\.[0-9]+){0,2}$" }
+        }
+      }
+    },
+    "releaseStatus": {
+      "title": "发布状态",
+      "description": "published=可创建新会话；retired=下架，仅阻止新进入，不抹掉已有报告。",
+      "type": "string",
+      "enum": ["published", "retired"]
+    },
+    "publishedAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+    "review": {
+      "title": "异人审核记录",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checklist", "reviewedAt", "reviewerRoles"],
+      "properties": {
+        "reviewerRoles": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "enum": ["author", "reviewer"] }
+        },
+        "reviewedAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+        "checklist": {
+          "type": "array",
+          "minItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["item", "passed"],
+            "properties": {
+              "item": {
+                "enum": [
+                  "no_pii",
+                  "probe_reachability",
+                  "exit_condition",
+                  "evidence_coverage",
+                  "hidden_answer_not_visible",
+                  "scoring_observability"
+                ]
+              },
+              "passed": { "type": "boolean" },
+              "note": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+            }
+          }
+        }
+      }
+    },
+    "notice": {
+      "title": "发布说明",
+      "description": "不含个人信息的说明；用于版本清单。",
+      "$ref": "common.schema.json#/$defs/NonEmptyText"
+    }
+  },
+  "$defs": {
+    "RoleCard": {
+      "title": "角色卡",
+      "description": "docs/ai-and-scoring.md §1：身份、立场、知识边界、情绪基调、追问策略；数据配置，不在 API 中散落 if 分支。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stableKey",
+        "version",
+        "name",
+        "identity",
+        "stance",
+        "knowledgeBoundary",
+        "emotionTone",
+        "probeStrategy",
+        "disclosableFactIds"
+      ],
+      "properties": {
+        "stableKey": { "$ref": "common.schema.json#/$defs/StableKey" },
+        "version": { "$ref": "common.schema.json#/$defs/IntegerVersion" },
+        "name": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "identity": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "stance": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "knowledgeBoundary": {
+          "title": "知识边界",
+          "description": "角色不知道什么；用于避免模型越权回答。",
+          "$ref": "common.schema.json#/$defs/NonEmptyText"
+        },
+        "emotionTone": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "probeStrategy": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "disclosableFactIds": {
+          "title": "可披露事实",
+          "description": "角色在规则允许时可向学生披露的事实 ID；必须出现在 scenario.disclosureRules 中。",
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/FactId" }
+        }
+      }
+    },
+    "ProviderProfile": {
+      "title": "供应商配置",
+      "description": "ADR-05：actor 与 judge 必须是不同模型标识/调用配置；asr 为语音适配。simulated 状态表示尚未接入已批准供应商，不得用于结题研究主分数。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profileId", "status", "actor", "judge", "asr"],
+      "properties": {
+        "profileId": { "type": "string", "pattern": "^[a-z0-9-]{3,40}$" },
+        "status": { "enum": ["simulated", "approved"] },
+        "actor": { "$ref": "#/$defs/ModelConfig" },
+        "judge": { "$ref": "#/$defs/ModelConfig" },
+        "asr": { "$ref": "#/$defs/ModelConfig" },
+        "notes": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+      }
+    },
+    "ModelConfig": {
+      "title": "模型调用配置",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "modelId", "temperature", "maxOutputTokens", "timeoutMs"],
+      "properties": {
+        "provider": { "type": "string", "pattern": "^[a-z0-9-]{2,32}$" },
+        "modelId": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
+        "maxOutputTokens": { "type": "integer", "minimum": 64, "maximum": 8192 },
+        "timeoutMs": { "type": "integer", "minimum": 500, "maximum": 120000 },
+        "params": {
+          "title": "附加参数",
+          "description": "供应商特定参数；进入快照以便复现。",
+          "type": "object",
+          "additionalProperties": { "type": ["string", "number", "boolean"] }
+        }
+      }
+    },
+    "PromptPack": {
+      "title": "提示包",
+      "description": "actor 与 judge 两套独立提示；judge 不见隐藏判据与 actor 内部建议，actor 不见 judge 输出与参考答案。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["promptId", "version", "language", "actor", "judge", "separation"],
+      "properties": {
+        "promptId": { "$ref": "common.schema.json#/$defs/StableKey" },
+        "version": { "$ref": "common.schema.json#/$defs/Version" },
+        "language": { "const": "zh-CN" },
+        "actor": { "$ref": "#/$defs/ActorPrompt" },
+        "judge": { "$ref": "#/$defs/JudgePrompt" },
+        "separation": {
+          "title": "生成与评审分离约束",
+          "description": "judge 可见审定参考事实（含禁止向学生披露的评审参考），但不得见 actor 内部建议；actor 与任何页面模板不得见隐藏判据、 judge 输出或参考答案。",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "judgeSeesApprovedReferenceFacts",
+            "judgeSeesActorInternals",
+            "actorSeesHiddenReferences",
+            "actorSeesJudgeOutput",
+            "pageShowsHiddenReferences"
+          ],
+          "properties": {
+            "judgeSeesApprovedReferenceFacts": { "const": true },
+            "judgeSeesActorInternals": { "const": false },
+            "actorSeesHiddenReferences": { "const": false },
+            "actorSeesJudgeOutput": { "const": false },
+            "pageShowsHiddenReferences": { "const": false }
+          }
+        }
+      }
+    },
+    "ActorPrompt": {
+      "title": "扮演提示",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["system", "stageContextTemplate", "outputContract", "forbidden", "maxReplyChars"],
+      "properties": {
+        "system": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "stageContextTemplate": {
+          "title": "阶段上下文模板",
+          "description": "占位符 {role.name} {phase.code} {phase.objective} {allowedFacts} {confirmedAnswers} {probeCandidates}。",
+          "$ref": "common.schema.json#/$defs/NonEmptyText"
+        },
+        "outputContract": {
+          "title": "输出契约",
+          "const": "{\"reply\": string, \"suggestedProbeKey\": string|null}"
+        },
+        "forbidden": {
+          "title": "禁止事项",
+          "type": "array",
+          "minItems": 3,
+          "items": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+        },
+        "maxReplyChars": { "type": "integer", "minimum": 80, "maximum": 800 }
+      }
+    },
+    "JudgePrompt": {
+      "title": "评审提示",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["system", "outputContract", "forbidden", "maxOutputTokens"],
+      "properties": {
+        "system": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "outputContract": {
+          "title": "输出契约",
+          "const": "{\"criteria\": [{\"code\": string, \"status\": string, \"level\": integer|null, \"evidence\": array|null, \"finding\": string|null, \"action\": string|null, \"example\": string|null, \"notObservedReason\": string|null}]}"
+        },
+        "forbidden": {
+          "title": "禁止事项",
+          "type": "array",
+          "minItems": 3,
+          "items": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+        },
+        "maxOutputTokens": { "type": "integer", "minimum": 512, "maximum": 8192 }
+      }
+    },
+    "ScorerPolicy": {
+      "title": "评分策略",
+      "description": "复采样、证据校验、聚合与技术重试口径；策略版本进入快照与比较键。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policyVersion", "sampling", "evidence", "aggregation", "retry"],
+      "properties": {
+        "policyVersion": { "$ref": "common.schema.json#/$defs/Version" },
+        "sampling": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "primarySamples",
+            "resamples",
+            "temperature",
+            "agreementTolerance",
+            "tieBreak",
+            "maxAdditionalReviews",
+            "onDisagreement"
+          ],
+          "properties": {
+            "primarySamples": { "const": 1 },
+            "resamples": { "const": 1 },
+            "temperature": { "type": "number", "minimum": 0, "maximum": 0.5 },
+            "agreementTolerance": { "const": 1 },
+            "tieBreak": { "const": "first_valid_primary" },
+            "maxAdditionalReviews": { "const": 1 },
+            "onDisagreement": { "const": "abstain_with_disagreement" }
+          }
+        },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "requireUtteranceId",
+            "requireSegmentId",
+            "maxQuoteCodePoints",
+            "requireUniqueMatchInSegment",
+            "allowCrossSnapshot",
+            "allowRoleUtterance",
+            "onMismatch"
+          ],
+          "properties": {
+            "requireUtteranceId": { "const": true },
+            "requireSegmentId": { "const": true },
+            "maxQuoteCodePoints": { "type": "integer", "minimum": 20, "maximum": 200 },
+            "requireUniqueMatchInSegment": { "const": true },
+            "allowCrossSnapshot": { "const": false },
+            "allowRoleUtterance": { "const": false },
+            "onMismatch": { "const": "reject_criterion" }
+          }
+        },
+        "aggregation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "dimensionFormula",
+            "dimensionRange",
+            "displayDecimals",
+            "overallPolicy",
+            "useUnroundedForStats"
+          ],
+          "properties": {
+            "dimensionFormula": { "const": "25 * (weightedMeanLevel - 1)" },
+            "dimensionRange": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "prefixItems": [{ "const": 0 }, { "const": 100 }]
+            },
+            "displayDecimals": { "const": 1 },
+            "overallPolicy": { "const": "all_required_dimensions_observed" },
+            "useUnroundedForStats": { "const": true }
+          }
+        },
+        "retry": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "technicalRetries",
+            "backoff",
+            "onExhausted",
+            "scoreFailedRetryKeepsSnapshot",
+            "retryMinIntervalSeconds"
+          ],
+          "properties": {
+            "technicalRetries": { "type": "integer", "minimum": 1, "maximum": 10 },
+            "backoff": { "const": "exponential_jitter" },
+            "onExhausted": { "const": "SCORE_FAILED" },
+            "scoreFailedRetryKeepsSnapshot": { "const": true },
+            "retryMinIntervalSeconds": { "type": "integer", "minimum": 10, "maximum": 3600 }
+          }
+        }
+      }
+    }
+  }
+}

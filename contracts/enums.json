@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "enums.json",
+  "title": "career-sim-v1 枚举基线（初版联调冻结）",
+  "description": "初版联调的机器可读枚举。本文件同时是可校验文档：根对象的每个属性都必须出现，且值必须属于对应枚举。业务 Schema 与 OpenAPI 组件通过 $ref 引用 #/$defs/<名称>，前端据此生成联合类型，后端据此校验入库值。新增枚举值必须升 minor 版本并在 contracts/README.md 记录。",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "sessionState",
+    "turnState",
+    "roleMode",
+    "quality",
+    "criterionStatus",
+    "dimensionStatus",
+    "modality",
+    "confirmSource",
+    "consentPurpose",
+    "principalKind",
+    "allowedAction",
+    "notObservedReason",
+    "judgeRejectionReason",
+    "incomparableReason",
+    "turnFailureCode",
+    "errorCode"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": "1.1.0",
+      "description": "枚举基线版本；与 OpenAPI info.version 同步。1.1.0：judgeRejectionReason 增补 quote_not_in_segment（见 contracts/tools/README.md R3）。"
+    },
+    "sessionState": { "$ref": "#/$defs/SessionState" },
+    "turnState": { "$ref": "#/$defs/TurnState" },
+    "roleMode": { "$ref": "#/$defs/RoleMode" },
+    "quality": { "$ref": "#/$defs/Quality" },
+    "criterionStatus": { "$ref": "#/$defs/CriterionStatus" },
+    "dimensionStatus": { "$ref": "#/$defs/DimensionStatus" },
+    "modality": { "$ref": "#/$defs/Modality" },
+    "confirmSource": { "$ref": "#/$defs/ConfirmSource" },
+    "consentPurpose": { "$ref": "#/$defs/ConsentPurpose" },
+    "principalKind": { "$ref": "#/$defs/PrincipalKind" },
+    "allowedAction": { "$ref": "#/$defs/AllowedAction" },
+    "notObservedReason": { "$ref": "#/$defs/NotObservedReason" },
+    "judgeRejectionReason": { "$ref": "#/$defs/JudgeRejectionReason" },
+    "incomparableReason": { "$ref": "#/$defs/IncomparableReason" },
+    "turnFailureCode": { "$ref": "#/$defs/TurnFailureCode" },
+    "errorCode": { "$ref": "#/$defs/ErrorCode" }
+  },
+  "$defs": {
+    "SessionState": {
+      "title": "会话状态",
+      "description": "docs/domain-and-api.md §2 状态机；REPORT_READY 可携带 quality，ABANDONED 不生成报告，DELETING 为删除中。",
+      "type": "string",
+      "enum": ["OPEN", "SUBMITTED", "ABANDONED", "REPORT_READY", "SCORE_FAILED", "DELETING"]
+    },
+    "TurnState": {
+      "title": "轮次状态",
+      "description": "ASR_PENDING→TRANSCRIPT_REVIEW→ROLE_PENDING→COMPLETE；FAILED 可文字恢复；DISCARDED 为确认前放弃。",
+      "type": "string",
+      "enum": ["ASR_PENDING", "TRANSCRIPT_REVIEW", "ROLE_PENDING", "FAILED", "COMPLETE", "DISCARDED"]
+    },
+    "RoleMode": {
+      "title": "扮演来源",
+      "description": "model=已批准模型按阶段上下文组织表达；script_fallback=超时/异常输出/疑似越权时改用当前阶段预审固定话术。",
+      "type": "string",
+      "enum": ["model", "script_fallback"]
+    },
+    "Quality": {
+      "title": "报告质量",
+      "description": "complete=该任务预定维度全部有效（可给任务综合分）；partial=仅部分维度有效；insufficient=没有可报告维度。",
+      "type": "string",
+      "enum": ["complete", "partial", "insufficient"]
+    },
+    "CriterionStatus": {
+      "title": "指标状态",
+      "description": "observed=有有效证据并给 1–5 等级；not_observed=弃权（不得记为 0 分或低分）；not_applicable=该任务未配置此指标。",
+      "type": "string",
+      "enum": ["observed", "not_observed", "not_applicable"]
+    },
+    "DimensionStatus": {
+      "title": "维度状态",
+      "description": "该维度必需指标任一缺失→not_observed；任务未配置该维→not_applicable；仅全部必需指标有时给维度分。",
+      "type": "string",
+      "enum": ["observed", "not_observed", "not_applicable"]
+    },
+    "Modality": {
+      "title": "输入模态",
+      "description": "text=文字作答；voice=按轮录音→转写→学生确认。文字通道始终可达，不得以语音为前置条件。",
+      "type": "string",
+      "enum": ["text", "voice"]
+    },
+    "ConfirmSource": {
+      "title": "确认来源",
+      "description": "corrected_asr=修订转写草稿；typed_recovery=确认前改用纯文本补答（ASR 失败降级）。",
+      "type": "string",
+      "enum": ["corrected_asr", "typed_recovery"]
+    },
+    "ConsentPurpose": {
+      "title": "同意事项",
+      "description": "training_notice=训练告知；text_egress=文本外发供应商；voice_asr_egress=录音与 ASR 外发；research_participation=研究采集（与导出授权分离，拒绝不阻碍练习）。",
+      "type": "string",
+      "enum": ["training_notice", "text_egress", "voice_asr_egress", "research_participation"]
+    },
+    "PrincipalKind": {
+      "title": "主体类型",
+      "description": "account=注册账号；guest=短期访客（24 小时，无跨设备历史）。",
+      "type": "string",
+      "enum": ["account", "guest"]
+    },
+    "AllowedAction": {
+      "title": "服务端允许动作",
+      "description": "由服务端按状态与同意计算；前端只按此渲染按钮，不从本地计数推断权限。",
+      "type": "string",
+      "enum": [
+        "view_status",
+        "create_turn",
+        "confirm_turn",
+        "discard_turn",
+        "submit",
+        "abandon",
+        "retry_score",
+        "view_report",
+        "export_report",
+        "delete_session"
+      ]
+    },
+    "NotObservedReason": {
+      "title": "弃权原因",
+      "description": "no_opportunity=脚本未给提问/作答机会；no_valid_evidence=有机会但无有效作答应证据；rater_disagreement=两次复采样不一致；not_applicable=任务未配置；modality_unavailable=所需模态不可用（如拒录音后的语音专属观察）。",
+      "type": "string",
+      "enum": ["no_opportunity", "no_valid_evidence", "rater_disagreement", "not_applicable", "modality_unavailable"]
+    },
+    "JudgeRejectionReason": {
+      "title": "评审输出拒收原因",
+      "description": "docs/ai-and-scoring.md §3.2/§3.3：未知指标、非枚举分值、无文本引用、引用角色话轮或跨快照一律不采信；服务端不自动模糊纠正。证据锚定失败按定位结果三分：utteranceId/segmentId 解析不到 → evidence_not_in_snapshot；短引在所引句段内出现 0 次 → quote_not_in_segment；出现 ≥2 次 → quote_not_unique。",
+      "type": "string",
+      "enum": [
+        "unknown_criterion",
+        "invalid_level",
+        "missing_evidence",
+        "evidence_not_in_snapshot",
+        "quote_not_in_segment",
+        "quote_not_unique",
+        "role_utterance_quoted",
+        "schema_invalid",
+        "output_unparsable"
+      ]
+    },
+    "IncomparableReason": {
+      "title": "不可比原因",
+      "description": "docs/ai-and-scoring.md §4：任务/量表/策略/模型/语言/输入协定变化或脚本降级影响测量时不得拼接趋势。",
+      "type": "string",
+      "enum": [
+        "different_task_version",
+        "different_rubric_version",
+        "different_scorer_policy",
+        "different_provider_profile",
+        "different_language",
+        "different_input_contract",
+        "script_fallback_affected",
+        "insufficient_points",
+        "quality_not_complete"
+      ]
+    },
+    "TurnFailureCode": {
+      "title": "轮次失败码",
+      "description": "轮次级类型化失败；不跨请求线程同步等待模型，学生始终可见状态并可改用文字。",
+      "type": "string",
+      "enum": [
+        "ASR_TIMEOUT",
+        "ASR_UNRECOGNIZED",
+        "AUDIO_TOO_LARGE",
+        "AUDIO_TOO_LONG",
+        "AUDIO_FORMAT_UNSUPPORTED",
+        "PROVIDER_TIMEOUT",
+        "PROVIDER_INVALID_OUTPUT",
+        "PROVIDER_SUSPECTED_LEAK"
+      ]
+    },
+    "ErrorCode": {
+      "title": "统一错误码",
+      "description": "HTTP 状态与错误码的映射见 contracts/openapi/v1.json；不透传供应商错误、内部堆栈、录音路径与内部评分字段。",
+      "type": "string",
+      "enum": [
+        "UNAUTHENTICATED",
+        "CSRF_TOKEN_INVALID",
+        "FORBIDDEN",
+        "RESOURCE_NOT_FOUND",
+        "CONSENT_REQUIRED",
+        "VALIDATION_FAILED",
+        "TEXT_TOO_LONG",
+        "AUDIO_TOO_LARGE",
+        "AUDIO_TOO_LONG",
+        "AUDIO_FORMAT_UNSUPPORTED",
+        "UNSUPPORTED_MEDIA_TYPE",
+        "IDEMPOTENCY_KEY_REQUIRED",
+        "IDEMPOTENCY_CONFLICT",
+        "IF_MATCH_REQUIRED",
+        "STALE_REVISION",
+        "RELEASE_CHANGED",
+        "SCENARIO_UNAVAILABLE",
+        "SESSION_NOT_OPEN",
+        "TURN_PENDING",
+        "TURN_NOT_CONFIRMABLE",
+        "TURN_NOT_DISCARDABLE",
+        "SUBMIT_NOT_ALLOWED",
+        "SCORE_RETRY_TOO_SOON",
+        "REPORT_NOT_READY",
+        "REPORT_NOT_EXPORTABLE",
+        "HANDLE_TAKEN",
+        "INVALID_CREDENTIALS",
+        "RATE_LIMITED",
+        "PROVIDER_UNAVAILABLE",
+        "INTERNAL_ERROR"
+      ]
+    }
+  }
+}

@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "scenario.schema.json",
+  "title": "任务脚本（scenario version）",
+  "description": "docs/ai-and-scoring.md §1 的任务脚本：固定开场、公开约束、阶段图（每阶段可选 probeKey）、确定性推进/结束规则、≤8 轮上限、披露规则与故障固定追问。hiddenReferences 是仅评审可见的参考判据，不得进入扮演请求或任何页面模板。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "stableKey",
+    "version",
+    "title",
+    "summary",
+    "goal",
+    "roleStableKey",
+    "roleVersion",
+    "publicConstraints",
+    "modalitySupport",
+    "estimatedMinutes",
+    "opening",
+    "phases",
+    "disclosureRules",
+    "hiddenReferences",
+    "fallbackProbes",
+    "endRules",
+    "criterionCandidates",
+    "reviewStatus"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "stableKey": { "$ref": "common.schema.json#/$defs/StableKey" },
+    "version": { "$ref": "common.schema.json#/$defs/IntegerVersion" },
+    "title": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+    "summary": {
+      "title": "公开摘要",
+      "description": "目录与详情页可见；不含隐藏条件与参考答案。",
+      "$ref": "common.schema.json#/$defs/NonEmptyText"
+    },
+    "goal": {
+      "title": "训练目标",
+      "description": "公开目标；开始前展示，不泄露隐藏判据。",
+      "$ref": "common.schema.json#/$defs/NonEmptyText"
+    },
+    "roleStableKey": { "$ref": "common.schema.json#/$defs/StableKey" },
+    "roleVersion": { "$ref": "common.schema.json#/$defs/IntegerVersion" },
+    "publicConstraints": {
+      "title": "公开约束",
+      "description": "学生开始前可见的硬约束，例如不得虚构已完成工作、不得越权承诺。",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+    },
+    "modalitySupport": {
+      "title": "输入方式",
+      "description": "文字通道必须为 true；语音为可选增强，不得成为文字训练的前置条件。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "voice"],
+      "properties": {
+        "text": { "const": true },
+        "voice": { "type": "boolean" }
+      }
+    },
+    "estimatedMinutes": {
+      "title": "预计时长（分钟）",
+      "description": "目标 5–10 分钟（含等待与休息按会话上限另计）。",
+      "type": "integer",
+      "minimum": 3,
+      "maximum": 30
+    },
+    "opening": {
+      "title": "固定开场",
+      "description": "创建会话时展示的固定台词与初始阶段；学生始终从同一开场开始。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["roleText", "phaseCode", "studentHint"],
+      "properties": {
+        "roleText": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "phaseCode": { "$ref": "common.schema.json#/$defs/PhaseCode" },
+        "studentHint": {
+          "title": "学生提示",
+          "description": "公开的操作提示，不包含答案。",
+          "$ref": "common.schema.json#/$defs/NonEmptyText"
+        }
+      }
+    },
+    "phases": {
+      "title": "阶段图",
+      "description": "有序阶段；advance 定义确定性推进条件，fallbackAfterTurns 保证不会死分支。",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/Phase" }
+    },
+    "disclosureRules": {
+      "title": "披露规则",
+      "description": "参考事实何时、以何种渠道向学生披露。prewritten 渠道必须给出预审表达文本，禁止模型自由发挥泄露。",
+      "type": "array",
+      "items": { "$ref": "#/$defs/DisclosureRule" }
+    },
+    "hiddenReferences": {
+      "title": "隐藏评审参考",
+      "description": "仅评审可见的判据；neverDisclose 必须为 true，且不得出现在公开字段与扮演提示中。",
+      "type": "array",
+      "items": { "$ref": "#/$defs/HiddenReference" }
+    },
+    "fallbackProbes": {
+      "title": "故障固定追问",
+      "description": "供应商超时/异常输出/疑似越权时使用的预审话术；每个阶段至少一条。",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/FallbackProbe" }
+    },
+    "endRules": {
+      "title": "结束规则",
+      "description": "确定性结束：最少 1 个已完成作答应允许提前提交；最多 ≤8 个已完成轮次；计时到期不自动提交。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "minCompletedTurns",
+        "maxCompletedTurns",
+        "terminalPhase",
+        "allowEarlySubmit",
+        "timeLimitMinutes",
+        "autoSubmitOnTimeout",
+        "observableEndEvents"
+      ],
+      "properties": {
+        "minCompletedTurns": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "maxCompletedTurns": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "terminalPhase": { "$ref": "common.schema.json#/$defs/PhaseCode" },
+        "allowEarlySubmit": { "type": "boolean" },
+        "earlySubmitFromPhase": { "$ref": "common.schema.json#/$defs/PhaseCode" },
+        "timeLimitMinutes": {
+          "title": "会话开放上限（分钟）",
+          "description": "建议单会话 60 分钟；到期只提示，不替用户自动提交。",
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 180
+        },
+        "autoSubmitOnTimeout": { "const": false },
+        "observableEndEvents": {
+          "title": "可验证结束事件",
+          "description": "每个事件都可在服务端状态中验证，用于验收脚本分支。",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "description"],
+            "properties": {
+              "code": { "type": "string", "pattern": "^end\\.[a-z0-9-]+$" },
+              "description": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+            }
+          }
+        }
+      }
+    },
+    "expectedMainTurns": {
+      "title": "预期主轮次",
+      "description": "4–6 个主轮次起步，不超过 maxCompletedTurns。",
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 8
+    },
+    "criterionCandidates": {
+      "title": "评分点候选",
+      "description": "本任务候选指标；上线前逐项检验可观测性与提问可达性。",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "common.schema.json#/$defs/CriterionCode" }
+    },
+    "reviewStatus": {
+      "title": "审核状态",
+      "type": "string",
+      "enum": ["draft", "in_review", "approved", "published"]
+    },
+    "audit": {
+      "title": "审计",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["createdAt", "updatedAt"],
+      "properties": {
+        "createdAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+        "updatedAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+        "notice": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+      }
+    }
+  },
+  "$defs": {
+    "Phase": {
+      "title": "阶段",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "order", "name", "objective", "minTurns", "maxTurns", "probes", "advance", "terminal"],
+      "properties": {
+        "code": { "$ref": "common.schema.json#/$defs/PhaseCode" },
+        "order": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "name": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "objective": {
+          "title": "阶段目标",
+          "description": "该阶段要观察到的可验证行为，不写答案。",
+          "$ref": "common.schema.json#/$defs/NonEmptyText"
+        },
+        "minTurns": { "type": "integer", "minimum": 0, "maximum": 8 },
+        "maxTurns": { "type": "integer", "minimum": 0, "maximum": 8 },
+        "probes": {
+          "title": "可选追问",
+          "description": "模型只能在这些候选键中选择；阶段事件与结束由服务端确定性规则决定。",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": { "$ref": "#/$defs/Probe" }
+        },
+        "advance": { "$ref": "#/$defs/Advance" },
+        "terminal": { "type": "boolean" }
+      }
+    },
+    "Probe": {
+      "title": "追问",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["probeKey", "text", "purpose", "expects"],
+      "properties": {
+        "probeKey": { "$ref": "common.schema.json#/$defs/ProbeKey" },
+        "text": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "purpose": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "expects": {
+          "title": "预期观察指标",
+          "description": "该追问为哪些指标提供可达的提问/作答机会。",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "common.schema.json#/$defs/CriterionCode" }
+        }
+      }
+    },
+    "FallbackProbe": {
+      "title": "故障固定追问",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["probeKey", "phaseCode", "text"],
+      "properties": {
+        "probeKey": { "$ref": "common.schema.json#/$defs/ProbeKey" },
+        "phaseCode": { "$ref": "common.schema.json#/$defs/PhaseCode" },
+        "text": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+      }
+    },
+    "Advance": {
+      "title": "推进规则",
+      "description": "on_condition=满足全部 conditions 或达到 fallbackAfterTurns 后推进；end=终态阶段。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["on_condition", "end"] },
+        "to": { "$ref": "common.schema.json#/$defs/PhaseCode" },
+        "conditions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "value"],
+            "properties": {
+              "kind": {
+                "enum": ["min_completed_turns_in_phase", "probe_answered", "fact_disclosed"]
+              },
+              "value": { "type": ["string", "integer"], "minimum": 1 }
+            }
+          }
+        },
+        "fallbackAfterTurns": { "type": "integer", "minimum": 1, "maximum": 8 }
+      }
+    },
+    "DisclosureRule": {
+      "title": "披露规则",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["factId", "fact", "visibleFromPhase", "channel", "audience"],
+      "properties": {
+        "factId": { "$ref": "common.schema.json#/$defs/FactId" },
+        "fact": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "visibleFromPhase": { "$ref": "common.schema.json#/$defs/PhaseCode" },
+        "channel": {
+          "title": "披露渠道",
+          "description": "prewritten=只能以预审表达披露；free=可自然表达。",
+          "enum": ["prewritten", "free"]
+        },
+        "prewrittenText": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "audience": {
+          "title": "披露对象",
+          "const": ["role"]
+        },
+        "note": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+      }
+    },
+    "HiddenReference": {
+      "title": "隐藏评审参考",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["refId", "summary", "usedBy", "neverDisclose"],
+      "properties": {
+        "refId": { "type": "string", "pattern": "^ref\\.[a-z0-9-]+$" },
+        "summary": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "usedBy": { "const": ["judge"] },
+        "neverDisclose": { "const": true }
+      }
+    }
+  }
+}

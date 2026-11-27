@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "judge-output.schema.json",
+  "title": "评审模型输出样例（judge output）",
+  "description": "docs/ai-and-scoring.md §3.2：评审只返回结构化候选，不输出权威总分；服务端负责结构校验、证据锚定与规则聚合。模型不得提供字符位置或摘要——startCp/endCp/textDigest 由服务端在句段内唯一匹配后计算。未知指标、非枚举分值、无文本引用、引用角色话轮或跨快照一律进入 rejected，不采信。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "sampleId",
+    "kind",
+    "snapshotId",
+    "scenarioStableKey",
+    "judge",
+    "issuedCriteria",
+    "criteria",
+    "rejected"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "sampleId": { "type": "string", "pattern": "^sample-[0-9a-z-]{1,32}$" },
+    "kind": { "enum": ["primary", "resample", "additional_review"] },
+    "snapshotId": { "$ref": "common.schema.json#/$defs/Uuid" },
+    "scenarioStableKey": { "$ref": "common.schema.json#/$defs/StableKey" },
+    "judge": {
+      "title": "评审配置",
+      "description": "与发布包 providerProfile.judge 一致；进入快照以便复现。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "modelId", "temperature"],
+      "properties": {
+        "provider": { "type": "string", "pattern": "^[a-z0-9-]{2,32}$" },
+        "modelId": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "temperature": { "type": "number", "minimum": 0, "maximum": 0.5 }
+      }
+    },
+    "issuedCriteria": {
+      "title": "应用给定的指标清单",
+      "description": "评审只能对这些 code 输出；清单来自该任务绑定的量规。",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": { "$ref": "common.schema.json#/$defs/CriterionCode" }
+    },
+    "criteria": {
+      "title": "指标候选",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/JudgeCriterion" }
+    },
+    "rejected": {
+      "title": "被拒收的候选",
+      "description": "保留拒收原因用于质量监测；不得进入报告。",
+      "type": "array",
+      "items": { "$ref": "#/$defs/RejectedCriterion" }
+    },
+    "usage": {
+      "title": "用量",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inputTokens", "outputTokens", "latencyMs"],
+      "properties": {
+        "inputTokens": { "type": "integer", "minimum": 0, "maximum": 200000 },
+        "outputTokens": { "type": "integer", "minimum": 0, "maximum": 20000 },
+        "latencyMs": { "type": "integer", "minimum": 0, "maximum": 300000 }
+      }
+    },
+    "requestKey": {
+      "title": "稳定请求键",
+      "description": "供应商支持幂等键时传递；用于重复调用识别。",
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128
+    }
+  },
+  "$defs": {
+    "JudgeCriterion": {
+      "title": "评审指标候选",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "status"],
+      "properties": {
+        "code": { "$ref": "common.schema.json#/$defs/CriterionCode" },
+        "status": { "$ref": "../enums.json#/$defs/CriterionStatus" },
+        "level": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["utteranceId", "segmentId", "quote"],
+            "properties": {
+              "utteranceId": { "$ref": "common.schema.json#/$defs/UtteranceId" },
+              "segmentId": { "$ref": "common.schema.json#/$defs/SegmentId" },
+              "quote": { "$ref": "common.schema.json#/$defs/QuoteText" }
+            }
+          }
+        },
+        "finding": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "action": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "example": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "notObservedReason": { "$ref": "../enums.json#/$defs/NotObservedReason" },
+        "note": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+      },
+      "allOf": [
+        {
+          "if": { "type": "object", "required": ["status"], "properties": { "status": { "const": "observed" } } },
+          "then": {
+            "type": "object",
+            "required": ["level", "evidence", "finding", "action", "example"]
+          }
+        },
+        {
+          "if": { "type": "object", "required": ["status"], "properties": { "status": { "const": "not_observed" } } },
+          "then": {
+            "type": "object",
+            "required": ["notObservedReason"],
+            "not": { "required": ["level", "evidence"] }
+          }
+        },
+        {
+          "if": { "type": "object", "required": ["status"], "properties": { "status": { "const": "not_applicable" } } },
+          "then": { "type": "object", "not": { "required": ["level", "evidence"] } }
+        }
+      ]
+    },
+    "RejectedCriterion": {
+      "title": "被拒收的候选",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "rejection"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "status": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "level": { "type": ["integer", "string", "null"] },
+        "evidence": { "type": "array" },
+        "rejection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reason", "detail"],
+          "properties": {
+            "reason": { "$ref": "../enums.json#/$defs/JudgeRejectionReason" },
+            "detail": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+          }
+        }
+      }
+    }
+  }
+}

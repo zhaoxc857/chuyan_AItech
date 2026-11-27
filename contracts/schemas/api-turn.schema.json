@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "api-turn.schema.json",
+  "title": "轮次回执（API DTO）",
+  "description": "GET /sessions/{id}/turns/{turnId} 与轮次列表项共用：轮次进展、ASR 草稿（本人且仍可确认）、当轮公开消息或类型化失败；不返回外部模型原始对象。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "turnId",
+    "sessionId",
+    "ordinal",
+    "state",
+    "modality",
+    "roleMode",
+    "phaseCode",
+    "question",
+    "utterances",
+    "allowedActions",
+    "revision",
+    "createdAt"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "turnId": { "$ref": "common.schema.json#/$defs/Uuid" },
+    "sessionId": { "$ref": "common.schema.json#/$defs/Uuid" },
+    "ordinal": { "type": "integer", "minimum": 1, "maximum": 8 },
+    "state": { "$ref": "../enums.json#/$defs/TurnState" },
+    "modality": { "$ref": "../enums.json#/$defs/Modality" },
+    "roleMode": { "$ref": "../enums.json#/$defs/RoleMode" },
+    "phaseCode": { "$ref": "common.schema.json#/$defs/PhaseCode" },
+    "question": {
+      "title": "当轮问题",
+      "description": "当前阶段公开问题；probeKey 仅在已公开时返回，隐藏判据不在此出现。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "probeKey": { "$ref": "common.schema.json#/$defs/ProbeKey" },
+        "text": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "source": { "$ref": "../enums.json#/$defs/RoleMode" }
+      }
+    },
+    "utterances": {
+      "title": "话轮",
+      "description": "按时间顺序；role 为角色台词，student 为学生已确认作答；语音草稿与学生确认内容物理/逻辑分开。",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": { "$ref": "#/$defs/Utterance" }
+    },
+    "asrDraft": {
+      "title": "转写草稿",
+      "description": "仅本人且仍可确认时返回；确认或放弃后不再返回。",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["text", "editable", "expiresAt"],
+      "properties": {
+        "text": { "$ref": "common.schema.json#/$defs/StudentAnswerText" },
+        "editable": { "const": true },
+        "quality": { "$ref": "../enums.json#/$defs/Quality" },
+        "expiresAt": { "$ref": "common.schema.json#/$defs/Timestamp" }
+      }
+    },
+    "failure": {
+      "title": "类型化失败",
+      "description": "ASR 等技术失败；没有确认作答，不得把缺失转写当作低能力。",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["code", "message", "retryable", "recoverableActions"],
+      "properties": {
+        "code": { "$ref": "../enums.json#/$defs/TurnFailureCode" },
+        "message": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "retryable": { "type": "boolean" },
+        "recoverableActions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "../enums.json#/$defs/AllowedAction" }
+        }
+      }
+    },
+    "allowedActions": {
+      "title": "服务端允许动作",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "../enums.json#/$defs/AllowedAction" }
+    },
+    "revision": { "type": "integer", "minimum": 1 },
+    "statusUrl": { "$ref": "common.schema.json#/$defs/StatusUrl" },
+    "createdAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+    "updatedAt": { "$ref": "common.schema.json#/$defs/Timestamp" }
+  },
+  "$defs": {
+    "Utterance": {
+      "title": "话轮片段",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["utteranceId", "role", "text", "createdAt"],
+      "properties": {
+        "utteranceId": { "$ref": "common.schema.json#/$defs/UtteranceId" },
+        "role": { "enum": ["student", "role"] },
+        "text": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "source": {
+          "title": "作答来源",
+          "description": "typed=直接文字；corrected_asr=修订转写；typed_recovery=文字补救。",
+          "enum": ["typed", "corrected_asr", "typed_recovery", "role_model", "role_script_fallback"]
+        },
+        "segments": {
+          "title": "句段",
+          "description": "服务端在已确认、NFC、换行统一的作答上切出的稳定句段；证据必须落在句段内。",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["segmentId", "text"],
+            "properties": {
+              "segmentId": { "$ref": "common.schema.json#/$defs/SegmentId" },
+              "text": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+              "startCp": { "type": "integer", "minimum": 0 },
+              "endCp": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "confirmed": { "type": "boolean" },
+        "confirmedAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+        "createdAt": { "$ref": "common.schema.json#/$defs/Timestamp" }
+      }
+    },
+    "TurnSummary": {
+      "title": "轮次摘要",
+      "description": "会话详情中的最近轮次；不含 ASR 草稿细节。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["turnId", "ordinal", "state", "modality", "roleMode", "phaseCode", "createdAt"],
+      "properties": {
+        "turnId": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "ordinal": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "state": { "$ref": "../enums.json#/$defs/TurnState" },
+        "modality": { "$ref": "../enums.json#/$defs/Modality" },
+        "roleMode": { "$ref": "../enums.json#/$defs/RoleMode" },
+        "phaseCode": { "$ref": "common.schema.json#/$defs/PhaseCode" },
+        "question": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text"],
+          "properties": {
+            "probeKey": { "$ref": "common.schema.json#/$defs/ProbeKey" },
+            "text": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+          }
+        },
+        "studentAnswer": {
+          "title": "学生已确认作答",
+          "description": "仅 COMPLETE 轮次出现；DISCARDED 不进入提交快照。",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["utteranceId", "text", "source", "confirmedAt", "segments"],
+          "properties": {
+            "utteranceId": { "$ref": "common.schema.json#/$defs/UtteranceId" },
+            "text": { "$ref": "common.schema.json#/$defs/StudentAnswerText" },
+            "source": { "enum": ["typed", "corrected_asr", "typed_recovery"] },
+            "confirmedAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+            "segments": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["segmentId", "text"],
+                "properties": {
+                  "segmentId": { "$ref": "common.schema.json#/$defs/SegmentId" },
+                  "text": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+                }
+              }
+            }
+          }
+        },
+        "createdAt": { "$ref": "common.schema.json#/$defs/Timestamp" }
+      }
+    }
+  }
+}

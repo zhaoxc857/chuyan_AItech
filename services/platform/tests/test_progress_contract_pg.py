@@ -1,0 +1,204 @@
+"""成长、报告与导出的非空 HTTP 契约回归（真实 PostgreSQL）。"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from copy import deepcopy
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from sqlalchemy import delete, select
+
+from career_sim.content.minischema import SchemaRegistry, SchemaValidator
+from career_sim.content.pack import digest_of
+from career_sim.domain.models import Release, RubricVersion, TrainingSession, Turn
+from career_sim.providers.mock import MockJudgeProvider
+from career_sim.usecases.release_content import release_pack_from_db
+from test_report_endpoints import RELEASE_ID, _csrf, _run_report_pipeline, _setup
+
+pytestmark = pytest.mark.postgres
+CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
+NOW = datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
+
+
+@pytest.fixture()
+def app(http_app, http_clean):
+    return http_app
+
+
+@pytest.fixture()
+def client(http_client, http_clean):
+    return http_client
+
+
+@pytest.fixture()
+def weighted_release(app, client):
+    """独立发布版本冻结 1:2 行为权重，不修改原发布量规。"""
+    # app 的数据库工厂按首个 HTTP 请求惰性创建。
+    assert client.get("/api/v1/scenarios").status_code == 200
+    factory = app.state.session_factory
+    with factory() as session:
+        base = session.get(Release, uuid.UUID(RELEASE_ID))
+        rubric = session.get(RubricVersion, base.rubric_version_id)
+        dimensions = deepcopy(rubric.dimensions)
+        d1 = next(item for item in dimensions if item["code"] == "D1")
+        next(item for item in d1["behaviors"] if item["code"] == "D1.2")["weight"] = 2
+        rubric_values = {
+            column.key: deepcopy(getattr(rubric, column.key))
+            for column in RubricVersion.__table__.columns
+            if column.key not in {"id", "created_at", "updated_at"}
+        }
+        rubric_values.update(stable_key="c01-test-weighted", version=1, dimensions=dimensions)
+        weighted = RubricVersion(**rubric_values)
+        session.add(weighted)
+        session.flush()
+        release_values = {
+            column.key: deepcopy(getattr(base, column.key))
+            for column in Release.__table__.columns
+            if column.key not in {"id", "created_at", "updated_at"}
+        }
+        release_values.update(
+            stable_key="c01-test-weighted", version=1, rubric_version_id=weighted.id
+        )
+        release = Release(**release_values)
+        session.add(release)
+        session.flush()
+        release.digest = digest_of(release_pack_from_db(session, release.id))
+        session.commit()
+        release_id, rubric_id = release.id, weighted.id
+    try:
+        yield str(release_id)
+    finally:
+        with factory() as session:
+            session.execute(delete(TrainingSession).where(TrainingSession.release_id == release_id))
+            session.execute(delete(Release).where(Release.id == release_id))
+            session.execute(delete(RubricVersion).where(RubricVersion.id == rubric_id))
+            session.commit()
+
+
+def _get(client, path: str) -> dict:
+    response = client.get(path)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _assert_openapi(payload: dict, name: str) -> None:
+    document = json.loads((CONTRACTS / "openapi/v1.json").read_text(encoding="utf-8"))
+    schema = {"$ref": f"#/components/schemas/{name}", "components": document["components"]}
+    errors = SchemaValidator(
+        schema,
+        schema_dir=CONTRACTS / "openapi",
+        registry=SchemaRegistry(CONTRACTS / "openapi"),
+    ).validate(payload)
+    assert errors == [], errors
+
+
+def test_frozen_weighted_scores_match_report_export_and_progress(client, app, weighted_release):
+    _setup(client, "progress-weighted")
+    ids = [
+        _run_report_pipeline(
+            app,
+            "progress-weighted",
+            release_id=weighted_release,
+            judge=MockJudgeProvider(level_overrides={"D1.1": 2, "D1.2": 5}),
+            now=NOW + timedelta(days=index),
+        )
+        for index in range(2)
+    ]
+    progress = _get(client, "/api/v1/me/progress")
+    _assert_openapi(progress, "ProgressResponse")
+    assert len(progress["series"]) == 1
+    points = {point["sessionId"]: point for point in progress["series"][0]["points"]}
+    assert set(points) == set(ids)
+    for session_id in ids:
+        report = _get(client, f"/api/v1/sessions/{session_id}/report")
+        exported = _get(client, f"/api/v1/sessions/{session_id}/report/export")
+        _assert_openapi(report, "Report")
+        _assert_openapi(exported, "ReportExport")
+        scores = {item["code"]: item["score"] for item in report["dimensions"]}
+        # 25 * ((2 * 1 + 5 * 2) / 3 - 1)，不是首项等级或等权均值 62.5。
+        assert scores["D1"] == 75.0
+        assert points[session_id]["dimensionScores"] == scores
+        assert points[session_id]["measuredAt"] == report["generatedAt"]
+        assert points[session_id]["quality"] == report["quality"] == "complete"
+        assert points[session_id]["overallScore"] == report["overallScore"]
+        for key in ("dimensions", "quality", "overallScore", "generatedAt", "comparisonKey"):
+            assert exported[key] == report[key]
+        assert report["releaseId"] == weighted_release
+        assert "releaseId" not in exported and "snapshotId" not in exported
+
+
+def test_same_display_group_keeps_frozen_versions_and_dates_separate(client, app, weighted_release):
+    _setup(client, "progress-groups")
+    expected: dict[str, set[str]] = {}
+    for index, release_id in enumerate((RELEASE_ID, weighted_release)):
+        expected[release_id] = {
+            _run_report_pipeline(
+                app, "progress-groups", release_id=release_id,
+                now=NOW + timedelta(days=index * 3 + point),
+            )
+            for point in range(2)
+        }
+    progress = _get(client, "/api/v1/me/progress")
+    _assert_openapi(progress, "ProgressResponse")
+    assert len(progress["series"]) == 2
+    first, second = progress["series"]
+    assert first["comparisonGroup"] == second["comparisonGroup"]
+    assert first["seriesId"] != second["seriesId"]
+    assert len(first["seriesId"]) == len(second["seriesId"]) == 64
+    measured_at = set()
+    for series in progress["series"]:
+        release_id = series["points"][0]["releaseId"]
+        assert {point["sessionId"] for point in series["points"]} == expected[release_id]
+        dates = [point["measuredAt"] for point in series["points"]]
+        assert dates == sorted(dates)
+        measured_at.update(dates)
+    assert len(measured_at) == 4
+    page = _get(client, "/api/v1/me/progress?limit=1")
+    _assert_openapi(page, "ProgressResponse")
+    assert len(page["series"]) == 1 and page["nextCursor"] == first["seriesId"]
+    next_page = _get(client, f"/api/v1/me/progress?limit=1&cursor={page['nextCursor']}")
+    assert next_page["series"] == [second] and next_page["nextCursor"] is None
+    assert next_page["baseline"] == page["baseline"]
+
+
+def test_partial_fallback_and_deleted_reports_do_not_become_normal_trends(client, app):
+    _setup(client, "progress-exclusions")
+    partial = _run_report_pipeline(
+        app, "progress-exclusions", now=NOW,
+        judge=MockJudgeProvider(not_observed_codes=("D1.1",)),
+    )
+    fallback = _run_report_pipeline(app, "progress-exclusions", now=NOW + timedelta(days=1))
+    removed = _run_report_pipeline(app, "progress-exclusions", now=NOW + timedelta(days=2))
+    with app.state.session_factory() as session:
+        turn = session.scalars(select(Turn).where(Turn.session_id == uuid.UUID(fallback))).first()
+        turn.role_mode = "script_fallback"
+        session.commit()
+    detail = _get(client, f"/api/v1/sessions/{removed}")
+    deleted = client.delete(
+        f"/api/v1/sessions/{removed}",
+        headers={
+            "X-CSRF-Token": _csrf(client),
+            "Idempotency-Key": "progress-delete",
+            "If-Match": f'"{detail["revision"]}"',
+        },
+    )
+    assert deleted.status_code == 202, deleted.text
+    report = _get(client, f"/api/v1/sessions/{partial}/report")
+    exported = _get(client, f"/api/v1/sessions/{partial}/report/export")
+    assert report["quality"] == exported["quality"] == "partial"
+    assert next(item for item in report["dimensions"] if item["code"] == "D1")["score"] is None
+    assert exported["dimensions"] == report["dimensions"]
+    _assert_openapi(report, "Report")
+    _assert_openapi(exported, "ReportExport")
+    progress = _get(client, "/api/v1/me/progress")
+    _assert_openapi(progress, "ProgressResponse")
+    assert progress["baseline"] is None and progress["series"] == []
+    reasons = {(item["sessionId"], item["reason"]) for item in progress["incomparable"]}
+    assert (partial, "quality_not_complete") in reasons
+    assert (fallback, "script_fallback_affected") in reasons
+    assert removed not in {item[0] for item in reasons}
+    assert all(item["status"] == "need_measurement" for item in progress["recommendations"])
+    assert client.get(f"/api/v1/sessions/{removed}/report").status_code == 404

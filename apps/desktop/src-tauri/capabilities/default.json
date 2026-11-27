@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "默认能力：core:default。窗口创建/关闭与本地服务生命周期全部由 Rust 壳主导，前端只以同源相对路径访问 /api/v1，不额外申请插件权限。",
+  "windows": ["main", "loading"],
+  "permissions": [
+    "core:default",
+    "allow-cancel-startup"
+  ]
+}

@@ -1,0 +1,1131 @@
+"""训练用例：会话创建/查询、文字轮次、确认、放弃、提交、重试、放弃会话、删除会话。
+
+对应 contracts/openapi/v1.json 的 sessions(9) 与 turns(4) 操作。
+不变量（docs/domain-and-api.md §1）：
+
+1. 先发布、后进入、入场锁版本——创建会话时锁定 ``releaseId`` 整包；
+2. 所有数据对象以服务端主体归属——客户端不传 ``ownerId``/角色；
+3. 单轮串行、每会话至多一个未决轮次；慢调用不跨数据库事务；
+4. 提交后评审唯一——快照与评分入队同事务；
+5. 缺失不是 0 或低分——拿不到有效证据时不由这里兜底打分。
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from career_sim.content.pack import ReleasePack, digest_of
+from career_sim.domain.models import (
+    AssessmentSnapshot,
+    Job,
+    Release,
+    ReleaseStatus,
+    ScenarioVersion,
+    SessionState,
+    TrainingSession,
+    Turn,
+    TurnFailureCode,
+    TurnQuestionKind,
+    TurnState,
+    Utterance,
+    UtteranceKind,
+    UtteranceSource,
+    UtteranceSpeaker,
+)
+from career_sim.domain.session_rules import (
+    allowed_actions,
+    can_submit,
+    choose_question,
+    next_phase_code,
+    phase_progress,
+)
+from career_sim.enums import (
+    Modality,
+    Quality,
+)
+from career_sim.enums import (
+    RoleMode as RoleModeEnum,
+)
+from career_sim.errors import ApiError
+from career_sim.errors import ErrorCode as E
+from career_sim.jobs.queue import EnqueueRequest, JobQueue
+from career_sim.textutil import (
+    count_code_points,
+    normalize_text,
+    segment_text,
+    text_digest,
+)
+from career_sim.usecases.catalog import REQUIRED_CONSENT_PURPOSES, current_release_id
+from career_sim.usecases.identity import (
+    TARGET_KIND,
+    cancel_session_jobs,
+    consent_states,
+    granted_purposes,
+)
+from career_sim.usecases.release_content import release_pack_from_db
+
+#: 会话开放时长：建议单会话开放最长 60 分钟（docs/domain-and-api.md §2）。
+SESSION_OPEN_MINUTES = 60
+
+#: 评分重试最小间隔（scorerPolicy.retry.retryMinIntervalSeconds，P0 默认 60 秒）。
+RETRY_MIN_INTERVAL_SECONDS = 60
+
+MAX_RECENT_TURNS = 8
+
+
+class TrainingError(ApiError):
+    """训练用例错误；直接带契约错误码。"""
+
+
+@dataclass(frozen=True)
+class SubmissionResult:
+    session_id: uuid.UUID
+    snapshot_id: uuid.UUID
+    state: str
+    revision: int
+
+
+def _iso(value: datetime) -> str:
+    return value.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _pack(session: Session, training: TrainingSession) -> ReleasePack:
+    return release_pack_from_db(session, training.release_id)
+
+
+def _session_title(session: Session, training: TrainingSession) -> str:
+    release = session.get(Release, training.release_id)
+    if release is None:
+        return training.phase_code
+    scenario = session.get(ScenarioVersion, release.scenario_version_id)
+    return scenario.title if scenario else release.stable_key
+
+
+# ---------------------------------------------------------------------------
+# 查询
+# ---------------------------------------------------------------------------
+
+
+def _pending_turn(session: Session, training_session_id) -> Turn | None:
+    return session.execute(
+        select(Turn)
+        .where(
+            Turn.session_id == training_session_id,
+            Turn.state.in_(
+                (
+                    TurnState.ASR_PENDING.value,
+                    TurnState.TRANSCRIPT_REVIEW.value,
+                    TurnState.ROLE_PENDING.value,
+                )
+            ),
+        )
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def _completed_turn_count(session: Session, training_session_id) -> int:
+    return int(
+        session.execute(
+            select(func.count())
+            .select_from(Turn)
+            .where(
+                Turn.session_id == training_session_id,
+                Turn.state == TurnState.COMPLETE.value,
+            )
+        ).scalar()
+        or 0
+    )
+
+
+def _turn_summary(session: Session, turn: Turn) -> dict:
+    answer = session.execute(
+        select(Utterance).where(
+            Utterance.turn_id == turn.id,
+            Utterance.kind == UtteranceKind.STUDENT_CONFIRMED.value,
+        )
+    ).scalar_one_or_none()
+    answer_payload = None
+    if answer is not None:
+        answer_payload = {
+            "utteranceId": answer.utterance_key,
+            "text": answer.text,
+            "source": _answer_source(answer.source),
+            "confirmedAt": _iso(answer.confirmed_at or answer.created_at),
+            "segments": [
+                {"segmentId": str(item["segmentId"]), "text": str(item["text"])}
+                for item in (answer.segments or [])
+            ],
+        }
+    return {
+        "turnId": str(turn.id),
+        "ordinal": int(turn.ordinal),
+        "state": turn.state,
+        "modality": turn.modality,
+        "roleMode": turn.role_mode or RoleModeEnum.MODEL.value,
+        "phaseCode": turn.phase_code,
+        "question": _question_payload(turn),
+        "studentAnswer": answer_payload,
+        "createdAt": _iso(turn.created_at),
+    }
+
+
+def _question_payload(turn: Turn) -> dict:
+    payload: dict = {"text": turn.question_text}
+    if turn.probe_key:
+        payload["probeKey"] = turn.probe_key
+    return payload
+
+
+def _answer_source(source: str) -> str:
+    if source in {UtteranceSource.ASR_CORRECTED.value}:
+        return "corrected_asr"
+    if source in {UtteranceSource.TYPED_RECOVERY.value}:
+        return "typed_recovery"
+    return "typed"
+
+
+def session_detail(session: Session, training: TrainingSession, principal_kind: str) -> dict:
+    pack = _pack(session, training)
+    completed = _completed_turn_count(session, training.id)
+    pending = _pending_turn(session, training.id)
+    turns = list(
+        session.execute(
+            select(Turn)
+            .where(Turn.session_id == training.id)
+            .order_by(Turn.ordinal.desc())
+            .limit(MAX_RECENT_TURNS)
+        )
+        .scalars()
+        .all()
+    )
+    turns.reverse()
+
+    completed_phases = {
+        turn.phase_code
+        for turn in session.execute(
+            select(Turn).where(
+                Turn.session_id == training.id,
+                Turn.state == TurnState.COMPLETE.value,
+            )
+        )
+        .scalars()
+        .all()
+    }
+    states = {item["purpose"]: item for item in consent_states(session, training.principal_id)}
+    granted = {purpose for purpose, item in states.items() if item["granted"]}
+    missing = [p for p in REQUIRED_CONSENT_PURPOSES if p not in granted]
+
+    detail: dict = {
+        "schemaVersion": "1.0.0",
+        "sessionId": str(training.id),
+        "principalKind": principal_kind,
+        "scenarioStableKey": pack.scenario_stable_key,
+        "scenarioTitle": _session_title(session, training),
+        "releaseId": str(training.release_id),
+        "state": training.state,
+        "revision": int(training.revision),
+        "modality": training.modality,
+        "phaseCode": training.phase_code,
+        "opening": _opening_payload(pack),
+        "allowedActions": allowed_actions(
+            state=training.state,
+            completed_turns=completed,
+            min_completed_turns=pack.min_completed_turns,
+            pending_turn=pending,
+        ),
+        "progress": {
+            "completedTurns": completed,
+            "maxCompletedTurns": pack.max_completed_turns,
+            "minCompletedTurns": pack.min_completed_turns,
+            "currentPhaseCode": training.phase_code,
+            "phases": phase_progress(pack, training.phase_code, completed_phases),
+            "canSubmit": can_submit(
+                session_state=training.state,
+                completed_turns=completed,
+                min_completed_turns=pack.min_completed_turns,
+                has_pending_turn=pending is not None,
+            ),
+            "pendingTurn": (
+                {"turnId": str(pending.id), "state": pending.state}
+                if pending is not None
+                else None
+            ),
+        },
+        "recentTurns": [_turn_summary(session, turn) for turn in turns],
+        "latestRoleMode": training.latest_role_mode or RoleModeEnum.MODEL.value,
+        "consent": {
+            "requiredPurposes": list(REQUIRED_CONSENT_PURPOSES),
+            "grantedPurposes": sorted(granted),
+            "missingPurposes": missing,
+            "noticeVersion": "1.0.0",
+        },
+        "createdAt": _iso(training.created_at),
+        "updatedAt": _iso(training.updated_at),
+        "expiresAt": _iso(training.expires_at or training.created_at + timedelta(minutes=SESSION_OPEN_MINUTES)),
+        "links": {"statusUrl": f"/api/v1/sessions/{training.id}"},
+    }
+    if training.state == SessionState.REPORT_READY.value:
+        detail["quality"] = training.quality or Quality.COMPLETE.value
+        detail["links"]["reportUrl"] = f"/api/v1/sessions/{training.id}/report"
+    return detail
+
+
+def _opening_payload(pack: ReleasePack) -> dict:
+    opening = pack.opening
+    return {
+        "roleText": str(opening.get("roleText") or ""),
+        "phaseCode": str(opening.get("phaseCode") or pack.opening_phase_code),
+        "studentHint": str(opening.get("studentHint") or ""),
+    }
+
+
+def list_sessions(
+    session: Session, principal_id, *, cursor: str | None, limit: int
+) -> dict:
+    """个人会话史：游标分页，按 (created_at, id) 固定排序；仅所有者。"""
+    query = (
+        select(TrainingSession)
+        .where(
+            TrainingSession.principal_id == principal_id,
+            TrainingSession.deleted_at.is_(None),
+        )
+        .order_by(TrainingSession.created_at.asc(), TrainingSession.id.asc())
+    )
+    rows = list(session.execute(query).scalars().all())
+    start = 0
+    if cursor:
+        for index, row in enumerate(rows):
+            if str(row.id) == cursor:
+                start = index + 1
+                break
+        else:
+            start = 0
+    page = rows[start : start + max(1, limit)]
+    items = []
+    for training in page:
+        has_report = training.state == SessionState.REPORT_READY.value
+        item = {
+            "sessionId": str(training.id),
+            "scenarioStableKey": _pack(session, training).scenario_stable_key,
+            "scenarioTitle": _session_title(session, training),
+            "state": training.state,
+            "revision": int(training.revision),
+            "createdAt": _iso(training.created_at),
+            "updatedAt": _iso(training.updated_at),
+            "hasReport": has_report,
+        }
+        if training.quality:
+            item["quality"] = training.quality
+        if training.state == SessionState.REPORT_READY.value and has_report:
+            from career_sim.domain.models import Report
+
+            report = session.execute(
+                select(Report).where(Report.session_id == training.id)
+            ).scalar_one_or_none()
+            if report is not None and report.overall_score is not None:
+                item["overallScore"] = float(report.overall_score)
+        items.append(item)
+    remaining = len(rows) - (start + len(page))
+    return {
+        "items": items,
+        "nextCursor": str(page[-1].id) if page and remaining > 0 else None,
+    }
+
+
+def get_owned_session(session: Session, principal_id, session_id) -> TrainingSession | None:
+    """按所有者取会话；非所有者/已删除一律 None（→ 404，不暴露对象存在）。"""
+    try:
+        parsed = uuid.UUID(str(session_id))
+    except (ValueError, AttributeError, TypeError):
+        return None
+    training = session.get(TrainingSession, parsed)
+    if training is None or training.principal_id != principal_id:
+        return None
+    if training.deleted_at is not None:
+        return None
+    return training
+
+
+# ---------------------------------------------------------------------------
+# 创建会话
+# ---------------------------------------------------------------------------
+
+
+def create_session(
+    session: Session,
+    *,
+    principal_id,
+    scenario_id: str,
+    release_id: str,
+    modality: str,
+    now: datetime,
+    creation_key: str | None = None,
+) -> TrainingSession:
+    """创建会话：锁 releaseId、校验同意、校验发布状态与当前版本。"""
+    try:
+        release_uuid = uuid.UUID(str(release_id))
+    except (ValueError, AttributeError, TypeError):
+        raise TrainingError(E.VALIDATION_FAILED, "releaseId 不是合法 UUID") from None
+
+    release = session.get(Release, release_uuid)
+    if release is None or release.stable_key != scenario_id:
+        raise TrainingError(E.RELEASE_CHANGED, "任务版本已变更，请刷新目录后重试")
+    if release.release_status != ReleaseStatus.PUBLISHED.value:
+        raise TrainingError(E.RELEASE_CHANGED, "任务已下架，不能创建新会话")
+
+    # 「版本已换」防御校验（docs/domain-and-api.md §4）。
+    # 上面只保证「这个 release 存在且仍 published」；同一 stable_key 的旧版本
+    # 同样满足，于是过期/恶意客户端可以指定旧 releaseId 绕过「当前版本」语义。
+    # 目录用 ``_latest_per_key`` 选当前版本，这里必须认同一个——否则会出现
+    # 「目录说 v4 最新、建会话却还收 v3」的漂移。
+    # 只影响新建：已锁定旧 releaseId 的会话继续可用（下架不抹旧会话）。
+    current_id = current_release_id(session, release.stable_key)
+    if current_id is None:
+        raise TrainingError(E.RELEASE_CHANGED, "任务已下架，不能创建新会话")
+    if current_id != release.id:
+        raise TrainingError(
+            E.RELEASE_CHANGED,
+            "该任务已有更新版本，请刷新目录后用当前版本创建会话",
+        )
+
+    scenario = session.get(ScenarioVersion, release.scenario_version_id)
+    if scenario is None:
+        raise TrainingError(E.SCENARIO_UNAVAILABLE, "任务内容缺失，暂不可练习")
+    support = scenario.modality_support or {}
+    if modality == Modality.VOICE.value and not bool(support.get("voice")):
+        raise TrainingError(E.VALIDATION_FAILED, "该任务暂不支持语音通道")
+    if modality not in {Modality.TEXT.value, Modality.VOICE.value}:
+        raise TrainingError(E.VALIDATION_FAILED, "不支持的输入模态")
+
+    granted = granted_purposes(session, principal_id)
+    missing = [p for p in REQUIRED_CONSENT_PURPOSES if p not in granted]
+    if missing:
+        raise TrainingError(
+            E.CONSENT_REQUIRED,
+            "正式评分练习需要训练告知与文本外发同意；你也可以使用固定脚本演示。",
+        )
+
+    pack = release_pack_from_db(session, release.id)
+    existing = None
+    if creation_key:
+        existing = session.execute(
+            select(TrainingSession).where(
+                TrainingSession.principal_id == principal_id,
+                TrainingSession.creation_key == creation_key,
+            )
+        ).scalar_one_or_none()
+    if existing is not None:
+        return existing
+
+    training = TrainingSession(
+        principal_id=principal_id,
+        release_id=release.id,
+        state=SessionState.OPEN.value,
+        revision=1,
+        modality=modality,
+        phase_code=pack.opening_phase_code,
+        latest_role_mode=RoleModeEnum.MODEL.value,
+        creation_key=creation_key,
+        comparison_key=_comparison_key(pack),
+        expires_at=now + timedelta(minutes=SESSION_OPEN_MINUTES),
+    )
+    session.add(training)
+    session.flush()
+    return training
+
+
+def _comparison_key(pack: ReleasePack) -> str:
+    return "|".join(
+        [
+            pack.comparison_group or "ungrouped",
+            f"rubric:{pack.rubric_version}",
+            f"policy:{pack.scorer_policy_version}",
+            f"prompt:{pack.prompt_version}",
+            f"actor:{pack.actor_config.get('modelId', '')}",
+            f"judge:{pack.judge_config.get('modelId', '')}",
+            pack.actor_prompt.get("language", "zh-CN"),
+            pack.rubric.get("inputContract", "text_only"),
+        ]
+    )
+
+
+# ---------------------------------------------------------------------------
+# 轮次
+# ---------------------------------------------------------------------------
+
+
+def _used_probe_keys(session: Session, training_session_id, phase_code: str) -> set[str]:
+    rows = (
+        session.execute(
+            select(Turn).where(
+                Turn.session_id == training_session_id,
+                Turn.phase_code == phase_code,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {row.probe_key for row in rows if row.probe_key}
+
+
+def _completed_in_phase(session: Session, training_session_id, phase_code: str) -> int:
+    return int(
+        session.execute(
+            select(func.count())
+            .select_from(Turn)
+            .where(
+                Turn.session_id == training_session_id,
+                Turn.phase_code == phase_code,
+                Turn.state == TurnState.COMPLETE.value,
+            )
+        ).scalar()
+        or 0
+    )
+
+
+def _advance_phase(session: Session, training: TrainingSession, pack: ReleasePack) -> str:
+    used = _used_probe_keys(session, training.id, training.phase_code)
+    completed = _completed_in_phase(session, training.id, training.phase_code)
+    return next_phase_code(
+        pack,
+        training.phase_code,
+        completed_in_phase=completed,
+        used_probe_keys=used,
+    )
+
+
+def create_text_turn(
+    session: Session,
+    *,
+    training: TrainingSession,
+    text: str,
+    now: datetime,
+    queue: JobQueue,
+) -> Turn:
+    """文字轮次：写入学生作答并入队扮演调用（同一事务）。"""
+    if training.state != SessionState.OPEN.value:
+        raise TrainingError(E.SESSION_NOT_OPEN, "会话已不在开放状态，不能创建新轮次")
+    pending = _pending_turn(session, training.id)
+    if pending is not None:
+        raise TrainingError(E.TURN_PENDING, "当前轮次尚未结束")
+
+    code_points = count_code_points(text)
+    if code_points > 1500:
+        raise TrainingError(
+            E.TEXT_TOO_LONG, f"文字作答上限 1,500 Unicode 码点，当前 {code_points}"
+        )
+    if not text.strip():
+        raise TrainingError(E.VALIDATION_FAILED, "文字作答不能为空")
+
+    pack = _pack(session, training)
+    phase_code = _advance_phase(session, training, pack)
+    used = _used_probe_keys(session, training.id, phase_code)
+    ordinal = _next_ordinal(session, training.id)
+    if ordinal > pack.max_completed_turns:
+        raise TrainingError(
+            E.SUBMIT_NOT_ALLOWED,
+            f"本任务最多 {pack.max_completed_turns} 个已完成轮次，请提交或放弃会话",
+        )
+    question = choose_question(pack, phase_code, ordinal=ordinal, used_probe_keys=used)
+
+    turn = Turn(
+        session_id=training.id,
+        ordinal=ordinal,
+        state=TurnState.ROLE_PENDING.value,
+        modality=Modality.TEXT.value,
+        phase_code=phase_code,
+        question_kind=TurnQuestionKind(question.kind),
+        probe_key=question.probe_key,
+        question_text=question.text,
+    )
+    session.add(turn)
+    session.flush()
+
+    normalized = normalize_text(text)
+    session.add(
+        Utterance(
+            session_id=training.id,
+            turn_id=turn.id,
+            speaker=UtteranceSpeaker.STUDENT,
+            utterance_key=f"answer-{ordinal:02d}",
+            ordinal=ordinal,
+            kind=UtteranceKind.STUDENT_CONFIRMED,
+            source=UtteranceSource.TYPED,
+            text=normalized,
+            text_digest=text_digest(normalized),
+            segments=[segment.as_dict() for segment in segment_text(normalized)],
+            confirmed_at=now,
+        )
+    )
+    _enqueue_actor(session, queue, training, turn)
+    training.phase_code = phase_code
+    training.revision = int(training.revision) + 1
+    training.updated_at = now
+    return turn
+
+
+def _next_ordinal(session: Session, training_session_id) -> int:
+    current = session.execute(
+        select(Turn.ordinal)
+        .where(Turn.session_id == training_session_id)
+        .order_by(Turn.ordinal.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    return int(current or 0) + 1
+
+
+def _enqueue_actor(
+    session: Session, queue: JobQueue, training: TrainingSession, turn: Turn,
+    *, next_generation: bool = False,
+) -> None:
+    """扮演入队：与轮次/作答写入同一事务（docs/domain-and-api.md §3）。"""
+    enqueue = queue.enqueue_next_generation if next_generation else queue.enqueue
+    enqueue(
+        session,
+        EnqueueRequest(
+            job_type="training.actor_turn",
+            logical_key=f"turn:{turn.id}",
+            payload={"turnId": str(turn.id), "sessionId": str(training.id)},
+            target_kind=TARGET_KIND,
+            target_id=training.id,
+        ),
+    )
+
+
+def confirm_turn(
+    session: Session,
+    *,
+    training: TrainingSession,
+    turn: Turn,
+    text: str,
+    source: str,
+    now: datetime,
+    queue: JobQueue,
+) -> Turn:
+    """确认转写或文字恢复；授权失败的 Actor 仅允许复用原作答显式重试。"""
+    if training.state != SessionState.OPEN or training.deleted_at is not None:
+        raise TrainingError(E.SESSION_NOT_OPEN, "会话已不在开放状态，不能确认或恢复轮次")
+    if turn.session_id != training.id:
+        raise TrainingError(E.TURN_NOT_CONFIRMABLE, "该轮次不属于当前会话")
+    if source == "corrected_asr" and turn.state != TurnState.TRANSCRIPT_REVIEW.value:
+        raise TrainingError(
+            E.TURN_NOT_CONFIRMABLE, "只有待确认的转写草稿可以修订确认"
+        )
+    if source == "typed_recovery" and turn.state != TurnState.FAILED.value:
+        raise TrainingError(
+            E.TURN_NOT_CONFIRMABLE, "只有失败的轮次可以用文字恢复"
+        )
+    code_points = count_code_points(text)
+    if code_points > 1500:
+        raise TrainingError(
+            E.TEXT_TOO_LONG, f"文字作答上限 1,500 Unicode 码点，当前 {code_points}"
+        )
+
+    existing = session.execute(
+        select(Utterance).where(
+            Utterance.turn_id == turn.id,
+            Utterance.kind == UtteranceKind.STUDENT_CONFIRMED.value,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return _retry_consent_actor(
+            session, training=training, turn=turn, answer=existing,
+            text=text, source=source, now=now, queue=queue,
+        )
+
+    utterance_source = (
+        UtteranceSource.ASR_CORRECTED
+        if source == "corrected_asr"
+        else UtteranceSource.TYPED_RECOVERY
+    )
+    normalized = normalize_text(text)
+    session.add(
+        Utterance(
+            session_id=training.id,
+            turn_id=turn.id,
+            speaker=UtteranceSpeaker.STUDENT,
+            utterance_key=f"answer-{turn.ordinal:02d}",
+            ordinal=turn.ordinal,
+            kind=UtteranceKind.STUDENT_CONFIRMED,
+            source=utterance_source,
+            text=normalized,
+            text_digest=text_digest(normalized),
+            segments=[segment.as_dict() for segment in segment_text(normalized)],
+            confirmed_at=now,
+        )
+    )
+    turn.state = TurnState.ROLE_PENDING
+    turn.confirmed_at = now
+    turn.failure_code = None
+    turn.failure_detail = None
+    _enqueue_actor(session, queue, training, turn)
+    training.revision = int(training.revision) + 1
+    training.updated_at = now
+    return turn
+
+
+def _retry_consent_actor(
+    session: Session,
+    *,
+    training: TrainingSession,
+    turn: Turn,
+    answer: Utterance,
+    text: str,
+    source: str,
+    now: datetime,
+    queue: JobQueue,
+) -> Turn:
+    """调用方持主体/会话锁；只恢复授权终止作业，不改写已确认作答。"""
+    from career_sim.jobs.lease import LeaseLostError
+    from career_sim.usecases.async_guard import require_dispatch_consent
+
+    if (
+        source != "typed_recovery"
+        or turn.state != TurnState.FAILED
+        or normalize_text(text) != answer.text
+    ):
+        raise TrainingError(E.TURN_NOT_CONFIRMABLE, "已确认作答不可覆盖；授权恢复须使用原作答")
+    last = session.execute(
+        select(Job)
+        .where(
+            Job.job_type == "training.actor_turn",
+            Job.logical_key == f"turn:{turn.id}",
+            Job.target_kind == TARGET_KIND,
+            Job.target_id == training.id,
+        )
+        .order_by(Job.generation.desc())
+        .limit(1)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    if last is None or last.state != "dead" or last.last_error_code != "consent_required":
+        raise TrainingError(E.TURN_NOT_CONFIRMABLE, "只有授权失败且已终止的扮演作业可以显式恢复")
+    if _pending_turn(session, training.id) is not None:
+        raise TrainingError(E.TURN_PENDING, "其他轮次尚未结束，不能恢复本轮")
+    pack = _pack(session, training)
+    try:
+        require_dispatch_consent(session, training, str(pack.actor_config.get("provider", "mock")))
+    except LeaseLostError:
+        raise TrainingError(E.CONSENT_REQUIRED, "恢复扮演前请重新确认当前训练告知和文本外发同意") from None
+
+    _enqueue_actor(session, queue, training, turn, next_generation=True)
+    turn.state = TurnState.ROLE_PENDING
+    turn.failure_code = None
+    turn.failure_detail = None
+    turn.updated_at = now
+    training.revision = int(training.revision) + 1
+    training.updated_at = now
+    return turn
+
+
+def discard_turn(
+    session: Session,
+    *,
+    training: TrainingSession,
+    turn: Turn,
+    now: datetime,
+    queue: JobQueue,
+) -> None:
+    """放弃确认前的轮次：释放轮次约束并触发暂存清除。"""
+    if turn.state not in {TurnState.TRANSCRIPT_REVIEW.value, TurnState.FAILED.value}:
+        raise TrainingError(E.TURN_NOT_DISCARDABLE, "该轮次当前不能放弃")
+    turn.state = TurnState.DISCARDED
+    turn.discarded_at = now
+    turn.failure_code = None
+    turn.failure_detail = None
+    queue.enqueue(
+        session,
+        EnqueueRequest(
+            job_type="maintenance.purge_audio",
+            logical_key=f"turn:{turn.id}",
+            payload={"turnId": str(turn.id)},
+            target_kind=TARGET_KIND,
+            target_id=training.id,
+        ),
+    )
+    training.revision = int(training.revision) + 1
+    training.updated_at = now
+
+
+def submit_session(
+    session: Session,
+    *,
+    training: TrainingSession,
+    now: datetime,
+    queue: JobQueue,
+) -> SubmissionResult:
+    """提交封存并排队评分：快照与评分入队同事务。"""
+    if training.state != SessionState.OPEN.value:
+        raise TrainingError(E.SUBMIT_NOT_ALLOWED, "只有开放中的会话可以提交")
+    pending = _pending_turn(session, training.id)
+    if pending is not None:
+        raise TrainingError(E.TURN_PENDING, "当前轮次尚未结束，请等待或处理后提交")
+    completed = _completed_turn_count(session, training.id)
+    pack = _pack(session, training)
+    if completed < pack.min_completed_turns:
+        raise TrainingError(
+            E.SUBMIT_NOT_ALLOWED,
+            f"至少需要 {pack.min_completed_turns} 个已完成作答才能提交",
+        )
+
+    answers = list(
+        session.execute(
+            select(Utterance)
+            .where(
+                Utterance.session_id == training.id,
+                Utterance.kind == UtteranceKind.STUDENT_CONFIRMED.value,
+            )
+            .order_by(Utterance.ordinal.asc())
+        )
+        .scalars()
+        .all()
+    )
+    snapshot = AssessmentSnapshot(
+        session_id=training.id,
+        principal_id=training.principal_id,
+        release_id=training.release_id,
+        rubric_version_id=pack and _rubric_version_id(session, training),
+        prompt_version_id=_prompt_version_id(session, training),
+        scorer_policy_version=pack.scorer_policy_version,
+        provider_profile=pack.provider_profile,
+        answer_utterance_ids=[row.utterance_key for row in answers],
+        content_digest=_snapshot_digest(answers),
+        release_content_digest=digest_of(pack),
+        comparison_key=training.comparison_key,
+        frozen_at=now,
+    )
+    session.add(snapshot)
+    session.flush()
+
+    _enqueue_assessment_pipeline(session, queue, snapshot=snapshot, training=training)
+
+    training.state = SessionState.SUBMITTED
+    training.submitted_at = now
+    training.revision = int(training.revision) + 1
+    training.updated_at = now
+    return SubmissionResult(
+        session_id=training.id,
+        snapshot_id=snapshot.id,
+        state=training.state,
+        revision=int(training.revision),
+    )
+
+
+def _rubric_version_id(session: Session, training: TrainingSession):
+    release = session.get(Release, training.release_id)
+    return release.rubric_version_id if release else None
+
+
+def _prompt_version_id(session: Session, training: TrainingSession):
+    release = session.get(Release, training.release_id)
+    return release.prompt_version_id if release else None
+
+
+def _snapshot_digest(answers: list[Utterance]) -> str:
+    import hashlib
+    import json
+
+    payload = json.dumps(
+        [{"utteranceId": row.utterance_key, "text": row.text} for row in answers],
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return "sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def retry_score(
+    session: Session,
+    *,
+    training: TrainingSession,
+    now: datetime,
+    queue: JobQueue,
+) -> SubmissionResult:
+    """重试评分：仅 SCORE_FAILED；沿用原快照，限制频率。"""
+    if training.state != SessionState.SCORE_FAILED.value:
+        raise TrainingError(E.SESSION_NOT_OPEN, "只有评分失败的会话可以重试")
+    snapshot = session.execute(
+        select(AssessmentSnapshot).where(AssessmentSnapshot.session_id == training.id)
+    ).scalar_one_or_none()
+    if snapshot is None:
+        raise TrainingError(E.SESSION_NOT_OPEN, "找不到评分快照，请重新提交")
+
+    from career_sim.domain.models import Job
+
+    last = session.execute(
+        select(Job)
+        .where(
+            Job.job_type.in_(
+                ("assessment.judge_score", "assessment.report_build")
+            ),
+            Job.target_kind == TARGET_KIND,
+            Job.target_id == training.id,
+        )
+        .order_by(Job.updated_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if last is not None and last.updated_at is not None:
+        updated_at = last.updated_at
+        if updated_at.tzinfo is None:
+            updated_at = updated_at.replace(tzinfo=UTC)
+        elapsed = (now - updated_at).total_seconds()
+        if elapsed < RETRY_MIN_INTERVAL_SECONDS:
+            raise TrainingError(
+                E.SCORE_RETRY_TOO_SOON,
+                f"评分重试间隔不足 {RETRY_MIN_INTERVAL_SECONDS} 秒，请稍后再试",
+            )
+
+    missing = set(REQUIRED_CONSENT_PURPOSES) - granted_purposes(session, training.principal_id)
+    if missing:
+        raise TrainingError(E.CONSENT_REQUIRED, "重试评分前请重新确认训练告知和文本外发同意")
+
+    # 沿用快照，取消仍在途的旧代次并清理旧槽位，避免旧复评混进本次评分。
+    from sqlalchemy import delete
+
+    from career_sim.domain.models import AssessmentSample
+
+    cancel_session_jobs(session, training.id, now=now)
+    session.execute(delete(AssessmentSample).where(AssessmentSample.snapshot_id == snapshot.id))
+    _enqueue_assessment_pipeline(session, queue, snapshot=snapshot, training=training)
+    training.state = SessionState.SUBMITTED
+    training.revision = int(training.revision) + 1
+    training.updated_at = now
+    return SubmissionResult(
+        session_id=training.id,
+        snapshot_id=snapshot.id,
+        state=training.state,
+        revision=int(training.revision),
+    )
+
+
+def _enqueue_assessment_pipeline(
+    session: Session,
+    queue: JobQueue,
+    *,
+    snapshot: AssessmentSnapshot,
+    training: TrainingSession,
+) -> None:
+    """入队两个独立低温复采样（同一事务）。
+
+    ``UNIQUE(snapshot.session_id)`` 保证一份会话只有一份快照；刷新或重试都复用
+    同一快照，``JobQueue.enqueue`` 对同 ``(job_type, logical_key)`` 的活跃作业
+    直接复用，因此不会产生第二份报告。
+
+    报告构建作业**不在这里入队**：由评审处理器在所需槽位全部成功后入队
+    （``usecases.evaluation.maybe_enqueue_report``）。否则报告作业会在供应商
+    还在技术重试时反复空转，白白消耗 attempts。
+    """
+    from career_sim.usecases.evaluation import SLOT_PRIMARY, SLOT_RESAMPLE
+
+    snapshot_id = snapshot.id
+    for slot in (SLOT_PRIMARY, SLOT_RESAMPLE):
+        queue.enqueue(
+            session,
+            EnqueueRequest(
+                job_type="assessment.judge_score",
+                logical_key=f"snapshot:{snapshot_id}:{slot}",
+                payload={
+                    "snapshotId": str(snapshot_id),
+                    "sessionId": str(training.id),
+                    "slot": slot,
+                },
+                target_kind=TARGET_KIND,
+                target_id=training.id,
+            ),
+        )
+
+
+def abandon_session(session: Session, *, training: TrainingSession, now: datetime) -> None:
+    if training.state != SessionState.OPEN.value:
+        raise TrainingError(E.SESSION_NOT_OPEN, "只有开放中的会话可以放弃")
+    training.state = SessionState.ABANDONED
+    cancel_session_jobs(session, training.id, now=now)
+    training.revision = int(training.revision) + 1
+    training.updated_at = now
+
+
+def delete_session(session: Session, *, training: TrainingSession, now: datetime) -> dict:
+    """删除单个会话：立即隐藏并取消未发布作业。"""
+    training.state = SessionState.DELETING
+    training.deleted_at = now
+    training.deletion_reason = "user_requested"
+    cancel_session_jobs(session, training.id, now=now)
+    from career_sim.usecases.privacy import enqueue_privacy_request
+
+    enqueue_privacy_request(
+        session, principal_id=training.principal_id, kind="session_deletion", now=now,
+        scope={"sessionIds": [str(training.id)]},
+    )
+    training.revision = int(training.revision) + 1
+    training.updated_at = now
+    return {
+        "id": str(training.id),
+        "state": SessionState.DELETING.value,
+        "revision": int(training.revision),
+        "statusUrl": f"/api/v1/sessions/{training.id}",
+    }
+
+
+def turn_detail(session: Session, *, training: TrainingSession, turn: Turn) -> dict:
+    utterances = list(
+        session.execute(
+            select(Utterance)
+            .where(Utterance.turn_id == turn.id)
+            .order_by(Utterance.ordinal.asc())
+        )
+        .scalars()
+        .all()
+    )
+    payload = []
+    for row in utterances:
+        item = {
+            "utteranceId": row.utterance_key,
+            "role": row.speaker,
+            "text": row.text,
+            "source": _utterance_source(row.source),
+            "confirmed": row.kind == UtteranceKind.STUDENT_CONFIRMED.value,
+            "createdAt": _iso(row.created_at),
+        }
+        if row.confirmed_at:
+            item["confirmedAt"] = _iso(row.confirmed_at)
+        if row.segments:
+            item["segments"] = [
+                {
+                    "segmentId": str(segment["segmentId"]),
+                    "text": str(segment["text"]),
+                    **(
+                        {"startCp": int(segment["startCp"])}
+                        if segment.get("startCp") is not None
+                        else {}
+                    ),
+                    **(
+                        {"endCp": int(segment["endCp"])}
+                        if segment.get("endCp") is not None
+                        else {}
+                    ),
+                }
+                for segment in row.segments
+            ]
+        payload.append(item)
+
+    question = _question_payload(turn)
+    if turn.question_kind == TurnQuestionKind.FALLBACK.value:
+        question["source"] = RoleModeEnum.SCRIPT_FALLBACK.value
+    else:
+        question["source"] = RoleModeEnum.MODEL.value
+
+    detail = {
+        "schemaVersion": "1.0.0",
+        "turnId": str(turn.id),
+        "sessionId": str(training.id),
+        "ordinal": int(turn.ordinal),
+        "state": turn.state,
+        "modality": turn.modality,
+        "roleMode": turn.role_mode or RoleModeEnum.MODEL.value,
+        "phaseCode": turn.phase_code,
+        "question": question,
+        "utterances": payload or [_placeholder_utterance(turn)],
+        "allowedActions": _turn_actions(turn),
+        "revision": int(training.revision),
+        "statusUrl": f"/api/v1/sessions/{training.id}/turns/{turn.id}",
+        "createdAt": _iso(turn.created_at),
+        "updatedAt": _iso(turn.updated_at),
+    }
+    draft = next((row for row in utterances if row.kind == UtteranceKind.ASR_DRAFT.value), None)
+    if draft is not None:
+        detail["asrDraft"] = {
+            "text": draft.text,
+            "editable": True,
+            "expiresAt": _iso(draft.created_at + timedelta(hours=24)),
+        }
+    if turn.failure_code:
+        detail["failure"] = {
+            "code": turn.failure_code,
+            "message": turn.failure_detail or "该轮次处理失败，可以改用文字作答。",
+            "retryable": turn.failure_code
+            in {
+                TurnFailureCode.ASR_TIMEOUT.value,
+                TurnFailureCode.PROVIDER_TIMEOUT.value,
+            },
+            "recoverableActions": _turn_actions(turn),
+        }
+    return detail
+
+
+def _placeholder_utterance(turn: Turn) -> dict:
+    """轮次刚创建、还没有任何话轮时，用角色提问占位保证 utterances 非空。"""
+    return {
+        "utteranceId": f"role-{turn.ordinal:02d}",
+        "role": "role",
+        "text": turn.question_text,
+        "source": "role_model",
+        "confirmed": False,
+        "createdAt": _iso(turn.created_at),
+    }
+
+
+def _utterance_source(source: str) -> str:
+    mapping = {
+        UtteranceSource.ROLE_MODEL.value: "role_model",
+        UtteranceSource.ROLE_SCRIPT_FALLBACK.value: "role_script_fallback",
+        UtteranceSource.ASR_CORRECTED.value: "corrected_asr",
+        UtteranceSource.TYPED_RECOVERY.value: "typed_recovery",
+        UtteranceSource.ASR_DRAFT.value: "corrected_asr",
+        UtteranceSource.ASR_CONFIRMED.value: "corrected_asr",
+    }
+    return mapping.get(source, "typed")
+
+
+def _turn_actions(turn: Turn) -> list[str]:
+    from career_sim.enums import AllowedAction
+
+    if turn.state == TurnState.TRANSCRIPT_REVIEW.value:
+        return [
+            AllowedAction.CONFIRM_TURN.value,
+            AllowedAction.DISCARD_TURN.value,
+            AllowedAction.VIEW_STATUS.value,
+        ]
+    if turn.state == TurnState.FAILED.value:
+        return [
+            AllowedAction.CONFIRM_TURN.value,
+            AllowedAction.DISCARD_TURN.value,
+            AllowedAction.VIEW_STATUS.value,
+        ]
+    return [AllowedAction.VIEW_STATUS.value]
+
+
+def get_owned_turn(session: Session, training: TrainingSession, turn_id) -> Turn | None:
+    try:
+        parsed = uuid.UUID(str(turn_id))
+    except (ValueError, AttributeError, TypeError):
+        return None
+    turn = session.get(Turn, parsed)
+    if turn is None or turn.session_id != training.id:
+        return None
+    return turn
+
+
+__all__ = [
+    "RETRY_MIN_INTERVAL_SECONDS",
+    "SESSION_OPEN_MINUTES",
+    "SubmissionResult",
+    "TrainingError",
+    "abandon_session",
+    "confirm_turn",
+    "create_session",
+    "create_text_turn",
+    "delete_session",
+    "discard_turn",
+    "get_owned_session",
+    "get_owned_turn",
+    "list_sessions",
+    "retry_score",
+    "session_detail",
+    "submit_session",
+    "turn_detail",
+]

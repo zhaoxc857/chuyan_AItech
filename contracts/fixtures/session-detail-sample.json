@@ -1,0 +1,171 @@
+{
+  "schemaVersion": "1.0.0",
+  "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+  "principalKind": "account",
+  "scenarioStableKey": "c01",
+  "scenarioTitle": "向客户解释项目延期",
+  "releaseId": "4a2e8c1d-7b3f-4e9a-8c5d-1f2e3d4c5b6a",
+  "state": "REPORT_READY",
+  "revision": 11,
+  "modality": "text",
+  "phaseCode": "next_update",
+  "quality": "complete",
+  "opening": {
+    "roleText": "我是负责这次试用验收和上线排期的王经理。听说交付预计要晚两天，我担心原定验收和上线安排受影响，请先说清楚延期会影响哪些事项。",
+    "phaseCode": "impact_ack",
+    "studentHint": "你是交付方项目对接人。先说明延期结论和对客户的影响，区分已知与待核实信息，再主动确认客户的关键限制。"
+  },
+  "allowedActions": ["view_report", "export_report", "delete_session"],
+  "progress": {
+    "completedTurns": 5,
+    "maxCompletedTurns": 8,
+    "minCompletedTurns": 1,
+    "currentPhaseCode": "next_update",
+    "phases": [
+      { "code": "impact_ack", "name": "说明影响", "status": "completed" },
+      { "code": "deadline_probe", "name": "提问确认截止", "status": "completed" },
+      { "code": "options_compare", "name": "对比替代方案", "status": "completed" },
+      { "code": "next_update", "name": "约定下次更新", "status": "completed" }
+    ],
+    "canSubmit": false,
+    "pendingTurn": null
+  },
+  "recentTurns": [
+    {
+      "turnId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "ordinal": 1,
+      "state": "COMPLETE",
+      "modality": "text",
+      "roleMode": "model",
+      "phaseCode": "impact_ack",
+      "question": {
+        "text": "我是负责这次试用验收和上线排期的王经理。听说交付预计要晚两天，我担心原定验收和上线安排受影响，请先说清楚延期会影响哪些事项。"
+      },
+      "studentAnswer": {
+        "utteranceId": "answer-01",
+        "text": "王经理，耽误您几分钟。这次试用交付预计晚两天，影响主要是您原定周四的验收安排。如果您周五前需要可用环境，我们可以先把核心流程联调完，完整试用顺延到下周。",
+        "source": "typed",
+        "confirmedAt": "2026-11-21T15:35:55Z",
+        "segments": [
+          { "segmentId": "s1", "text": "王经理，耽误您几分钟。" },
+          { "segmentId": "s2", "text": "这次试用交付预计晚两天，影响主要是您原定周四的验收安排。" },
+          { "segmentId": "s3", "text": "如果您周五前需要可用环境，我们可以先把核心流程联调完，完整试用顺延到下周。" }
+        ]
+      },
+      "createdAt": "2026-11-21T15:35:10Z"
+    },
+    {
+      "turnId": "2b3c4d5e-6f70-4b8c-9d0e-1f2a3b4c5d6e",
+      "ordinal": 2,
+      "state": "COMPLETE",
+      "modality": "text",
+      "roleMode": "model",
+      "phaseCode": "impact_ack",
+      "question": {
+        "probeKey": "probe.impact.scope",
+        "text": "这次延期具体影响我的哪些验收或上线安排？请先给结论，再说明影响范围；目前不知道的部分请明确说出来。"
+      },
+      "studentAnswer": {
+        "utteranceId": "answer-02",
+        "text": "我先确认一下：您这边周五要的是核心流程可试，还是完整试用验收？如果是核心流程，我们两天内可以给出可试版本；完整验收我按原范围排，但要到下周。",
+        "source": "typed",
+        "confirmedAt": "2026-11-21T15:37:30Z",
+        "segments": [
+          { "segmentId": "s1", "text": "我先确认一下：您这边周五要的是核心流程可试，还是完整试用验收？" },
+          { "segmentId": "s2", "text": "如果是核心流程，我们两天内可以给出可试版本；完整验收我按原范围排，但要到下周。" }
+        ]
+      },
+      "createdAt": "2026-11-21T15:36:40Z"
+    },
+    {
+      "turnId": "3c4d5e6f-7081-4c9d-0e1f-2a3b4c5d6e7f",
+      "ordinal": 3,
+      "state": "COMPLETE",
+      "modality": "text",
+      "roleMode": "model",
+      "phaseCode": "deadline_probe",
+      "question": {
+        "probeKey": "probe.deadline.hard",
+        "text": "制定补救安排前，您要向我核实哪些时间和范围限制？请区分已知信息与尚待我确认的条件，不要先承诺交付日期。"
+      },
+      "studentAnswer": {
+        "utteranceId": "answer-03",
+        "text": "收到，您这边的硬截止是周五要核心流程可试，完整试用可以延后两天。在承诺之前我需要核对联调进度，周五给核心流程我有把握，但我不敢把没验证完的功能说成已完成。",
+        "source": "typed",
+        "confirmedAt": "2026-11-21T15:39:15Z",
+        "segments": [
+          { "segmentId": "s1", "text": "收到，您这边的硬截止是周五要核心流程可试，完整试用可以延后两天。" },
+          { "segmentId": "s2", "text": "在承诺之前我需要核对联调进度，周五给核心流程我有把握，但我不敢把没验证完的功能说成已完成。" }
+        ]
+      },
+      "createdAt": "2026-11-21T15:38:20Z"
+    },
+    {
+      "turnId": "4d5e6f70-8192-4d0e-1f2a-3b4c5d6e7f80",
+      "ordinal": 4,
+      "state": "COMPLETE",
+      "modality": "text",
+      "roleMode": "model",
+      "phaseCode": "options_compare",
+      "question": {
+        "probeKey": "probe.options.compare",
+        "text": "考虑到我们周五先试核心流程的需求，请比较至少两种补救方案的收益、成本和适用条件，并说明您建议如何选择。"
+      },
+      "studentAnswer": {
+        "utteranceId": "answer-04",
+        "text": "有两个方案：方案A周五先开放核心流程试用，完整验收延到下周三；方案B整体延后两天，周五一次交付完整版本。我会在周四16点前给出验收时间表，并把风险清单发给您。两个方案我倾向A，因为它让您周五就能验证主流程；如果您更看重一次验收通过，我按B执行。",
+        "source": "typed",
+        "confirmedAt": "2026-11-21T15:41:20Z",
+        "segments": [
+          { "segmentId": "s1", "text": "有两个方案：方案A周五先开放核心流程试用，完整验收延到下周三；方案B整体延后两天，周五一次交付完整版本。" },
+          { "segmentId": "s2", "text": "我会在周四16点前给出验收时间表，并把风险清单发给您。" },
+          { "segmentId": "s3", "text": "两个方案我倾向A，因为它让您周五就能验证主流程；如果您更看重一次验收通过，我按B执行。" }
+        ]
+      },
+      "createdAt": "2026-11-21T15:40:05Z"
+    },
+    {
+      "turnId": "8c7d6e5f-4a3b-4c2d-8e9f-0a1b2c3d4e5f",
+      "ordinal": 5,
+      "state": "COMPLETE",
+      "modality": "text",
+      "roleMode": "model",
+      "phaseCode": "next_update",
+      "question": {
+        "probeKey": "probe.update.cadence",
+        "text": "请最后确认谁在什么时间向我交付哪些可验证的材料、下次何时同步，以及遇到什么风险或超时后由谁升级处理；不能承诺的部分如何核实？"
+      },
+      "studentAnswer": {
+        "utteranceId": "answer-05",
+        "text": "可以，约定每周三、周五17点各同步一次进展，有阻塞当天就说。周四16点前我发出验收时间表和风险清单，您当天18点前回复确认试用范围。如果周五核心流程没达到可试标准，我会在周四12点前升级并说明原因，不拖到最后一刻。",
+        "source": "typed",
+        "confirmedAt": "2026-11-21T15:50:02Z",
+        "segments": [
+          { "segmentId": "s1", "text": "可以，约定每周三、周五17点各同步一次进展，有阻塞当天就说。" },
+          { "segmentId": "s2", "text": "周四16点前我发出验收时间表和风险清单，您当天18点前回复确认试用范围。" },
+          { "segmentId": "s3", "text": "如果周五核心流程没达到可试标准，我会在周四12点前升级并说明原因，不拖到最后一刻。" }
+        ]
+      },
+      "createdAt": "2026-11-21T15:49:40Z"
+    }
+  ],
+  "latestRoleMode": "model",
+  "consent": {
+    "requiredPurposes": ["training_notice", "text_egress"],
+    "grantedPurposes": ["training_notice", "text_egress"],
+    "missingPurposes": [],
+    "noticeVersion": "1.0.0"
+  },
+  "report": {
+    "available": true,
+    "quality": "complete",
+    "reportId": "9a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d"
+  },
+  "createdAt": "2026-11-21T15:34:04Z",
+  "updatedAt": "2026-11-21T15:52:31Z",
+  "expiresAt": "2026-11-21T16:34:04Z",
+  "links": {
+    "statusUrl": "/api/v1/sessions/d3779f2d-9388-4d00-a874-aa419578ea0a",
+    "reportUrl": "/api/v1/sessions/d3779f2d-9388-4d00-a874-aa419578ea0a/report"
+  }
+}

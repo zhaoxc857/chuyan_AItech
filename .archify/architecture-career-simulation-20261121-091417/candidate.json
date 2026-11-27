@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "AI 职业情境模拟与能力诊断｜目标架构",
+    "locale": "zh-CN",
+    "output": ".archify/architecture-career-simulation-20261121-091417/career-simulation.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "student", "type": "external", "icon": "person", "label": "练习者", "sublabel": "学生账号或短期访客", "pos": [46, 220], "size": [158, 68] },
+    { "id": "training-web", "type": "frontend", "label": "同源 Web 入口", "sublabel": "选题 · 作答 · 诊断与复练", "pos": [310, 220], "size": [180, 68] },
+    { "id": "content-reviewer", "type": "external", "icon": "person", "label": "内容编辑与审核", "sublabel": "审查任务 · 不读报告", "pos": [628, 54], "size": [192, 68] },
+    { "id": "platform-api", "type": "backend", "label": "平台应用", "sublabel": "API · 授权 · 阶段控制", "pos": [628, 220], "size": [192, 68] },
+    { "id": "postgres", "type": "database", "label": "PostgreSQL", "sublabel": "版本 · 会话 · 报告 · 作业", "pos": [1017, 220], "size": [206, 68] },
+    { "id": "transient-media", "type": "database", "label": "私有音频暂存卷", "sublabel": "授权录音 · 到期清除", "pos": [628, 452], "size": [192, 68] },
+    { "id": "worker", "type": "backend", "label": "异步 Worker", "sublabel": "转写 · 扮演 · 验证证据", "pos": [1017, 452], "size": [206, 68] },
+    { "id": "approved-models", "type": "external", "label": "已批准的供应商", "sublabel": "ASR · 扮演模型 · 独立评审模型", "pos": [1002, 660], "size": [236, 68] }
+  ],
+  "boundaries": [
+    { "kind": "security-group", "label": "后端私有服务区", "wraps": ["platform-api", "postgres", "transient-media", "worker"], "pad": 38 }
+  ],
+  "connections": [
+    { "id": "start-practice", "from": "student", "to": "training-web", "label": "选题与作答", "variant": "emphasis" },
+    { "id": "web-api", "from": "training-web", "to": "platform-api", "label": "HTTPS / API", "variant": "emphasis" },
+    { "id": "publish-approved", "from": "content-reviewer", "to": "platform-api", "label": "审核后发布", "variant": "security" },
+    { "id": "atomic-enqueue", "from": "platform-api", "to": "postgres", "label": "存取 / 事务入队", "variant": "emphasis" },
+    { "id": "stage-audio", "from": "platform-api", "to": "transient-media", "label": "授权后暂存", "variant": "security" },
+    { "id": "claim-and-commit", "from": "worker", "to": "postgres", "label": "领任务 / 写报告", "variant": "dashed" },
+    { "id": "process-audio", "from": "worker", "to": "transient-media", "label": "读取并清除", "variant": "dashed" },
+    { "id": "call-approved-provider", "from": "worker", "to": "approved-models", "label": "授权音频 / 去标识文本", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "练习到复测", "items": ["Web 支持文字与按轮录音；转写必须由练习者确认。", "提交冻结快照，报告回指原文；趋势只比较同口径测量。"] },
+    { "dot": "emerald", "title": "状态与异步", "items": ["平台控制阶段、授权及任务版本；模型不决定业务状态。", "Worker 从同一数据库领任务，验证证据后按规则生成报告。"] },
+    { "dot": "rose", "title": "外部处理边界", "items": ["未同意不外发；录音短期私有暂存，供应商不得成为历史存储。", "作者、审核与研究权限分开；训练报告不用于筛选。"] },
+    { "dot": "slate", "title": "设计依据与范围", "items": ["依据立项书的项目创新点及结题目标；此图为拟建系统。", "研究审批与盲评、留存及故障策略见项目设计文档。"] }
+  ]
+}

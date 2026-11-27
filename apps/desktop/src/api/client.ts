@@ -1,0 +1,386 @@
+/**
+ * API 客户端：mock / live 双模式，统一处理
+ * - cookie 会话（live: credentials=include；mock: X-Mock-Session 头模拟 HttpOnly cookie）
+ * - CSRF（GET /auth/csrf 取token，写操作回带 X-CSRF-Token）
+ * - Idempotency-Key（所有写操作）
+ * - If-Match（会话写操作，基于 revision）
+ * - 统一错误体 ErrorEnvelope → ApiError（含 Retry-After）
+ *
+ * 移植自参考项目（Vue 版学生端，已下线）的 api/client.ts（1:1，按 t14 后的契约裁剪：
+ * register 入参只有 handle + password，无邀请码）。
+ */
+import type { ErrorCode, ErrorEnvelope } from "@/types/models";
+import { newIdempotencyKey } from "@/utils/uuid";
+import { getToken, setToken } from "@/lib/mock/db";
+import { mockRequest } from "@/lib/mock";
+import { apiMode, getApiBaseUrl, type ApiMode } from "@/lib/settings";
+
+export type { ApiMode };
+
+/** 统一包装 fetch / mock 响应，并保留发出请求时的 CSRF 缓存代次。 */
+interface MinimalResponse {
+  csrfGeneration: number;
+  status: number;
+  ok: boolean;
+  json(): Promise<unknown>;
+  header(name: string): string | null;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: ErrorCode,
+    message: string,
+    public requestId: string,
+    public retryable: boolean,
+    public details?: { field: string; issue: string }[],
+    public retryAfterSeconds?: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+let csrfToken: string | null = null;
+let csrfHeaderName = "X-CSRF-Token";
+let csrfGeneration = 0;
+
+/**
+ * 丢弃缓存的 CSRF token。
+ *
+ * **为什么必须这么做**：服务端的 CSRF token 是 `<seed>.<hmac(sessionTokenHash, seed)>`
+ * （`career_sim/security/sessions.py`），与**当前会话令牌**绑定。而注册 / 登录 /
+ * 访客 / 注销都会**轮换会话令牌**（`identity._issue_session`），旧 token 的签名
+ * 立刻失效。若客户端继续缓存旧 token，之后所有 `/sessions/*` 写操作都会被服务端
+ * 判 403 `CSRF_TOKEN_INVALID`——mock 模式不校验绑定关系，所以只有 live 联调才会暴露
+ * （QA 在真实 Chrome + 真实 FastAPI 上复现：POST /api/v1/sessions → 403）。
+ */
+function resetCsrf(): void {
+  csrfToken = null;
+  csrfGeneration += 1;
+}
+
+async function ensureCsrf(): Promise<void> {
+  if (csrfToken) return;
+  const res = await rawRequest("GET", "/auth/csrf", {});
+  const body = (await res.json()) as { csrfToken: string; headerName: string };
+  csrfToken = body.csrfToken;
+  csrfHeaderName = body.headerName;
+}
+
+interface RequestOptions {
+  body?: unknown;
+  query?: Record<string, string | number | undefined>;
+  /** 写操作：自动生成并回带 Idempotency-Key */
+  idempotencyScope?: string;
+  /** 会话写操作：基于 revision 的乐观锁 */
+  ifMatch?: number;
+  /** 是否需要 CSRF（默认：非 GET 即需要） */
+  csrf?: boolean;
+}
+
+async function rawRequest(
+  method: string,
+  path: string,
+  options: RequestOptions,
+): Promise<MinimalResponse> {
+  const needsCsrf = options.csrf ?? method !== "GET";
+  const headers: Record<string, string> = {};
+
+  if (options.idempotencyScope) {
+    headers["Idempotency-Key"] = newIdempotencyKey(options.idempotencyScope);
+  }
+  if (options.ifMatch !== undefined) {
+    headers["If-Match"] = `"${options.ifMatch}"`;
+  }
+  if (needsCsrf) {
+    await ensureCsrf();
+    headers[csrfHeaderName] = csrfToken as string;
+  }
+
+  // CSRF 初始化是异步的，等待期间后端设置可能已变；发送凭据前再次检查。
+  if (path.startsWith("/me/model-connection")) requireLocalModelBackend();
+  const requestCsrfGeneration = csrfGeneration;
+
+  if (apiMode() === "mock") {
+    const query = new URLSearchParams();
+    if (options.query) {
+      for (const [key, value] of Object.entries(options.query)) {
+        if (value !== undefined && value !== "") query.set(key, String(value));
+      }
+    }
+    const mockHeaders: Record<string, string> = { ...headers };
+    for (const [key, value] of Object.entries(headers)) {
+      mockHeaders[key.toLowerCase()] = value;
+    }
+    mockHeaders["x-mock-session"] = getToken() ?? "";
+    const response = await mockRequest({ method, path, query, body: options.body ?? null, headers: mockHeaders });
+    return {
+      csrfGeneration: requestCsrfGeneration,
+      status: response.status,
+      ok: response.ok,
+      json: () => response.json(),
+      header: (name: string) => response.header(name),
+    };
+  }
+
+  // live：基址来自设置（默认同源相对 /api/v1，可覆盖为 dev 代理 / 直连地址）。
+  const base = getApiBaseUrl() || "/api/v1";
+  const url = new URL(`${base}${path}`, globalThis.location?.origin ?? "http://localhost");
+  if (options.query) {
+    for (const [key, value] of Object.entries(options.query)) {
+      if (value !== undefined && value !== "") url.searchParams.set(key, String(value));
+    }
+  }
+  const fetchHeaders: Record<string, string> = { ...headers };
+  let body: string | undefined;
+  if (options.body !== undefined) {
+    body = JSON.stringify(options.body);
+    fetchHeaders["Content-Type"] = "application/json";
+  }
+  const response = await fetch(url.toString(), {
+    method,
+    credentials: "include",
+    headers: fetchHeaders,
+    body,
+  });
+  return {
+    csrfGeneration: requestCsrfGeneration,
+    status: response.status,
+    ok: response.ok,
+    json: () => response.json(),
+    header: (name: string) => response.headers.get(name),
+  };
+}
+
+async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+  const res = await rawRequest(method, path, options);
+  if (!res.ok) await throwFromResponse(res);
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+async function throwFromResponse(res: MinimalResponse): Promise<never> {
+  let envelope: ErrorEnvelope | null = null;
+  try {
+    envelope = (await res.json()) as ErrorEnvelope;
+  } catch {
+    envelope = null;
+  }
+  // 仅当前代的会话/CSRF 失效错误可丢弃缓存，下一次显式写入再初始化。
+  // 请求或错误体可能跨过身份切换才到达；旧错误仍抛出，但不能清除新会话缓存。
+  if (
+    res.csrfGeneration === csrfGeneration &&
+    (envelope?.code === "UNAUTHENTICATED" || envelope?.code === "CSRF_TOKEN_INVALID")
+  ) {
+    resetCsrf();
+  }
+  const retryAfter = res.header("Retry-After");
+  throw new ApiError(
+    res.status,
+    envelope?.code ?? "INTERNAL_ERROR",
+    envelope?.message ?? "请求失败，请稍后重试。",
+    envelope?.requestId ?? "—",
+    envelope?.retryable ?? res.status >= 500,
+    envelope?.details,
+    retryAfter ? Number(retryAfter) : undefined,
+  );
+}
+
+/** 网络层失败（断网、DNS、CORS）——不应当成提交失败，仅提示重试。 */
+export function isNetworkError(error: unknown): boolean {
+  return error instanceof TypeError;
+}
+
+/** 认证成功后由 mock 回带的会话令牌落盘（live 模式由 Set-Cookie 完成）。 */
+function captureSessionToken(res: MinimalResponse): void {
+  const token = res.header("X-Mock-Session");
+  if (token) setToken(token);
+}
+
+/* ------------------------------------------------------------------ */
+/* 类型化 API（端点与 contracts/openapi/v1.json 一一对应）                 */
+/* ------------------------------------------------------------------ */
+
+import type {
+  AuthSession,
+  ConsentResponse,
+  DeletionAccepted,
+  MeResponse,
+  ModelConnection,
+  ModelConnectionSettings,
+  ModelConnectionUpdate,
+  ModelConnectionTestResult,
+  ProgressResponse,
+  Report,
+  ReportExport,
+  ScenarioDetail,
+  ScenarioPage,
+  SessionCreateRequest,
+  SessionDetail,
+  SessionPage,
+  SubmitAccepted,
+  TurnAccepted,
+  TurnConfirmRequest,
+  TurnCreateTextRequest,
+  TurnDetail,
+} from "@/types/models";
+
+/** Key 只能发往同源回环本机服务，绝不交给 mock、远程 API 或自定义代理。 */
+export function canManageModelConnection(): boolean {
+  if (apiMode() !== "live" || typeof window === "undefined") return false;
+  try {
+    const url = new URL(getApiBaseUrl(), window.location.origin);
+    return url.origin === window.location.origin &&
+      ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) &&
+      url.pathname.replace(/\/$/, "") === "/api/v1" &&
+      !url.username && !url.password && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
+function requireLocalModelBackend(): void {
+  if (!canManageModelConnection()) {
+    throw new ApiError(403, "FORBIDDEN", "请连接同源本机服务后管理模型 Key；模拟和远程模式不可用。", "byok-local-only", false);
+  }
+}
+
+export interface ConsentUpdate {
+  granted: boolean;
+  noticeVersion: string;
+}
+
+export const api = {
+  /* auth */
+  async csrf(): Promise<{ csrfToken: string; headerName: string; expiresAt: string }> {
+    return request("GET", "/auth/csrf");
+  },
+  /** 注册（t14 起开放注册，无邀请码）：账号名唯一约束即全部准入控制。 */
+  async register(input: { handle: string; password: string }): Promise<AuthSession> {
+    const res = await rawRequest("POST", "/auth/register", { body: input, idempotencyScope: "register" });
+    captureSessionToken(res);
+    resetCsrf(); // 注册轮换会话令牌 → 旧 CSRF token 立即失效
+    return readJsonOrThrow<AuthSession>(res);
+  },
+  async login(input: { handle: string; password: string }): Promise<AuthSession> {
+    const res = await rawRequest("POST", "/auth/login", { body: input, idempotencyScope: "login" });
+    captureSessionToken(res);
+    resetCsrf();
+    return readJsonOrThrow<AuthSession>(res);
+  },
+  async guest(input: { displayAlias?: string } = {}): Promise<AuthSession> {
+    const res = await rawRequest("POST", "/auth/guest", { body: input, idempotencyScope: "guest" });
+    captureSessionToken(res);
+    resetCsrf();
+    return readJsonOrThrow<AuthSession>(res);
+  },
+  async logout(): Promise<void> {
+    await request<void>("POST", "/auth/logout", { idempotencyScope: "logout" });
+    setToken(null);
+    resetCsrf();
+  },
+
+  /* me */
+  me(): Promise<MeResponse> {
+    return request("GET", "/me");
+  },
+  putConsent(purpose: string, input: ConsentUpdate): Promise<ConsentResponse> {
+    return request("PUT", `/me/consents/${encodeURIComponent(purpose)}`, { body: input, idempotencyScope: "consent" });
+  },
+  deleteMe(): Promise<DeletionAccepted> {
+    return request("DELETE", "/me", { idempotencyScope: "delete-me" });
+  },
+
+  /* BYOK：保存与启动不调用模型，只有 testModelConnection 主动外发合成请求。 */
+  modelConnection(): Promise<ModelConnectionSettings> {
+    requireLocalModelBackend();
+    return request("GET", "/me/model-connection");
+  },
+  saveModelConnection(input: ModelConnectionUpdate): Promise<ModelConnection> {
+    requireLocalModelBackend();
+    return request("PUT", "/me/model-connection", { body: input, idempotencyScope: "byok-save" });
+  },
+  deleteModelConnection(revision: number): Promise<void> {
+    requireLocalModelBackend();
+    return request("DELETE", "/me/model-connection", { ifMatch: revision, idempotencyScope: "byok-delete" });
+  },
+  testModelConnection(revision: number): Promise<ModelConnectionTestResult> {
+    requireLocalModelBackend();
+    return request("POST", "/me/model-connection/test", {
+      body: { revision, confirmCost: true }, idempotencyScope: "byok-test",
+    });
+  },
+
+  /* catalog */
+  scenarios(): Promise<ScenarioPage> {
+    return request("GET", "/scenarios");
+  },
+  scenario(id: string): Promise<ScenarioDetail> {
+    return request("GET", `/scenarios/${encodeURIComponent(id)}`);
+  },
+
+  /* sessions */
+  createSession(input: SessionCreateRequest): Promise<SessionDetail> {
+    return request("POST", "/sessions", { body: input, idempotencyScope: "create-session" });
+  },
+  sessions(query: { cursor?: string; limit?: number } = {}): Promise<SessionPage> {
+    return request("GET", "/sessions", { query });
+  },
+  session(sessionId: string): Promise<SessionDetail> {
+    return request("GET", `/sessions/${encodeURIComponent(sessionId)}`);
+  },
+  deleteSession(sessionId: string, revision: number): Promise<DeletionAccepted> {
+    return request("DELETE", `/sessions/${encodeURIComponent(sessionId)}`, { ifMatch: revision, idempotencyScope: "delete-session" });
+  },
+
+  /* turns */
+  createTurn(sessionId: string, revision: number, input: TurnCreateTextRequest): Promise<TurnAccepted> {
+    return request("POST", `/sessions/${encodeURIComponent(sessionId)}/turns`, { body: input, ifMatch: revision, idempotencyScope: "create-turn" });
+  },
+  turn(sessionId: string, turnId: string): Promise<TurnDetail> {
+    return request("GET", `/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}`);
+  },
+  confirmTurn(sessionId: string, turnId: string, revision: number, input: TurnConfirmRequest): Promise<TurnAccepted> {
+    return request("PUT", `/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}/confirm`, {
+      body: input,
+      ifMatch: revision,
+      idempotencyScope: "confirm-turn",
+    });
+  },
+  discardTurn(sessionId: string, turnId: string, revision: number): Promise<void> {
+    return request("POST", `/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}/discard`, {
+      ifMatch: revision,
+      idempotencyScope: "discard-turn",
+    });
+  },
+
+  /* submit / retry / abandon */
+  submit(sessionId: string, revision: number): Promise<SubmitAccepted> {
+    return request("POST", `/sessions/${encodeURIComponent(sessionId)}/submit`, { ifMatch: revision, idempotencyScope: "submit" });
+  },
+  retryScore(sessionId: string, revision: number): Promise<SubmitAccepted> {
+    return request("POST", `/sessions/${encodeURIComponent(sessionId)}/retry-score`, { ifMatch: revision, idempotencyScope: "retry-score" });
+  },
+  abandon(sessionId: string, revision: number): Promise<void> {
+    return request("POST", `/sessions/${encodeURIComponent(sessionId)}/abandon`, { ifMatch: revision, idempotencyScope: "abandon" });
+  },
+
+  /* reports */
+  report(sessionId: string): Promise<Report> {
+    return request("GET", `/sessions/${encodeURIComponent(sessionId)}/report`);
+  },
+  reportExport(sessionId: string): Promise<ReportExport> {
+    return request("GET", `/sessions/${encodeURIComponent(sessionId)}/report/export`);
+  },
+
+  /* growth */
+  progress(): Promise<ProgressResponse> {
+    return request("GET", "/me/progress");
+  },
+};
+
+async function readJsonOrThrow<T>(res: MinimalResponse): Promise<T> {
+  if (!res.ok) await throwFromResponse(res);
+  return (await res.json()) as T;
+}

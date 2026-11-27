@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "byok.schema.json",
+  "title": "用户自备 Key：本机账号配置与主动连接测试",
+  "$defs": {
+    "Connection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "protocol", "baseUrl", "modelId", "revision", "hasKey", "testStatus", "testedAt", "cleanupPending"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "protocol": { "type": "string", "enum": ["chat_completions"] },
+        "baseUrl": { "type": "string", "maxLength": 512 },
+        "modelId": { "type": "string", "maxLength": 128 },
+        "revision": { "type": "integer", "minimum": 1 },
+        "hasKey": { "type": "boolean" },
+        "testStatus": { "$ref": "#/$defs/Status" },
+        "testedAt": { "type": ["string", "null"], "format": "date-time" },
+        "cleanupPending": { "type": "boolean" }
+      }
+    },
+    "Settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["storageAvailable", "connection"],
+      "properties": {
+        "storageAvailable": { "type": "boolean" },
+        "connection": { "oneOf": [{ "$ref": "#/$defs/Connection" }, { "type": "null" }] }
+      }
+    },
+    "Update": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseUrl", "modelId", "revision"],
+      "properties": {
+        "protocol": { "type": "string", "enum": ["chat_completions"], "default": "chat_completions" },
+        "baseUrl": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "modelId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "apiKey": { "type": "string", "minLength": 8, "maxLength": 2048, "writeOnly": true, "description": "仅写入系统凭据库，不回传；省略表示保留同地址的既有 Key。" },
+        "revision": { "type": "integer", "minimum": 0, "description": "首次创建为 0；修改时带已读取的 revision。" }
+      }
+    },
+    "TestRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "confirmCost"],
+      "properties": {
+        "revision": { "type": "integer", "minimum": 1 },
+        "confirmCost": { "type": "boolean", "const": true, "description": "用户确认发起合成短请求并自行承担供应商费用。" }
+      }
+    },
+    "Status": {
+      "type": "string",
+      "enum": ["untested", "testing", "interrupted", "connected", "auth_failed", "rate_limited", "timeout", "network_error", "provider_error", "unsupported", "invalid_response", "refused", "incomplete", "unsafe_endpoint", "superseded"]
+    },
+    "TestResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "message", "modelId"],
+      "properties": {
+        "status": { "$ref": "#/$defs/Status" },
+        "message": { "type": "string", "maxLength": 300 },
+        "modelId": { "type": "string", "maxLength": 128 },
+        "latencyMs": { "type": "integer", "minimum": 0 },
+        "inputTokens": { "type": ["integer", "null"], "minimum": 0 },
+        "outputTokens": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    }
+  }
+}

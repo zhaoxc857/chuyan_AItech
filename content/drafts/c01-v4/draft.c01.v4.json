@@ -1,0 +1,19 @@
+{
+  "draftId": "c01-v4",
+  "status": "draft",
+  "authoredOn": "2026-11-26",
+  "base": {
+    "releaseId": "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
+    "digest": "sha256:c95aeddb1ece0eed7887bee044182cb34256450350abb18988504d344da90e58",
+    "scenarioVersion": 3,
+    "rubricVersion": 3
+  },
+  "parts": {
+    "role": "../../c01/role.customer-liaison.v2.json",
+    "scenario": "scenario.c01.v4.json",
+    "rubric": "rubric.c01-rubric.v4.json",
+    "prompt": "../../c01/prompt.c01-prompts.v1.0.0.json",
+    "scorerPolicy": "../../c01/scorer-policy.v1.0.0.json"
+  },
+  "notice": "仅供本地工程审阅与离线路径回归；不是发布清单，不登记catalog，不分配新releaseId，不带publishedAt或专家批准记录。正式发布须与contracts及消费端协调。"
+}

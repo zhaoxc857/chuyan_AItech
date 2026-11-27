@@ -1,0 +1,41 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+.env
+.env.*
+!.env.example
+
+# 本地离线依赖（scripts/prepare_offline_deps.py 的产物，仅本机跑测试用）
+.deps/
+.wheels/
+tmpdir/
+.pip-tmp/
+pytest-tmp/
+.pytest-tmp/
+.local/
+.tmp/
+.verification-tmp/
+career-sim-qa-*/
+
+# pip / pytest 在受限沙箱内遗留的临时目录（ACL 拒绝删除，需在非受限 shell 清理）
+pip-*/
+tmp*/
+pytest-cache-files-*/
+
+# 桌面冻结构建产物（packaging/：.spec 与 build.py / fetch-postgres.py 进 Git，
+# cache/ 里的 323MiB zip、build/ 中间产物、dist/ 下的 exe 与 PG 二进制都不进）
+packaging/cache/
+packaging/build/
+packaging/dist/
+packaging/BUILD-INFO.txt
+packaging/*.spec.md.bak
+packaging/.t10-probe-repo-stderr.log

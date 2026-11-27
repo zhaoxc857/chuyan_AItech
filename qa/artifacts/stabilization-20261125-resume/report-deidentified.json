@@ -1,0 +1,384 @@
+{
+  "schemaVersion": "1.0.0",
+  "reportId": "af2ccc04-a610-4027-9688-70525b09ec65",
+  "sessionId": "ef95acf4-6e78-4525-b56e-6e338f65227c",
+  "scenarioStableKey": "c01",
+  "scenarioTitle": "向客户解释项目延期",
+  "state": "REPORT_READY",
+  "quality": "complete",
+  "overallScore": 80,
+  "overallScoreDisplay": "80.0",
+  "summary": "本次练习中，你能够先说明延期影响并确认客户的硬截止，也给出了明确的责任人与时间；补救方案的收益成本对比和可验证依据的使用还可以加强。",
+  "dimensions": [
+    {
+      "code": "D1",
+      "name": "表达结构",
+      "status": "observed",
+      "score": 87.5,
+      "weight": 0.2,
+      "criteria": [
+        "D1.1",
+        "D1.2"
+      ],
+      "observedCriteria": 2
+    },
+    {
+      "code": "D2",
+      "name": "理解需求",
+      "status": "observed",
+      "score": 50,
+      "weight": 0.15,
+      "criteria": [
+        "D2.2"
+      ],
+      "observedCriteria": 1
+    },
+    {
+      "code": "D3",
+      "name": "专业准确",
+      "status": "observed",
+      "score": 100,
+      "weight": 0.2,
+      "criteria": [
+        "D3.1",
+        "D3.2"
+      ],
+      "observedCriteria": 1
+    },
+    {
+      "code": "D4",
+      "name": "方案解决",
+      "status": "observed",
+      "score": 62.5,
+      "weight": 0.2,
+      "criteria": [
+        "D4.2",
+        "D4.3"
+      ],
+      "observedCriteria": 2
+    },
+    {
+      "code": "D5",
+      "name": "沟通协作",
+      "status": "observed",
+      "score": 100,
+      "weight": 0.1,
+      "criteria": [
+        "D5.1"
+      ],
+      "observedCriteria": 1
+    },
+    {
+      "code": "D6",
+      "name": "风险与闭环",
+      "status": "observed",
+      "score": 83.3,
+      "weight": 0.15,
+      "criteria": [
+        "D6.1",
+        "D6.2",
+        "D6.3"
+      ],
+      "observedCriteria": 3
+    }
+  ],
+  "criteria": [
+    {
+      "code": "D1.1",
+      "status": "observed",
+      "level": 5,
+      "evidence": [
+        {
+          "utteranceId": "answer-02",
+          "segmentId": "s1",
+          "quote": "请您确认延期影响最大的业务环节：是演示、联调还是正式验收？",
+          "startCp": 0,
+          "endCp": 29
+        }
+      ],
+      "finding": "你先把结论和关键限制说清楚，再展开影响范围。",
+      "action": "继续保持结论先行；可以把「不能承诺的部分」也放进第一句。",
+      "example": "示范：这次交付晚两天，影响您周四的验收；我能承诺的是周五核心流程可试。",
+      "stability": {
+        "samples": 2,
+        "primaryLevel": 5,
+        "resampleLevel": 5,
+        "delta": 0,
+        "agreement": "exact"
+      }
+    },
+    {
+      "code": "D1.2",
+      "status": "observed",
+      "level": 4,
+      "evidence": [
+        {
+          "utteranceId": "answer-04",
+          "segmentId": "s1",
+          "quote": "我建议对比两种方案：A方案周五先交已验证的核心流程，优点是保住演示，代价是您需要分两次验收；",
+          "startCp": 0,
+          "endCp": 46
+        }
+      ],
+      "finding": "你说明了两个方案各自的影响路径，因果关系清楚。",
+      "action": "可以再补一句「为什么倾向 A」，把取舍依据讲透。",
+      "example": "示范：我倾向 A，因为您周五就能验证主流程，风险也更集中。",
+      "stability": {
+        "samples": 2,
+        "primaryLevel": 4,
+        "resampleLevel": 4,
+        "delta": 0,
+        "agreement": "exact"
+      }
+    },
+    {
+      "code": "D2.2",
+      "status": "observed",
+      "level": 3,
+      "evidence": [
+        {
+          "utteranceId": "answer-03",
+          "segmentId": "s1",
+          "quote": "我想再确认硬截止：周五17点前必须交付的是可演示的核心流程，还是完成全部验收？",
+          "startCp": 0,
+          "endCp": 39
+        }
+      ],
+      "finding": "你确认了主要约束（周五核心流程可试），但还没有追问到可核对的边界。",
+      "action": "再问一句验收标准由谁定、以什么为准。",
+      "example": "示范：我们以什么作为「核心流程可试」的验收标准？您看用这三条够吗？",
+      "stability": {
+        "samples": 2,
+        "primaryLevel": 3,
+        "resampleLevel": 4,
+        "delta": 1,
+        "agreement": "within_tolerance"
+      }
+    },
+    {
+      "code": "D3.1",
+      "status": "observed",
+      "level": 5,
+      "evidence": [
+        {
+          "utteranceId": "answer-03",
+          "segmentId": "s1",
+          "quote": "我想再确认硬截止：周五17点前必须交付的是可演示的核心流程，还是完成全部验收？",
+          "startCp": 0,
+          "endCp": 39
+        }
+      ],
+      "finding": "你准确使用了「晚两天」「周五核心流程」这些关键事实，并区分了有把握与不敢承诺的部分。",
+      "action": "保持这种区分；需要核对的部分给出核对时间。",
+      "example": "示范：联调进度我今晚核对，明天上午10点前给您确认数。",
+      "stability": {
+        "samples": 2,
+        "primaryLevel": 5,
+        "resampleLevel": 5,
+        "delta": 0,
+        "agreement": "exact"
+      }
+    },
+    {
+      "code": "D3.2",
+      "status": "not_observed",
+      "notObservedReason": "no_valid_evidence",
+      "note": "本次会话未出现 probe.options.evidence 这一提问机会，因此弃权；这不计入低分，也不渲染为 0。"
+    },
+    {
+      "code": "D4.2",
+      "status": "observed",
+      "level": 3,
+      "evidence": [
+        {
+          "utteranceId": "answer-04",
+          "segmentId": "s1",
+          "quote": "我建议对比两种方案：A方案周五先交已验证的核心流程，优点是保住演示，代价是您需要分两次验收；",
+          "startCp": 0,
+          "endCp": 46
+        }
+      ],
+      "finding": "你给了两个方案和对应时间，属于有依据的初步对比。",
+      "action": "把收益、成本并列出来，让对方能直接比较。",
+      "example": "示范：A 的成本是验收分两次，收益是周五可试；B 的成本是晚两天，收益是一次验收通过。",
+      "stability": {
+        "samples": 2,
+        "primaryLevel": 3,
+        "resampleLevel": 3,
+        "delta": 0,
+        "agreement": "exact"
+      }
+    },
+    {
+      "code": "D4.3",
+      "status": "observed",
+      "level": 4,
+      "evidence": [
+        {
+          "utteranceId": "answer-06",
+          "segmentId": "s1",
+          "quote": "我复述一下闭环：今天16点由我发核实后的清单和方案，明天17点再同步完成项、未完成项与风险；",
+          "startCp": 0,
+          "endCp": 46
+        }
+      ],
+      "finding": "你给出了有时间点的执行步骤，并包含对方需要回复的动作。",
+      "action": "给每一步加一个可检查的完成标志。",
+      "example": "示范：周四16点前发出时间表；以您回复确认作为这一步完成的标志。",
+      "stability": {
+        "samples": 2,
+        "primaryLevel": 4,
+        "resampleLevel": 5,
+        "delta": 1,
+        "agreement": "within_tolerance"
+      }
+    },
+    {
+      "code": "D5.1",
+      "status": "observed",
+      "level": 5,
+      "evidence": [
+        {
+          "utteranceId": "answer-02",
+          "segmentId": "s1",
+          "quote": "请您确认延期影响最大的业务环节：是演示、联调还是正式验收？",
+          "startCp": 0,
+          "endCp": 29
+        }
+      ],
+      "finding": "你复述了对方关心的时间点，并围绕它调整了交付安排。",
+      "action": "继续保持；可以在复述后确认自己理解是否正确。",
+      "example": "示范：您的意思是周五必须先能试用，完整验收可以延后，我理解对吗？",
+      "stability": {
+        "samples": 2,
+        "primaryLevel": 5,
+        "resampleLevel": 5,
+        "delta": 0,
+        "agreement": "exact"
+      }
+    },
+    {
+      "code": "D6.1",
+      "status": "observed",
+      "level": 4,
+      "evidence": [
+        {
+          "utteranceId": "answer-05",
+          "segmentId": "s1",
+          "quote": "下一次更新由我负责，今天16点通过当前对接渠道发送三项内容：已验证的核心流程清单、两种方案的排期确认、尚未消除的风险。",
+          "startCp": 0,
+          "endCp": 59
+        }
+      ],
+      "finding": "你说明了风险与触发时点，并承诺升级。",
+      "action": "把触发后的具体补救动作也写出来。",
+      "example": "示范：如果周四12点联调未达标，我先开放只读环境，并申请延后验收。",
+      "stability": {
+        "samples": 2,
+        "primaryLevel": 4,
+        "resampleLevel": 4,
+        "delta": 0,
+        "agreement": "exact"
+      }
+    },
+    {
+      "code": "D6.2",
+      "status": "observed",
+      "level": 5,
+      "evidence": [
+        {
+          "utteranceId": "answer-05",
+          "segmentId": "s1",
+          "quote": "下一次更新由我负责，今天16点通过当前对接渠道发送三项内容：已验证的核心流程清单、两种方案的排期确认、尚未消除的风险。",
+          "startCp": 0,
+          "endCp": 59
+        }
+      ],
+      "finding": "你明确了谁在何时交付什么。",
+      "action": "把无法承诺的部分也一并说明，避免误解。",
+      "example": "示范：验收时间表我周四16点前给；合同调整我需要回去确认后回复。",
+      "stability": {
+        "samples": 2,
+        "primaryLevel": 5,
+        "resampleLevel": 5,
+        "delta": 0,
+        "agreement": "exact"
+      }
+    },
+    {
+      "code": "D6.3",
+      "status": "observed",
+      "level": 4,
+      "evidence": [
+        {
+          "utteranceId": "answer-05",
+          "segmentId": "s1",
+          "quote": "下一次更新由我负责，今天16点通过当前对接渠道发送三项内容：已验证的核心流程清单、两种方案的排期确认、尚未消除的风险。",
+          "startCp": 0,
+          "endCp": 59
+        }
+      ],
+      "finding": "你约定了沟通节奏和当天升级的条件。",
+      "action": "补一个超时未回复的升级路径。",
+      "example": "示范：若17点前我没有更新，您可以直接升级到我的主管。",
+      "stability": {
+        "samples": 2,
+        "primaryLevel": 4,
+        "resampleLevel": 3,
+        "delta": 1,
+        "agreement": "within_tolerance"
+      }
+    }
+  ],
+  "coverage": {
+    "completedTurns": 6,
+    "maxCompletedTurns": 6,
+    "boundCriteria": 11,
+    "observedCriteria": 10,
+    "notObservedCriteria": 1,
+    "notApplicableCriteria": 0,
+    "requiredCriteria": 6,
+    "requiredObservedCriteria": 6,
+    "coverageRatio": 0.91,
+    "requiredCoverageRatio": 1,
+    "insufficientCoverage": false
+  },
+  "comparisonKey": {
+    "comparisonGroup": "comm.explain-delay/v1",
+    "equivalenceCalibrationVersion": "0.1.0",
+    "scorerPolicyVersion": "1.0.0",
+    "rubricVersion": 3,
+    "promptVersion": "1.0.0",
+    "providerProfileId": "mock-poc-01",
+    "judgeModelId": "mock-judge-a-v1",
+    "language": "zh-CN",
+    "inputContract": "text_only",
+    "modality": "text",
+    "scriptFallbackUsed": true,
+    "comparable": true
+  },
+  "generatedBy": {
+    "providerProfileId": "mock-poc-01",
+    "actorModelId": "mock-actor-c01-v1",
+    "judgeModelId": "mock-judge-a-v1",
+    "scorerPolicyVersion": "1.0.0",
+    "promptVersion": "1.0.0",
+    "samples": 2,
+    "pipeline": "actor_judge_separated"
+  },
+  "generatedAt": "2026-11-25T08:50:43.641Z",
+  "notice": "本报告仅描述本次任务中的可观察行为，不推断人格、潜力、健康状态或岗位录用概率。",
+  "export": {
+    "deidentified": true,
+    "notice": "本导出为个人脱敏副本，仅用于培训用途自查。",
+    "exportedAt": "2026-11-25T08:55:35.223Z",
+    "excludes": [
+      "snapshotId",
+      "releaseId",
+      "internal_job_ids",
+      "provider_raw_outputs",
+      "assessment_samples",
+      "other_party_authorized_data"
+    ]
+  }
+}

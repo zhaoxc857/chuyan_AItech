@@ -1,0 +1,49 @@
+{
+  "name": "@career-sim/desktop",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "description": "AI 职业情境模拟与能力诊断平台 · 桌面端 UI（Next.js 16 + React 19 + Tailwind CSS 4，静态导出供 Tauri 2 同源服务）",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build --webpack",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "test:ui": "node --test scripts/tests/history-session-navigation.test.mjs scripts/tests/download.test.mjs scripts/tests/export-pages.test.mjs scripts/tests/practice-recovery.test.mjs scripts/tests/polling-lifecycle.test.mjs scripts/tests/client-csrf-lifecycle.test.mjs",
+    "test:browser:practice": "pnpm build && node --test scripts/tests/browser-practice-recovery.test.mjs",
+    "test:browser:report": "pnpm build && node --test scripts/tests/browser-report-export.test.mjs",
+    "test:browser:evidence": "pnpm build && node --test scripts/tests/browser-report-evidence.test.mjs",
+    "test:browser:history": "pnpm build && node --test scripts/tests/browser-history-export.test.mjs",
+    "test:browser:byok": "pnpm build && node --test scripts/tests/browser-byok-recovery.test.mjs",
+    "gen:types": "openapi-typescript ../../contracts/openapi/v1.json -o src/types/api.ts",
+    "tauri": "tauri",
+    "desktop:dev": "cross-env CAREER_SIM_DEV_URL=http://127.0.0.1:3000 tauri dev",
+    "desktop:dev:fullstack": "tauri dev",
+    "desktop:build": "tauri build",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test:ui && pnpm check:contrast && pnpm build"
+  },
+  "dependencies": {
+    "echarts": "6.1.0",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@tauri-apps/cli": "^2.12.6",
+    "@types/node": "24.10.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "cross-env": "^7.0.3",
+    "eslint": "10.15.0",
+    "eslint-config-next": "16.4.6",
+    "openapi-typescript": "7.13.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.7.3"
+  },
+  "engines": {
+    "node": ">=20.11.0"
+  }
+}

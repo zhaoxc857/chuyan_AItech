@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "api-session.schema.json",
+  "title": "训练会话回执（API DTO）",
+  "description": "GET /sessions/{id} 详情与 POST /sessions 回执共用：公开阶段、最近轮次、固定开场、allowedActions 与可比状态。仅所有者可读；访客只见短期会话，无跨设备历史。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "sessionId",
+    "principalKind",
+    "scenarioStableKey",
+    "scenarioTitle",
+    "releaseId",
+    "state",
+    "revision",
+    "modality",
+    "phaseCode",
+    "opening",
+    "allowedActions",
+    "progress",
+    "recentTurns",
+    "latestRoleMode",
+    "createdAt",
+    "updatedAt",
+    "expiresAt",
+    "links"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "sessionId": { "$ref": "common.schema.json#/$defs/Uuid" },
+    "principalKind": { "$ref": "../enums.json#/$defs/PrincipalKind" },
+    "scenarioStableKey": { "$ref": "common.schema.json#/$defs/StableKey" },
+    "scenarioTitle": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+    "releaseId": { "$ref": "common.schema.json#/$defs/Uuid" },
+    "state": { "$ref": "../enums.json#/$defs/SessionState" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "modality": { "$ref": "../enums.json#/$defs/Modality" },
+    "phaseCode": {
+      "title": "当前公开阶段",
+      "description": "只公开当前阶段；未来阶段与隐藏条件不返回。",
+      "$ref": "common.schema.json#/$defs/PhaseCode"
+    },
+    "quality": {
+      "title": "报告质量",
+      "description": "REPORT_READY 时存在；其余状态省略。",
+      "$ref": "../enums.json#/$defs/Quality"
+    },
+    "opening": {
+      "title": "固定开场",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["roleText", "phaseCode", "studentHint"],
+      "properties": {
+        "roleText": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+        "phaseCode": { "$ref": "common.schema.json#/$defs/PhaseCode" },
+        "studentHint": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+      }
+    },
+    "allowedActions": {
+      "title": "服务端允许动作",
+      "description": "前端只按此渲染按钮，不从本地计数推断权限。",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "../enums.json#/$defs/AllowedAction" }
+    },
+    "progress": {
+      "title": "进度",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "completedTurns",
+        "maxCompletedTurns",
+        "minCompletedTurns",
+        "currentPhaseCode",
+        "phases",
+        "canSubmit",
+        "pendingTurn"
+      ],
+      "properties": {
+        "completedTurns": { "type": "integer", "minimum": 0, "maximum": 8 },
+        "maxCompletedTurns": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "minCompletedTurns": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "currentPhaseCode": { "$ref": "common.schema.json#/$defs/PhaseCode" },
+        "phases": {
+          "title": "阶段进度",
+          "description": "仅公开阶段名与状态；不返回未来阶段目标细节。",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "name", "status"],
+            "properties": {
+              "code": { "$ref": "common.schema.json#/$defs/PhaseCode" },
+              "name": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+              "status": { "enum": ["completed", "active", "upcoming"] }
+            }
+          }
+        },
+        "canSubmit": { "type": "boolean" },
+        "pendingTurn": {
+          "title": "未决轮次",
+          "description": "单会话至多一个未决轮次；有未决轮次不得提交。",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["turnId", "state"],
+          "properties": {
+            "turnId": { "$ref": "common.schema.json#/$defs/Uuid" },
+            "state": { "$ref": "../enums.json#/$defs/TurnState" }
+          }
+        }
+      }
+    },
+    "recentTurns": {
+      "title": "最近轮次",
+      "description": "按 ordinal 升序；用于刷新后恢复当前阶段。",
+      "type": "array",
+      "maxItems": 8,
+      "items": { "$ref": "api-turn.schema.json#/$defs/TurnSummary" }
+    },
+    "latestRoleMode": { "$ref": "../enums.json#/$defs/RoleMode" },
+    "consent": {
+      "title": "同意状态",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requiredPurposes", "grantedPurposes", "missingPurposes"],
+      "properties": {
+        "requiredPurposes": {
+          "type": "array",
+          "items": { "$ref": "../enums.json#/$defs/ConsentPurpose" }
+        },
+        "grantedPurposes": {
+          "type": "array",
+          "items": { "$ref": "../enums.json#/$defs/ConsentPurpose" }
+        },
+        "missingPurposes": {
+          "type": "array",
+          "items": { "$ref": "../enums.json#/$defs/ConsentPurpose" }
+        },
+        "noticeVersion": { "$ref": "common.schema.json#/$defs/Version" }
+      }
+    },
+    "report": {
+      "title": "报告链接状态",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["available", "quality"],
+      "properties": {
+        "available": { "type": "boolean" },
+        "quality": { "$ref": "../enums.json#/$defs/Quality" },
+        "reportId": { "$ref": "common.schema.json#/$defs/Uuid" }
+      }
+    },
+    "createdAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+    "updatedAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+    "expiresAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
+    "links": {
+      "title": "关联链接",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["statusUrl"],
+      "properties": {
+        "statusUrl": { "$ref": "common.schema.json#/$defs/StatusUrl" },
+        "reportUrl": { "$ref": "common.schema.json#/$defs/StatusUrl" }
+      }
+    }
+  }
+}

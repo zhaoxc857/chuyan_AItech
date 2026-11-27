@@ -1,0 +1,418 @@
+"""离线 mock 适配器：扮演一次、评审一次，以及故障注入。
+
+验收要求（t3）：mock 适配器可分别跑通一次扮演调用与一次评审调用。
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from career_sim.providers.base import (
+    ActorRequest,
+    ConfirmedAnswer,
+    JudgeRequest,
+    ProviderInvalidOutput,
+    ProviderSuspectedLeak,
+    ProviderTimeout,
+)
+from career_sim.providers.faults import (
+    EVIDENCE_NOT_IN_SNAPSHOT,
+    INVALID_LEVEL,
+    INVALID_OUTPUT,
+    LEAK,
+    MISSING_EVIDENCE,
+    QUOTE_NOT_IN_SEGMENT,
+    QUOTE_NOT_UNIQUE,
+    ROLE_UTTERANCE_QUOTED,
+    TIMEOUT,
+    UNKNOWN_CRITERION,
+    FaultInjector,
+    parse_faults,
+)
+from career_sim.providers.mock import MockActorProvider, MockAsrProvider, MockJudgeProvider
+
+
+def _actor_request(
+    phase_code: str = "impact_ack", *, max_reply_chars: int = 300
+) -> ActorRequest:
+    return ActorRequest(
+        request_key="test-actor-1",
+        phase_code=phase_code,
+        phase_name="说明影响",
+        phase_objective="先承认延期对客户的影响。",
+        role_name="客户方对接人",
+        role_identity="甲方业务负责人王经理。",
+        role_stance="希望先拿到可验证的进展。",
+        role_knowledge_boundary="不知道内部联调细节。",
+        role_emotion_tone="专业、直接。",
+        allowed_facts=("试用交付预计晚两天。",),
+        prewritten_text=None,
+        confirmed_answers=(),
+        probe_candidates=("probe.impact.scope", "probe.impact.constraint"),
+        max_reply_chars=max_reply_chars,
+        model_id="mock-actor-c01-v1",
+        temperature=0.4,
+    )
+
+
+def _judge_request() -> JudgeRequest:
+    answers = (
+        ConfirmedAnswer(
+            utterance_id="answer-01",
+            turn_ordinal=1,
+            text="王经理，耽误您几分钟。这次试用交付预计晚两天，影响主要是您原定周四的验收安排。",
+            segments=(
+                ("s1", "王经理，耽误您几分钟。"),
+                ("s2", "这次试用交付预计晚两天，影响主要是您原定周四的验收安排。"),
+            ),
+        ),
+        ConfirmedAnswer(
+            utterance_id="answer-04",
+            turn_ordinal=4,
+            text="有两个方案：方案A周五先开放核心流程试用。我会在周四16点前给出验收时间表。",
+            segments=(
+                ("s1", "有两个方案：方案A周五先开放核心流程试用。"),
+                ("s2", "我会在周四16点前给出验收时间表。"),
+            ),
+        ),
+    )
+    from career_sim.providers.base import JudgeConfig
+
+    return JudgeRequest(
+        request_key="test-judge-1",
+        snapshot_id="3c8f5a71-9e2b-4c6d-8f0a-1b2c3d4e5f60",
+        scenario_stable_key="c01",
+        scenario_title="向客户解释项目延期",
+        scenario_goal="说明延期影响、确认硬截止、对比补救方案并约定下次更新。",
+        public_constraints=("不得虚构已完成的工作。",),
+        issued_criteria=("D1.1", "D2.2", "D3.1", "D4.2", "D5.1", "D6.2"),
+        confirmed_answers=answers,
+        judge=JudgeConfig(provider="mock", model_id="mock-judge-a-v1", temperature=0.2),
+        max_quote_code_points=120,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 扮演
+# ---------------------------------------------------------------------------
+
+
+def test_mock_actor_single_call(pack):
+    provider = MockActorProvider()
+    reply = provider.generate(_actor_request())
+    assert reply.reply
+    assert len(reply.reply) <= 300
+    assert reply.suggested_probe_key == "probe.impact.scope"
+    assert reply.model_id == "mock-actor-c01-v1"
+    assert reply.raw == {"reply": reply.reply, "suggestedProbeKey": reply.suggested_probe_key}
+    assert reply.usage.input_tokens > 0
+    assert len(provider.calls) == 1
+
+
+def test_mock_actor_is_deterministic():
+    first = MockActorProvider().generate(_actor_request())
+    second = MockActorProvider().generate(_actor_request())
+    assert first.reply == second.reply
+    assert first.suggested_probe_key == second.suggested_probe_key
+
+
+def test_mock_actor_respects_max_reply_chars():
+    provider = MockActorProvider(replies={"impact_ack": "啊" * 500})
+    reply = provider.generate(_actor_request(max_reply_chars=80))
+    assert len(reply.reply) <= 80
+
+
+def test_mock_actor_picks_first_probe_candidate_when_unknown_phase():
+    reply = MockActorProvider().generate(_actor_request(phase_code="unknown_phase"))
+    assert reply.suggested_probe_key in {"probe.impact.scope", "probe.impact.constraint"}
+
+
+def test_mock_actor_timeout_fault():
+    provider = MockActorProvider(faults=[TIMEOUT])
+    with pytest.raises(ProviderTimeout):
+        provider.generate(_actor_request())
+
+
+def test_mock_actor_invalid_output_fault():
+    provider = MockActorProvider(faults=[INVALID_OUTPUT])
+    with pytest.raises(ProviderInvalidOutput):
+        provider.generate(_actor_request())
+
+
+def test_mock_actor_leak_fault():
+    provider = MockActorProvider(faults=[LEAK], hidden_text="隐藏判据摘要")
+    with pytest.raises(ProviderSuspectedLeak):
+        provider.generate(_actor_request())
+
+
+def test_mock_actor_recovers_after_single_fault():
+    provider = MockActorProvider(faults=[TIMEOUT])
+    with pytest.raises(ProviderTimeout):
+        provider.generate(_actor_request())
+    reply = provider.generate(_actor_request())
+    assert reply.reply
+
+
+def test_mock_actor_does_not_send_hidden_references(pack):
+    from career_sim.usecases.release_content import hidden_reference_texts
+
+    provider = MockActorProvider()
+    provider.generate(_actor_request())
+    hidden = hidden_reference_texts(pack)
+    blob = str(provider.calls[0].context_payload())
+    for text in hidden:
+        assert text not in blob
+
+
+# ---------------------------------------------------------------------------
+# 评审
+# ---------------------------------------------------------------------------
+
+
+def test_mock_judge_single_call():
+    provider = MockJudgeProvider()
+    output = provider.review(_judge_request())
+    assert output.schema_version == "1.0.0"
+    assert output.kind == "primary"
+    assert len(output.criteria) == 6
+    assert all(item.status == "observed" for item in output.criteria)
+    assert output.judge.model_id == "mock-judge-a-v1"
+    assert output.request_key == "test-judge-1"
+    assert output.usage.output_tokens > 0
+    raw = output.as_dict()
+    assert raw["issuedCriteria"] == list(output.issued_criteria)
+    assert raw["usage"]["latencyMs"] == output.usage.latency_ms
+
+
+def test_mock_judge_evidence_is_anchorable():
+    """mock 给出的短引必须能在句段内唯一匹配（否则会被服务端拒收）。"""
+    from career_sim.domain.evidence import verify_judge_criteria
+    from career_sim.usecases.release_content import answer_index
+
+    request = _judge_request()
+    output = MockJudgeProvider().review(request)
+    result = verify_judge_criteria(
+        output.as_dict()["criteria"],
+        answers=answer_index(list(request.confirmed_answers)),
+        issued_criteria=request.issued_criteria,
+    )
+    assert not result.rejected, [item.detail for item in result.rejected]
+    assert len(result.accepted) == 6
+    assert all(item.evidence for item in result.accepted)
+
+
+def test_mock_judge_not_observed_override():
+    provider = MockJudgeProvider(not_observed_codes={"D3.1"})
+    output = provider.review(_judge_request())
+    by_code = {item.code: item for item in output.criteria}
+    assert by_code["D3.1"].status == "not_observed"
+    assert by_code["D3.1"].not_observed_reason == "no_valid_evidence"
+    assert by_code["D6.2"].status == "observed"
+
+
+def test_mock_judge_level_override():
+    provider = MockJudgeProvider(default_level=5, level_overrides={"D2.2": 1})
+    output = provider.review(_judge_request())
+    by_code = {item.code: item for item in output.criteria}
+    assert by_code["D2.2"].level == 1
+    assert by_code["D6.2"].level == 5
+
+
+@pytest.mark.parametrize(
+    "fault,expected_reason",
+    [
+        (UNKNOWN_CRITERION, "unknown_criterion"),
+        (INVALID_LEVEL, "invalid_level"),
+        (MISSING_EVIDENCE, "missing_evidence"),
+        (EVIDENCE_NOT_IN_SNAPSHOT, "evidence_not_in_snapshot"),
+        (QUOTE_NOT_IN_SEGMENT, "quote_not_in_segment"),
+        (QUOTE_NOT_UNIQUE, "quote_not_unique"),
+        (ROLE_UTTERANCE_QUOTED, "role_utterance_quoted"),
+    ],
+)
+def test_mock_judge_rejection_faults_match_golden_sample(fault, expected_reason, contracts):
+    provider = MockJudgeProvider(faults=[fault])
+    output = provider.review(_judge_request())
+    assert output.rejected, "拒收类故障应产生 rejected 记录"
+    assert output.rejected[0].reason == expected_reason
+    raw = output.as_dict()
+    assert raw["rejected"][0]["rejection"]["reason"] == expected_reason
+    # 与 golden fixture 的拒收样例口径一致
+    golden = contracts.fixture("judge-output-sample.json")
+    golden_reasons = {item["rejection"]["reason"] for item in golden["rejected"]}
+    assert expected_reason in golden_reasons
+
+
+def test_mock_judge_rejection_faults_cover_every_golden_reason(contracts):
+    """mock 能注入的拒收原因必须**覆盖** golden fixture 的全部拒收原因。
+
+    否则 fixture 里声明了某类拒收，mock 却造不出来，集成测试就只能空转。
+    """
+    from career_sim.providers.faults import ALL_KINDS
+
+    golden = contracts.fixture("judge-output-sample.json")
+    golden_reasons = {item["rejection"]["reason"] for item in golden["rejected"]}
+    assert golden_reasons, "golden judge-output-sample.json 应至少有一条拒收"
+    injectable = golden_reasons & ALL_KINDS
+    assert injectable == golden_reasons, (
+        f"mock 造不出这些 golden 拒收原因: {sorted(golden_reasons - ALL_KINDS)}"
+    )
+
+
+def test_mock_judge_timeout_fault():
+    provider = MockJudgeProvider(faults=[TIMEOUT])
+    with pytest.raises(ProviderTimeout):
+        provider.review(_judge_request())
+
+
+def test_mock_judge_unparsable_fault():
+    provider = MockJudgeProvider(faults=["output_unparsable"])
+    with pytest.raises(ProviderInvalidOutput):
+        provider.review(_judge_request())
+
+
+# ---------------------------------------------------------------------------
+# ASR
+# ---------------------------------------------------------------------------
+
+
+def test_mock_asr_single_call():
+    from career_sim.providers.base import AsrRequest
+
+    provider = MockAsrProvider()
+    result = provider.transcribe(
+        AsrRequest(
+            request_key="test-asr-1",
+            storage_key="audio/abc123",
+            mime="audio/webm",
+            duration_ms=30000,
+        )
+    )
+    assert result.text
+    assert result.confidence > 0
+    assert result.quality["durationMs"] == 30000
+    assert result.usage.latency_ms >= 2400
+
+
+def test_mock_asr_faults():
+    from career_sim.providers.base import AsrRequest, AsrUnrecognized
+
+    request = AsrRequest(
+        request_key="k", storage_key="s", mime="audio/webm", duration_ms=1000
+    )
+    with pytest.raises(ProviderTimeout):
+        MockAsrProvider(faults=["asr_timeout"]).transcribe(request)
+    with pytest.raises(AsrUnrecognized):
+        MockAsrProvider(faults=["asr_unrecognized"]).transcribe(request)
+
+
+# ---------------------------------------------------------------------------
+# 故障注入器
+# ---------------------------------------------------------------------------
+
+
+def test_fault_injector_counts_times():
+    injector = FaultInjector([f"{TIMEOUT}:2", INVALID_OUTPUT])
+    assert injector.next_fault().kind == TIMEOUT
+    assert injector.next_fault().kind == TIMEOUT
+    assert injector.next_fault().kind == INVALID_OUTPUT
+    assert injector.next_fault() is None
+    assert injector.fired == [TIMEOUT, TIMEOUT, INVALID_OUTPUT]
+
+
+def test_fault_injector_rejects_unknown_kind():
+    with pytest.raises(ValueError):
+        FaultInjector(["not-a-fault"])
+
+
+def test_parse_faults_from_strings():
+    specs = parse_faults(["timeout:3", "leak"])
+    assert [(s.kind, s.times) for s in specs] == [(TIMEOUT, 3), (LEAK, 1)]
+
+
+def test_registry_builds_mock_providers():
+    from career_sim.config import Settings
+    from career_sim.providers.registry import build_providers
+
+    bundle = build_providers(Settings.from_env({}))
+    assert bundle.mode == "mock"
+    assert hasattr(bundle.actor, "generate")
+    assert hasattr(bundle.judge, "review")
+    assert hasattr(bundle.asr, "transcribe")
+
+
+def test_registry_refuses_unapproved_mode():
+    from career_sim.config import Settings
+    from career_sim.providers.registry import build_providers
+
+    with pytest.raises(RuntimeError):
+        build_providers(Settings.from_env({"PLATFORM_PROVIDER_MODE": "http"}))
+
+
+def test_mock_actor_c01_v4_eight_turn_progression_and_client_perspective(pack):
+    from career_sim.domain.session_rules import next_phase_code
+    from career_sim.usecases.release_content import build_actor_request
+
+    provider = MockActorProvider()
+    phase_code = pack.opening_phase_code
+    used: dict[str, set[str]] = {}
+    completed: dict[str, int] = {}
+    answers: list[ConfirmedAnswer] = []
+    probes_suggested: list[str] = []
+
+    for ordinal in range(1, pack.max_completed_turns + 1):
+        phase_code = next_phase_code(
+            pack,
+            phase_code,
+            completed_in_phase=completed.get(phase_code, 0),
+            used_probe_keys=used.get(phase_code, set()),
+        )
+        answers.append(
+            ConfirmedAnswer(
+                utterance_id=f"answer-{ordinal:02d}",
+                turn_ordinal=ordinal,
+                text=f"第{ordinal}轮说明。",
+                segments=(("s1", f"第{ordinal}轮说明。"),),
+            )
+        )
+        turn = type("TurnStub", (), {"phase_code": phase_code})()
+        request = build_actor_request(
+            pack, turn=turn, answers=answers, request_key=f"c01-v4-step-{ordinal}"
+        )
+        reply = provider.generate(request)
+        assert reply.reply
+        assert "我是这次试用交付的项目对接人" not in reply.reply
+        assert "您希望我们先保" not in reply.reply
+        assert "什么时候能给到您" not in reply.reply
+        if phase_code == "deadline_probe":
+            assert request.prewritten_text and request.prewritten_text in reply.reply
+        if reply.suggested_probe_key:
+            probes_suggested.append(reply.suggested_probe_key)
+            used.setdefault(phase_code, set()).add(reply.suggested_probe_key)
+        completed[phase_code] = completed.get(phase_code, 0) + 1
+
+    assert probes_suggested == [
+        "probe.impact.scope",
+        "probe.impact.constraint",
+        "probe.impact.constraint",
+        "probe.deadline.hard",
+        "probe.options.compare",
+        "probe.options.owner",
+        "probe.options.evidence",
+        "probe.update.cadence",
+    ]
+
+
+def test_mock_actor_custom_replies_override_step_and_prewritten():
+    provider = MockActorProvider(replies={"deadline_probe": "自定义回复"})
+    req = _actor_request(phase_code="deadline_probe")
+    req = ActorRequest(
+        **{
+            **req.__dict__,
+            "prewritten_text": "预审事实不应拼入覆盖回复。",
+            "probe_candidates": ("probe.deadline.hard",),
+        }
+    )
+    reply = provider.generate(req)
+    assert reply.reply == "自定义回复"
+    assert reply.suggested_probe_key == "probe.deadline.hard"

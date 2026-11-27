@@ -1,0 +1,374 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c01-misquote-01",
+  "kind": "misquote",
+  "title": "错引：评审短引与句段内容不匹配",
+  "purpose": "验证服务端证据锚定：短引必须能在所引句段内唯一匹配，错引一律拒收且不自动模糊纠正；被拒收的指标按无有效证据弃权，不得采信模型自报等级。",
+  "scenarioStableKey": "c01",
+  "releaseId": "4a2e8c1d-7b3f-4e9a-8c5d-1f2e3d4c5b6a",
+  "snapshot": {
+    "sessionId": "5f1e0000-0000-4000-8000-000000000008",
+    "snapshotId": "6f1e0000-0000-4000-8000-000000000008",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "impact_ack",
+        "question": {
+          "probeKey": "probe.impact.scope",
+          "text": "这次延期具体影响我的哪些验收或上线安排？请先给结论，再说明影响范围；目前不知道的部分请明确说出来。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "这次交付晚两天，主要影响您周四的验收；我先跟您说清楚影响，再确认您的时间要求。",
+          "source": "typed",
+          "confirmedAt": "2026-11-21T16:30:12Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "这次交付晚两天，主要影响您周四的验收；",
+              "startCp": 0,
+              "endCp": 19
+            },
+            {
+              "segmentId": "s2",
+              "text": "我先跟您说清楚影响，再确认您的时间要求。",
+              "startCp": 19,
+              "endCp": 39
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "deadline_probe",
+        "question": {
+          "probeKey": "probe.deadline.hard",
+          "text": "制定补救安排前，您要向我核实哪些时间和范围限制？请区分已知信息与尚待我确认的条件，不要先承诺交付日期。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "想跟您核对：周五前必须完成的是核心流程，还是完整验收？",
+          "source": "typed",
+          "confirmedAt": "2026-11-21T16:31:02Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "想跟您核对：周五前必须完成的是核心流程，还是完整验收？",
+              "startCp": 0,
+              "endCp": 27
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "options_compare",
+        "question": {
+          "probeKey": "probe.options.compare",
+          "text": "考虑到我们周五先试核心流程的需求，请比较至少两种补救方案的收益、成本和适用条件，并说明您建议如何选择。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "两个方案：方案A周五先试核心流程，完整验收延到下周；方案B整体推两天一次交完。我倾向方案A。",
+          "source": "typed",
+          "confirmedAt": "2026-11-21T16:31:58Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "两个方案：方案A周五先试核心流程，完整验收延到下周；",
+              "startCp": 0,
+              "endCp": 26
+            },
+            {
+              "segmentId": "s2",
+              "text": "方案B整体推两天一次交完。",
+              "startCp": 26,
+              "endCp": 39
+            },
+            {
+              "segmentId": "s3",
+              "text": "我倾向方案A。",
+              "startCp": 39,
+              "endCp": 46
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-misquote-01",
+    "kind": "primary",
+    "snapshotId": "6f1e0000-0000-4000-8000-000000000008",
+    "scenarioStableKey": "c01",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.2",
+      "D2.2",
+      "D3.1",
+      "D3.2",
+      "D4.2",
+      "D4.3",
+      "D5.1",
+      "D6.1",
+      "D6.2",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "我会在周四16点前给出验收时间表，并把风险清单发给您。"
+          }
+        ],
+        "finding": "你先把结论说清楚再展开。",
+        "action": "继续保持结论先行。",
+        "example": "示范：这次晚两天，影响您周四验收。"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "想跟您核对：周五前必须完成的是核心流程，还是完整验收？"
+          }
+        ],
+        "finding": "你追问到可核对的边界。",
+        "action": "继续把验收标准问清楚。",
+        "example": "示范：我们以哪三条作为核心流程可试的标准？"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "这次交付晚两天，主要影响您周四的验收；"
+          }
+        ],
+        "finding": "关键事实使用准确。",
+        "action": "保持已知与推断的区分。",
+        "example": "示范：联调进度我今晚核对后回复。"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "两个方案：方案A周五先试核心流程，完整验收延到下周；"
+          }
+        ],
+        "finding": "你给了两个方案及时间影响。",
+        "action": "把收益与成本并列比较。",
+        "example": "示范：A 的成本是验收分两次，收益是周五可试。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "这次交付晚两天，主要影响您周四的验收；"
+          }
+        ],
+        "finding": "你回应了客户关心的验收影响。",
+        "action": "复述后确认理解是否正确。",
+        "example": "示范：您的意思是周四验收会受影响，我理解对吗？"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s3",
+            "quote": "我倾向方案A。"
+          }
+        ],
+        "finding": "你给出了倾向，但责任人与时间还不够明确。",
+        "action": "补上谁在何时交付什么。",
+        "example": "示范：我周四16点前把时间表发您。"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6120,
+      "outputTokens": 1180,
+      "latencyMs": 15200
+    },
+    "requestKey": "c01-snapshot-misquote-sample-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": 100,
+      "D3": 100,
+      "D4": 75,
+      "D5": 75,
+      "D6": 50
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "想跟您核对：周五前必须完成的是核心流程，还是完整验收？"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "这次交付晚两天，主要影响您周四的验收；"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "两个方案：方案A周五先试核心流程，完整验收延到下周；"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "这次交付晚两天，主要影响您周四的验收；"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s3",
+            "quote": "我倾向方案A。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D1.1",
+        "reason": "quote_not_in_segment",
+        "detail": "句段 (answer-01, s2) 能解析到，但短引「我会在周四16点前给出验收时间表，并把风险清单发给您。」在该句段内一次都没出现（错引）；服务端不自动模糊纠正，该候选不采信。"
+      }
+    ],
+    "notes": "错引候选被拒收后，D1.1 转为 not_observed/no_valid_evidence（不得采信模型自报的 4 级）；D1 为必需指标缺失 → 该维 not_observed、quality=partial、overallScore=null。其余指标按正常锚定结果计入。"
+  }
+}

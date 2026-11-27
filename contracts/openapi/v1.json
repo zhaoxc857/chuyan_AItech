@@ -1,0 +1,2928 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "AI 职业情境模拟与能力诊断平台 API",
+    "version": "1.1.0",
+    "summary": "P0 文字 v1 纵切联调基线（/api/v1）",
+    "description": "初版联调基线，来源 docs/domain-and-api.md §4、docs/architecture.md、docs/ai-and-scoring.md。\n\n约定：\n\n- 公共前缀 `/api/v1`；同源 HTTPS 部署，不开放任意 CORS。\n- 会话使用 `HttpOnly / Secure / SameSite=Lax` 不透明 cookie；服务端哈希令牌，登录轮换，注销/删除即撤销。\n- 所有创建、提交、重试、确认与删除等会改变资源的请求（含登记同意）携带 `Idempotency-Key`；认证与权限检查后按「方法 + 规范路径」比对请求摘要，24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。\n- 对已有训练资源的写请求携带基于会话 `revision` 的 `If-Match`；同键重放优先于旧版本检查，新请求版本不符 `412 STALE_REVISION`，缺头 `428`，最新状态不允许动作 `409`。\n- 写操作要求同源 `Origin` 与绑定浏览器会话的 CSRF token（见 `GET /auth/csrf`）。\n- 成功体在适用时包含资源 `id`/`state`/`revision` 与可取状态 URL `statusUrl`；客户端轮询 `statusUrl`，不在终态前重复提交。\n- 错误统一为 `{code,message,requestId,retryable}`；不透传供应商错误、内部堆栈、录音路径与内部评分字段。\n- 轮询 1–2 秒起步，慢任务退避到 5 秒，`Retry-After` 优先，隐藏标签页暂停，终态即停。\n- 内容契约（发布包/任务脚本/量规/评审输出/报告）见 `contracts/schemas/*.schema.json`，golden fixtures 见 `contracts/fixtures/`。",
+    "contact": { "name": "career-sim-v1 contracts" }
+  },
+  "servers": [
+    { "url": "/api/v1", "description": "同源部署（桌面应用内由本机服务同时提供 UI 与 /api/v1）" }
+  ],
+  "tags": [
+    { "name": "auth", "description": "CSRF、注册、登录、访客与注销" },
+    { "name": "me", "description": "本人身份、同意与账号级删除" },
+    { "name": "catalog", "description": "已发布任务目录与详情（只读）" },
+    { "name": "sessions", "description": "训练会话创建、查询、提交、重试、放弃与删除" },
+    { "name": "turns", "description": "轮次创建、查询、确认与放弃" },
+    { "name": "reports", "description": "证据锚定报告与个人导出" },
+    { "name": "growth", "description": "个人进度、可比序列与专项推荐" }
+  ],
+  "paths": {
+    "/auth/csrf": {
+      "get": {
+        "tags": ["auth"],
+        "summary": "初始化 CSRF",
+        "description": "返回与当前浏览器临时会话绑定的 CSRF token；写操作必须在 `X-CSRF-Token` 头回带，并满足同源 `Origin`。认证引导端点单独限流。",
+        "operationId": "getAuthCsrf",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "CSRF 初始化成功",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CsrfToken" },
+                "examples": {
+                  "initialized": {
+                    "value": {
+                      "csrfToken": "csrf_7f3c1d9a5b2e4c08",
+                      "headerName": "X-CSRF-Token",
+                      "expiresAt": "2026-11-21T16:04:04Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "注册",
+        "description": "不含个人信息的自选账号名/口令即可注册；首次试点不要求邮箱、真实姓名、学号。错误不泄露账号是否已注册。",
+        "operationId": "postAuthRegister",
+        "security": [],
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RegisterRequest" },
+              "examples": {
+                "registered": {
+                  "value": {
+                    "handle": "intern-lin",
+                    "password": "correct-horse-battery-42"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "注册成功并建立应用会话",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthSession" },
+                "examples": {
+                  "created": {
+                    "value": {
+                      "id": "6f2b1c34-9d51-4a0e-8f7a-2c9d5e0b1a77",
+                      "kind": "account",
+                      "handle": "intern-lin",
+                      "state": "active",
+                      "revision": 1,
+                      "statusUrl": "/api/v1/me",
+                      "expiresAt": "2026-11-28T15:34:04Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "登录",
+        "description": "账号名 + 口令；登录时轮换会话令牌。认证失败统一返回同一错误，不区分账号是否存在。",
+        "operationId": "postAuthLogin",
+        "security": [],
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/LoginRequest" },
+              "examples": {
+                "credentials": {
+                  "value": { "handle": "intern-lin", "password": "correct-horse-battery-42" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "登录成功",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthSession" },
+                "examples": {
+                  "signedIn": {
+                    "value": {
+                      "id": "6f2b1c34-9d51-4a0e-8f7a-2c9d5e0b1a77",
+                      "kind": "account",
+                      "handle": "intern-lin",
+                      "state": "active",
+                      "revision": 3,
+                      "statusUrl": "/api/v1/me",
+                      "expiresAt": "2026-11-28T15:34:04Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/auth/guest": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "访客会话",
+        "description": "建立 24 小时短期访客主体；不建立云端长期档案、不默认纳入实证、无跨设备历史。访客可显式下载报告到本地。",
+        "operationId": "postAuthGuest",
+        "security": [],
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/GuestRequest" },
+              "examples": { "anonymous": { "value": { "displayAlias": "访客-7f3c" } } }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "访客会话已建立",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthSession" },
+                "examples": {
+                  "guest": {
+                    "value": {
+                      "id": "b1c4e2a7-5f39-4d8b-9c61-0a7e3d5f2b48",
+                      "kind": "guest",
+                      "handle": "访客-7f3c",
+                      "state": "active",
+                      "revision": 1,
+                      "statusUrl": "/api/v1/me",
+                      "expiresAt": "2026-11-22T15:34:04Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": { "$ref": "#/components/responses/TooManyRequests" }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "注销",
+        "description": "撤销当前会话令牌；后续请求返回 `401 UNAUTHENTICATED`。",
+        "operationId": "postAuthLogout",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "responses": {
+          "204": { "description": "已注销" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/me": {
+      "get": {
+        "tags": ["me"],
+        "summary": "本人身份与同意状态",
+        "description": "返回主体类型、账号名（访客为化名）、各项同意的告知版本与授予/撤回时间、留存与删除受理状态。客户端不传 `ownerId` 或角色，主体由服务端会话解析。",
+        "operationId": "getMe",
+        "responses": {
+          "200": {
+            "description": "本人信息",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MeResponse" },
+                "examples": {
+                  "account": {
+                    "value": {
+                      "id": "6f2b1c34-9d51-4a0e-8f7a-2c9d5e0b1a77",
+                      "kind": "account",
+                      "handle": "intern-lin",
+                      "state": "active",
+                      "revision": 4,
+                      "statusUrl": "/api/v1/me",
+                      "consents": [
+                        {
+                          "purpose": "training_notice",
+                          "noticeVersion": "1.0.0",
+                          "granted": true,
+                          "grantedAt": "2026-11-21T15:40:11Z",
+                          "revokedAt": null
+                        },
+                        {
+                          "purpose": "text_egress",
+                          "noticeVersion": "1.0.0",
+                          "granted": true,
+                          "grantedAt": "2026-11-21T15:40:11Z",
+                          "revokedAt": null
+                        },
+                        {
+                          "purpose": "voice_asr_egress",
+                          "noticeVersion": "1.0.0",
+                          "granted": false,
+                          "grantedAt": null,
+                          "revokedAt": null
+                        },
+                        {
+                          "purpose": "research_participation",
+                          "noticeVersion": "1.0.0",
+                          "granted": false,
+                          "grantedAt": null,
+                          "revokedAt": null
+                        }
+                      ],
+                      "retention": {
+                        "profileDays": 180,
+                        "guestHours": 24,
+                        "noticeVersion": "1.0.0"
+                      },
+                      "deletion": { "requested": false, "state": null, "requestedAt": null }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      },
+      "delete": {
+        "tags": ["me"],
+        "summary": "账号级异步删除",
+        "description": "`202`：立即从普通 API 隐藏、撤销令牌并取消未发布作业；活跃存储清除目标 ≤24 小时，备份随保留期轮转。不保证用户已下载的文件可被远程追回。",
+        "operationId": "deleteMe",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "responses": {
+          "202": {
+            "description": "删除已受理",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DeletionAccepted" },
+                "examples": {
+                  "accepted": {
+                    "value": {
+                      "id": "6f2b1c34-9d51-4a0e-8f7a-2c9d5e0b1a77",
+                      "state": "DELETING",
+                      "revision": 5,
+                      "statusUrl": "/api/v1/me"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/me/consents/{purpose}": {
+      "put": {
+        "tags": ["me"],
+        "summary": "单项授权/撤回",
+        "description": "带告知版本登记同意事件；拒绝研究不阻碍练习，拒绝语音保留文字，拒绝文本外发不得静默调用模型（可限为本地固定脚本演示）。撤回后停止后续相应处理，仍可读取/删除既有记录。",
+        "operationId": "putMeConsent",
+        "parameters": [
+          { "$ref": "#/components/parameters/Purpose" },
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ConsentUpdateRequest" },
+              "examples": {
+                "grant": {
+                  "value": { "granted": true, "noticeVersion": "1.0.0" }
+                },
+                "revoke": {
+                  "value": { "granted": false, "noticeVersion": "1.0.0" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "同意已登记",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConsentResponse" },
+                "examples": {
+                  "granted": {
+                    "value": {
+                      "purpose": "text_egress",
+                      "noticeVersion": "1.0.0",
+                      "granted": true,
+                      "grantedAt": "2026-11-21T15:40:11Z",
+                      "revokedAt": null,
+                      "revision": 5,
+                      "statusUrl": "/api/v1/me"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }
+        }
+      }
+    },
+    "/scenarios": {
+      "get": {
+        "tags": ["catalog"],
+        "summary": "已发布目录",
+        "description": "仅返回可见字段：角色、训练目标、预计时间、听说/文字入口与 `releaseId`；不暴露隐藏条件与标准答案。下架任务不返回。",
+        "operationId": "getScenarios",
+        "parameters": [
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": {
+            "description": "目录页",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ScenarioPage" },
+                "examples": {
+                  "firstPage": {
+                    "value": {
+                      "items": [
+                        {
+                          "scenarioStableKey": "c01",
+                          "scenarioTitle": "向客户解释项目延期",
+                          "releaseId": "4a2e8c1d-7b3f-4e9a-8c5d-1f2e3d4c5b6a",
+                          "roleName": "客户方对接人",
+                          "summary": "你是项目对接人。一项试用交付预计晚两天，请向客户说明影响并提出可执行的补救方案。",
+                          "goal": "在不得虚构已完成工作、不得越权承诺的约束下，向客户说明延期影响、确认硬截止、对比补救方案并约定下次更新。",
+                          "estimatedMinutes": 8,
+                          "modalitySupport": { "text": true, "voice": true },
+                          "dimensionCodes": ["D1", "D2", "D3", "D4", "D5", "D6"],
+                          "publishedAt": "2026-11-27T15:30:00Z"
+                        }
+                      ],
+                      "nextCursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/scenarios/{id}": {
+      "get": {
+        "tags": ["catalog"],
+        "summary": "任务详情",
+        "description": "公开阶段、固定开场、输入方式、同意要求与量规摘要；不返回隐藏判据、未来阶段细节与参考答案。",
+        "operationId": "getScenarioById",
+        "parameters": [{ "$ref": "#/components/parameters/ScenarioId" }],
+        "responses": {
+          "200": {
+            "description": "任务详情",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ScenarioDetail" },
+                "examples": {
+                  "c01": {
+                    "value": {
+                      "scenarioStableKey": "c01",
+                      "scenarioTitle": "向客户解释项目延期",
+                      "releaseId": "4a2e8c1d-7b3f-4e9a-8c5d-1f2e3d4c5b6a",
+                      "summary": "你是项目对接人。一项试用交付预计晚两天，请向客户说明影响并提出可执行的补救方案。",
+                      "goal": "在不得虚构已完成工作、不得越权承诺的约束下，向客户说明延期影响、确认硬截止、对比补救方案并约定下次更新。",
+                      "publicConstraints": [
+                        "不得虚构已完成的工作或未经验证的进展。",
+                        "不得越权承诺合同、预算或排期之外的事项。",
+                        "涉及无法承诺的部分需明确说明并给出确认路径。"
+                      ],
+                      "role": {
+                        "name": "客户方对接人",
+                        "summary": "关注试用排期与验收风险，希望先拿到可验证的进展。"
+                      },
+                      "opening": {
+                        "roleText": "我是负责这次试用验收和上线排期的王经理。听说交付预计要晚两天，我担心原定验收和上线安排受影响，请先说清楚延期会影响哪些事项。",
+                        "phaseCode": "impact_ack",
+                        "studentHint": "你是交付方项目对接人。先说明延期结论和对客户的影响，区分已知与待核实信息，再主动确认客户的关键限制。"
+                      },
+                      "phases": [
+                        { "code": "impact_ack", "name": "说明影响", "objective": "先承认延期对客户的影响，并给出可核实的影响范围。" },
+                        { "code": "deadline_probe", "name": "提问确认截止", "objective": "要求学生先核实客户的硬截止和可妥协范围，不要自行拍板日期。" },
+                        { "code": "options_compare", "name": "对比替代方案", "objective": "要求学生给出至少两种可行补救方案，说明收益成本、执行顺序、责任人与可核对依据。" },
+                        { "code": "next_update", "name": "约定下次更新", "objective": "要求学生明确谁何时交付什么、下次同步节奏，以及风险触发或超时后的升级安排。" }
+                      ],
+                      "modalitySupport": { "text": true, "voice": true },
+                      "estimatedMinutes": 8,
+                      "maxCompletedTurns": 8,
+                      "minCompletedTurns": 1,
+                      "rubricSummary": {
+                        "dimensions": [
+                          { "code": "D1", "name": "表达结构", "requiredMetrics": ["D1.1"] },
+                          { "code": "D2", "name": "理解需求", "requiredMetrics": ["D2.2"] },
+                          { "code": "D3", "name": "专业准确", "requiredMetrics": ["D3.1"] },
+                          { "code": "D4", "name": "方案解决", "requiredMetrics": ["D4.2"] },
+                          { "code": "D5", "name": "沟通协作", "requiredMetrics": ["D5.1"] },
+                          { "code": "D6", "name": "风险与闭环", "requiredMetrics": ["D6.2"] }
+                        ]
+                      },
+                      "consentRequirements": [
+                        { "purpose": "training_notice", "noticeVersion": "1.0.0" },
+                        { "purpose": "text_egress", "noticeVersion": "1.0.0" }
+                      ],
+                      "publishedAt": "2026-11-27T15:30:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/sessions": {
+      "post": {
+        "tags": ["sessions"],
+        "summary": "创建训练会话",
+        "description": "锁定发布清单 `releaseId`（任务、角色、量表、提示、扮演/评审模型与语音适配配置）。正式评分练习要求训练告知与文本外发同意有效；拒绝外发仅可使用隔离的固定脚本演示，不发布能力分。版本已换或下架返回 `409 RELEASE_CHANGED`。",
+        "operationId": "postSessions",
+        "parameters": [
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/CsrfHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SessionCreateRequest" },
+              "examples": {
+                "textPractice": {
+                  "value": {
+                    "scenarioId": "c01",
+                    "releaseId": "4a2e8c1d-7b3f-4e9a-8c5d-1f2e3d4c5b6a",
+                    "modality": "text"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "会话已创建并展示固定开场",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionDetail" },
+                "examples": {
+                  "created": {
+                    "value": {
+                      "schemaVersion": "1.0.0",
+                      "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+                      "principalKind": "account",
+                      "scenarioStableKey": "c01",
+                      "scenarioTitle": "向客户解释项目延期",
+                      "releaseId": "4a2e8c1d-7b3f-4e9a-8c5d-1f2e3d4c5b6a",
+                      "state": "OPEN",
+                      "revision": 1,
+                      "modality": "text",
+                      "phaseCode": "impact_ack",
+                      "opening": {
+                        "roleText": "我是负责这次试用验收和上线排期的王经理。听说交付预计要晚两天，我担心原定验收和上线安排受影响，请先说清楚延期会影响哪些事项。",
+                        "phaseCode": "impact_ack",
+                        "studentHint": "你是交付方项目对接人。先说明延期结论和对客户的影响，区分已知与待核实信息，再主动确认客户的关键限制。"
+                      },
+                      "allowedActions": ["view_status", "create_turn", "abandon", "delete_session"],
+                      "progress": {
+                        "completedTurns": 0,
+                        "maxCompletedTurns": 8,
+                        "minCompletedTurns": 1,
+                        "currentPhaseCode": "impact_ack",
+                        "phases": [
+                          { "code": "impact_ack", "name": "说明影响", "status": "active" },
+                          { "code": "deadline_probe", "name": "提问确认截止", "status": "upcoming" },
+                          { "code": "options_compare", "name": "对比替代方案", "status": "upcoming" },
+                          { "code": "next_update", "name": "约定下次更新", "status": "upcoming" }
+                        ],
+                        "canSubmit": false,
+                        "pendingTurn": null
+                      },
+                      "recentTurns": [],
+                      "latestRoleMode": "model",
+                      "consent": {
+                        "requiredPurposes": ["training_notice", "text_egress"],
+                        "grantedPurposes": ["training_notice", "text_egress"],
+                        "missingPurposes": [],
+                        "noticeVersion": "1.0.0"
+                      },
+                      "createdAt": "2026-11-21T15:34:04Z",
+                      "updatedAt": "2026-11-21T15:34:04Z",
+                      "expiresAt": "2026-11-21T16:34:04Z",
+                      "links": { "statusUrl": "/api/v1/sessions/d3779f2d-9388-4d00-a874-aa419578ea0a" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }
+        }
+      },
+      "get": {
+        "tags": ["sessions"],
+        "summary": "个人会话史",
+        "description": "游标分页，按 `(created_at, id)` 固定排序；仅所有者；访客只见短期会话，无跨设备历史。",
+        "operationId": "getSessions",
+        "parameters": [
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": {
+            "description": "会话列表",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionPage" },
+                "examples": {
+                  "history": {
+                    "value": {
+                      "items": [
+                        {
+                          "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+                          "scenarioStableKey": "c01",
+                          "scenarioTitle": "向客户解释项目延期",
+                          "state": "REPORT_READY",
+                          "revision": 11,
+                          "quality": "complete",
+                          "overallScore": 80,
+                          "createdAt": "2026-11-21T15:34:04Z",
+                          "updatedAt": "2026-11-21T15:52:31Z",
+                          "hasReport": true
+                        }
+                      ],
+                      "nextCursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/sessions/{sessionId}": {
+      "get": {
+        "tags": ["sessions"],
+        "summary": "会话详情",
+        "description": "公开阶段、最近轮次、固定开场与 `allowedActions`；刷新后以服务端状态恢复当前阶段。非所有者返回 `404`，不暴露对象存在。",
+        "operationId": "getSessionById",
+        "parameters": [{ "$ref": "#/components/parameters/SessionId" }],
+        "responses": {
+          "200": {
+            "description": "会话详情",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionDetail" },
+                "examples": { "submitted": { "$ref": "#/components/examples/SessionDetailSubmitted" } }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "tags": ["sessions"],
+        "summary": "删除单个会话",
+        "description": "`202`：立即从普通 API 隐藏并取消未发布作业；`DELETING` 后主数据按删除流程清除。",
+        "operationId": "deleteSession",
+        "parameters": [
+          { "$ref": "#/components/parameters/SessionId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/CsrfHeader" }
+        ],
+        "responses": {
+          "202": {
+            "description": "删除已受理",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DeletionAccepted" },
+                "examples": {
+                  "accepted": {
+                    "value": {
+                      "id": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+                      "state": "DELETING",
+                      "revision": 12,
+                      "statusUrl": "/api/v1/sessions/d3779f2d-9388-4d00-a874-aa419578ea0a"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" }
+        }
+      }
+    },
+    "/sessions/{sessionId}/turns": {
+      "post": {
+        "tags": ["turns"],
+        "summary": "创建轮次",
+        "description": "`202`。文字：`modality=text` + `text`（≤1,500 Unicode 码点）。录音：`modality=voice` + `audio`（≤8 MiB、解码后 ≤120 秒，建议默认值）。要求 `OPEN`、无未决轮次、有对应同意；单会话至多一个未决轮次。",
+        "operationId": "postSessionTurn",
+        "parameters": [
+          { "$ref": "#/components/parameters/SessionId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/CsrfHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/TurnCreateTextRequest" },
+              "examples": {
+                "text": {
+                  "value": {
+                    "modality": "text",
+                    "text": "王经理，耽误您几分钟。这次试用交付预计晚两天，影响主要是您原定周四的验收安排。"
+                  }
+                }
+              }
+            },
+            "multipart/form-data": {
+              "schema": { "$ref": "#/components/schemas/TurnCreateVoiceForm" },
+              "encoding": {
+                "audio": { "contentType": "audio/webm, audio/mp4, audio/mpeg, audio/wav" }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "轮次已登记并排队",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TurnAccepted" },
+                "examples": {
+                  "textAccepted": {
+                    "value": {
+                      "id": "5a9c7e21-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
+                      "state": "ROLE_PENDING",
+                      "revision": 3,
+                      "statusUrl": "/api/v1/sessions/d3779f2d-9388-4d00-a874-aa419578ea0a/turns/5a9c7e21-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
+                      "turnId": "5a9c7e21-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
+                      "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+                      "ordinal": 1,
+                      "modality": "text"
+                    }
+                  },
+                  "voiceAccepted": {
+                    "value": {
+                      "id": "7b1d8f30-2c4a-4d6e-9b0c-1d2e3f4a5b6c",
+                      "state": "ASR_PENDING",
+                      "revision": 4,
+                      "statusUrl": "/api/v1/sessions/d3779f2d-9388-4d00-a874-aa419578ea0a/turns/7b1d8f30-2c4a-4d6e-9b0c-1d2e3f4a5b6c",
+                      "turnId": "7b1d8f30-2c4a-4d6e-9b0c-1d2e3f4a5b6c",
+                      "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+                      "ordinal": 2,
+                      "modality": "voice"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" }
+        }
+      }
+    },
+    "/sessions/{sessionId}/turns/{turnId}": {
+      "get": {
+        "tags": ["turns"],
+        "summary": "轮次进展",
+        "description": "返回轮次进展、ASR 草稿（本人且仍可确认）、当轮公开消息或类型化失败；不返回外部模型原始对象。",
+        "operationId": "getSessionTurn",
+        "parameters": [
+          { "$ref": "#/components/parameters/SessionId" },
+          { "$ref": "#/components/parameters/TurnId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "轮次详情",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TurnDetail" },
+                "examples": { "complete": { "$ref": "#/components/examples/TurnDetailComplete" } }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/sessions/{sessionId}/turns/{turnId}/confirm": {
+      "put": {
+        "tags": ["turns"],
+        "summary": "确认转写或文字恢复",
+        "description": "`202`。`source=corrected_asr` 修订转写草稿；`source=typed_recovery` 在 ASR 失败后补纯文本。此处固化唯一的学生作答；编辑只改变待确认作答，不覆盖已确认轮次。",
+        "operationId": "putSessionTurnConfirm",
+        "parameters": [
+          { "$ref": "#/components/parameters/SessionId" },
+          { "$ref": "#/components/parameters/TurnId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/CsrfHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/TurnConfirmRequest" },
+              "examples": {
+                "corrected": {
+                  "value": {
+                    "text": "王经理，耽误您几分钟。这次试用交付预计晚两天，影响主要是您原定周四的验收安排。",
+                    "source": "corrected_asr"
+                  }
+                },
+                "recovery": {
+                  "value": {
+                    "text": "刚才没录上，我用文字补一下：这次延期主要影响您周四的验收安排。",
+                    "source": "typed_recovery"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "已确认并进入扮演/评审队列",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TurnAccepted" },
+                "examples": {
+                  "confirmed": {
+                    "value": {
+                      "id": "5a9c7e21-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
+                      "state": "ROLE_PENDING",
+                      "revision": 4,
+                      "statusUrl": "/api/v1/sessions/d3779f2d-9388-4d00-a874-aa419578ea0a/turns/5a9c7e21-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
+                      "turnId": "5a9c7e21-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
+                      "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+                      "ordinal": 1,
+                      "modality": "text"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" }
+        }
+      }
+    },
+    "/sessions/{sessionId}/turns/{turnId}/discard": {
+      "post": {
+        "tags": ["turns"],
+        "summary": "放弃轮次",
+        "description": "`204`。确认前的 `TRANSCRIPT_REVIEW` / `FAILED` 可放弃；等待中的语音可选择放弃整个练习或待该轮状态可操作，不开始并行轮次。放弃释放轮次约束并触发暂存清除。",
+        "operationId": "postSessionTurnDiscard",
+        "parameters": [
+          { "$ref": "#/components/parameters/SessionId" },
+          { "$ref": "#/components/parameters/TurnId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/CsrfHeader" }
+        ],
+        "responses": {
+          "204": { "description": "轮次已放弃" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" }
+        }
+      }
+    },
+    "/sessions/{sessionId}/submit": {
+      "post": {
+        "tags": ["sessions"],
+        "summary": "提交封存并排队评分",
+        "description": "`202`。快照只含已完成轮次与对应可见问题，与评分入队同事务；重试继续同一快照，不增加报告份数。有未决轮次返回 `409 TURN_PENDING`。",
+        "operationId": "postSessionSubmit",
+        "parameters": [
+          { "$ref": "#/components/parameters/SessionId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/CsrfHeader" }
+        ],
+        "responses": {
+          "202": {
+            "description": "已提交，评分作业已入队",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SubmitAccepted" },
+                "examples": {
+                  "submitted": {
+                    "value": {
+                      "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+                      "id": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+                      "state": "SUBMITTED",
+                      "revision": 7,
+                      "statusUrl": "/api/v1/sessions/d3779f2d-9388-4d00-a874-aa419578ea0a",
+                      "snapshotId": "3c8f5a71-9e2b-4c6d-8f0a-1b2c3d4e5f60"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" }
+        }
+      }
+    },
+    "/sessions/{sessionId}/retry-score": {
+      "post": {
+        "tags": ["sessions"],
+        "summary": "重试评分",
+        "description": "`202`。仅 `SCORE_FAILED` 可用；沿用原快照与已持久化的有效采样槽位，限制频率（`409 SCORE_RETRY_TOO_SOON`），不强迫学生重新作答。",
+        "operationId": "postSessionRetryScore",
+        "parameters": [
+          { "$ref": "#/components/parameters/SessionId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/CsrfHeader" }
+        ],
+        "responses": {
+          "202": {
+            "description": "重试已受理",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SubmitAccepted" },
+                "examples": {
+                  "retried": {
+                    "value": {
+                      "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+                      "id": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+                      "state": "SUBMITTED",
+                      "revision": 9,
+                      "statusUrl": "/api/v1/sessions/d3779f2d-9388-4d00-a874-aa419578ea0a",
+                      "snapshotId": "3c8f5a71-9e2b-4c6d-8f0a-1b2c3d4e5f60"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" }
+        }
+      }
+    },
+    "/sessions/{sessionId}/abandon": {
+      "post": {
+        "tags": ["sessions"],
+        "summary": "放弃开放会话",
+        "description": "`204`。仅 `OPEN` 可用；`ABANDONED` 不生成报告。",
+        "operationId": "postSessionAbandon",
+        "parameters": [
+          { "$ref": "#/components/parameters/SessionId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/CsrfHeader" }
+        ],
+        "responses": {
+          "204": { "description": "会话已放弃" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "412": { "$ref": "#/components/responses/PreconditionFailed" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" }
+        }
+      }
+    },
+    "/sessions/{sessionId}/report": {
+      "get": {
+        "tags": ["reports"],
+        "summary": "读取诊断报告",
+        "description": "报告就绪 `200`；未就绪 `409 REPORT_NOT_READY`，由会话状态决定后续操作。证据可定位到 utterance 与句段；「未观察到」不渲染为 0。",
+        "operationId": "getSessionReport",
+        "parameters": [{ "$ref": "#/components/parameters/SessionId" }],
+        "responses": {
+          "200": {
+            "description": "报告",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Report" },
+                "examples": { "c01": { "$ref": "#/components/examples/ReportComplete" } }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "私有 API 不缓存",
+                "schema": { "const": "no-store" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/sessions/{sessionId}/report/export": {
+      "get": {
+        "tags": ["reports"],
+        "summary": "导出个人脱敏副本",
+        "description": "导出本人的脱敏副本，不带系统内部标识和被其他方授权的数据；注明仅培训用途。访客仅显式下载到本地，不默认写浏览器持久存储。",
+        "operationId": "getSessionReportExport",
+        "parameters": [{ "$ref": "#/components/parameters/SessionId" }],
+        "responses": {
+          "200": {
+            "description": "脱敏报告副本",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReportExport" },
+                "examples": { "c01Export": { "$ref": "#/components/examples/ReportExport" } }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/me/model-connection": {
+      "get": {
+        "tags": ["me"], "summary": "读取本账号 BYOK 配置（不返回 Key）", "operationId": "getModelConnection",
+        "description": "仅本机同源正式账号；模型配置尚未接入训练。",
+        "responses": {
+          "200": { "description": "安全存储状态与配置", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelConnectionSettings" } } } },
+          "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "put": {
+        "tags": ["me"], "summary": "保存 BYOK 配置与系统凭据", "operationId": "putModelConnection",
+        "description": "保存不会调用模型；仅支持公网 HTTPS。更换服务地址必须重新输入 Key。凭据不写入数据库、日志或 localStorage。",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }, { "$ref": "#/components/parameters/CsrfHeader" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelConnectionUpdate" } } } },
+        "responses": {
+          "200": { "description": "已保存，不包含密钥或凭据引用", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelConnection" } } } },
+          "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" }, "412": { "$ref": "#/components/responses/Conflict" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "delete": {
+        "tags": ["me"], "summary": "删除本账号模型配置与凭据", "operationId": "deleteModelConnection",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }, { "$ref": "#/components/parameters/CsrfHeader" }, { "$ref": "#/components/parameters/IfMatch" }],
+        "responses": {
+          "204": { "description": "已清除配置及系统凭据" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" }, "412": { "$ref": "#/components/responses/Conflict" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }, "428": { "$ref": "#/components/responses/Conflict" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/me/model-connection/test": {
+      "post": {
+        "tags": ["me"], "summary": "用户确认费用后验证已保存连接", "operationId": "testModelConnection",
+        "description": "只发送合成短文本，不发送练习记录；一次调用、无重试、无重定向、每账号 30 秒间隔。202 表示同键测试已受理，不重新外发；200 的 status 表达供应商结果。",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }, { "$ref": "#/components/parameters/CsrfHeader" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelConnectionTestRequest" } } } },
+        "responses": {
+          "200": { "description": "测试已结束或配置失效", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelConnectionTestResult" } } } },
+          "202": { "description": "同键测试已受理，不重复调用", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelConnectionTestResult" } } } },
+          "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "$ref": "#/components/responses/Conflict" }, "412": { "$ref": "#/components/responses/Conflict" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }, "429": { "$ref": "#/components/responses/TooManyRequests" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/me/progress": {
+      "get": {
+        "tags": ["growth"],
+        "summary": "个人进度与推荐",
+        "description": "返回可比序列、不可比理由及专项推荐；只画同口径趋势，最少两点才画线；未观察到时推荐「补做测量」而不是给短板标签。",
+        "operationId": "getMeProgress",
+        "parameters": [
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": {
+            "description": "进度",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProgressResponse" },
+                "examples": {
+                  "singlePoint": {
+                    "value": {
+                      "baseline": {
+                        "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+                        "reportId": "9a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d",
+                        "measuredAt": "2026-11-21T15:52:31Z",
+                        "quality": "complete"
+                      },
+                      "series": [
+                        {
+                          "seriesId": "c01-example-series",
+                          "scenarioStableKey": "c01",
+                          "comparisonGroup": "comm.explain-delay/v4",
+                          "points": [
+                            {
+                              "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+                              "measuredAt": "2026-11-21T15:52:31Z",
+                              "quality": "complete",
+                              "overallScore": 80,
+                              "dimensionScores": { "D1": 87.5, "D2": 50, "D3": 100, "D4": 62.5, "D5": 100, "D6": 83.3 }
+                            }
+                          ]
+                        }
+                      ],
+                      "incomparable": [],
+                      "recommendations": [
+                        {
+                          "dimensionCode": "D2",
+                          "criterionCode": "D2.2",
+                          "reason": "该指标为中等表现，建议练习追问至可核对边界。",
+                          "scenarioStableKeys": ["c01"],
+                          "status": "available"
+                        },
+                        {
+                          "dimensionCode": "D4",
+                          "criterionCode": "D4.2",
+                          "reason": "本次给了两个方案但未比较收益与成本。",
+                          "scenarioStableKeys": ["c01"],
+                          "status": "available"
+                        }
+                      ],
+                      "notice": "重复做同一题可能产生熟悉效应，曲线不能单独宣称真实岗位能力增长。"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session",
+        "description": "HttpOnly / Secure / SameSite=Lax 不透明会话 cookie；服务端只存哈希。"
+      },
+      "csrfHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token",
+        "description": "与浏览器临时会话绑定的 CSRF token，来自 GET /auth/csrf；写操作必需。"
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。",
+        "schema": { "type": "string", "minLength": 8, "maxLength": 128 }
+      },
+      "IfMatch": {
+        "name": "If-Match",
+        "in": "header",
+        "required": true,
+        "description": "基于会话 `revision` 的乐观锁；同键重放优先于旧版本检查，新请求版本不符 `412 STALE_REVISION`，缺头 `428`。",
+        "schema": { "type": "string", "pattern": "^\".+\"$" }
+      },
+      "CsrfHeader": {
+        "name": "X-CSRF-Token",
+        "in": "header",
+        "required": true,
+        "description": "CSRF token；同时要求同源 Origin。",
+        "schema": { "type": "string", "minLength": 8, "maxLength": 128 }
+      },
+      "SessionId": {
+        "name": "sessionId",
+        "in": "path",
+        "required": true,
+        "description": "会话 UUID；非所有者返回 `404`。",
+        "schema": { "type": "string", "format": "uuid" }
+      },
+      "TurnId": {
+        "name": "turnId",
+        "in": "path",
+        "required": true,
+        "description": "轮次 UUID。",
+        "schema": { "type": "string", "format": "uuid" }
+      },
+      "ScenarioId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "任务稳定业务键（如 `c01`）。",
+        "schema": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" }
+      },
+      "Purpose": {
+        "name": "purpose",
+        "in": "path",
+        "required": true,
+        "description": "同意事项。",
+        "schema": { "$ref": "#/components/schemas/ConsentPurpose" }
+      },
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "description": "游标；为空表示第一页。",
+        "schema": { "type": "string", "maxLength": 512 }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "每页数量，默认 20，最大 100。",
+        "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "未登录或会话已撤销",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "examples": {
+              "unauthenticated": {
+                "value": {
+                  "code": "UNAUTHENTICATED",
+                  "message": "请先登录或使用访客会话。",
+                  "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+                  "retryable": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "无相应用途/授权",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "examples": {
+              "consentRequired": {
+                "value": {
+                  "code": "CONSENT_REQUIRED",
+                  "message": "正式评分练习需要训练告知与文本外发同意；你也可以使用固定脚本演示。",
+                  "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+                  "retryable": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "无该资源或非所有者（不暴露对象存在）",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "examples": {
+              "notFound": {
+                "value": {
+                  "code": "RESOURCE_NOT_FOUND",
+                  "message": "未找到对应资源。",
+                  "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+                  "retryable": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "当前状态不允许该动作，或幂等/版本冲突",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "examples": {
+              "turnPending": {
+                "value": {
+                  "code": "TURN_PENDING",
+                  "message": "当前轮次尚未结束",
+                  "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+                  "retryable": false
+                }
+              },
+              "reportNotReady": {
+                "value": {
+                  "code": "REPORT_NOT_READY",
+                  "message": "报告尚未就绪，请稍后重试。",
+                  "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "PreconditionFailed": {
+        "description": "If-Match 版本不符",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "examples": {
+              "staleRevision": {
+                "value": {
+                  "code": "STALE_REVISION",
+                  "message": "会话已被其他操作更新，请重新获取最新状态。",
+                  "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+                  "retryable": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "PreconditionRequired": {
+        "description": "缺少 If-Match",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "examples": {
+              "ifMatchRequired": {
+                "value": {
+                  "code": "IF_MATCH_REQUIRED",
+                  "message": "该写操作需要 If-Match 头。",
+                  "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+                  "retryable": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "超出大小或时长上限",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "examples": {
+              "audioTooLarge": {
+                "value": {
+                  "code": "AUDIO_TOO_LARGE",
+                  "message": "录音超过 8 MiB 上限，请缩短录制或改用文字作答。",
+                  "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+                  "retryable": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "不支持的媒体格式",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "examples": {
+              "audioFormat": {
+                "value": {
+                  "code": "AUDIO_FORMAT_UNSUPPORTED",
+                  "message": "不支持的录音格式，请改用文字作答。",
+                  "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+                  "retryable": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "UnprocessableEntity": {
+        "description": "输入错误",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "examples": {
+              "textTooLong": {
+                "value": {
+                  "code": "TEXT_TOO_LONG",
+                  "message": "文字作答超过 1,500 码点上限。",
+                  "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+                  "retryable": false,
+                  "details": [
+                    { "field": "text", "issue": "1562 码点，超过 1,500 上限" }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "限流",
+        "headers": {
+          "Retry-After": {
+            "description": "建议等待秒数；优先于客户端退避。",
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "examples": {
+              "rateLimited": {
+                "value": {
+                  "code": "RATE_LIMITED",
+                  "message": "操作过于频繁，请稍后再试。",
+                  "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "暂不可用",
+        "headers": {
+          "Retry-After": {
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "examples": {
+              "providerUnavailable": {
+                "value": {
+                  "code": "PROVIDER_UNAVAILABLE",
+                  "message": "服务暂不可用，已保留你的进度，可稍后重试。",
+                  "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "examples": {
+      "SessionDetailSubmitted": {
+        "summary": "已提交并评分完成的会话",
+        "value": {
+          "schemaVersion": "1.0.0",
+          "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+          "principalKind": "account",
+          "scenarioStableKey": "c01",
+          "scenarioTitle": "向客户解释项目延期",
+          "releaseId": "4a2e8c1d-7b3f-4e9a-8c5d-1f2e3d4c5b6a",
+          "state": "REPORT_READY",
+          "revision": 11,
+          "modality": "text",
+          "phaseCode": "next_update",
+          "quality": "complete",
+          "opening": {
+            "roleText": "我是负责这次试用验收和上线排期的王经理。听说交付预计要晚两天，我担心原定验收和上线安排受影响，请先说清楚延期会影响哪些事项。",
+            "phaseCode": "impact_ack",
+            "studentHint": "你是交付方项目对接人。先说明延期结论和对客户的影响，区分已知与待核实信息，再主动确认客户的关键限制。"
+          },
+          "allowedActions": ["view_report", "export_report", "delete_session"],
+          "progress": {
+            "completedTurns": 5,
+            "maxCompletedTurns": 8,
+            "minCompletedTurns": 1,
+            "currentPhaseCode": "next_update",
+            "phases": [
+              { "code": "impact_ack", "name": "说明影响", "status": "completed" },
+              { "code": "deadline_probe", "name": "提问确认截止", "status": "completed" },
+              { "code": "options_compare", "name": "对比替代方案", "status": "completed" },
+              { "code": "next_update", "name": "约定下次更新", "status": "completed" }
+            ],
+            "canSubmit": false,
+            "pendingTurn": null
+          },
+          "recentTurns": [
+            {
+              "turnId": "8c7d6e5f-4a3b-4c2d-8e9f-0a1b2c3d4e5f",
+              "ordinal": 5,
+              "state": "COMPLETE",
+              "modality": "text",
+              "roleMode": "model",
+              "phaseCode": "next_update",
+              "question": { "probeKey": "probe.update.cadence", "text": "请最后确认谁在什么时间向我交付哪些可验证的材料、下次何时同步，以及遇到什么风险或超时后由谁升级处理；不能承诺的部分如何核实？" },
+              "studentAnswer": {
+                "utteranceId": "answer-05",
+                "text": "可以，约定每周三、周五17点各同步一次进展，有阻塞当天就说。周四16点前我发出验收时间表和风险清单，您当天18点前回复确认试用范围。如果周五核心流程没达到可试标准，我会在周四12点前升级并说明原因，不拖到最后一刻。",
+                "source": "typed",
+                "confirmedAt": "2026-11-21T15:50:02Z",
+                "segments": [
+                  { "segmentId": "s1", "text": "可以，约定每周三、周五17点各同步一次进展，有阻塞当天就说。" },
+                  { "segmentId": "s2", "text": "周四16点前我发出验收时间表和风险清单，您当天18点前回复确认试用范围。" },
+                  { "segmentId": "s3", "text": "如果周五核心流程没达到可试标准，我会在周四12点前升级并说明原因，不拖到最后一刻。" }
+                ]
+              },
+              "createdAt": "2026-11-21T15:49:40Z"
+            }
+          ],
+          "latestRoleMode": "model",
+          "consent": {
+            "requiredPurposes": ["training_notice", "text_egress"],
+            "grantedPurposes": ["training_notice", "text_egress"],
+            "missingPurposes": [],
+            "noticeVersion": "1.0.0"
+          },
+          "report": {
+            "available": true,
+            "quality": "complete",
+            "reportId": "9a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d"
+          },
+          "createdAt": "2026-11-21T15:34:04Z",
+          "updatedAt": "2026-11-21T15:52:31Z",
+          "expiresAt": "2026-11-21T16:34:04Z",
+          "links": {
+            "statusUrl": "/api/v1/sessions/d3779f2d-9388-4d00-a874-aa419578ea0a",
+            "reportUrl": "/api/v1/sessions/d3779f2d-9388-4d00-a874-aa419578ea0a/report"
+          }
+        }
+      },
+      "TurnDetailComplete": {
+        "summary": "已完成轮次（文字）",
+        "value": {
+          "schemaVersion": "1.0.0",
+          "turnId": "8c7d6e5f-4a3b-4c2d-8e9f-0a1b2c3d4e5f",
+          "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+          "ordinal": 5,
+          "state": "COMPLETE",
+          "modality": "text",
+          "roleMode": "model",
+          "phaseCode": "next_update",
+          "question": {
+            "probeKey": "probe.update.cadence",
+            "text": "请最后确认谁在什么时间向我交付哪些可验证的材料、下次何时同步，以及遇到什么风险或超时后由谁升级处理；不能承诺的部分如何核实？",
+            "source": "model"
+          },
+          "utterances": [
+            {
+              "utteranceId": "role-05",
+              "role": "role",
+              "text": "请最后确认谁在什么时间向我交付哪些可验证的材料、下次何时同步，以及遇到什么风险或超时后由谁升级处理；不能承诺的部分如何核实？",
+              "source": "role_model",
+              "createdAt": "2026-11-21T15:49:40Z"
+            },
+            {
+              "utteranceId": "answer-05",
+              "role": "student",
+              "text": "可以，约定每周三、周五17点各同步一次进展，有阻塞当天就说。周四16点前我发出验收时间表和风险清单，您当天18点前回复确认试用范围。如果周五核心流程没达到可试标准，我会在周四12点前升级并说明原因，不拖到最后一刻。",
+              "source": "typed",
+              "confirmed": true,
+              "confirmedAt": "2026-11-21T15:50:02Z",
+              "createdAt": "2026-11-21T15:49:55Z",
+              "segments": [
+                {
+                  "segmentId": "s1",
+                  "text": "可以，约定每周三、周五17点各同步一次进展，有阻塞当天就说。",
+                  "startCp": 0,
+                  "endCp": 30
+                },
+                {
+                  "segmentId": "s2",
+                  "text": "周四16点前我发出验收时间表和风险清单，您当天18点前回复确认试用范围。",
+                  "startCp": 30,
+                  "endCp": 66
+                },
+                {
+                  "segmentId": "s3",
+                  "text": "如果周五核心流程没达到可试标准，我会在周四12点前升级并说明原因，不拖到最后一刻。",
+                  "startCp": 66,
+                  "endCp": 107
+                }
+              ]
+            }
+          ],
+          "asrDraft": null,
+          "failure": null,
+          "allowedActions": ["view_status", "submit", "abandon", "delete_session"],
+          "revision": 11,
+          "statusUrl": "/api/v1/sessions/d3779f2d-9388-4d00-a874-aa419578ea0a/turns/8c7d6e5f-4a3b-4c2d-8e9f-0a1b2c3d4e5f",
+          "createdAt": "2026-11-21T15:49:40Z",
+          "updatedAt": "2026-11-21T15:50:02Z"
+        }
+      },
+      "ReportComplete": {
+        "summary": "quality=complete 的报告（criteria 为节选，完整集合见 contracts/fixtures/report-receipt-sample.json）",
+        "value": {
+          "schemaVersion": "1.0.0",
+          "reportId": "9a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d",
+          "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+          "snapshotId": "3c8f5a71-9e2b-4c6d-8f0a-1b2c3d4e5f60",
+          "scenarioStableKey": "c01",
+          "scenarioTitle": "向客户解释项目延期",
+          "releaseId": "4a2e8c1d-7b3f-4e9a-8c5d-1f2e3d4c5b6a",
+          "state": "REPORT_READY",
+          "quality": "complete",
+          "overallScore": 80,
+          "overallScoreDisplay": "80.0",
+          "summary": "本次练习中，你能够先说明延期影响并确认客户的硬截止；补救方案的收益与成本对比、可验证依据的使用还可以加强。",
+          "dimensions": [
+            { "code": "D1", "name": "表达结构", "status": "observed", "score": 87.5, "weight": 0.2, "criteria": ["D1.1", "D1.2"], "observedCriteria": 2 },
+            { "code": "D2", "name": "理解需求", "status": "observed", "score": 50, "weight": 0.15, "criteria": ["D2.2"], "observedCriteria": 1 },
+            { "code": "D3", "name": "专业准确", "status": "observed", "score": 100, "weight": 0.2, "criteria": ["D3.1", "D3.2"], "observedCriteria": 1 },
+            { "code": "D4", "name": "方案解决", "status": "observed", "score": 62.5, "weight": 0.2, "criteria": ["D4.2", "D4.3"], "observedCriteria": 2 },
+            { "code": "D5", "name": "沟通协作", "status": "observed", "score": 100, "weight": 0.1, "criteria": ["D5.1"], "observedCriteria": 1 },
+            { "code": "D6", "name": "风险与闭环", "status": "observed", "score": 83.3, "weight": 0.15, "criteria": ["D6.1", "D6.2", "D6.3"], "observedCriteria": 3 }
+          ],
+          "criteria": [
+            {
+              "code": "D1.1",
+              "status": "observed",
+              "level": 5,
+              "evidence": [
+                {
+                  "utteranceId": "answer-01",
+                  "segmentId": "s2",
+                  "quote": "这次试用交付预计晚两天，影响主要是您原定周四的验收安排。",
+                  "startCp": 0,
+                  "endCp": 28
+                }
+              ],
+              "finding": "你先把结论和关键限制说清楚，再展开影响范围。",
+              "action": "继续保持结论先行；可以把「不能承诺的部分」也放在第一句。",
+              "example": "示范：这次交付晚两天，影响您周四的验收；我能承诺的是周五核心流程可试。"
+            }
+          ],
+          "coverage": {
+            "completedTurns": 5,
+            "maxCompletedTurns": 8,
+            "boundCriteria": 11,
+            "observedCriteria": 10,
+            "notObservedCriteria": 1,
+            "notApplicableCriteria": 0,
+            "requiredCriteria": 6,
+            "requiredObservedCriteria": 6,
+            "coverageRatio": 0.91,
+            "requiredCoverageRatio": 1,
+            "insufficientCoverage": false
+          },
+          "comparisonKey": {
+            "comparisonGroup": "comm.explain-delay/v4",
+            "equivalenceCalibrationVersion": "0.1.0",
+            "scorerPolicyVersion": "1.0.0",
+            "rubricVersion": 4,
+            "promptVersion": "1.0.0",
+            "providerProfileId": "mock-poc-01",
+            "judgeModelId": "mock-judge-a-v1",
+            "language": "zh-CN",
+            "inputContract": "text_only",
+            "modality": "text",
+            "scriptFallbackUsed": false,
+            "comparable": true
+          },
+          "generatedBy": {
+            "providerProfileId": "mock-poc-01",
+            "actorModelId": "mock-actor-c01-v1",
+            "judgeModelId": "mock-judge-a-v1",
+            "scorerPolicyVersion": "1.0.0",
+            "promptVersion": "1.0.0",
+            "samples": 2,
+            "pipeline": "actor_judge_separated"
+          },
+          "generatedAt": "2026-11-21T15:52:31Z",
+          "notice": "本报告仅描述本次任务中的可观察行为，不推断人格、潜力、健康状态或岗位录用概率。"
+        }
+      },
+      "ReportExport": {
+        "summary": "个人导出的脱敏副本（dimensions/criteria 为节选，完整集合见 contracts/fixtures/report-receipt-sample.json）",
+        "value": {
+          "schemaVersion": "1.0.0",
+          "reportId": "9a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d",
+          "sessionId": "d3779f2d-9388-4d00-a874-aa419578ea0a",
+          "scenarioStableKey": "c01",
+          "scenarioTitle": "向客户解释项目延期",
+          "state": "REPORT_READY",
+          "quality": "complete",
+          "overallScore": 80,
+          "overallScoreDisplay": "80.0",
+          "summary": "本次练习中，你能够先说明延期影响并确认客户的硬截止；补救方案的收益与成本对比、可验证依据的使用还可以加强。",
+          "dimensions": [
+            { "code": "D1", "name": "表达结构", "status": "observed", "score": 87.5, "weight": 0.2, "criteria": ["D1.1", "D1.2"], "observedCriteria": 2 }
+          ],
+          "criteria": [
+            {
+              "code": "D1.1",
+              "status": "observed",
+              "level": 5,
+              "evidence": [
+                {
+                  "utteranceId": "answer-01",
+                  "segmentId": "s2",
+                  "quote": "这次试用交付预计晚两天，影响主要是您原定周四的验收安排。",
+                  "startCp": 0,
+                  "endCp": 28
+                }
+              ],
+              "finding": "你先把结论和关键限制说清楚，再展开影响范围。",
+              "action": "继续保持结论先行；可以把「不能承诺的部分」也放在第一句。",
+              "example": "示范：这次交付晚两天，影响您周四的验收；我能承诺的是周五核心流程可试。"
+            }
+          ],
+          "coverage": {
+            "completedTurns": 5,
+            "maxCompletedTurns": 8,
+            "boundCriteria": 11,
+            "observedCriteria": 10,
+            "notObservedCriteria": 1,
+            "notApplicableCriteria": 0,
+            "requiredCriteria": 6,
+            "requiredObservedCriteria": 6,
+            "coverageRatio": 0.91,
+            "requiredCoverageRatio": 1,
+            "insufficientCoverage": false
+          },
+          "comparisonKey": {
+            "comparisonGroup": "comm.explain-delay/v4",
+            "equivalenceCalibrationVersion": "0.1.0",
+            "scorerPolicyVersion": "1.0.0",
+            "rubricVersion": 4,
+            "promptVersion": "1.0.0",
+            "providerProfileId": "mock-poc-01",
+            "judgeModelId": "mock-judge-a-v1",
+            "language": "zh-CN",
+            "inputContract": "text_only",
+            "modality": "text",
+            "scriptFallbackUsed": false,
+            "comparable": true
+          },
+          "generatedBy": {
+            "providerProfileId": "mock-poc-01",
+            "actorModelId": "mock-actor-c01-v1",
+            "judgeModelId": "mock-judge-a-v1",
+            "scorerPolicyVersion": "1.0.0",
+            "promptVersion": "1.0.0",
+            "samples": 2,
+            "pipeline": "actor_judge_separated"
+          },
+          "generatedAt": "2026-11-21T15:52:31Z",
+          "notice": "本报告仅描述本次任务中的可观察行为，不推断人格、潜力、健康状态或岗位录用概率。",
+          "export": {
+            "deidentified": true,
+            "notice": "本导出为个人脱敏副本，仅用于培训用途自查。",
+            "exportedAt": "2026-11-21T16:00:00Z",
+            "excludes": ["internal_job_ids", "provider_raw_outputs", "assessment_samples", "other_party_authorized_data"]
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ModelConnection": { "$ref": "../schemas/byok.schema.json#/$defs/Connection" },
+      "ModelConnectionSettings": { "$ref": "../schemas/byok.schema.json#/$defs/Settings" },
+      "ModelConnectionUpdate": { "$ref": "../schemas/byok.schema.json#/$defs/Update" },
+      "ModelConnectionTestRequest": { "$ref": "../schemas/byok.schema.json#/$defs/TestRequest" },
+      "ModelConnectionTestResult": { "$ref": "../schemas/byok.schema.json#/$defs/TestResult" },
+      "ErrorEnvelope": {
+        "title": "统一错误体",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message", "requestId", "retryable"],
+        "properties": {
+          "code": { "$ref": "#/components/schemas/ErrorCode" },
+          "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "requestId": { "type": "string", "minLength": 8, "maxLength": 64 },
+          "retryable": { "type": "boolean" },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["field", "issue"],
+              "properties": {
+                "field": { "type": "string", "minLength": 1, "maxLength": 120 },
+                "issue": { "type": "string", "minLength": 1, "maxLength": 200 }
+              }
+            }
+          }
+        }
+      },
+      "ErrorCode": {
+        "title": "错误码",
+        "type": "string",
+        "enum": [
+          "UNAUTHENTICATED",
+          "CSRF_TOKEN_INVALID",
+          "FORBIDDEN",
+          "RESOURCE_NOT_FOUND",
+          "CONSENT_REQUIRED",
+          "VALIDATION_FAILED",
+          "TEXT_TOO_LONG",
+          "AUDIO_TOO_LARGE",
+          "AUDIO_TOO_LONG",
+          "AUDIO_FORMAT_UNSUPPORTED",
+          "UNSUPPORTED_MEDIA_TYPE",
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "IDEMPOTENCY_CONFLICT",
+          "IF_MATCH_REQUIRED",
+          "STALE_REVISION",
+          "RELEASE_CHANGED",
+          "SCENARIO_UNAVAILABLE",
+          "SESSION_NOT_OPEN",
+          "TURN_PENDING",
+          "TURN_NOT_CONFIRMABLE",
+          "TURN_NOT_DISCARDABLE",
+          "SUBMIT_NOT_ALLOWED",
+          "SCORE_RETRY_TOO_SOON",
+          "REPORT_NOT_READY",
+          "REPORT_NOT_EXPORTABLE",
+          "HANDLE_TAKEN",
+          "INVALID_CREDENTIALS",
+          "RATE_LIMITED",
+          "PROVIDER_UNAVAILABLE",
+          "INTERNAL_ERROR"
+        ]
+      },
+      "SessionState": {
+        "title": "会话状态",
+        "type": "string",
+        "enum": ["OPEN", "SUBMITTED", "ABANDONED", "REPORT_READY", "SCORE_FAILED", "DELETING"]
+      },
+      "TurnState": {
+        "title": "轮次状态",
+        "type": "string",
+        "enum": ["ASR_PENDING", "TRANSCRIPT_REVIEW", "ROLE_PENDING", "FAILED", "COMPLETE", "DISCARDED"]
+      },
+      "RoleMode": {
+        "title": "扮演来源",
+        "type": "string",
+        "enum": ["model", "script_fallback"]
+      },
+      "Quality": {
+        "title": "报告质量",
+        "type": "string",
+        "enum": ["complete", "partial", "insufficient"]
+      },
+      "CriterionStatus": {
+        "title": "指标状态",
+        "type": "string",
+        "enum": ["observed", "not_observed", "not_applicable"]
+      },
+      "DimensionStatus": {
+        "title": "维度状态",
+        "type": "string",
+        "enum": ["observed", "not_observed", "not_applicable"]
+      },
+      "Modality": {
+        "title": "输入模态",
+        "type": "string",
+        "enum": ["text", "voice"]
+      },
+      "ConfirmSource": {
+        "title": "确认来源",
+        "type": "string",
+        "enum": ["corrected_asr", "typed_recovery"]
+      },
+      "ConsentPurpose": {
+        "title": "同意事项",
+        "type": "string",
+        "enum": ["training_notice", "text_egress", "voice_asr_egress", "research_participation"]
+      },
+      "PrincipalKind": {
+        "title": "主体类型",
+        "type": "string",
+        "enum": ["account", "guest"]
+      },
+      "AllowedAction": {
+        "title": "服务端允许动作",
+        "type": "string",
+        "enum": [
+          "view_status",
+          "create_turn",
+          "confirm_turn",
+          "discard_turn",
+          "submit",
+          "abandon",
+          "retry_score",
+          "view_report",
+          "export_report",
+          "delete_session"
+        ]
+      },
+      "NotObservedReason": {
+        "title": "弃权原因",
+        "type": "string",
+        "enum": ["no_opportunity", "no_valid_evidence", "rater_disagreement", "not_applicable", "modality_unavailable"]
+      },
+      "TurnFailureCode": {
+        "title": "轮次失败码",
+        "type": "string",
+        "enum": [
+          "ASR_TIMEOUT",
+          "ASR_UNRECOGNIZED",
+          "AUDIO_TOO_LARGE",
+          "AUDIO_TOO_LONG",
+          "AUDIO_FORMAT_UNSUPPORTED",
+          "PROVIDER_TIMEOUT",
+          "PROVIDER_INVALID_OUTPUT",
+          "PROVIDER_SUSPECTED_LEAK"
+        ]
+      },
+      "CsrfToken": {
+        "title": "CSRF",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["csrfToken", "headerName", "expiresAt"],
+        "properties": {
+          "csrfToken": { "type": "string", "minLength": 8, "maxLength": 128 },
+          "headerName": { "const": "X-CSRF-Token" },
+          "expiresAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "RegisterRequest": {
+        "title": "注册请求",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["handle", "password"],
+        "properties": {
+          "handle": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{2,31}$",
+            "description": "不含个人信息的自选账号名。"
+          },
+          "password": { "type": "string", "minLength": 12, "maxLength": 128, "format": "password" }
+        }
+      },
+      "LoginRequest": {
+        "title": "登录请求",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["handle", "password"],
+        "properties": {
+          "handle": { "type": "string", "minLength": 3, "maxLength": 32 },
+          "password": { "type": "string", "minLength": 12, "maxLength": 128, "format": "password" }
+        }
+      },
+      "GuestRequest": {
+        "title": "访客请求",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "displayAlias": { "type": "string", "minLength": 2, "maxLength": 32 }
+        }
+      },
+      "AuthSession": {
+        "title": "认证会话回执",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "handle", "state", "statusUrl"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "kind": { "$ref": "#/components/schemas/PrincipalKind" },
+          "handle": { "type": "string", "minLength": 2, "maxLength": 32 },
+          "state": { "const": "active" },
+          "revision": { "type": "integer", "minimum": 1 },
+          "statusUrl": { "type": "string", "pattern": "^/api/v1/[A-Za-z0-9/{}_-]+$" },
+          "expiresAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "MeResponse": {
+        "title": "本人信息",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "handle", "state", "statusUrl", "consents", "retention", "deletion"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "kind": { "$ref": "#/components/schemas/PrincipalKind" },
+          "handle": { "type": "string", "minLength": 2, "maxLength": 32 },
+          "state": { "const": "active" },
+          "revision": { "type": "integer", "minimum": 1 },
+          "statusUrl": { "type": "string", "pattern": "^/api/v1/[A-Za-z0-9/{}_-]+$" },
+          "consents": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ConsentResponse" }
+          },
+          "retention": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["profileDays", "guestHours", "noticeVersion"],
+            "properties": {
+              "profileDays": { "type": "integer", "minimum": 1, "maximum": 3650 },
+              "guestHours": { "type": "integer", "minimum": 1, "maximum": 168 },
+              "noticeVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" }
+            }
+          },
+          "deletion": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["requested", "state", "requestedAt"],
+            "properties": {
+              "requested": { "type": "boolean" },
+              "state": { "type": ["string", "null"], "enum": [null, "DELETING", "COMPLETED"] },
+              "requestedAt": { "type": ["string", "null"], "format": "date-time" }
+            }
+          }
+        }
+      },
+      "ConsentUpdateRequest": {
+        "title": "同意更新请求",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["granted", "noticeVersion"],
+        "properties": {
+          "granted": { "type": "boolean" },
+          "noticeVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" }
+        }
+      },
+      "ConsentResponse": {
+        "title": "同意回执",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["purpose", "noticeVersion", "granted", "grantedAt", "revokedAt"],
+        "properties": {
+          "purpose": { "$ref": "#/components/schemas/ConsentPurpose" },
+          "noticeVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+          "granted": { "type": "boolean" },
+          "grantedAt": { "type": ["string", "null"], "format": "date-time" },
+          "revokedAt": { "type": ["string", "null"], "format": "date-time" },
+          "revision": { "type": "integer", "minimum": 1 },
+          "statusUrl": { "type": "string", "pattern": "^/api/v1/[A-Za-z0-9/{}_-]+$" }
+        }
+      },
+      "DeletionAccepted": {
+        "title": "删除受理回执",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "state", "statusUrl"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "state": { "$ref": "#/components/schemas/SessionState" },
+          "revision": { "type": "integer", "minimum": 1 },
+          "statusUrl": { "type": "string", "pattern": "^/api/v1/[A-Za-z0-9/{}_-]+$" }
+        }
+      },
+      "ScenarioPage": {
+        "title": "目录页",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/ScenarioSummary" } },
+          "nextCursor": { "type": ["string", "null"], "maxLength": 512 }
+        }
+      },
+      "ScenarioSummary": {
+        "title": "目录项",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scenarioStableKey",
+          "scenarioTitle",
+          "releaseId",
+          "roleName",
+          "summary",
+          "goal",
+          "estimatedMinutes",
+          "modalitySupport",
+          "dimensionCodes",
+          "publishedAt"
+        ],
+        "properties": {
+          "scenarioStableKey": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+          "scenarioTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "releaseId": { "type": "string", "format": "uuid" },
+          "roleName": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "goal": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "estimatedMinutes": { "type": "integer", "minimum": 3, "maximum": 30 },
+          "modalitySupport": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text", "voice"],
+            "properties": {
+              "text": { "type": "boolean" },
+              "voice": { "type": "boolean" }
+            }
+          },
+          "dimensionCodes": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^D[1-8]$" }
+          },
+          "publishedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ScenarioDetail": {
+        "title": "任务详情",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scenarioStableKey",
+          "scenarioTitle",
+          "releaseId",
+          "summary",
+          "goal",
+          "publicConstraints",
+          "role",
+          "opening",
+          "phases",
+          "modalitySupport",
+          "estimatedMinutes",
+          "maxCompletedTurns",
+          "minCompletedTurns",
+          "rubricSummary",
+          "consentRequirements",
+          "publishedAt"
+        ],
+        "properties": {
+          "scenarioStableKey": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+          "scenarioTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "releaseId": { "type": "string", "format": "uuid" },
+          "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "goal": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "publicConstraints": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+          "role": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "summary"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+              "summary": { "type": "string", "minLength": 1, "maxLength": 300 }
+            }
+          },
+          "opening": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["roleText", "phaseCode", "studentHint"],
+            "properties": {
+              "roleText": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "phaseCode": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+              "studentHint": { "type": "string", "minLength": 1, "maxLength": 200 }
+            }
+          },
+          "phases": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["code", "name", "objective"],
+              "properties": {
+                "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+                "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+                "objective": { "type": "string", "minLength": 1, "maxLength": 300 }
+              }
+            }
+          },
+          "modalitySupport": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text", "voice"],
+            "properties": {
+              "text": { "type": "boolean" },
+              "voice": { "type": "boolean" }
+            }
+          },
+          "estimatedMinutes": { "type": "integer", "minimum": 3, "maximum": 30 },
+          "maxCompletedTurns": { "type": "integer", "minimum": 1, "maximum": 8 },
+          "minCompletedTurns": { "type": "integer", "minimum": 1, "maximum": 8 },
+          "rubricSummary": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["dimensions"],
+            "properties": {
+              "dimensions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["code", "name", "requiredMetrics"],
+                  "properties": {
+                    "code": { "type": "string", "pattern": "^D[1-8]$" },
+                    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+                    "requiredMetrics": { "type": "array", "items": { "type": "string", "pattern": "^D[1-8]\\.[1-9]$" } }
+                  }
+                }
+              }
+            }
+          },
+          "consentRequirements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["purpose", "noticeVersion"],
+              "properties": {
+                "purpose": { "$ref": "#/components/schemas/ConsentPurpose" },
+                "noticeVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" }
+              }
+            }
+          },
+          "publishedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "SessionCreateRequest": {
+        "title": "创建会话请求",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["scenarioId", "releaseId", "modality"],
+        "properties": {
+          "scenarioId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+          "releaseId": { "type": "string", "format": "uuid" },
+          "modality": { "$ref": "#/components/schemas/Modality" }
+        }
+      },
+      "SessionPage": {
+        "title": "会话列表",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/SessionListItem" } },
+          "nextCursor": { "type": ["string", "null"], "maxLength": 512 }
+        }
+      },
+      "SessionListItem": {
+        "title": "会话列表项",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sessionId", "scenarioStableKey", "scenarioTitle", "state", "revision", "createdAt", "updatedAt", "hasReport"],
+        "properties": {
+          "sessionId": { "type": "string", "format": "uuid" },
+          "scenarioStableKey": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+          "scenarioTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "state": { "$ref": "#/components/schemas/SessionState" },
+          "revision": { "type": "integer", "minimum": 1 },
+          "quality": { "$ref": "#/components/schemas/Quality" },
+          "overallScore": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "hasReport": { "type": "boolean" }
+        }
+      },
+      "SessionDetail": {
+        "title": "会话详情",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "sessionId",
+          "principalKind",
+          "scenarioStableKey",
+          "scenarioTitle",
+          "releaseId",
+          "state",
+          "revision",
+          "modality",
+          "phaseCode",
+          "opening",
+          "allowedActions",
+          "progress",
+          "recentTurns",
+          "latestRoleMode",
+          "createdAt",
+          "updatedAt",
+          "expiresAt",
+          "links"
+        ],
+        "properties": {
+          "schemaVersion": { "const": "1.0.0" },
+          "sessionId": { "type": "string", "format": "uuid" },
+          "principalKind": { "$ref": "#/components/schemas/PrincipalKind" },
+          "scenarioStableKey": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+          "scenarioTitle": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "releaseId": { "type": "string", "format": "uuid" },
+          "state": { "$ref": "#/components/schemas/SessionState" },
+          "revision": { "type": "integer", "minimum": 1 },
+          "modality": { "$ref": "#/components/schemas/Modality" },
+          "phaseCode": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+          "quality": { "$ref": "#/components/schemas/Quality" },
+          "opening": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["roleText", "phaseCode", "studentHint"],
+            "properties": {
+              "roleText": { "type": "string", "minLength": 1, "maxLength": 2000 },
+              "phaseCode": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+              "studentHint": { "type": "string", "minLength": 1, "maxLength": 2000 }
+            }
+          },
+          "allowedActions": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/AllowedAction" } },
+          "progress": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["completedTurns", "maxCompletedTurns", "minCompletedTurns", "currentPhaseCode", "phases", "canSubmit", "pendingTurn"],
+            "properties": {
+              "completedTurns": { "type": "integer", "minimum": 0, "maximum": 8 },
+              "maxCompletedTurns": { "type": "integer", "minimum": 1, "maximum": 8 },
+              "minCompletedTurns": { "type": "integer", "minimum": 1, "maximum": 8 },
+              "currentPhaseCode": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+              "phases": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["code", "name", "status"],
+                  "properties": {
+                    "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+                    "name": { "type": "string", "minLength": 1, "maxLength": 2000 },
+                    "status": { "enum": ["completed", "active", "upcoming"] }
+                  }
+                }
+              },
+              "canSubmit": { "type": "boolean" },
+              "pendingTurn": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "required": ["turnId", "state"],
+                "properties": {
+                  "turnId": { "type": "string", "format": "uuid" },
+                  "state": { "$ref": "#/components/schemas/TurnState" }
+                }
+              }
+            }
+          },
+          "recentTurns": { "type": "array", "maxItems": 8, "items": { "$ref": "#/components/schemas/TurnSummary" } },
+          "latestRoleMode": { "$ref": "#/components/schemas/RoleMode" },
+          "consent": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["requiredPurposes", "grantedPurposes", "missingPurposes"],
+            "properties": {
+              "requiredPurposes": { "type": "array", "items": { "$ref": "#/components/schemas/ConsentPurpose" } },
+              "grantedPurposes": { "type": "array", "items": { "$ref": "#/components/schemas/ConsentPurpose" } },
+              "missingPurposes": { "type": "array", "items": { "$ref": "#/components/schemas/ConsentPurpose" } },
+              "noticeVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" }
+            }
+          },
+          "report": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["available", "quality"],
+            "properties": {
+              "available": { "type": "boolean" },
+              "quality": { "$ref": "#/components/schemas/Quality" },
+              "reportId": { "type": "string", "format": "uuid" }
+            }
+          },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "expiresAt": { "type": "string", "format": "date-time" },
+          "links": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["statusUrl"],
+            "properties": {
+              "statusUrl": { "type": "string", "pattern": "^/api/v1/[A-Za-z0-9/{}_-]+$" },
+              "reportUrl": { "type": "string", "pattern": "^/api/v1/[A-Za-z0-9/{}_-]+$" }
+            }
+          }
+        }
+      },
+      "TurnSummary": {
+        "title": "轮次摘要",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["turnId", "ordinal", "state", "modality", "roleMode", "phaseCode", "createdAt"],
+        "properties": {
+          "turnId": { "type": "string", "format": "uuid" },
+          "ordinal": { "type": "integer", "minimum": 1, "maximum": 8 },
+          "state": { "$ref": "#/components/schemas/TurnState" },
+          "modality": { "$ref": "#/components/schemas/Modality" },
+          "roleMode": { "$ref": "#/components/schemas/RoleMode" },
+          "phaseCode": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+          "question": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text"],
+            "properties": {
+              "probeKey": { "type": "string", "pattern": "^(probe|fallback)\\.[a-z0-9]+(\\.[a-z0-9-]+)*$" },
+              "text": { "type": "string", "minLength": 1, "maxLength": 2000 }
+            }
+          },
+          "studentAnswer": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["utteranceId", "text", "source", "confirmedAt", "segments"],
+            "properties": {
+              "utteranceId": { "type": "string", "pattern": "^(answer|role)-[0-9]{2}$" },
+              "text": { "type": "string", "minLength": 1, "maxLength": 1500 },
+              "source": { "enum": ["typed", "corrected_asr", "typed_recovery"] },
+              "confirmedAt": { "type": "string", "format": "date-time" },
+              "segments": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["segmentId", "text"],
+                  "properties": {
+                    "segmentId": { "type": "string", "pattern": "^s[0-9]{1,3}$" },
+                    "text": { "type": "string", "minLength": 1, "maxLength": 2000 }
+                  }
+                }
+              }
+            }
+          },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "TurnCreateTextRequest": {
+        "title": "创建文字轮次",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["modality", "text"],
+        "properties": {
+          "modality": { "const": "text" },
+          "text": { "type": "string", "minLength": 1, "maxLength": 1500 }
+        }
+      },
+      "TurnCreateVoiceForm": {
+        "title": "创建录音轮次",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["modality", "audio"],
+        "properties": {
+          "modality": { "const": "voice" },
+          "audio": { "type": "string", "format": "binary" },
+          "durationMs": { "type": "integer", "minimum": 0, "maximum": 120000 }
+        }
+      },
+      "TurnConfirmRequest": {
+        "title": "确认/恢复请求",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "source"],
+        "properties": {
+          "text": { "type": "string", "minLength": 1, "maxLength": 1500 },
+          "source": { "$ref": "#/components/schemas/ConfirmSource" }
+        }
+      },
+      "TurnAccepted": {
+        "title": "轮次已受理",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "state", "turnId", "sessionId", "ordinal", "modality", "statusUrl"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "state": { "$ref": "#/components/schemas/TurnState" },
+          "turnId": { "type": "string", "format": "uuid" },
+          "sessionId": { "type": "string", "format": "uuid" },
+          "ordinal": { "type": "integer", "minimum": 1, "maximum": 8 },
+          "modality": { "$ref": "#/components/schemas/Modality" },
+          "revision": { "type": "integer", "minimum": 1 },
+          "statusUrl": { "type": "string", "pattern": "^/api/v1/[A-Za-z0-9/{}_-]+$" }
+        }
+      },
+      "TurnDetail": {
+        "title": "轮次详情",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "turnId",
+          "sessionId",
+          "ordinal",
+          "state",
+          "modality",
+          "roleMode",
+          "phaseCode",
+          "question",
+          "utterances",
+          "allowedActions",
+          "revision",
+          "createdAt"
+        ],
+        "properties": {
+          "schemaVersion": { "const": "1.0.0" },
+          "turnId": { "type": "string", "format": "uuid" },
+          "sessionId": { "type": "string", "format": "uuid" },
+          "ordinal": { "type": "integer", "minimum": 1, "maximum": 8 },
+          "state": { "$ref": "#/components/schemas/TurnState" },
+          "modality": { "$ref": "#/components/schemas/Modality" },
+          "roleMode": { "$ref": "#/components/schemas/RoleMode" },
+          "phaseCode": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+          "question": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text"],
+            "properties": {
+              "probeKey": { "type": "string", "pattern": "^(probe|fallback)\\.[a-z0-9]+(\\.[a-z0-9-]+)*$" },
+              "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+              "source": { "type": "string", "enum": ["model", "script_fallback"] }
+            }
+          },
+          "utterances": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": { "$ref": "#/components/schemas/Utterance" }
+          },
+          "asrDraft": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["text", "editable", "expiresAt"],
+            "properties": {
+              "text": { "type": "string", "minLength": 1, "maxLength": 1500 },
+              "editable": { "const": true },
+              "quality": { "$ref": "#/components/schemas/Quality" },
+              "expiresAt": { "type": "string", "format": "date-time" }
+            }
+          },
+          "failure": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["code", "message", "retryable", "recoverableActions"],
+            "properties": {
+              "code": { "$ref": "#/components/schemas/TurnFailureCode" },
+              "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+              "retryable": { "type": "boolean" },
+              "recoverableActions": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/AllowedAction" } }
+            }
+          },
+          "allowedActions": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/AllowedAction" } },
+          "revision": { "type": "integer", "minimum": 1 },
+          "statusUrl": { "type": "string", "pattern": "^/api/v1/[A-Za-z0-9/{}_-]+$" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Utterance": {
+        "title": "话轮片段",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["utteranceId", "role", "text", "createdAt"],
+        "properties": {
+          "utteranceId": { "type": "string", "pattern": "^(answer|role)-[0-9]{2}$" },
+          "role": { "enum": ["student", "role"] },
+          "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "source": { "enum": ["typed", "corrected_asr", "typed_recovery", "role_model", "role_script_fallback"] },
+          "segments": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["segmentId", "text"],
+              "properties": {
+                "segmentId": { "type": "string", "pattern": "^s[0-9]{1,3}$" },
+                "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+                "startCp": { "type": "integer", "minimum": 0 },
+                "endCp": { "type": "integer", "minimum": 1 }
+              }
+            }
+          },
+          "confirmed": { "type": "boolean" },
+          "confirmedAt": { "type": "string", "format": "date-time" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "SubmitAccepted": {
+        "title": "提交/重试回执",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sessionId", "id", "state", "revision", "statusUrl"],
+        "properties": {
+          "sessionId": { "type": "string", "format": "uuid" },
+          "id": { "type": "string", "format": "uuid" },
+          "state": { "$ref": "#/components/schemas/SessionState" },
+          "revision": { "type": "integer", "minimum": 1 },
+          "statusUrl": { "type": "string", "pattern": "^/api/v1/[A-Za-z0-9/{}_-]+$" },
+          "snapshotId": { "type": "string", "format": "uuid" }
+        }
+      },
+      "Report": {
+        "title": "诊断报告",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "reportId",
+          "sessionId",
+          "scenarioStableKey",
+          "state",
+          "quality",
+          "dimensions",
+          "criteria",
+          "coverage",
+          "comparisonKey",
+          "generatedBy",
+          "generatedAt",
+          "notice"
+        ],
+        "properties": {
+          "schemaVersion": { "const": "1.0.0" },
+          "reportId": { "type": "string", "format": "uuid" },
+          "sessionId": { "type": "string", "format": "uuid" },
+          "snapshotId": { "type": "string", "format": "uuid" },
+          "scenarioStableKey": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+          "scenarioTitle": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "releaseId": { "type": "string", "format": "uuid" },
+          "state": { "const": "REPORT_READY" },
+          "quality": { "$ref": "#/components/schemas/Quality" },
+          "overallScore": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+          "overallScoreDisplay": { "type": ["string", "null"], "pattern": "^[0-9]{1,3}\\.[0-9]$" },
+          "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "dimensions": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/components/schemas/DimensionResult" } },
+          "criteria": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/CriterionReceipt" } },
+          "coverage": { "$ref": "#/components/schemas/Coverage" },
+          "comparisonKey": { "$ref": "#/components/schemas/ComparisonKey" },
+          "generatedBy": { "$ref": "#/components/schemas/GeneratedBy" },
+          "generatedAt": { "type": "string", "format": "date-time" },
+          "notice": { "const": "本报告仅描述本次任务中的可观察行为，不推断人格、潜力、健康状态或岗位录用概率。" },
+          "export": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deidentified", "notice", "exportedAt", "excludes"],
+            "properties": {
+              "deidentified": { "const": true },
+              "notice": { "const": "本导出为个人脱敏副本，仅用于培训用途自查。" },
+              "exportedAt": { "type": "string", "format": "date-time" },
+              "excludes": {
+                "type": "array",
+                "minItems": 3,
+                "items": {
+                  "enum": [
+                    "internal_job_ids",
+                    "provider_raw_outputs",
+                    "assessment_samples",
+                    "other_party_authorized_data"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": { "required": ["export"] },
+            "then": {
+              "not": {
+                "anyOf": [
+                  { "required": ["snapshotId"] },
+                  { "required": ["releaseId"] }
+                ]
+              }
+            },
+            "else": { "required": ["snapshotId", "releaseId"] }
+          }
+        ]
+      },
+      "ReportExport": {
+        "title": "个人脱敏报告",
+        "description": "下载专用 DTO：必须带导出声明，禁止包含内部快照与发布标识。",
+        "allOf": [
+          { "$ref": "#/components/schemas/Report" },
+          {
+            "type": "object",
+            "required": ["export"],
+            "properties": {
+              "export": { "$ref": "#/components/schemas/Report/properties/export" },
+              "snapshotId": false,
+              "releaseId": false
+            }
+          }
+        ]
+      },
+      "DimensionResult": {
+        "title": "维度结果",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "name", "status", "score", "weight", "criteria", "observedCriteria"],
+        "properties": {
+          "code": { "type": "string", "pattern": "^D[1-8]$" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "status": { "$ref": "#/components/schemas/DimensionStatus" },
+          "score": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+          "weight": { "type": "number", "minimum": 0, "maximum": 1 },
+          "criteria": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^D[1-8]\\.[1-9]$" } },
+          "observedCriteria": { "type": "integer", "minimum": 0, "maximum": 8 },
+          "notObservedReason": { "$ref": "#/components/schemas/NotObservedReason" }
+        }
+      },
+      "CriterionReceipt": {
+        "title": "指标回执",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "status"],
+        "properties": {
+          "schemaVersion": { "const": "1.0.0" },
+          "code": { "type": "string", "pattern": "^D[1-8]\\.[1-9]$" },
+          "status": { "$ref": "#/components/schemas/CriterionStatus" },
+          "level": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": { "$ref": "#/components/schemas/EvidenceRef" }
+          },
+          "finding": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "action": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "example": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "notObservedReason": { "$ref": "#/components/schemas/NotObservedReason" },
+          "note": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "stability": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["samples", "primaryLevel", "resampleLevel", "delta", "agreement"],
+            "properties": {
+              "samples": { "const": 2 },
+              "primaryLevel": { "type": "integer", "minimum": 1, "maximum": 5 },
+              "resampleLevel": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
+              "delta": { "type": "integer", "minimum": 0, "maximum": 4 },
+              "agreement": { "enum": ["exact", "within_tolerance", "disagreement"] }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": { "type": "object", "required": ["status"], "properties": { "status": { "const": "observed" } } },
+            "then": { "type": "object", "required": ["level", "evidence", "finding", "action", "example"] }
+          },
+          {
+            "if": { "type": "object", "required": ["status"], "properties": { "status": { "const": "not_observed" } } },
+            "then": {
+              "type": "object",
+              "required": ["notObservedReason"],
+              "not": { "required": ["level", "evidence"] }
+            }
+          },
+          {
+            "if": { "type": "object", "required": ["status"], "properties": { "status": { "const": "not_applicable" } } },
+            "then": { "type": "object", "not": { "required": ["level", "evidence"] } }
+          }
+        ]
+      },
+      "EvidenceRef": {
+        "title": "证据引用",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["utteranceId", "segmentId", "quote"],
+        "properties": {
+          "utteranceId": { "type": "string", "pattern": "^(answer|role)-[0-9]{2}$" },
+          "segmentId": { "type": "string", "pattern": "^s[0-9]{1,3}$" },
+          "quote": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "startCp": { "type": "integer", "minimum": 0 },
+          "endCp": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "Coverage": {
+        "title": "覆盖情况",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "completedTurns",
+          "maxCompletedTurns",
+          "boundCriteria",
+          "observedCriteria",
+          "notObservedCriteria",
+          "notApplicableCriteria",
+          "requiredCriteria",
+          "requiredObservedCriteria",
+          "coverageRatio",
+          "requiredCoverageRatio",
+          "insufficientCoverage"
+        ],
+        "properties": {
+          "completedTurns": { "type": "integer", "minimum": 0, "maximum": 8 },
+          "maxCompletedTurns": { "type": "integer", "minimum": 1, "maximum": 8 },
+          "boundCriteria": { "type": "integer", "minimum": 1, "maximum": 64 },
+          "observedCriteria": { "type": "integer", "minimum": 0, "maximum": 64 },
+          "notObservedCriteria": { "type": "integer", "minimum": 0, "maximum": 64 },
+          "notApplicableCriteria": { "type": "integer", "minimum": 0, "maximum": 64 },
+          "requiredCriteria": { "type": "integer", "minimum": 1, "maximum": 64 },
+          "requiredObservedCriteria": { "type": "integer", "minimum": 0, "maximum": 64 },
+          "coverageRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+          "requiredCoverageRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+          "insufficientCoverage": { "type": "boolean" }
+        }
+      },
+      "ComparisonKey": {
+        "title": "比较键",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "comparisonGroup",
+          "equivalenceCalibrationVersion",
+          "scorerPolicyVersion",
+          "rubricVersion",
+          "promptVersion",
+          "providerProfileId",
+          "judgeModelId",
+          "language",
+          "inputContract",
+          "modality",
+          "scriptFallbackUsed",
+          "comparable"
+        ],
+        "properties": {
+          "comparisonGroup": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{2,47}/v[0-9]+$" },
+          "equivalenceCalibrationVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+          "scorerPolicyVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+          "rubricVersion": { "type": "integer", "minimum": 1 },
+          "promptVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+          "providerProfileId": { "type": "string", "pattern": "^[a-z0-9-]{3,40}$" },
+          "judgeModelId": { "type": "string", "minLength": 3, "maxLength": 64 },
+          "language": { "const": "zh-CN" },
+          "inputContract": { "enum": ["text_only", "text_or_voice"] },
+          "modality": { "$ref": "#/components/schemas/Modality" },
+          "scriptFallbackUsed": { "type": "boolean" },
+          "comparable": { "type": "boolean" },
+          "incomparableReason": {
+            "type": "string",
+            "enum": [
+              "different_task_version",
+              "different_rubric_version",
+              "different_scorer_policy",
+              "different_provider_profile",
+              "different_language",
+              "different_input_contract",
+              "script_fallback_affected",
+              "insufficient_points",
+              "quality_not_complete"
+            ]
+          }
+        }
+      },
+      "GeneratedBy": {
+        "title": "生成配置",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["providerProfileId", "actorModelId", "judgeModelId", "scorerPolicyVersion", "promptVersion", "samples", "pipeline"],
+        "properties": {
+          "providerProfileId": { "type": "string", "pattern": "^[a-z0-9-]{3,40}$" },
+          "actorModelId": { "type": "string", "minLength": 3, "maxLength": 64 },
+          "judgeModelId": { "type": "string", "minLength": 3, "maxLength": 64 },
+          "scorerPolicyVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+          "promptVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+          "samples": { "type": "integer", "minimum": 1, "maximum": 4 },
+          "pipeline": { "const": "actor_judge_separated" }
+        }
+      },
+      "ProgressResponse": {
+        "title": "个人进度",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["baseline", "series", "incomparable", "recommendations", "notice"],
+        "properties": {
+          "baseline": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["sessionId", "reportId", "measuredAt", "quality"],
+            "properties": {
+              "sessionId": { "type": "string", "format": "uuid" },
+              "reportId": { "type": "string", "format": "uuid" },
+              "measuredAt": { "type": "string", "format": "date-time" },
+              "quality": { "$ref": "#/components/schemas/Quality" }
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["seriesId", "scenarioStableKey", "comparisonGroup", "points"],
+              "properties": {
+                "seriesId": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "scenarioStableKey": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+                "comparisonGroup": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{2,47}/v[0-9]+$" },
+                "points": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["sessionId", "measuredAt", "quality", "dimensionScores"],
+                    "properties": {
+                      "sessionId": { "type": "string", "format": "uuid" },
+                      "measuredAt": { "type": "string", "format": "date-time" },
+                      "quality": { "$ref": "#/components/schemas/Quality" },
+                      "overallScore": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+                      "dimensionScores": {
+                        "type": "object",
+                        "additionalProperties": { "type": ["number", "null"], "minimum": 0, "maximum": 100 }
+                      },
+                      "releaseId": { "type": "string", "format": "uuid" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "incomparable": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["sessionId", "scenarioStableKey", "reason"],
+              "properties": {
+                "sessionId": { "type": "string", "format": "uuid" },
+                "scenarioStableKey": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "different_task_version",
+                    "different_rubric_version",
+                    "different_scorer_policy",
+                    "different_provider_profile",
+                    "different_language",
+                    "different_input_contract",
+                    "script_fallback_affected",
+                    "insufficient_points",
+                    "quality_not_complete"
+                  ]
+                },
+                "detail": { "type": "string", "minLength": 1, "maxLength": 300 }
+              }
+            }
+          },
+          "recommendations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["dimensionCode", "reason", "scenarioStableKeys", "status"],
+              "properties": {
+                "dimensionCode": { "type": "string", "pattern": "^D[1-8]$" },
+                "criterionCode": { "type": "string", "pattern": "^D[1-8]\\.[1-9]$" },
+                "reason": { "type": "string", "minLength": 1, "maxLength": 300 },
+                "scenarioStableKeys": { "type": "array", "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" } },
+                "status": { "enum": ["available", "need_measurement"] }
+              }
+            }
+          },
+          "notice": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "schemaVersion": { "const": "1.0.0" },
+          "nextCursor": { "type": ["string", "null"] }
+        }
+      }
+    }
+  },
+  "security": [{ "sessionCookie": [] }]
+}

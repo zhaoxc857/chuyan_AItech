@@ -1,0 +1,36 @@
+{
+  "kind": "synthetic_domain_path_cases",
+  "notice": "仅验证领域选题、推进、请求上下文与单元级降级写入，不是评分证据、真人对话或数据库端到端验收。主路径在完成首个终态作答后停止，不证明API阻止终态后继续创建轮次。",
+  "studentAnswer": "本轮仅确认已知信息；未核实的进展不能承诺，责任与时间需核对后明确。",
+  "frozenMain": [
+    "opening",
+    "probe.impact.scope",
+    "probe.deadline.hard",
+    "probe.options.compare",
+    "probe.update.cadence"
+  ],
+  "draftMain": [
+    "opening",
+    "probe.impact.scope",
+    "probe.impact.constraint",
+    "probe.deadline.hard",
+    "probe.options.compare",
+    "probe.options.owner",
+    "probe.options.evidence",
+    "probe.update.cadence"
+  ],
+  "earlySubmit": [
+    {
+      "completedTurns": 1,
+      "insufficientCoverage": true
+    },
+    {
+      "completedTurns": 3,
+      "insufficientCoverage": true
+    },
+    {
+      "completedTurns": 4,
+      "insufficientCoverage": false
+    }
+  ]
+}

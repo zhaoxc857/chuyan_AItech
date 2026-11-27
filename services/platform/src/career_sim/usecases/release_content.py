@@ -1,0 +1,309 @@
+"""用例层：把发布包、会话与轮次组装成供应商请求。
+
+依赖方向：``HTTP / Worker → 用例与事务边界 → 领域规则``。本包读 ORM、
+调用 ``career_sim.content.pack`` 的只读视图与 ``career_sim.domain`` 的规则，
+**不** import FastAPI。
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from career_sim.content.pack import ReleasePack
+from career_sim.domain.models import (
+    PromptVersion,
+    Release,
+    RoleVersion,
+    RubricVersion,
+    ScenarioVersion,
+    TrainingSession,
+    Turn,
+    Utterance,
+    UtteranceKind,
+    UtteranceSpeaker,
+)
+from career_sim.providers.base import ActorRequest, ConfirmedAnswer, JudgeRequest
+
+
+class ContentLookupError(LookupError):
+    """发布内容缺失或状态不允许。"""
+
+
+def release_pack_from_db(session: Session, release_id: uuid.UUID) -> ReleasePack:
+    """从内容表重建发布包（与 contracts fixtures 同一份只读视图）。"""
+    release = session.get(Release, release_id)
+    if release is None:
+        raise ContentLookupError(f"release 不存在: {release_id}")
+
+    role_version = session.get(RoleVersion, release.role_version_id)
+    scenario_version = session.get(ScenarioVersion, release.scenario_version_id)
+    rubric_version = session.get(RubricVersion, release.rubric_version_id)
+    prompt_version = session.get(PromptVersion, release.prompt_version_id)
+    # 逐个判空：既给出可定位的错误，也让类型检查收敛到非 None。
+    if role_version is None:
+        raise ContentLookupError(f"release {release_id} 的 role 版本内容缺失")
+    if scenario_version is None:
+        raise ContentLookupError(f"release {release_id} 的 scenario 版本内容缺失")
+    if rubric_version is None:
+        raise ContentLookupError(f"release {release_id} 的 rubric 版本内容缺失")
+    if prompt_version is None:
+        raise ContentLookupError(f"release {release_id} 的 prompt 版本内容缺失")
+
+    role = {
+        "stableKey": role_version.stable_key,
+        "version": role_version.version,
+        "name": role_version.name,
+        "identity": role_version.identity,
+        "stance": role_version.stance,
+        "knowledgeBoundary": role_version.knowledge_boundary,
+        "emotionTone": role_version.emotion_tone,
+        "probeStrategy": role_version.probe_strategy,
+        "disclosableFactIds": list(role_version.disclosable_fact_ids or []),
+    }
+    scenario = {
+        "schemaVersion": "1.0.0",
+        "stableKey": scenario_version.stable_key,
+        "version": scenario_version.version,
+        "title": scenario_version.title,
+        "summary": scenario_version.summary,
+        "goal": scenario_version.goal,
+        "roleStableKey": scenario_version.role_stable_key,
+        "roleVersion": scenario_version.role_version,
+        "publicConstraints": list(scenario_version.public_constraints or []),
+        "modalitySupport": dict(scenario_version.modality_support or {}),
+        "estimatedMinutes": scenario_version.estimated_minutes,
+        "opening": dict(scenario_version.opening or {}),
+        "phases": list(scenario_version.phases or []),
+        "disclosureRules": list(scenario_version.disclosure_rules or []),
+        "hiddenReferences": list(scenario_version.hidden_references or []),
+        "fallbackProbes": list(scenario_version.fallback_probes or []),
+        "endRules": dict(scenario_version.end_rules or {}),
+        "expectedMainTurns": scenario_version.expected_main_turns,
+        "criterionCandidates": list(scenario_version.criterion_candidates or []),
+        "reviewStatus": scenario_version.review_status,
+        "audit": dict(scenario_version.audit or {}),
+    }
+    rubric = {
+        "schemaVersion": "1.0.0",
+        "stableKey": rubric_version.stable_key,
+        "version": rubric_version.version,
+        "title": rubric_version.title,
+        "appliesToScenarioStableKeys": list(rubric_version.applies_to_scenario_keys or []),
+        "levelScale": dict(rubric_version.level_scale or {}),
+        "dimensions": list(rubric_version.dimensions or []),
+        "aggregation": dict(rubric_version.aggregation or {}),
+        "language": rubric_version.language,
+        "inputContract": rubric_version.input_contract,
+        "reviewStatus": rubric_version.review_status,
+        "notes": rubric_version.notes,
+    }
+    prompt = {
+        "promptId": prompt_version.stable_key,
+        "version": prompt_version.version,
+        "language": prompt_version.language,
+        "actor": dict(prompt_version.actor or {}),
+        "judge": dict(prompt_version.judge or {}),
+        "separation": dict(prompt_version.separation or {}),
+    }
+    published_at = release.published_at
+    return ReleasePack(
+        raw={
+            "schemaVersion": release.schema_version,
+            "releaseId": str(release.id),
+            "stableKey": release.stable_key,
+            "scenarioStableKey": release.scenario_stable_key,
+            "roleVersion": role_version.version,
+            "scenarioVersion": scenario_version.version,
+            "rubricVersion": rubric_version.version,
+            "promptVersion": prompt_version.version,
+            "scorerPolicyVersion": release.scorer_policy_version,
+            "providerProfile": dict(release.provider_profile or {}),
+            "digest": release.digest,
+            "content": {
+                "role": role,
+                "scenario": scenario,
+                "rubric": rubric,
+                "prompt": prompt,
+                "scorerPolicy": dict(release.scorer_policy or {}),
+            },
+            "contentRefs": [
+                {"kind": "role", "stableKey": role_version.stable_key, "version": role_version.version},
+                {
+                    "kind": "scenario",
+                    "stableKey": scenario_version.stable_key,
+                    "version": scenario_version.version,
+                },
+                {
+                    "kind": "rubric",
+                    "stableKey": rubric_version.stable_key,
+                    "version": rubric_version.version,
+                },
+                {"kind": "prompt", "stableKey": prompt_version.stable_key, "version": prompt_version.version},
+                {
+                    "kind": "scorerPolicy",
+                    "stableKey": f"{release.stable_key}-scorer-policy",
+                    "version": release.scorer_policy_version,
+                },
+            ],
+            "releaseStatus": release.release_status,
+            "publishedAt": published_at.isoformat().replace("+00:00", "Z"),
+            "review": dict(release.review or {}),
+            "notice": release.notice,
+        }
+    )
+
+
+def load_session(session: Session, session_id: uuid.UUID) -> TrainingSession:
+    training = session.get(TrainingSession, session_id)
+    if training is None:
+        raise ContentLookupError(f"训练会话不存在: {session_id}")
+    return training
+
+
+def load_turn(session: Session, turn_id: uuid.UUID) -> Turn:
+    turn = session.get(Turn, turn_id)
+    if turn is None:
+        raise ContentLookupError(f"轮次不存在: {turn_id}")
+    return turn
+
+
+def confirmed_answers(
+    session: Session, training_session_id: uuid.UUID
+) -> list[ConfirmedAnswer]:
+    """按 ordinal 升序返回已确认学生作答（含服务端句段）。"""
+    rows = list(
+        session.execute(
+            select(Utterance)
+            .where(
+                Utterance.session_id == training_session_id,
+                Utterance.kind == UtteranceKind.STUDENT_CONFIRMED.value,
+                Utterance.speaker == UtteranceSpeaker.STUDENT.value,
+            )
+            .order_by(Utterance.ordinal, Utterance.utterance_key)
+        )
+        .scalars()
+        .all()
+    )
+    answers: list[ConfirmedAnswer] = []
+    for row in rows:
+        segments = tuple(
+            (str(item.get("segmentId")), str(item.get("text")))
+            for item in (row.segments or [])
+            if item.get("segmentId") is not None
+        )
+        answers.append(
+            ConfirmedAnswer(
+                utterance_id=row.utterance_key,
+                turn_ordinal=row.ordinal,
+                text=row.text,
+                segments=segments,
+            )
+        )
+    return answers
+
+
+def answer_index(answers: list[ConfirmedAnswer]) -> dict[str, Any]:
+    from career_sim.domain.evidence import AnswerSegments
+
+    return {
+        answer.utterance_id: AnswerSegments.build(
+            answer.utterance_id,
+            answer.text,
+            {segment_id: text for segment_id, text in answer.segments},
+        )
+        for answer in answers
+    }
+
+
+def build_actor_request(
+    pack: ReleasePack,
+    *,
+    turn: Turn,
+    answers: list[ConfirmedAnswer],
+    request_key: str,
+) -> ActorRequest:
+    """组装一次扮演调用（docs/ai-and-scoring.md §3.1 的上下文口径）。"""
+    phase = pack.phase(turn.phase_code)
+    role = pack.role
+    allowed = pack.allowed_facts(turn.phase_code)
+    prewritten: str | None = None
+    for rule in allowed:
+        if str(rule.get("channel")) == "prewritten" and rule.get("prewrittenText"):
+            prewritten = str(rule["prewrittenText"])
+            break
+    actor_config = pack.actor_config
+    return ActorRequest(
+        request_key=request_key,
+        phase_code=phase.code,
+        phase_name=phase.name,
+        phase_objective=phase.objective,
+        role_name=str(role.get("name", "")),
+        role_identity=str(role.get("identity", "")),
+        role_stance=str(role.get("stance", "")),
+        role_knowledge_boundary=str(role.get("knowledgeBoundary", "")),
+        role_emotion_tone=str(role.get("emotionTone", "")),
+        allowed_facts=tuple(str(rule.get("fact", "")) for rule in allowed),
+        prewritten_text=prewritten,
+        confirmed_answers=tuple(answer.text for answer in answers),
+        probe_candidates=phase.probe_keys,
+        max_reply_chars=pack.max_reply_chars,
+        model_id=str(actor_config.get("modelId", "")),
+        temperature=float(actor_config.get("temperature", 0.4)),
+        max_output_tokens=int(actor_config.get("maxOutputTokens", 400)),
+        timeout_ms=int(actor_config.get("timeoutMs", 8000)),
+    )
+
+
+def build_judge_request(
+    pack: ReleasePack,
+    *,
+    snapshot_id: str,
+    answers: list[ConfirmedAnswer],
+    request_key: str,
+    approved_reference_facts: tuple[str, ...] = (),
+) -> JudgeRequest:
+    """组装一次评审调用（docs/ai-and-scoring.md §3.2 的隔离输入口径）。"""
+    from career_sim.providers.base import JudgeConfig
+
+    judge_config = pack.judge_config
+    return JudgeRequest(
+        request_key=request_key,
+        snapshot_id=snapshot_id,
+        scenario_stable_key=pack.scenario_stable_key,
+        scenario_title=pack.title,
+        scenario_goal=str(pack.scenario.get("goal", "")),
+        public_constraints=tuple(str(item) for item in pack.scenario.get("publicConstraints", [])),
+        issued_criteria=pack.bound_criteria,
+        approved_reference_facts=approved_reference_facts,
+        confirmed_answers=tuple(answers),
+        judge=JudgeConfig(
+            provider=str(judge_config.get("provider", "mock")),
+            model_id=str(judge_config.get("modelId", "")),
+            temperature=float(judge_config.get("temperature", 0.2)),
+            max_output_tokens=int(judge_config.get("maxOutputTokens", 2048)),
+            timeout_ms=int(judge_config.get("timeoutMs", 20000)),
+        ),
+        max_quote_code_points=int(pack.evidence_policy.get("maxQuoteCodePoints", 120)),
+    )
+
+
+def hidden_reference_texts(pack: ReleasePack) -> tuple[str, ...]:
+    """隐藏判据摘要：不得出现在任何面向学生/扮演的输出中。"""
+    return tuple(str(item.get("summary", "")) for item in pack.hidden_references)
+
+
+__all__ = [
+    "ContentLookupError",
+    "answer_index",
+    "build_actor_request",
+    "build_judge_request",
+    "confirmed_answers",
+    "hidden_reference_texts",
+    "load_session",
+    "load_turn",
+    "release_pack_from_db",
+]

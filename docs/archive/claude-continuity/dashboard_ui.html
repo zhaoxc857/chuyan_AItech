@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code CLI + Magpie 实时监测工作台</title>
+<style>
+  :root {
+    --bg: #0a0f1c;
+    --surface: #111829;
+    --surface-2: #172138;
+    --border: #24314f;
+    --text: #e6ecf8;
+    --muted: #8f9db8;
+    --cyan: #38bdf8;
+    --emerald: #34d399;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --indigo: #818cf8;
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+    --sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at top right, #14203d 0%, var(--bg) 52%);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1520px; margin: 0 auto; padding: 16px 20px 28px; }
+  .header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 14px 18px; background: rgba(17,24,41,0.92);
+    border: 1px solid var(--border); border-radius: 14px; backdrop-filter: blur(8px);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .pulse {
+    width: 11px; height: 11px; border-radius: 50%; background: var(--emerald);
+    box-shadow: 0 0 0 0 rgba(52,211,153,0.6); animation: pulse 2s infinite;
+  }
+  .pulse.idle { background: var(--muted); animation: none; box-shadow: none; }
+  .pulse.warn { background: var(--amber); }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(52,211,153,0.55); }
+    70% { box-shadow: 0 0 0 9px rgba(52,211,153,0); }
+    100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); }
+  }
+  .title { font-size: 17px; font-weight: 700; letter-spacing: 0.2px; }
+  .subtitle { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+    border-radius: 999px; font-size: 12px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text); font-family: var(--mono);
+  }
+  .pill.ok { border-color: rgba(52,211,153,0.4); color: var(--emerald); background: rgba(52,211,153,0.1); }
+  .pill.bad { border-color: rgba(251,113,133,0.45); color: var(--rose); background: rgba(251,113,133,0.12); }
+  .pill.warn { border-color: rgba(251,191,36,0.45); color: var(--amber); background: rgba(251,191,36,0.12); }
+  .pill.info { border-color: rgba(56,189,248,0.45); color: var(--cyan); background: rgba(56,189,248,0.1); }
+
+  .toolbar {
+    margin-top: 14px; padding: 12px 16px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 12px;
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between;
+  }
+  .fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; color: var(--muted); }
+  .field input, .field select {
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font-size: 13px; font-family: var(--mono);
+    outline: none;
+  }
+  .field input:focus, .field select:focus { border-color: var(--cyan); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button {
+    cursor: pointer; border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 13px; font-size: 13px; font-weight: 600; color: var(--text);
+    background: var(--surface-2); transition: 0.15s ease;
+  }
+  button:hover:not(:disabled) { border-color: var(--cyan); transform: translateY(-1px); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: linear-gradient(135deg, #0284c7, #2563eb); border-color: #38bdf8; }
+  button.warn { background: rgba(251,191,36,0.14); border-color: rgba(251,191,36,0.5); color: var(--amber); }
+  button.danger { background: rgba(251,113,133,0.14); border-color: rgba(251,113,133,0.5); color: var(--rose); }
+
+  .toast {
+    margin-top: 10px; padding: 9px 14px; border-radius: 10px; font-size: 13px;
+    border: 1px solid var(--border); display: none;
+  }
+  .toast.show { display: block; }
+  .toast.ok { background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.4); color: var(--emerald); }
+  .toast.err { background: rgba(251,113,133,0.12); border-color: rgba(251,113,133,0.45); color: var(--rose); }
+
+  .kpis {
+    margin-top: 14px; display: grid; gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+  .kpi {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 13px 15px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .kpi-label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+  .kpi-val { font-size: 20px; font-weight: 700; font-family: var(--mono); }
+  .kpi-sub { font-size: 12px; color: var(--muted); font-family: var(--mono); word-break: break-all; }
+  .stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 2px; }
+  .stage {
+    text-align: center; padding: 4px 2px; border-radius: 6px; font-size: 11px;
+    background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+  }
+  .stage.active { color: var(--cyan); border-color: var(--cyan); background: rgba(56,189,248,0.14); font-weight: 600; }
+  .stage.done { color: var(--emerald); border-color: rgba(52,211,153,0.45); background: rgba(52,211,153,0.1); }
+  .bar { height: 7px; background: var(--surface-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+  .bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--indigo)); transition: width 0.25s; }
+  .bar.warn > span { background: linear-gradient(90deg, var(--amber), var(--rose)); }
+
+  .main-grid {
+    margin-top: 14px; display: grid; gap: 14px;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  @media (max-width: 1080px) { .main-grid { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+  }
+  .panel-head {
+    padding: 11px 15px; border-bottom: 1px solid var(--border); background: rgba(23,33,56,0.65);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .panel-title { font-size: 14px; font-weight: 700; }
+  .panel-body { padding: 14px; }
+
+  .roles-grid {
+    display: grid; gap: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  }
+  .role-card {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 11px 12px; cursor: pointer; transition: 0.15s ease;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .role-card:hover { border-color: var(--cyan); }
+  .role-card.selected { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan) inset; }
+  .role-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .role-name { font-weight: 700; font-size: 13px; }
+  .badge {
+    font-size: 11px; padding: 2px 7px; border-radius: 999px; font-family: var(--mono);
+    border: 1px solid var(--border); color: var(--muted);
+  }
+  .badge.running { color: var(--cyan); border-color: rgba(56,189,248,0.5); background: rgba(56,189,248,0.12); }
+  .badge.done, .badge.continue, .badge.applied { color: var(--emerald); border-color: rgba(52,211,153,0.45); background: rgba(52,211,153,0.1); }
+  .badge.error, .badge.blocked, .badge.rejected { color: var(--rose); border-color: rgba(251,113,133,0.45); background: rgba(251,113,133,0.12); }
+  .meta-row { font-size: 11.5px; color: var(--muted); font-family: var(--mono); word-break: break-all; }
+  .tool-line {
+    font-size: 11.5px; font-family: var(--mono); color: #cbd5e1;
+    background: rgba(10,15,28,0.6); border: 1px solid rgba(36,49,79,0.7);
+    padding: 5px 7px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .scopes { display: flex; flex-wrap: wrap; gap: 4px; }
+  .scope-tag {
+    font-size: 10.5px; font-family: var(--mono); padding: 1px 6px; border-radius: 4px;
+    background: rgba(129,140,248,0.14); color: #c7d2fe; border: 1px solid rgba(129,140,248,0.3);
+  }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tab {
+    padding: 5px 10px; font-size: 12px; border-radius: 7px; background: transparent;
+    border: 1px solid transparent; color: var(--muted); cursor: pointer;
+  }
+  .tab.active {
+    background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.4); color: var(--cyan);
+  }
+
+  .scroll-box {
+    max-height: 430px; overflow-y: auto; font-family: var(--mono); font-size: 12px;
+    background: #080c17; border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+  }
+  .trace-item { padding: 7px 8px; border-bottom: 1px dashed rgba(36,49,79,0.7); }
+  .trace-item:last-child { border-bottom: none; }
+  .trace-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; margin-bottom: 3px; }
+  .trace-kind-tool { color: var(--cyan); }
+  .trace-kind-thinking { color: var(--indigo); }
+  .trace-kind-text { color: var(--emerald); }
+  .trace-kind-result { color: var(--amber); }
+  .trace-kind-init { color: var(--muted); }
+  .trace-detail { color: #cbd5e1; white-space: pre-wrap; word-break: break-word; font-size: 11.5px; }
+
+  .doc-view {
+    max-height: 760px; overflow-y: auto; padding: 14px; font-size: 13px; line-height: 1.65;
+  }
+  .doc-view h1, .doc-view h2, .doc-view h3 { margin: 12px 0 6px; color: #f1f5f9; }
+  .doc-view h1 { font-size: 17px; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+  .doc-view h2 { font-size: 15px; color: var(--cyan); }
+  .doc-view h3 { font-size: 13.5px; }
+  .doc-view p { margin: 6px 0; color: #d5deed; }
+  .doc-view ul { margin: 6px 0; padding-left: 18px; }
+  .doc-view li { margin: 3px 0; }
+  .doc-view code {
+    font-family: var(--mono); font-size: 12px; background: var(--surface-2);
+    padding: 1px 5px; border-radius: 4px; color: #93c5fd;
+  }
+  .doc-view pre {
+    background: #080c17; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; overflow-x: auto; font-family: var(--mono); font-size: 12px;
+  }
+  .doc-view blockquote {
+    margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--cyan);
+    background: rgba(56,189,248,0.08); color: #cbd5e1; border-radius: 0 6px 6px 0;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; }
+  .empty { color: var(--muted); font-size: 12.5px; padding: 14px 4px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="header">
+    <div class="brand">
+      <span id="syncDot" class="pulse idle"></span>
+      <div>
+        <div class="title">Claude Code CLI + Magpie 实时监测工作台</div>
+        <div id="rootPath" class="subtitle">正在连接本地监测服务...</div>
+      </div>
+    </div>
+    <div class="pills">
+      <span id="pillProxy" class="pill">Magpie: --</span>
+      <span id="pillModel" class="pill info">Model: --</span>
+      <span id="pillCli" class="pill">Claude CLI: --</span>
+      <span id="pillSync" class="pill">同步: --</span>
+      <button id="btnTogglePoll" type="button">暂停刷新</button>
+      <button id="btnRefreshNow" type="button">立即刷新</button>
+    </div>
+  </header>
+
+  <section class="toolbar">
+    <div class="fields">
+      <div class="field">
+        <label for="inMode">并发调度模式</label>
+        <select id="inMode" style="min-width:195px;">
+          <option value="lanes" selected>多功能并发泳道 (提速推荐)</option>
+          <option value="rounds">经典单轮审查模式</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="inWorkers">并发路数 (轮次模式 1–4)</label>
+        <select id="inWorkers">
+          <option value="1">1 路串行</option>
+          <option value="2" selected>2 路并发</option>
+          <option value="3">3 路并发</option>
+          <option value="4">4 路并发</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="inMaxTurns">单会话轮次上限 (公益站限100)</label>
+        <input id="inMaxTurns" type="number" min="1" max="60" value="30" style="width:120px">
+      </div>
+      <div class="field">
+        <label for="inMaxCycles">最大步/轮数 (0=持续)</label>
+        <input id="inMaxCycles" type="number" min="0" max="1000" value="0" style="width:110px">
+      </div>
+      <div class="field">
+        <label for="inModelSelect">Magpie 模型选择</label>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <select id="inModelSelect" style="min-width:250px;">
+            <option value="">正在读取 Magpie 模型...</option>
+          </select>
+          <input id="inModelCustom" type="text" placeholder="输入模型 ID" style="width:180px; display:none;">
+        </div>
+      </div>
+      <div class="field">
+        <label for="inEffort">推理强度 (Effort)</label>
+        <select id="inEffort" style="min-width:130px;">
+          <option value="max" selected>max · 最高档</option>
+          <option value="xhigh">xhigh · 超高</option>
+          <option value="high">high · 高</option>
+          <option value="medium">medium · 中</option>
+          <option value="low">low · 低</option>
+        </select>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="btnStart" class="primary" type="button">启动 CLI 全自动</button>
+      <button id="btnDryRun" type="button">仅预览 (Dry Run)</button>
+      <button id="btnStop" class="warn" type="button">优雅停止 (交接后停)</button>
+      <button id="btnKill" class="danger" type="button" disabled>强制终止</button>
+    </div>
+  </section>
+
+  <div id="toast" class="toast"></div>
+
+  <section class="kpis">
+    <div class="kpi">
+      <div class="kpi-label"><span>主循环与阶段</span><span id="kpiRoundName" class="badge">--</span></div>
+      <div id="kpiStatus" class="kpi-val">--</div>
+      <div class="stages">
+        <div id="stPlanning" class="stage">1.规划</div>
+        <div id="stWorking" class="stage">2.并发</div>
+        <div id="stReviewing" class="stage">3.审查</div>
+        <div id="stApplied" class="stage">4.写回</div>
+      </div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><span>多路并发槽位</span><span id="kpiTransport" class="badge">CLI</span></div>
+      <div id="kpiWorkers" class="kpi-val">0 / 2 活跃</div>
+      <div id="kpiWorkersSub" class="kpi-sub">等待启动</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><span>防 100 轮保护 (单会话最高轮次)</span><span id="kpiTurnCap" class="badge">上限 25</span></div>
+      <div id="kpiMaxTurns" class="kpi-val">0 / 25</div>
+      <div id="kpiTurnBar" class="bar"><span style="width:0%"></span></div>
+      <div id="kpiTurnSub" class="kpi-sub">每次完成子任务自动换全新 UUID</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><span>累计轮次与 Token</span><span id="kpiChangedCount" class="badge">0 文件</span></div>
+      <div id="kpiRounds" class="kpi-val">第 0 轮</div>
+      <div id="kpiUsage" class="kpi-sub">输入 0 · 缓存 0 · 输出 0</div>
+    </div>
+  </section>
+
+  <div class="main-grid">
+    <div style="display:flex; flex-direction:column; gap:14px;">
+      <section id="lanesPanel" class="panel">
+        <div class="panel-head">
+          <span class="panel-title">多功能并发泳道 (各自独立开新会话、独立自检、互不等待)</span>
+          <span id="lanesBadge" class="badge">0 启用</span>
+        </div>
+        <div class="panel-body">
+          <div id="lanesGrid" class="roles-grid"></div>
+          <details id="lanesConfigBox" style="margin-top:12px; border-top:1px solid var(--border); padding-top:10px;">
+            <summary style="cursor:pointer; color:var(--cyan); font-size:12.5px; font-weight:600;">配置 / 增删功能泳道（改目标、改目录、开关泳道）</summary>
+            <div id="lanesEditor" style="margin-top:10px; display:flex; flex-direction:column; gap:10px;"></div>
+            <div style="margin-top:10px; display:flex; gap:8px;">
+              <button id="btnAddLane" type="button">+ 新增泳道</button>
+              <button id="btnSaveLanes" class="primary" type="button">保存泳道配置</button>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="roundsPanel" class="panel">
+        <div class="panel-head">
+          <span class="panel-title">经典轮次会话卡片 (点击卡片查看轨迹)</span>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <label for="roundSelect" style="font-size:12px; color:var(--muted);">查看轮次:</label>
+            <select id="roundSelect" style="background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:7px; padding:4px 8px; font-family:var(--mono); font-size:12px;"></select>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="rolesGrid" class="roles-grid">
+            <div class="empty">暂无轮次记录。</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div class="tabs" id="leftTabs">
+            <button class="tab active" data-tab="trace" type="button">实时会话轨迹</button>
+            <button class="tab" data-tab="controller" type="button">调度器终端日志</button>
+            <button class="tab" data-tab="history" type="button">轮次与事件历史</button>
+          </div>
+          <span id="traceMeta" class="subtitle">未选择会话</span>
+        </div>
+        <div class="panel-body">
+          <div id="paneTrace" class="scroll-box">
+            <div class="empty">选择上方任意会话卡片以实时查看 tool_use / thinking / 输出流。</div>
+          </div>
+          <div id="paneController" class="scroll-box" style="display:none; white-space:pre-wrap;"></div>
+          <div id="paneHistory" class="scroll-box" style="display:none;"></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div class="tabs" id="docTabs">
+          <button class="tab active" data-doc="handoff" type="button">交接文档</button>
+          <button class="tab" data-doc="progress" type="button">进展报告</button>
+          <button class="tab" data-doc="plan" type="button">任务计划</button>
+          <button class="tab" data-doc="role" type="button">选中角色交接</button>
+        </div>
+        <span id="docPathLabel" class="subtitle">docs/AUTOPILOT_HANDOFF.md</span>
+      </div>
+      <div id="docView" class="doc-view"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+const DASHBOARD_TOKEN = "__DASHBOARD_TOKEN__";
+const state = {
+  overview: null,
+  trace: null,
+  selectedRound: "",
+  selectedRole: "",
+  selectedLane: "",
+  traceMode: "lane",
+  leftTab: "trace",
+  docTab: "handoff",
+  polling: true,
+  inFlight: false,
+  timer: null,
+  configInitialized: false,
+  modelOptionsKey: "",
+  lanesEditorInitialized: false,
+  lanesDraft: [],
+};
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
+
+function renderMarkdown(md) {
+  const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+  let html = "";
+  let inCode = false;
+  let inList = false;
+  const inline = txt => esc(txt)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  const closeList = () => { if (inList) { html += "</ul>"; inList = false; } };
+
+  for (const raw of lines) {
+    if (raw.startsWith("```")) {
+      closeList();
+      if (!inCode) { html += "<pre><code>"; inCode = true; }
+      else { html += "</code></pre>"; inCode = false; }
+      continue;
+    }
+    if (inCode) { html += esc(raw) + "\n"; continue; }
+    if (!raw.trim()) { closeList(); continue; }
+    if (raw.startsWith("### ")) { closeList(); html += `<h3>${inline(raw.slice(4))}</h3>`; continue; }
+    if (raw.startsWith("## ")) { closeList(); html += `<h2>${inline(raw.slice(3))}</h2>`; continue; }
+    if (raw.startsWith("# ")) { closeList(); html += `<h1>${inline(raw.slice(2))}</h1>`; continue; }
+    if (raw.startsWith("> ")) { closeList(); html += `<blockquote>${inline(raw.slice(2))}</blockquote>`; continue; }
+    const m = raw.match(/^[-*]\s+(.*)$/);
+    if (m) {
+      if (!inList) { html += "<ul>"; inList = true; }
+      let body = m[1];
+      if (body.startsWith("[x] ") || body.startsWith("[X] ")) body = "✅ " + body.slice(4);
+      else if (body.startsWith("[ ] ")) body = "⬜ " + body.slice(4);
+      html += `<li>${inline(body)}</li>`;
+      continue;
+    }
+    closeList();
+    html += `<p>${inline(raw)}</p>`;
+  }
+  closeList();
+  if (inCode) html += "</code></pre>";
+  return html || '<div class="empty">文档内容为空</div>';
+}
+
+function showToast(msg, ok = true) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.className = "toast show " + (ok ? "ok" : "err");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => { el.className = "toast"; }, 5500);
+}
+
+function fmtNum(n) {
+  return Number(n || 0).toLocaleString("en-US");
+}
+
+function badgeClass(status) {
+  if (status === "running" || status === "working") return "running";
+  if (["done", "continue", "applied", "engineering_complete", "ready"].includes(status)) return "done";
+  if (["error", "blocked", "rejected", "auth", "conflict", "scope_conflict", "proxy_offline"].includes(status)) return "error";
+  return "";
+}
+
+async function fetchTrace() {
+  try {
+    if (state.traceMode === "lane" && state.selectedLane) {
+      const q = new URLSearchParams({ lane: state.selectedLane, limit: "120" });
+      const res = await fetch("/api/lane-trace?" + q.toString(), { cache: "no-store" });
+      if (!res.ok) return;
+      state.trace = await res.json();
+      renderTracePane();
+      if (state.docTab === "role") renderDocsPane();
+      return;
+    }
+    if (!state.selectedRound || !state.selectedRole) return;
+    const q = new URLSearchParams({ round: state.selectedRound, role: state.selectedRole, limit: "120" });
+    const res = await fetch("/api/trace?" + q.toString(), { cache: "no-store" });
+    if (!res.ok) return;
+    state.trace = await res.json();
+    renderTracePane();
+    if (state.docTab === "role") renderDocsPane();
+  } catch (_) {}
+}
+
+function renderOverview() {
+  const ov = state.overview;
+  if (!ov) return;
+  const { env, runner, autopilot, rounds, active_round } = ov;
+
+  document.getElementById("rootPath").textContent = ov.root;
+
+  const pillProxy = document.getElementById("pillProxy");
+  pillProxy.textContent = env.base_url ? `Magpie: ${env.base_url} (${env.proxy_online ? "在线" : "离线"})` : "Magpie: 未配置";
+  pillProxy.className = "pill " + (env.proxy_online ? "ok" : "bad");
+
+  // Populate Magpie model dropdown without overwriting user's active selection
+  const modelSel = document.getElementById("inModelSelect");
+  const modelCustom = document.getElementById("inModelCustom");
+  const optsList = env.model_options || [];
+  const optKey = JSON.stringify(optsList);
+  if (optKey !== state.modelOptionsKey) {
+    const prev = modelSel.value;
+    let html = optsList.map(o => `<option value="${esc(o.model)}">${esc(o.label)} (${esc(o.model)})</option>`).join("");
+    html += '<option value="__custom__">自定义模型 ID...</option>';
+    modelSel.innerHTML = html;
+    state.modelOptionsKey = optKey;
+    if (prev) modelSel.value = prev;
+  }
+  if (!state.configInitialized) {
+    const saved = ov.saved_config || {};
+    if (saved.mode) document.getElementById("inMode").value = String(saved.mode);
+    if (saved.workers) document.getElementById("inWorkers").value = String(saved.workers);
+    if (saved.max_turns) document.getElementById("inMaxTurns").value = String(saved.max_turns);
+    if (saved.max_cycles != null) document.getElementById("inMaxCycles").value = String(saved.max_cycles);
+    document.getElementById("inEffort").value = saved.effort || env.recommended_effort || "max";
+    const preferred = saved.model || env.recommended_model || "";
+    if (preferred) {
+      if (optsList.some(o => o.model === preferred)) {
+        modelSel.value = preferred;
+        modelCustom.style.display = "none";
+      } else {
+        modelSel.value = "__custom__";
+        modelCustom.value = preferred;
+        modelCustom.style.display = "inline-block";
+      }
+    }
+    state.configInitialized = true;
+  }
+
+  const lanesOv = ov.lanes_overview || { lanes: [], run_state: {}, active_count: 0, enabled_count: 0, max_turns_seen: 0, total_applied_steps: 0, total_usage: {} };
+  const laneCards = lanesOv.lanes || [];
+  const uiMode = document.getElementById("inMode").value;
+  const lanesRunning = lanesOv.run_state?.status === "running" || lanesOv.active_count > 0;
+  const isLaneView = uiMode === "lanes" || lanesRunning;
+
+  const roles = active_round ? (active_round.roles || []) : [];
+  const activeLaneModel = laneCards.find(l => l.status === "running" && l.stream?.model)?.stream?.model;
+  const runningModel = activeLaneModel
+    || (roles.find(r => r.status === "running" && r.stream?.model)?.stream?.model)
+    || (roles.slice().reverse().find(r => r.stream?.model)?.stream?.model)
+    || env.recommended_model || env.model || "默认";
+  const activeEffort = (runner.managed_alive ? runner.config.effort : null) || (ov.saved_config || {}).effort || env.recommended_effort || "max";
+  document.getElementById("pillModel").textContent = "Model: " + runningModel + " · effort: " + activeEffort;
+  const pillCli = document.getElementById("pillCli");
+  pillCli.textContent = env.claude_found ? "Claude CLI: 就绪" : "Claude CLI: 未找到";
+  pillCli.className = "pill " + (env.claude_found ? "ok" : "bad");
+
+  document.getElementById("pillSync").textContent = "同步: " + (ov.server_time || "").slice(11, 19) + " UTC";
+  const dot = document.getElementById("syncDot");
+  dot.className = "pulse " + (runner.running ? "" : (runner.stop_requested ? "warn" : "idle"));
+
+  document.getElementById("btnStart").disabled = runner.running;
+  document.getElementById("btnDryRun").disabled = runner.running;
+  document.getElementById("btnKill").disabled = !runner.managed_alive;
+  document.getElementById("inWorkers").disabled = (uiMode === "lanes");
+
+  // Round select dropdown
+  const sel = document.getElementById("roundSelect");
+  const currentRoundName = active_round ? active_round.name : "";
+  if (!state.selectedRound && currentRoundName) state.selectedRound = currentRoundName;
+  const opts = rounds.map(r => `<option value="${esc(r.name)}" ${r.name === currentRoundName ? "selected" : ""}>${esc(r.name)} (${esc(r.phase)})</option>`).join("");
+  sel.innerHTML = opts || '<option value="">无历史轮次</option>';
+
+  const maxTurnCfg = runner.managed_alive ? runner.config.max_turns : (parseInt(document.getElementById("inMaxTurns").value, 10) || 30);
+
+  // KPIs
+  const phase = active_round ? active_round.phase : "";
+  if (isLaneView) {
+    document.getElementById("kpiStatus").textContent = (runner.running ? "多泳道并发中" : (lanesOv.run_state?.status || "ready")) + (runner.stop_requested ? " · 请求停止" : "");
+    document.getElementById("kpiRoundName").textContent = `${lanesOv.enabled_count} 条泳道`;
+    ["stPlanning", "stWorking", "stReviewing", "stApplied"].forEach((id, i) => {
+      document.getElementById(id).className = "stage" + (lanesRunning && i === 1 ? " active" : (lanesOv.total_applied_steps > 0 && i === 3 ? " done" : ""));
+    });
+    document.getElementById("kpiWorkers").textContent = `${lanesOv.active_count} / ${lanesOv.enabled_count} 泳道并行`;
+    document.getElementById("kpiTransport").textContent = "LANES";
+    document.getElementById("kpiWorkersSub").textContent = lanesRunning
+      ? "各功能泳道独立开新会话并行写码与自检，无需互相等待"
+      : "点击「启动 CLI 全自动」将同时启动全部启用泳道";
+    const maxTurnsSeen = lanesOv.max_turns_seen || 0;
+    document.getElementById("kpiTurnCap").textContent = `上限 ${maxTurnCfg} / 红线 100`;
+    document.getElementById("kpiMaxTurns").textContent = `${maxTurnsSeen} / ${maxTurnCfg} 轮`;
+    const pct = Math.min(100, Math.round((maxTurnsSeen / Math.max(1, maxTurnCfg)) * 100));
+    const bar = document.getElementById("kpiTurnBar");
+    bar.className = "bar" + (pct >= 80 ? " warn" : "");
+    bar.firstElementChild.style.width = pct + "%";
+    document.getElementById("kpiRounds").textContent = `写回 ${lanesOv.total_applied_steps} 步`;
+    const filesSum = laneCards.reduce((acc, x) => acc + (x.changed_files_total || 0), 0);
+    document.getElementById("kpiChangedCount").textContent = `${filesSum} 文件`;
+    const u = lanesOv.total_usage || { input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0 };
+    document.getElementById("kpiUsage").textContent = `输入 ${fmtNum(u.input_tokens)} · 缓存 ${fmtNum(u.cache_read_input_tokens)} · 输出 ${fmtNum(u.output_tokens)}`;
+  } else {
+    const apStatus = runner.running ? "运行中 (CLI)" : (autopilot.status || "ready");
+    document.getElementById("kpiStatus").textContent = apStatus + (runner.stop_requested ? " · 请求停止" : "");
+    document.getElementById("kpiRoundName").textContent = active_round ? active_round.name : "尚未启动";
+    const phaseOrder = { planning: 0, working: 1, reviewing: 2, applied: 3, complete: 3 };
+    const idx = phaseOrder[phase] ?? -1;
+    ["stPlanning", "stWorking", "stReviewing", "stApplied"].forEach((id, i) => {
+      const el = document.getElementById(id);
+      el.className = "stage" + (i < idx || phase === "applied" ? " done" : (i === idx ? " active" : ""));
+    });
+    const runningRoles = roles.filter(r => r.status === "running").length;
+    const workersCfg = runner.managed_alive ? runner.config.workers : (autopilot.effective_workers || 2);
+    document.getElementById("kpiWorkers").textContent = `${runningRoles} 活跃 / 配额 ${workersCfg} 路`;
+    document.getElementById("kpiTransport").textContent = (autopilot.transport || "cli").toUpperCase();
+    const stageHint = {
+      planning: `阶段 1/4：单路规划拆任务中（完成后将自动启动 ${workersCfg} 路并发 Worker）`,
+      working: `阶段 2/4：多路并发执行中（当前 ${runningRoles} 路同时运行）`,
+      reviewing: "阶段 3/4：独立集成审查与验证中",
+      applied: "阶段 4/4：已验证并写回主项目",
+    }[phase] || (autopilot.message || "空闲，可随时启动");
+    document.getElementById("kpiWorkersSub").textContent = runner.managed_alive
+      ? `${stageHint} · PID=${runner.pid}`
+      : (runner.running ? `${stageHint} · 外部终端运行中` : stageHint);
+    const maxTurnsSeen = active_round ? active_round.max_turns_seen : 0;
+    document.getElementById("kpiTurnCap").textContent = `上限 ${maxTurnCfg} / 红线 100`;
+    document.getElementById("kpiMaxTurns").textContent = `${maxTurnsSeen} / ${maxTurnCfg} 轮`;
+    const pct = Math.min(100, Math.round((maxTurnsSeen / Math.max(1, maxTurnCfg)) * 100));
+    const bar = document.getElementById("kpiTurnBar");
+    bar.className = "bar" + (pct >= 80 ? " warn" : "");
+    bar.firstElementChild.style.width = pct + "%";
+    document.getElementById("kpiRounds").textContent = `累计 ${autopilot.rounds || 0} 轮`;
+    document.getElementById("kpiChangedCount").textContent = `${active_round ? active_round.changed_count : 0} 文件`;
+    const u = active_round ? active_round.total_usage : { input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0 };
+    document.getElementById("kpiUsage").textContent = `输入 ${fmtNum(u.input_tokens)} · 缓存 ${fmtNum(u.cache_read_input_tokens)} · 输出 ${fmtNum(u.output_tokens)}`;
+  }
+
+  // Render Lanes Panel
+  document.getElementById("lanesBadge").textContent = `${lanesOv.active_count} 运行 / ${lanesOv.enabled_count} 启用`;
+  if (!state.selectedLane && laneCards.length) {
+    const runningLane = laneCards.find(l => l.status === "running") || laneCards.find(l => l.enabled) || laneCards[0];
+    state.selectedLane = runningLane.lane_id;
+  }
+  const lgrid = document.getElementById("lanesGrid");
+  lgrid.innerHTML = laneCards.map(l => {
+    const selCls = (state.traceMode === "lane" && l.lane_id === state.selectedLane) ? " selected" : "";
+    const turns = l.stream?.turns || 0;
+    const tools = l.stream?.tool_calls || 0;
+    const uuidShort = l.session_id ? l.session_id.slice(0, 13) + "…" : "待分配";
+    const scopesHtml = (l.scopes || []).map(s => `<span class="scope-tag">${esc(s)}</span>`).join("");
+    const latest = l.stream?.latest_tool || l.summary || "等待启动";
+    const elapsed = l.elapsed_sec != null ? ` · ${l.elapsed_sec}s` : "";
+    return `
+      <div class="role-card${selCls}" data-lane="${esc(l.lane_id)}" style="${l.enabled ? "" : "opacity:0.55;"}">
+        <div class="role-top">
+          <span class="role-name">${esc(l.name)}</span>
+          <span class="badge ${badgeClass(l.status)}">${esc(l.status)}${elapsed}</span>
+        </div>
+        <div class="meta-row">ID: ${esc(l.lane_id)} | 步数: ${l.step} (已写回 ${l.applied_steps}) | 轮次: ${turns}/${maxTurnCfg} | 工具: ${tools}</div>
+        <div class="meta-row">UUID: ${esc(uuidShort)}${l.stream?.model ? " | " + esc(l.stream.model) : ""}</div>
+        <div class="scopes">${scopesHtml}</div>
+        <div class="tool-line" title="${esc(latest)}">${esc(latest)}</div>
+      </div>
+    `;
+  }).join("") || '<div class="empty">暂无功能泳道配置。</div>';
+  lgrid.querySelectorAll(".role-card").forEach(card => {
+    card.addEventListener("click", () => {
+      state.traceMode = "lane";
+      state.selectedLane = card.getAttribute("data-lane");
+      renderOverview();
+      fetchTrace();
+    });
+  });
+
+  if (!state.lanesEditorInitialized && laneCards.length) {
+    state.lanesDraft = laneCards.map(l => ({
+      id: l.lane_id,
+      name: l.name,
+      enabled: !!l.enabled,
+      scopes: [...(l.scopes || [])],
+      goal: l.goal || "",
+      verify_hint: l.verify_hint || "",
+    }));
+    renderLanesEditor();
+    state.lanesEditorInitialized = true;
+  }
+
+  // Role cards (Rounds view)
+  const grid = document.getElementById("rolesGrid");
+  if (!roles.length) {
+    grid.innerHTML = '<div class="empty">当前轮次暂无会话记录。</div>';
+  } else {
+    if (!state.selectedRole || !roles.some(r => r.role_key === state.selectedRole)) {
+      const preferred = roles.find(r => r.status === "running") || roles[roles.length - 1];
+      state.selectedRole = preferred.role_key;
+    }
+    grid.innerHTML = roles.map(r => {
+      const selCls = (state.traceMode === "round" && r.role_key === state.selectedRole) ? " selected" : "";
+      const turns = r.stream?.turns || 0;
+      const tools = r.stream?.tool_calls || 0;
+      const uuidShort = r.session_id ? r.session_id.slice(0, 13) + "…" : "等待分配 UUID";
+      const scopesHtml = (r.scopes || []).slice(0, 4).map(s => `<span class="scope-tag">${esc(s)}</span>`).join("");
+      const latest = r.stream?.latest_tool || r.summary || "等待模型响应...";
+      const elapsed = r.elapsed_sec != null ? ` · ${r.elapsed_sec}s` : "";
+      const cardModel = r.stream?.model || "";
+      return `
+        <div class="role-card${selCls}" data-role="${esc(r.role_key)}">
+          <div class="role-top">
+            <span class="role-name">${esc(r.role)}</span>
+            <span class="badge ${badgeClass(r.status)}">${esc(r.status)}${elapsed}</span>
+          </div>
+          <div class="meta-row">UUID: ${esc(uuidShort)} | 轮次: ${turns}/${maxTurnCfg} | 工具: ${tools}</div>
+          ${cardModel ? `<div class="meta-row">模型: ${esc(cardModel)}</div>` : ""}
+          ${r.goal ? `<div class="meta-row" style="color:#cbd5e1;">目标: ${esc(r.goal.slice(0, 90))}</div>` : ""}
+          ${scopesHtml ? `<div class="scopes">${scopesHtml}</div>` : ""}
+          <div class="tool-line" title="${esc(latest)}">${esc(latest)}</div>
+        </div>
+      `;
+    }).join("");
+    grid.querySelectorAll(".role-card").forEach(card => {
+      card.addEventListener("click", () => {
+        state.traceMode = "round";
+        state.selectedRole = card.getAttribute("data-role");
+        renderOverview();
+        fetchTrace();
+      });
+    });
+  }
+
+  // Controller log
+  const ctrlBox = document.getElementById("paneController");
+  const atBottom = ctrlBox.scrollHeight - ctrlBox.scrollTop - ctrlBox.clientHeight < 40;
+  ctrlBox.textContent = (ov.controller_log || []).join("\n") || "暂无调度器终端日志（点击「启动 CLI 全自动」后实时写入）。";
+  if (atBottom) ctrlBox.scrollTop = ctrlBox.scrollHeight;
+
+  // History pane
+  const histBox = document.getElementById("paneHistory");
+  const rowsHtml = (rounds || []).map(r => `
+    <tr>
+      <td style="font-family:var(--mono);">${esc(r.name)}</td>
+      <td><span class="badge ${badgeClass(r.phase)}">${esc(r.phase)}</span></td>
+      <td>${r.changed_count}</td>
+      <td>${esc(r.journal_status || "-")}</td>
+      <td>${esc((r.summary || "").slice(0, 80))}</td>
+    </tr>
+  `).join("");
+  const evHtml = (ov.events || []).map(e => `
+    <div class="trace-item">
+      <div class="trace-head"><span class="trace-kind-result">${esc(e.event)} · ${esc(e.stage || e.round || "")}</span><span class="subtitle">${esc((e.at || "").slice(0, 19))}</span></div>
+      <div class="trace-detail">${esc(e.summary || (e.files ? e.files.join(", ") : ""))}</div>
+    </div>
+  `).join("");
+  histBox.innerHTML = `
+    <table><thead><tr><th>轮次</th><th>阶段</th><th>改动文件</th><th>写回事务</th><th>摘要</th></tr></thead>
+    <tbody>${rowsHtml || '<tr><td colspan="5" class="empty">无记录</td></tr>'}</tbody></table>
+    <div style="margin-top:12px; font-weight:700; color:var(--muted);">最近事件 (events.jsonl)</div>
+    ${evHtml || '<div class="empty">暂无事件</div>'}
+  `;
+
+  if (state.docTab !== "role") renderDocsPane();
+}
+
+function renderTracePane() {
+  const pane = document.getElementById("paneTrace");
+  const meta = document.getElementById("traceMeta");
+  const tr = state.trace;
+  if (!tr) {
+    meta.textContent = "未选择会话";
+    return;
+  }
+  const labelPrefix = tr.lane_id ? `泳道 ${tr.lane_id} (${tr.step_folder || "未启动"})` : `${tr.round} / ${tr.role_key}`;
+  meta.textContent = `${labelPrefix} · 轮次 ${tr.summary.turns} · 工具 ${tr.summary.tool_calls} · 思考 ${tr.summary.thinking_tokens} tok`;
+  const items = tr.events || [];
+  const atBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 50;
+  let html = items.map(ev => `
+    <div class="trace-item">
+      <div class="trace-head">
+        <span class="trace-kind-${esc(ev.kind)}">#${ev.seq} ${esc(ev.title)}</span>
+        <span class="subtitle">${esc((ev.timestamp || "").slice(11, 19))}</span>
+      </div>
+      <div class="trace-detail">${esc(ev.detail)}</div>
+    </div>
+  `).join("");
+  if (tr.stderr) {
+    html += `<div class="trace-item"><div class="trace-head"><span class="trace-kind-result">STDERR 输出</span></div><div class="trace-detail" style="color:var(--rose);">${esc(tr.stderr)}</div></div>`;
+  }
+  pane.innerHTML = html || '<div class="empty">当前会话尚无活动轨迹输出。</div>';
+  if (atBottom) pane.scrollTop = pane.scrollHeight;
+}
+
+function renderDocsPane() {
+  const view = document.getElementById("docView");
+  const lbl = document.getElementById("docPathLabel");
+  const ov = state.overview;
+  if (!ov) return;
+  if (state.docTab === "role") {
+    const tr = state.trace;
+    lbl.textContent = tr ? (tr.lane_id ? `泳道 ${tr.lane_id} 局部交接` : `${tr.round} / ${tr.role_key} 局部交接`) : "选中角色/泳道交接";
+    if (!tr || !Object.keys(tr.docs || {}).length) {
+      view.innerHTML = '<div class="empty">该角色尚未写出局部交接文件（或请先点击左侧会话卡片）。</div>';
+      return;
+    }
+    const merged = Object.entries(tr.docs).map(([k, v]) => `# ${k}\n\n${v}`).join("\n\n---\n\n");
+    view.innerHTML = renderMarkdown(merged);
+    return;
+  }
+  const map = {
+    handoff: ["docs/AUTOPILOT_HANDOFF.md", ov.docs.handoff],
+    progress: ["docs/AUTOPILOT_PROGRESS.md", ov.docs.progress],
+    plan: ["docs/AUTOPILOT_PLAN.md", ov.docs.plan],
+  };
+  const [path, text] = map[state.docTab] || map.handoff;
+  lbl.textContent = path;
+  view.innerHTML = renderMarkdown(text);
+}
+
+async function refreshAll() {
+  if (state.inFlight) return;
+  state.inFlight = true;
+  try {
+    const q = state.selectedRound ? ("?" + new URLSearchParams({ round: state.selectedRound }).toString()) : "";
+    const res = await fetch("/api/overview" + q, { cache: "no-store" });
+    if (!res.ok) return;
+    state.overview = await res.json();
+    renderOverview();
+    await fetchTrace();
+  } catch (_) {
+  } finally {
+    state.inFlight = false;
+  }
+}
+
+async function postControl(endpoint, payload = {}) {
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Dashboard-Token": DASHBOARD_TOKEN,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    showToast(data.message || data.error || "操作完成", res.ok && data.ok !== false);
+    await refreshAll();
+  } catch (err) {
+    showToast("请求失败: " + err, false);
+  }
+}
+
+function getSelectedModel() {
+  const sel = document.getElementById("inModelSelect").value;
+  if (sel === "__custom__") return document.getElementById("inModelCustom").value.trim();
+  return sel.trim();
+}
+
+function renderLanesEditor() {
+  const host = document.getElementById("lanesEditor");
+  host.innerHTML = state.lanesDraft.map((l, i) => `
+    <div style="border:1px solid var(--border); border-radius:8px; padding:9px; background:var(--surface-2); display:grid; gap:6px;">
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <label style="display:flex; align-items:center; gap:5px; font-size:12px;"><input type="checkbox" data-i="${i}" data-f="enabled" ${l.enabled ? "checked" : ""}> 启用</label>
+        <input type="text" data-i="${i}" data-f="id" value="${esc(l.id)}" placeholder="泳道英文ID" style="width:130px; background:#0a0f1c; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 7px; font-family:var(--mono); font-size:12px;">
+        <input type="text" data-i="${i}" data-f="name" value="${esc(l.name)}" placeholder="显示名称" style="width:190px; background:#0a0f1c; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 7px; font-size:12px;">
+        <input type="text" data-i="${i}" data-f="scopes" value="${esc((l.scopes || []).join(", "))}" placeholder="允许目录(逗号分隔)" style="flex:1; min-width:160px; background:#0a0f1c; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:4px 7px; font-family:var(--mono); font-size:12px;">
+        <button type="button" data-del="${i}" class="danger" style="padding:3px 8px; font-size:11px;">删除</button>
+      </div>
+      <input type="text" data-i="${i}" data-f="goal" value="${esc(l.goal)}" placeholder="该泳道负责完善的模块目标" style="width:100%; background:#0a0f1c; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:5px 8px; font-size:12px;">
+    </div>
+  `).join("");
+  host.querySelectorAll("input[data-f]").forEach(el => {
+    el.addEventListener("input", () => {
+      const idx = parseInt(el.dataset.i, 10);
+      const f = el.dataset.f;
+      if (f === "enabled") state.lanesDraft[idx].enabled = el.checked;
+      else if (f === "scopes") state.lanesDraft[idx].scopes = el.value.split(",").map(s => s.trim()).filter(Boolean);
+      else state.lanesDraft[idx][f] = el.value;
+    });
+  });
+  host.querySelectorAll("button[data-del]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.lanesDraft.splice(parseInt(btn.dataset.del, 10), 1);
+      renderLanesEditor();
+    });
+  });
+}
+
+document.getElementById("btnAddLane").addEventListener("click", () => {
+  state.lanesDraft.push({ id: "lane-" + (state.lanesDraft.length + 1), name: "自定义功能泳道", enabled: true, scopes: ["research"], goal: "填写具体功能完善目标", verify_hint: "" });
+  renderLanesEditor();
+});
+
+document.getElementById("btnSaveLanes").addEventListener("click", () => {
+  postControl("/api/lanes/config", { lanes: state.lanesDraft }).then(() => { state.lanesEditorInitialized = false; refreshAll(); });
+});
+
+document.getElementById("inMode").addEventListener("change", () => {
+  state.traceMode = document.getElementById("inMode").value === "lanes" ? "lane" : "round";
+  renderOverview();
+  fetchTrace();
+});
+
+document.getElementById("inModelSelect").addEventListener("change", e => {
+  document.getElementById("inModelCustom").style.display = e.target.value === "__custom__" ? "inline-block" : "none";
+});
+
+document.getElementById("btnStart").addEventListener("click", () => {
+  postControl("/api/control/start", {
+    mode: document.getElementById("inMode").value || "lanes",
+    workers: parseInt(document.getElementById("inWorkers").value, 10) || 4,
+    max_turns: parseInt(document.getElementById("inMaxTurns").value, 10) || 30,
+    max_cycles: parseInt(document.getElementById("inMaxCycles").value, 10) || 0,
+    model: getSelectedModel(),
+    effort: document.getElementById("inEffort").value || "max",
+    dry_run: false,
+  });
+});
+
+document.getElementById("btnDryRun").addEventListener("click", () => {
+  postControl("/api/control/start", {
+    mode: document.getElementById("inMode").value || "lanes",
+    workers: parseInt(document.getElementById("inWorkers").value, 10) || 4,
+    max_turns: parseInt(document.getElementById("inMaxTurns").value, 10) || 30,
+    max_cycles: 1,
+    model: getSelectedModel(),
+    effort: document.getElementById("inEffort").value || "max",
+    dry_run: true,
+  });
+});
+
+document.getElementById("btnStop").addEventListener("click", () => postControl("/api/control/stop"));
+document.getElementById("btnKill").addEventListener("click", () => {
+  if (confirm("确认强制终止由工作台启动的自动推进进程树？未完成步骤会保留现场。")) {
+    postControl("/api/control/kill");
+  }
+});
+
+document.getElementById("roundSelect").addEventListener("change", e => {
+  state.selectedRound = e.target.value;
+  state.selectedRole = "";
+  refreshAll();
+});
+
+document.getElementById("leftTabs").querySelectorAll(".tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.leftTab = btn.dataset.tab;
+    document.getElementById("leftTabs").querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === btn));
+    document.getElementById("paneTrace").style.display = state.leftTab === "trace" ? "block" : "none";
+    document.getElementById("paneController").style.display = state.leftTab === "controller" ? "block" : "none";
+    document.getElementById("paneHistory").style.display = state.leftTab === "history" ? "block" : "none";
+  });
+});
+
+document.getElementById("docTabs").querySelectorAll(".tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.docTab = btn.dataset.doc;
+    document.getElementById("docTabs").querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === btn));
+    renderDocsPane();
+  });
+});
+
+document.getElementById("btnRefreshNow").addEventListener("click", refreshAll);
+document.getElementById("btnTogglePoll").addEventListener("click", e => {
+  state.polling = !state.polling;
+  e.target.textContent = state.polling ? "暂停刷新" : "恢复刷新";
+  if (state.polling) refreshAll();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && state.polling) refreshAll();
+});
+
+refreshAll();
+state.timer = setInterval(() => {
+  if (state.polling && !document.hidden) refreshAll();
+}, 1500);
+</script>
+</body>
+</html>
