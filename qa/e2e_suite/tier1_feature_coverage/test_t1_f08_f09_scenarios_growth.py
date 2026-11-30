@@ -362,6 +362,10 @@ def test_t1_f09_02_report_ui_renders_clickable_weak_point_link(
         checks = {c["name"]: c for c in res["checks"]}
         assert checks["clicked_targeted_practice"]["ok"] is True
     finally:
+        try:
+            client.login(handle, password)
+        except Exception:
+            pass
         cleanup_byok_slots(client)
 
 
@@ -424,6 +428,10 @@ def test_t1_f09_03_clicking_weak_point_link_starts_targeted_session(
         )
         assert target_detail.startswith("/scenario") or target_detail.startswith("/practice")
     finally:
+        try:
+            client.login(handle, password)
+        except Exception:
+            pass
         cleanup_byok_slots(client)
 
 

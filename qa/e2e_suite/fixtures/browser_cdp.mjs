@@ -454,7 +454,7 @@ async function runScenario(opts, { cdp, browserCdp, downloadDir, shotsDir, answe
     const submitHit = await tabUntil(cdp, '提交封存并评分', { maxTabs: 20 })
     check('tab_submit', Boolean(submitHit))
     await key(cdp, 'Enter')
-    const ready = await waitFor(cdp, `document.body.innerText.includes('报告已就绪')`, { timeout: 180000, interval: 1000 })
+    const ready = await waitFor(cdp, `document.body.innerText.includes('查看诊断报告') && (document.body.innerText.includes('报告就绪') || document.body.innerText.includes('报告已就绪'))`, { timeout: 180000, interval: 1000 })
     check('report_ready', Boolean(ready))
     const reportHit = await tabUntil(cdp, '查看诊断报告')
     check('tab_view_report', Boolean(reportHit))
@@ -532,7 +532,7 @@ async function runScenario(opts, { cdp, browserCdp, downloadDir, shotsDir, answe
     }
 
     await evaluate(cdp, `(${clickByTextSource.toString()})('提交封存并评分')`)
-    const ready = await waitFor(cdp, `document.body.innerText.includes('报告已就绪')`, { timeout: 180000, interval: 1000 })
+    const ready = await waitFor(cdp, `document.body.innerText.includes('查看诊断报告') && (document.body.innerText.includes('报告就绪') || document.body.innerText.includes('报告已就绪'))`, { timeout: 180000, interval: 1000 })
     check('async_scoring_ready', Boolean(ready))
     await evaluate(cdp, `(${clickByTextSource.toString()})('查看诊断报告')`)
     await waitFor(cdp, `location.pathname.startsWith('/report') && [...document.querySelectorAll('button')].some(b => b.textContent.includes('下载脱敏报告') && !b.disabled)`, { timeout })
@@ -550,6 +550,11 @@ async function runScenario(opts, { cdp, browserCdp, downloadDir, shotsDir, answe
 
   if (opts.scenario === 'weak_point_drilldown') {
     await goto(cdp, appUrl, { timeout })
+    await waitFor(
+      cdp,
+      `location.pathname.startsWith('/report') && document.body.innerText.includes('维度明细') && !document.body.innerText.includes('正在匹配专项训练') && [...document.querySelectorAll('a, button')].some(el => /专项|复练|去练习/.test(el.textContent || '') && !el.disabled && el.offsetParent !== null)`,
+      { timeout },
+    )
     const clicked = await evaluate(cdp, `(() => {
       const candidates = [...document.querySelectorAll('a, button')]
       const target = candidates.find(el => /专项|复练|去练习/.test(el.textContent || '') && !el.disabled && el.offsetParent !== null)
@@ -660,9 +665,12 @@ async function main() {
     browserCdp = await Cdp.connect(versionJson.webSocketDebuggerUrl)
     cdp = await Cdp.connectPage(cdpPort)
 
+    const tauriStub = opts.scenario === 'fallback_notice_check'
+      ? 'window.__TAURI_INTERNAL__ = window.__TAURI_INTERNAL__ || {};'
+      : ''
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
       source: `
-        window.__TAURI_INTERNAL__ = window.__TAURI_INTERNAL__ || {};
+        ${tauriStub}
         try { localStorage.setItem('career-sim.desktop.settings', JSON.stringify({ version: 2, theme: 'system', mode: 'live', apiBaseUrl: '' })); } catch {}
         window.__qaMediaCalls = 0;
         try {
@@ -736,13 +744,17 @@ async function main() {
     }, null, 2))
     process.exitCode = 1
   } finally {
-    cdp?.close()
-    browserCdp?.close()
     if (chrome.exitCode === null && chrome.signalCode === null) {
       const exited = once(chrome, 'exit').then(() => true).catch(() => false)
-      chrome.kill()
-      await Promise.race([exited, sleep(4000)])
+      await browserCdp?.send('Browser.close').catch(() => {})
+      const closed = await Promise.race([exited, sleep(3000)])
+      if (!closed && chrome.exitCode === null && chrome.signalCode === null) {
+        chrome.kill()
+        await Promise.race([exited, sleep(4000)])
+      }
     }
+    cdp?.close()
+    browserCdp?.close()
     if (createdUserDataDir) {
       try { rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch {}
     }

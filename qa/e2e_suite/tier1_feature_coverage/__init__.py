@@ -299,6 +299,7 @@ class Cdp {{
     this.ws = ws;
     this.id = 0;
     this.pending = new Map();
+    this.disconnected = false;
     ws.addEventListener('message', (e) => {{
       const msg = JSON.parse(e.data);
       if (msg.id && this.pending.has(msg.id)) {{
@@ -308,6 +309,8 @@ class Cdp {{
         else resolve(msg.result);
       }}
     }});
+    ws.addEventListener('close', () => this.disconnect());
+    ws.addEventListener('error', () => this.disconnect());
   }}
   static async connect(wsUrl) {{
     const ws = new WebSocket(wsUrl);
@@ -315,13 +318,22 @@ class Cdp {{
     return new Cdp(ws);
   }}
   send(method, params = {{}}) {{
+    if (this.disconnected) return Promise.reject(new Error(`CDP disconnected: ${{method}}`));
     const id = ++this.id;
     return new Promise((resolve, reject) => {{
       this.pending.set(id, {{ resolve, reject }});
       this.ws.send(JSON.stringify({{ id, method, params }}));
     }});
   }}
-  close() {{ try {{ this.ws.close(); }} catch {{}} }}
+  disconnect() {{
+    if (this.disconnected) return;
+    this.disconnected = true;
+    for (const {{ reject }} of this.pending.values()) {{
+      reject(new Error('CDP disconnected'));
+    }}
+    this.pending.clear();
+  }}
+  close() {{ this.disconnect(); try {{ this.ws.close(); }} catch {{}} }}
 }}
 
 (async () => {{
@@ -333,6 +345,7 @@ class Cdp {{
     '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--no-sandbox', 'about:blank'
   ], {{ stdio: 'ignore' }});
   let cdp;
+  let browserCdp;
   try {{
     let ver;
     for (let i = 0; i < 40; i++) {{
@@ -343,18 +356,21 @@ class Cdp {{
       await new Promise(r => setTimeout(r, 200));
     }}
     if (!ver) throw new Error('Chrome CDP unavailable');
+    browserCdp = await Cdp.connect(ver.webSocketDebuggerUrl);
     let targets = await (await fetch(`http://127.0.0.1:${{port}}/json/list`)).json();
     let page = targets.find(t => t.type === 'page') || targets[0];
     cdp = await Cdp.connect(page.webSocketDebuggerUrl);
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
+    await cdp.send('Network.enable');
     const rt = {runtime_json};
+    const tauriStub = rt ? 'window.__TAURI_INTERNAL__ = window.__TAURI_INTERNAL__ || {{}};' : '';
     const rtSnippet = rt
       ? `window.__CAREER_SIM_RUNTIME__ = ${{JSON.stringify(rt)}}; window.dispatchEvent(new CustomEvent('career-sim:runtime', {{ detail: ${{JSON.stringify(rt)}} }}));`
       : '';
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', {{
       source: `
-        window.__TAURI_INTERNAL__ = window.__TAURI_INTERNAL__ || {{}};
+        ${{tauriStub}}
         try {{ localStorage.setItem('career-sim.desktop.settings', JSON.stringify({{ version: 2, theme: 'system', mode: 'live', apiBaseUrl: '' }})); }} catch {{}}
         ${{rtSnippet}}
       `
@@ -389,13 +405,29 @@ class Cdp {{
       }})()`
     }});
     await waitExpr(`!location.pathname.startsWith('/login')`, 15000);
+    const cookieDeadline = Date.now() + 5000;
+    while (Date.now() < cookieDeadline) {{
+      const res = await cdp.send('Network.getCookies').catch(() => null);
+      const cookies = res?.cookies || [];
+      if (cookies.some(c => c.name === 'csrf_token' || c.name === 'session' || c.name === 'career_sim_session')) break;
+      await sleep(150);
+    }}
+    await sleep(300);
+    const exited = once(chrome, 'exit').then(() => true).catch(() => false);
+    await browserCdp.send('Browser.close').catch(() => {{}});
+    await Promise.race([exited, sleep(5000)]);
   }} finally {{
-    if (cdp) cdp.close();
     if (chrome.exitCode === null && chrome.signalCode === null) {{
       const exited = once(chrome, 'exit').then(() => true).catch(() => false);
-      chrome.kill();
-      await Promise.race([exited, sleep(4000)]);
+      if (browserCdp) await browserCdp.send('Browser.close').catch(() => {{}});
+      const closed = await Promise.race([exited, sleep(3000)]);
+      if (!closed && chrome.exitCode === null && chrome.signalCode === null) {{
+        chrome.kill();
+        await Promise.race([exited, sleep(4000)]);
+      }}
     }}
+    if (cdp) cdp.close();
+    if (browserCdp) browserCdp.close();
   }}
 }})().catch((err) => {{ console.error(err); process.exit(1); }});
 """
