@@ -1,0 +1,235 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p06-medium-01",
+  "kind": "medium",
+  "title": "中等：能两边安抚但缺少明确待决责任人与时间（D6.2 缺失）",
+  "purpose": "4 轮完整，D6.2 缺失导致 D6 not_observed、quality=partial。",
+  "scenarioStableKey": "p06",
+  "releaseId": "98f5bebd-a812-598e-9461-b7fa588ff910",
+  "snapshot": {
+    "sessionId": "bb07f7d9-28c5-5c90-b1af-3d33d9871124",
+    "snapshotId": "345de4cb-79e7-5e95-a707-ad20d5438155",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "shared_goal",
+        "question": {
+          "probeKey": "probe.xteam.goal",
+          "text": "两拨人都快吵翻了，你先给一句协调结论，怎么帮他们跳出立场之争，看到双方共同保的目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先别吵了，大家目标都是周五顺利上线不出事故，单靠口头习惯不行，得统一到一个能保障质量的验收门禁上。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先别吵了，大家目标都是周五顺利上线不出事故，单靠口头习惯不行，得统一到一个能保障质量的验收门禁上。",
+              "startCp": 0,
+              "endCp": 49
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "fact_align",
+        "question": {
+          "probeKey": "probe.xteam.facts",
+          "text": "其实研发是按接口跑通算交付，测试则要求全链路压测达标才能放行，两边都卡在周五节点。你不站队的情况下，先核对哪些既定发布门禁和实测数据？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "既然还没跑全链路压测，那接口可用不能直接当全部达标，得按发版门禁记录来看。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "既然还没跑全链路压测，那接口可用不能直接当全部达标，得按发版门禁记录来看。",
+              "startCp": 0,
+              "endCp": 37
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "mediation_plan",
+        "question": {
+          "probeKey": "probe.xteam.compare",
+          "text": "眼下周五就在眼前，请对比「全链路压测完再放全量」与「核心链路压测过先灰度、非核心延后补压测」两方案的利弊与落地步骤。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "要么延期全测完，要么核心先压测通过小流量上，非核心后补；两边各退一步签个分级放行一致。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "要么延期全测完，要么核心先压测通过小流量上，非核心后补；两边各退一步签个分级放行一致。",
+              "startCp": 0,
+              "endCp": 43
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "escalate_rule",
+        "question": {
+          "probeKey": "probe.xteam.escalate",
+          "text": "最后定死规矩：万一到周四晚上待决项还没对齐或压测不达标，满足什么条件就必须升级到我和总监拍板，责任人何时反馈？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "如果周四还没弄好大家及时在群里喊一声，找领导看看怎么弄吧。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "如果周四还没弄好大家及时在群里喊一声，找领导看看怎么弄吧。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": 50.0,
+      "D4": 50.0,
+      "D5": 50.0,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 6,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.5,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "大家目标都是周五顺利上线不出事故"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "周五顺利上线不出事故"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "单靠口头习惯不行，得统一到一个能保障质量的验收门禁上。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "既然还没跑全链路压测，那接口可用不能直接当全部达标"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "要么延期全测完，要么核心先压测通过小流量上，非核心后补；"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "两边各退一步签个分级放行一致。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "第 4 轮缺少待决清单的具体责任人及截止时间，D6.2 判 no_valid_evidence。"
+  }
+}

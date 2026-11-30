@@ -4,7 +4,7 @@
  * 因此「刷新恢复当前阶段」与真实后端一样以服务端状态为准。
  */
 import { MockHttpError, handleMockRequest, type MockRequest } from "./handlers";
-import { completeTurn, finishScore, getState, saveState, speedFactor } from "./db";
+import { completeAsrTurn, completeTurn, finishScore, getState, saveState, speedFactor } from "./db";
 
 export class MockResponse {
   readonly ok: boolean;
@@ -44,7 +44,10 @@ export function armScheduler(): void {
   const state = getState();
   for (const session of Object.values(state.sessions)) {
     for (const turn of session.turns) {
-      if (turn.completeAt !== null && turn.state !== "COMPLETE") {
+      if (turn.state === "ASR_PENDING" && turn.asrReadyAt !== null && turn.asrReadyAt !== undefined) {
+        schedule(`asr:${turn.turnId}`, turn.asrReadyAt - Date.now(), () => completeAsrTurn(session.sessionId, turn.turnId));
+      }
+      if (turn.completeAt !== null && turn.state === "ROLE_PENDING") {
         schedule(`turn:${turn.turnId}`, turn.completeAt - Date.now(), () => completeTurn(session.sessionId, turn.turnId));
       }
     }

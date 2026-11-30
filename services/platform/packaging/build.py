@@ -39,15 +39,20 @@ hiddenimports 以**实跑**为准：先按 PyInstaller 的报错补，再跑
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGING = ROOT / "packaging"
 SRC = ROOT / "src"
 CONTRACTS = ROOT.parents[1] / "contracts"
+CONTENT = ROOT.parents[1] / "content"
 DIST = PACKAGING / "dist"
 WORK = PACKAGING / "build"
 SPEC = PACKAGING / "career-sim.spec"
@@ -66,6 +71,7 @@ DATAS = [
     (ROOT / "migrations", "migrations"),
     (ROOT / "migrations" / "script.py.mako", "migrations"),
     (CONTRACTS, "contracts"),
+    (CONTENT / "catalog.json", "content"),
 ]
 
 #: 隐藏导入清单同样在 .spec 的 HIDDEN_IMPORTS；这里留一份供自检。
@@ -100,18 +106,160 @@ def _check_deps() -> None:
         ) from exc
 
 
+def _published_pack_dirs() -> tuple[dict, list[str]]:
+    catalog_path = CONTENT / "catalog.json"
+    if not catalog_path.is_file():
+        raise SystemExit(f"找不到内容发布目录：{catalog_path}")
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    packs = catalog.get("packs") or []
+    if len(packs) != 18:
+        raise SystemExit(f"content/catalog.json 应含 18 个发布包，实际 {len(packs)}")
+    pack_dirs = sorted({Path(str(pack["path"])).parts[0] for pack in packs})
+    return catalog, pack_dirs
+
+
 def _check_datas() -> None:
     missing = [str(source) for source, _ in DATAS if not source.exists()]
+    catalog, _ = _published_pack_dirs()
+    for pack in catalog["packs"]:
+        pack_file = CONTENT / str(pack["path"])
+        if not pack_file.is_file():
+            missing.append(str(pack_file))
     if missing:
         raise SystemExit(f"数据源不存在：{missing}")
+
+
+def _ignore_python_cache(_directory: str, names: list[str]) -> set[str]:
+    return {name for name in names if name == "__pycache__" or name.endswith((".pyc", ".pyo"))}
+
+
+def _sync_runtime_assets(target_root: Path) -> None:
+    """将 alembic/migrations/contracts/content 同步到 dist/career-sim/ 顶层目录。"""
+    shutil.copy2(ROOT / "alembic.ini", target_root / "alembic.ini")
+    for name, src_dir in (("migrations", ROOT / "migrations"), ("contracts", CONTRACTS)):
+        dst_dir = target_root / name
+        if dst_dir.exists():
+            shutil.rmtree(dst_dir)
+        shutil.copytree(src_dir, dst_dir, ignore=_ignore_python_cache)
+
+    _, pack_dirs = _published_pack_dirs()
+    dst_content = target_root / "content"
+    if dst_content.exists():
+        shutil.rmtree(dst_content)
+    dst_content.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(CONTENT / "catalog.json", dst_content / "catalog.json")
+    for pack_dir in pack_dirs:
+        shutil.copytree(
+            CONTENT / pack_dir,
+            dst_content / pack_dir,
+            ignore=_ignore_python_cache,
+        )
+
+    # 清理 PyInstaller _internal 下可能混入的 __pycache__/*.pyc
+    internal_dir = target_root / "_internal"
+    if internal_dir.is_dir():
+        for name in ("migrations", "contracts", "content"):
+            sub = internal_dir / name
+            if sub.is_dir():
+                for pyc_dir in sub.rglob("__pycache__"):
+                    shutil.rmtree(pyc_dir, ignore_errors=True)
+                for pyc_file in sub.rglob("*.pyc"):
+                    pyc_file.unlink(missing_ok=True)
+
+
+def _latest_source_mtime() -> tuple[float, Path]:
+    _, pack_dirs = _published_pack_dirs()
+    watch_paths: list[Path] = [
+        ROOT / "alembic.ini",
+        ROOT / "pyproject.toml",
+        PACKAGING / "build.py",
+        PACKAGING / "career-sim.spec",
+        CONTENT / "catalog.json",
+    ]
+    watch_dirs: list[Path] = [
+        SRC,
+        ROOT / "migrations",
+        CONTRACTS,
+        *[CONTENT / pack_dir for pack_dir in pack_dirs],
+    ]
+    newest_mtime = 0.0
+    newest_path = PACKAGING / "build.py"
+    for item in watch_paths:
+        if item.is_file():
+            mtime = item.stat().st_mtime
+            if mtime > newest_mtime:
+                newest_mtime = mtime
+                newest_path = item
+    for root_dir in watch_dirs:
+        if not root_dir.is_dir():
+            continue
+        for item in root_dir.rglob("*"):
+            if not item.is_file():
+                continue
+            parts = set(item.parts)
+            if "__pycache__" in parts or any(p.endswith(".egg-info") for p in parts):
+                continue
+            if item.suffix in {".pyc", ".pyo"}:
+                continue
+            mtime = item.stat().st_mtime
+            if mtime > newest_mtime:
+                newest_mtime = mtime
+                newest_path = item
+    return newest_mtime, newest_path
+
+
+def check_freshness(dist_dir: Path = DIST / ENTRY_NAME) -> tuple[bool, list[str]]:
+    issues: list[str] = []
+    exe = dist_dir / f"{ENTRY_NAME}.exe"
+    if not exe.is_file():
+        issues.append(f"stale: missing frozen executable {exe}")
+    for rel in (
+        "alembic.ini",
+        "contracts/enums.json",
+        "content/catalog.json",
+        "postgres/bin/initdb.exe",
+    ):
+        if not (dist_dir / rel).is_file():
+            issues.append(f"stale: missing bundled file {dist_dir / rel}")
+
+    catalog, _ = _published_pack_dirs()
+    for pack in catalog["packs"]:
+        rel = str(pack["path"])
+        if not (dist_dir / "content" / rel).is_file():
+            issues.append(f"stale: missing bundled scenario pack content/{rel}")
+
+    src_migs = sorted(p.name for p in (ROOT / "migrations" / "versions").glob("*.py"))
+    dst_mig_dir = dist_dir / "migrations" / "versions"
+    dst_migs = sorted(p.name for p in dst_mig_dir.glob("*.py")) if dst_mig_dir.is_dir() else []
+    if src_migs != dst_migs:
+        issues.append(f"stale: migrations mismatch src={src_migs} dist={dst_migs}")
+
+    if exe.is_file():
+        newest_mtime, newest_path = _latest_source_mtime()
+        exe_mtime = exe.stat().st_mtime
+        if newest_mtime > exe_mtime:
+            issues.append(
+                f"stale: source {newest_path} (mtime={newest_mtime:.3f}) is newer than {exe} (mtime={exe_mtime:.3f})"
+            )
+    return not issues, issues
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="冻结 career-sim 桌面随附可执行")
     parser.add_argument("--onefile", action="store_true", help="打成一个 exe（默认 onedir）")
     parser.add_argument("--no-postgres", action="store_true", help="不在产物里带 PostgreSQL 二进制")
-    parser.add_argument("--clean", action="store_true", help="先清 dist/build")
+    parser.add_argument("--clean", action="store_true", help="先清 dist/career-sim 与 build")
+    parser.add_argument("--check-freshness", action="store_true", help="校验 dist/career-sim 是否最新（否则输出 stale 并退出 1）")
     args = parser.parse_args()
+
+    if args.check_freshness:
+        fresh, issues = check_freshness()
+        if fresh:
+            print(f"fresh: {DIST / ENTRY_NAME} is up-to-date")
+            return 0
+        for issue in issues:
+            print(issue, file=sys.stderr)
+        return 1
 
     _check_deps()
     _check_datas()
@@ -121,58 +269,109 @@ def main() -> int:
     print(f"Python {sys.version.split()[0]} ({sys.platform})")
 
     if args.clean:
-        for path in (DIST, WORK):
-            shutil.rmtree(path, ignore_errors=True)
+        for path in (DIST / ENTRY_NAME, DIST / f"{ENTRY_NAME}.exe", WORK):
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+            elif path.is_file():
+                path.unlink(missing_ok=True)
 
     DIST.mkdir(parents=True, exist_ok=True)
     WORK.mkdir(parents=True, exist_ok=True)
 
-    # 只传「运行期」选项；datas / hiddenimports / excludes / console=False 都在 .spec 里
-    # （makespec 选项与 .spec 同传会被 PyInstaller 拒绝）。
-    command = [
-        sys.executable,
-        "-m",
-        "PyInstaller",
-        "--noconfirm",
-        "--clean",
-        "--distpath",
-        str(DIST),
-        "--workpath",
-        str(WORK),
-    ]
-    if args.onefile:
-        command.append("--onefile")
+    with tempfile.TemporaryDirectory(prefix="cs-pkg-") as stage_tmp:
+        stage_root = Path(stage_tmp)
+        stage_dist = stage_root / "dist"
+        stage_work = stage_root / "work" if args.clean else WORK
+        stage_dist.mkdir(parents=True, exist_ok=True)
+        stage_work.mkdir(parents=True, exist_ok=True)
 
-    command.append(SPEC)
+        # 只传「运行期」选项；datas / hiddenimports / excludes / console=False 都在 .spec 里
+        # （makespec 选项与 .spec 同传会被 PyInstaller 拒绝）。
+        command = [
+            sys.executable,
+            "-m",
+            "PyInstaller",
+            "--noconfirm",
+            "--clean",
+            "--distpath",
+            str(stage_dist),
+            "--workpath",
+            str(stage_work),
+        ]
+        if args.onefile:
+            command.append("--onefile")
 
-    print("build:", " ".join(str(item) for item in command))
-    completed = subprocess.run(command, check=False)
-    if completed.returncode != 0:
-        print(f"PyInstaller 退出码 {completed.returncode}")
-        return completed.returncode
+        command.append(SPEC)
 
-    exe = DIST / ENTRY_NAME / f"{ENTRY_NAME}.exe" if not args.onefile else DIST / f"{ENTRY_NAME}.exe"
-    if not exe.is_file():
-        print(f"找不到产物 {exe}")
-        return 1
+        print("build:", " ".join(str(item) for item in command))
+        completed = subprocess.run(command, check=False)
+        if completed.returncode != 0:
+            print(f"PyInstaller 退出码 {completed.returncode}")
+            return completed.returncode
 
-    # PostgreSQL 二进制：产物里放 postgres/（onedir 布局下与 exe 同级）。
-    # 注意 --clean 会把 dist/ 整个删掉，所以这里在**清理之后**兜底恢复 PG 树。
-    pg_source = PACKAGING / "dist" / "postgres" / "pgsql"
-    if not args.no_postgres:
-        if not pg_source.is_dir():
-            print("dist/postgres/pgsql 缺失，先跑 fetch-postgres.py 恢复")
-            fetch = subprocess.run(
-                [sys.executable, str(PACKAGING / "fetch-postgres.py")], check=False
+        stage_exe = (
+            stage_dist / ENTRY_NAME / f"{ENTRY_NAME}.exe"
+            if not args.onefile
+            else stage_dist / f"{ENTRY_NAME}.exe"
+        )
+        if not stage_exe.is_file():
+            print(f"找不到产物 {stage_exe}")
+            return 1
+
+        if not args.onefile:
+            _sync_runtime_assets(stage_exe.parent)
+
+        # PostgreSQL 二进制：产物里放 postgres/（onedir 布局下与 exe 同级）。
+        pg_source = PACKAGING / "dist" / "postgres" / "pgsql"
+        if not args.no_postgres:
+            if not pg_source.is_dir():
+                print("dist/postgres/pgsql 缺失，尝试从 cache 恢复或下载")
+                cache_zip = PACKAGING / "cache" / "postgresql-16.4-1-windows-x64-binaries.zip"
+                fetch_cmd = [sys.executable, str(PACKAGING / "fetch-postgres.py")]
+                if cache_zip.is_file():
+                    fetch_cmd.append("--extract")
+                fetch = subprocess.run(fetch_cmd, check=False)
+                if fetch.returncode != 0 or not pg_source.is_dir():
+                    print("PostgreSQL 二进制准备失败；用 --no-postgres 可只打后端 exe")
+                    return 1
+            pg_target = stage_exe.parent / "postgres"
+            if pg_target.exists():
+                shutil.rmtree(pg_target)
+            shutil.copytree(pg_source, pg_target)
+            print(f"已收编 PostgreSQL 二进制 -> {pg_target}")
+
+        # 在 Windows 上确保可执行文件与 DLL 不继承工作区可能存在的 Low Mandatory Level
+        # （Low IL 会导致 Medium 进程加载 DLL 时触发 0xC0000142）。
+        if sys.platform == "win32":
+            acl_target = stage_exe if args.onefile else stage_exe.parent
+            subprocess.run(
+                ["icacls", str(acl_target), "/setintegritylevel", "(OI)(CI)M", "/T", "/Q"]
+                if not args.onefile
+                else ["icacls", str(acl_target), "/setintegritylevel", "M", "/Q"],
+                check=False,
+                capture_output=True,
             )
-            if fetch.returncode != 0 or not pg_source.is_dir():
-                print("PostgreSQL 二进制准备失败；用 --no-postgres 可只打后端 exe")
-                return 1
-        pg_target = exe.parent / "postgres"
-        if pg_target.exists():
-            shutil.rmtree(pg_target)
-        shutil.copytree(pg_source, pg_target)
-        print(f"已收编 PostgreSQL 二进制 -> {pg_target}")
+
+        exe = DIST / ENTRY_NAME / f"{ENTRY_NAME}.exe" if not args.onefile else DIST / f"{ENTRY_NAME}.exe"
+        target_artifact = exe if args.onefile else exe.parent
+        staged_artifact = stage_exe if args.onefile else stage_exe.parent
+        # 用重试后的 os.rename 原子迁移，避免 Windows Defender 短暂占用时 shutil.move
+        # 退化为 copytree 导致重新继承工作区目录的 Low Mandatory Level。
+        last_err: OSError | None = None
+        for _attempt in range(12):
+            try:
+                if target_artifact.is_dir():
+                    shutil.rmtree(target_artifact)
+                elif target_artifact.is_file():
+                    target_artifact.unlink()
+                os.rename(staged_artifact, target_artifact)
+                last_err = None
+                break
+            except OSError as exc:
+                last_err = exc
+                time.sleep(0.5)
+        if last_err is not None:
+            raise RuntimeError(f"无法将冻结产物迁移至 {target_artifact}（可能被进程占用）：{last_err}")
 
     size_mb = sum(p.stat().st_size for p in exe.parent.rglob("*") if p.is_file()) / (1 << 20)
     info = PACKAGING / "BUILD-INFO.txt"

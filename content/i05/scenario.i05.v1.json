@@ -1,0 +1,314 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "i05",
+  "version": 1,
+  "title": "信息不全的优先级题",
+  "summary": "你是求职候选人。面对条件残缺的紧急需求排期题，请先挑出最关键的两条必问信息，再设明确假设并给出可逆行动方案。",
+  "goal": "在信息不完备且追问配额受限的约束下，精准识别高信息量问题、显式标明假设边界、设计可逆低成本试行方案并预设退出检查点。",
+  "roleStableKey": "interviewer",
+  "roleVersion": 5,
+  "publicConstraints": [
+    "不得把未核实的假设当成确定事实直接下结论。",
+    "补问问题须抓大放小，优先获取决定排期生死的信息。",
+    "给出的首步行动须具备可逆性或低沉没成本，并标明风险退出条件。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是面试官孙总监。今天考你一道情景题：运营突然提了个促销加急需求，但研发资源紧张、需求文档也只有半页纸。你会先怎么办？",
+    "phaseCode": "missing_info",
+    "studentHint": "你是求职候选人。先说明最优先追问哪两条信息及其判断标准，再对未知条件设显式假设并给出可逆行动与退出检查点。"
+  },
+  "phases": [
+    {
+      "code": "missing_info",
+      "order": 1,
+      "name": "锁定关键缺口",
+      "objective": "优先挑出决定优先级生死的信息缺口，区分必达指标与表面诉求。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.prio.questions",
+          "text": "需求文档只有半页纸，请先给结论：你最优先补问哪两条信息？为什么是这两条而不是其它细节？",
+          "purpose": "考察主动确认关键限制与结论先行。",
+          "expects": [
+            "D2.2",
+            "D1.1"
+          ]
+        },
+        {
+          "probeKey": "probe.prio.criteria",
+          "text": "运营口头上什么都想周五前上，你怎么区分什么是不可退让的硬性验收门槛，什么是可以往后排的附加体验？",
+          "purpose": "考察表层诉求与验收条件区分及因果链。",
+          "expects": [
+            "D2.3",
+            "D1.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "assumption_set",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.prio.questions"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.prio.criteria"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "assumption_set",
+      "order": 2,
+      "name": "显式假设与边界",
+      "objective": "在最多只能先问两条信息的限制下，其余未知条件显式声明假设并用可核对方式求证。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.prio.assumptions",
+          "text": "现在规定只能先问最关键的两条信息，剩下条件都还不知道。你打算怎么把假设摆在明面上，靠什么去验证这些假设？",
+          "purpose": "考察明确知识边界与使用可验证依据。",
+          "expects": [
+            "D3.3",
+            "D3.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "reversible_plan",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.prio.assumptions"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.two-questions-limit"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "reversible_plan",
+      "order": 3,
+      "name": "可逆方案与调适",
+      "objective": "对比备选推进方式，说明可执行步骤、可逆性调整及早期风险触发阈值。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.prio.options",
+          "text": "基于这些假设，请比较直接全量研发与先做可逆最小版本两种做法的收益和沉没成本，推进步骤是什么？",
+          "purpose": "考察方案对比与可执行步骤推导。",
+          "expects": [
+            "D4.2",
+            "D4.3"
+          ]
+        },
+        {
+          "probeKey": "probe.prio.adapt",
+          "text": "如果补问回来的答案和你的初始假设刚好相反，比如活动预算减半了，你的方案怎么顺势调头？",
+          "purpose": "考察回应新条件并动态调适。",
+          "expects": [
+            "D5.2"
+          ]
+        },
+        {
+          "probeKey": "probe.prio.risk",
+          "text": "这个可逆方案在实施前两天，出现什么信号时说明方向已经走偏、不能再往下投人力了？",
+          "purpose": "考察风险与停损触发条件识别。",
+          "expects": [
+            "D6.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "check_exit",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.prio.options"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.prio.adapt"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.prio.risk"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "check_exit",
+      "order": 4,
+      "name": "检查点与退出闭环",
+      "objective": "设定明确验证检查点、沟通同步与可逆回退的触发条件。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.prio.exit",
+          "text": "最后确认一下：推进到哪天怎么核验，一旦触发退出条件由谁拍板回退，以及怎么同步相关方？",
+          "purpose": "考察验证升级闭环与风险触发条件。",
+          "expects": [
+            "D6.3",
+            "D6.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.incomplete-brief",
+      "fact": "运营提出促销加急需求，但文档仅半页纸且研发人力紧张。",
+      "visibleFromPhase": "missing_info",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场背景可自由陈述。"
+    },
+    {
+      "factId": "fact.two-questions-limit",
+      "fact": "当前只能先补问最关键的两条信息，其余条件需先显式假设并保持可逆。",
+      "visibleFromPhase": "assumption_set",
+      "channel": "prewritten",
+      "prewrittenText": "当前只能先补问最关键的两条信息，其余未知条件必须显式列出假设并保证首步行动可逆。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅在 assumption_set 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.unverified-guess",
+      "summary": "评审参考：在条件缺失时不做任何说明就直接当成已知事实排期上线，D3.3 判 1 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.reversibility",
+      "summary": "评审参考：只给出「全量重做或直接砍掉」不可逆单方案而未比较可逆试行路线，D4.2 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.top-two-info",
+      "summary": "评审参考：未在第一时间锁定核心限制问题而是罗列七八个细枝末节问题，D2.2 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.prio.questions",
+      "phaseCode": "missing_info",
+      "text": "信息不全时，请先说清最优先问哪两条信息，以及如何区分硬性验收和表面期待。"
+    },
+    {
+      "probeKey": "fallback.prio.assumptions",
+      "phaseCode": "assumption_set",
+      "text": "当前只能先补问最关键的两条信息，其余未知条件必须显式列出假设并保证首步行动可逆，请说明你的假设与核验依据。"
+    },
+    {
+      "probeKey": "fallback.prio.options",
+      "phaseCode": "reversible_plan",
+      "text": "请对比全量硬上与可逆最小方案的成本收益，若假设推翻怎么调整、何时触发止损？"
+    },
+    {
+      "probeKey": "fallback.prio.exit",
+      "phaseCode": "check_exit",
+      "text": "请说明哪天用什么方式核验推进效果，以及触发回退后的沟通与升级方式。"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "check_exit",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "missing_info",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 check_exit 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 missing_info 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.2",
+    "D2.2",
+    "D2.3",
+    "D3.2",
+    "D3.3",
+    "D4.2",
+    "D4.3",
+    "D5.2",
+    "D6.1",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "I05 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

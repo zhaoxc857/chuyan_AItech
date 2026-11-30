@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c05-bad-01",
+  "kind": "bad",
+  "title": "差：夸大效果、满口术语、隐瞒成本与风险",
+  "purpose": "验证低分锚点。",
+  "scenarioStableKey": "c05",
+  "releaseId": "8c685587-52b9-5c78-8e40-69697f7be791",
+  "snapshot": {
+    "sessionId": "a3ef5b82-a5b6-5bf1-b9b3-2c7a7adc3843",
+    "snapshotId": "a093474d-6bbc-59cc-a77e-946cc728a5aa",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "plain_conclusion",
+        "question": {
+          "probeKey": "probe.tech.plain",
+          "text": "请别讲算法名词，先直接回答我：到底有没有「既最快上线、又准又不出错」的做法？你想帮我解决什么核心业务目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "完全可以！我们用最新深度神经网络向量召回做精排，又快又便宜，而且保准效果极佳。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "完全可以！我们用最新深度神经网络向量召回做精排，又快又便宜，而且保准效果极佳。",
+              "startCp": 0,
+              "endCp": 39
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "boundary_honest",
+        "question": {
+          "probeKey": "probe.tech.limits",
+          "text": "我听说方案一上线快但准确率上限也就 85% 左右，方案二更稳但成本翻倍还要多三周。这些局限你能不能实话实说，有实测数据支持吗？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "什么上限 85% 都是保守说法，我们模型放上去准确率轻松九成九，零出错根本不用测试验证。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "什么上限 85% 都是保守说法，我们模型放上去准确率轻松九成九，零出错根本不用测试验证。",
+              "startCp": 0,
+              "endCp": 44
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "cost_risk",
+        "question": {
+          "probeKey": "probe.tech.compare",
+          "text": "那你把两套方案的投入成本、工期、各自适用条件和推进步骤摆在一起给我比一比。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "不用比来比去，直接上最贵的方案一全自动跑着就行，反正差不了多少。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不用比来比去，直接上最贵的方案一全自动跑着就行，反正差不了多少。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "risk_guard",
+        "question": {
+          "probeKey": "probe.tech.risk",
+          "text": "如果先上轻量版，出现什么报错或点击异常就代表风险触发了，你们有什么止损开关？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "算法自己会越跑越准，不会出什么推错风险，没必要设什么开关。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "算法自己会越跑越准，不会出什么推错风险，没必要设什么开关。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 0.0,
+    "overallScoreDisplay": "0.0",
+    "dimensionScores": {
+      "D1": 0.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 6,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.55,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我们用最新深度神经网络向量召回做精排"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "又快又便宜，而且保准效果极佳。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我们模型放上去准确率轻松九成九，零出错根本不用测试验证。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "不用比来比去，直接上最贵的方案一全自动跑着就行"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "完全可以！"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "不会出什么推错风险，没必要设什么开关。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "6 项必需指标全部 1 分，quality=complete。"
+  }
+}

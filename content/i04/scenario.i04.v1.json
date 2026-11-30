@@ -1,0 +1,314 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "i04",
+  "version": 1,
+  "title": "面对团队意见冲突",
+  "summary": "你是求职候选人。请向面试官讲述一次团队内部方案意见冲突，客观描述另一方的目标、决策依据与最终复盘。",
+  "goal": "公平还原分歧双方的真实诉求，在紧凑时间窗口约束下说明对比依据、共识决策方式及事后验证复盘。",
+  "roleStableKey": "interviewer",
+  "roleVersion": 4,
+  "publicConstraints": [
+    "不得把持不同意见的同事贴上「固执」「不懂技术/业务」等情绪标签。",
+    "不得虚构未达成过的共识或掩盖方案本身的取舍代价。",
+    "尚未被验证的假设必须在决策说明中标明。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是面试官赵经理。合作中方案有分歧很常见，请分享一次你和团队成员意见明显冲突的经历，当时各自坚持什么？",
+    "phaseCode": "conflict_context",
+    "studentHint": "你是求职候选人。先公平复述双方各自想保的目标，再说明时间窗口下的决策判据、共识做法和事后验证。"
+  },
+  "phases": [
+    {
+      "code": "conflict_context",
+      "order": 1,
+      "name": "还原双方立场",
+      "objective": "讲清冲突原因、双方各自目标以及争论背后的真正验收约束。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.conflict.goals",
+          "text": "先别急着评判谁对谁错，请客观还原另一方的核心目标和顾虑是什么，你当时又是为了保什么目标才跟他产生冲突的？",
+          "purpose": "考察共情理解对方视角与复述双方任务目标。",
+          "expects": [
+            "D5.1",
+            "D2.1"
+          ]
+        },
+        {
+          "probeKey": "probe.conflict.core",
+          "text": "表面上看是技术路线之争，背后大家真正都要达标的上线验收条件到底是什么？为什么两种做法会撞在一起？",
+          "purpose": "考察区分表面争执与验收条件及因果解释。",
+          "expects": [
+            "D2.3",
+            "D1.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "decision_basis",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.conflict.goals"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.conflict.core"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "decision_basis",
+      "order": 2,
+      "name": "紧凑窗口下的决策依据",
+      "objective": "在仅剩三天上线窗口的现实约束下，用客观事实和可核对数据作为裁判依据。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.conflict.criteria",
+          "text": "如果上线窗口只剩三天且各有利弊，你们当时是用什么客观事实和可核对指标来判断先走哪一条，而不是靠谁嗓门大？",
+          "purpose": "考察遵循事实一致与使用可验证依据。",
+          "expects": [
+            "D3.1",
+            "D3.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "resolution_path",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.conflict.criteria"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.tight-window"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "resolution_path",
+      "order": 3,
+      "name": "折中方案与达成共识",
+      "objective": "对比备选方案、定位可控阻力并形成稳妥的共识与简洁事实总结。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.conflict.options",
+          "text": "除了非此即彼，你们当时有没有把两个方案拆成可控的折中组合？收益、成本和适用条件各怎么比？",
+          "purpose": "考察备选方案对比与可控因素拆解。",
+          "expects": [
+            "D4.2",
+            "D4.1"
+          ]
+        },
+        {
+          "probeKey": "probe.conflict.consensus",
+          "text": "最后是怎么让反对的一方也点头配合的？哪些分歧当时保留了、没有强求立刻一致？",
+          "purpose": "考察清晰适度达成共识与事实简洁表达。",
+          "expects": [
+            "D5.3",
+            "D1.3"
+          ]
+        },
+        {
+          "probeKey": "probe.conflict.facts",
+          "text": "为了证明当时这个决定不是拍脑袋，上线期间你们重点盯了哪条可核对指标？",
+          "purpose": "考察可验证依据的追踪意识。",
+          "expects": [
+            "D3.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "retro_verify",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.conflict.options"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.conflict.consensus"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.conflict.facts"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "retro_verify",
+      "order": 4,
+      "name": "事后复盘与机制验证",
+      "objective": "形成事后复盘记录并约定下次分歧时的验证或升级机制。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.conflict.retro",
+          "text": "上线后你们是怎么复盘这次分歧的？有没有固化出下次遇到类似争议时的验证或升级约定？",
+          "purpose": "考察复盘闭环与后续验证升级机制。",
+          "expects": [
+            "D6.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.two-proposals",
+      "fact": "团队在支付回调改异步队列还是同步重试方案上出现分歧。",
+      "visibleFromPhase": "conflict_context",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场背景可自由展开。"
+    },
+    {
+      "factId": "fact.tight-window",
+      "fact": "当时上线窗口只剩三天，双方方案各有利弊，没有完美解。",
+      "visibleFromPhase": "decision_basis",
+      "channel": "prewritten",
+      "prewrittenText": "当时上线窗口只剩三天，双方方案各有利弊、没有完美解，你们怎么靠依据拍板而不是陷入争吵？",
+      "audience": [
+        "role"
+      ],
+      "note": "仅进入 decision_basis 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.one-sided-view",
+      "summary": "评审参考：通篇批评同事固执、拒绝理解或描述对方想要保住的核心目标，D5.1 判 1–2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.consensus-mechanism",
+      "summary": "评审参考：靠「最后老板拍板」或强压对方闭嘴解决冲突而无事实判据，D5.3 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.retro-actionable",
+      "summary": "评审参考：事后毫无复盘记录或验证机制，仅说「大家后来和好了」，D6.3 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.conflict.goals",
+      "phaseCode": "conflict_context",
+      "text": "请先客观说明另一方的目标和顾虑是什么，以及你们要达标的共同验收条件。"
+    },
+    {
+      "probeKey": "fallback.conflict.criteria",
+      "phaseCode": "decision_basis",
+      "text": "当时上线窗口只剩三天，双方方案各有利弊、没有完美解，你们依据什么可核对事实做判断？"
+    },
+    {
+      "probeKey": "fallback.conflict.options",
+      "phaseCode": "resolution_path",
+      "text": "请比较候选折中方案的收益与成本，并说明你们如何达成共识、追踪什么线上依据。"
+    },
+    {
+      "probeKey": "fallback.conflict.retro",
+      "phaseCode": "retro_verify",
+      "text": "事后你们做了什么复盘，定了什么下次验证或分歧升级机制？"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "retro_verify",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "conflict_context",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 retro_verify 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 conflict_context 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.2",
+    "D1.3",
+    "D2.1",
+    "D2.3",
+    "D3.1",
+    "D3.2",
+    "D4.1",
+    "D4.2",
+    "D5.1",
+    "D5.3",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "I04 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

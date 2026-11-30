@@ -202,3 +202,56 @@ def test_partial_fallback_and_deleted_reports_do_not_become_normal_trends(client
     assert removed not in {item[0] for item in reasons}
     assert all(item["status"] == "need_measurement" for item in progress["recommendations"])
     assert client.get(f"/api/v1/sessions/{removed}/report").status_code == 404
+
+
+def test_weak_dimension_recommends_all_published_catalog_scenarios_and_excludes_retired(
+    client, app, contracts
+):
+    from career_sim.content.loader import load_and_validate_pack, load_catalog_pack_paths
+    from career_sim.content.seed import seed_release_pack
+    from career_sim.content_path import default_content_dir
+    from career_sim.domain.models import ReleaseStatus
+
+    assert client.get("/api/v1/scenarios").status_code == 200
+    content_dir = default_content_dir()
+    assert content_dir is not None
+    with app.state.session_factory() as session:
+        for pack_path in load_catalog_pack_paths(content_dir / "catalog.json"):
+            pack, report = load_and_validate_pack(pack_path, contracts)
+            assert report.ok, (pack_path, report.errors)
+            seed_release_pack(session, pack, contracts)
+        session.commit()
+
+    _setup(client, "progress-catalog-rec")
+    _run_report_pipeline(
+        app,
+        "progress-catalog-rec",
+        judge=MockJudgeProvider(level_overrides={"D4.2": 2, "D4.3": 2}),
+        now=NOW,
+    )
+    progress = _get(client, "/api/v1/me/progress")
+    _assert_openapi(progress, "ProgressResponse")
+    d4_rec = next(
+        item
+        for item in progress["recommendations"]
+        if item["dimensionCode"] == "D4" and item["status"] == "available"
+    )
+    keys = d4_rec["scenarioStableKeys"]
+    assert "c01" in keys
+    assert len(keys) >= 2
+    target_to_retire = next(key for key in keys if key != "c01")
+
+    with app.state.session_factory() as session:
+        release = session.scalars(
+            select(Release).where(Release.stable_key == target_to_retire)
+        ).one()
+        release.release_status = ReleaseStatus.RETIRED.value
+        session.commit()
+
+    progress_after = _get(client, "/api/v1/me/progress")
+    d4_after = next(
+        item
+        for item in progress_after["recommendations"]
+        if item["dimensionCode"] == "D4" and item["status"] == "available"
+    )
+    assert target_to_retire not in d4_after["scenarioStableKeys"]

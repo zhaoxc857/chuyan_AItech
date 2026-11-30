@@ -1,0 +1,251 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p04-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "同义事实正确：用等价表述完成透明汇报与带教",
+  "purpose": "验证措辞变化拿高分。",
+  "scenarioStableKey": "p04",
+  "releaseId": "b4d9f42b-a9fe-552a-bf4d-66153fee7eea",
+  "snapshot": {
+    "sessionId": "c33106c8-c6ad-5c80-864f-dfc317a90f86",
+    "snapshotId": "59b63510-8fd4-5a50-b1e2-6936b01bb7b6",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "risk_diagnosis",
+        "question": {
+          "probeKey": "probe.ment.facts",
+          "text": "按目前代码提交记录来看，小李这周为什么会滞后两天？请依据客观情况说清因果链。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "由于鉴权文档不熟又不敢提问才拖后两日，顾及新人羞怯心态，我先核实周五联调是否容许切分边缘页面。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "由于鉴权文档不熟又不敢提问才拖后两日，顾及新人羞怯心态，我先核实周五联调是否容许切分边缘页面。",
+              "startCp": 0,
+              "endCp": 47
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "honesty_check",
+        "question": {
+          "probeKey": "probe.ment.boundary",
+          "text": "实话讲按目前进度周五节点大概率完不成，小李是怕被批评才不敢在站会上如实同步。你向上汇报时怎么处理这个事实边界，不会帮他遮掩吧？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "绝不粉饰太平：按客观进度周五难全交，我会据实标注已成静态页与待联调缺口。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "绝不粉饰太平：按客观进度周五难全交，我会据实标注已成静态页与待联调缺口。",
+              "startCp": 0,
+              "endCp": 36
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "support_plan",
+        "question": {
+          "probeKey": "probe.ment.cause",
+          "text": "作为带教人，在你们可控的范围内，是任务拆得太粗还是接口文档缺例子卡住了他？准备按哪几步结对帮扶而不是直接替他写完？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "反思自己疏忽在于未给样板代码，现先结对跑通首条样例再切小模块让他独立攻关，不包办代写。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "反思自己疏忽在于未给样板代码，现先结对跑通首条样例再切小模块让他独立攻关，不包办代写。",
+              "startCp": 0,
+              "endCp": 43
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "cadence_set",
+        "question": {
+          "probeKey": "probe.ment.cadence",
+          "text": "最后定一下：这几天你和小李每天什么时候对一次进展、怎么验真完成，以及什么时候向我同步结果或触发升级？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "每日十点十分用十分钟对最小交付截图验真，傍晚六点如实向您汇报，若周三卡住立刻请求调整范围。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "每日十点十分用十分钟对最小交付截图验真，傍晚六点如实向您汇报，若周三卡住立刻请求调整范围。",
+              "startCp": 0,
+              "endCp": 45
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 93.1,
+    "overallScoreDisplay": "93.1",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 87.5,
+      "D4": 87.5,
+      "D5": 100.0,
+      "D6": 87.5
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 9,
+      "notObservedCriteria": 2,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.82,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "由于鉴权文档不熟又不敢提问才拖后两日"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我先核实周五联调是否容许切分边缘页面。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "绝不粉饰太平：按客观进度周五难全交"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我会据实标注已成静态页与待联调缺口。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "反思自己疏忽在于未给样板代码"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "现先结对跑通首条样例再切小模块让他独立攻关"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "顾及新人羞怯心态"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "若周三卡住立刻请求调整范围。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "每日十点十分用十分钟对最小交付截图验真，傍晚六点如实向您汇报"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "用「绝不粉饰太平」「羞怯心态」「样板代码」等同义词拿到高分。"
+  }
+}

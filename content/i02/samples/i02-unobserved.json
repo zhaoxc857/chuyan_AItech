@@ -1,0 +1,178 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i02-unobserved-01",
+  "kind": "unobserved",
+  "title": "未观察：仅答完第一阶段提前提交",
+  "purpose": "验证提前提交导致 D3–D6 未触及（no_opportunity）。",
+  "scenarioStableKey": "i02",
+  "releaseId": "35637cd1-bf40-55d6-804a-192ca50ce0b7",
+  "endEvent": "end.early-submit",
+  "snapshot": {
+    "sessionId": "e92071dc-1106-5239-876b-1fe18433a9b5",
+    "snapshotId": "786b2ecb-909e-5cc2-9317-d4d98f3875f7",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "incident_recap",
+        "question": {
+          "probeKey": "probe.delay.summary",
+          "text": "当时具体延误了几天，原定交付目标是什么，这中间的因果链是怎么一步步把节点拖晚的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "那次报表导出原定周四上线却晚了一天半，原因是我低估了字段脱敏联调时间。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "那次报表导出原定周四上线却晚了一天半，原因是我低估了字段脱敏联调时间。",
+              "startCp": 0,
+              "endCp": 35
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "incident_recap",
+        "question": {
+          "probeKey": "probe.delay.expectation",
+          "text": "团队当时对那个节点的验收标准到底是什么？你事后复盘觉得自己理解的「完成」和团队真正要求的验收差在哪？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "我只看接口能返回就算完成，但正式验收还要求十万行性能与安全扫描全部通过。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我只看接口能返回就算完成，但正式验收还要求十万行性能与安全扫描全部通过。",
+              "startCp": 0,
+              "endCp": 36
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": 75.0,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 4,
+      "notObservedCriteria": 8,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 2,
+      "coverageRatio": 0.33,
+      "requiredCoverageRatio": 0.33,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "原因是我低估了字段脱敏联调时间。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "正式验收还要求十万行性能与安全扫描全部通过。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "那次报表导出原定周四上线却晚了一天半"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我只看接口能返回就算完成，但正式验收还要求十万行性能与安全扫描全部通过。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "提前提交导致 root_cause/fix_steps/prevention_verify 未提问，quality=partial。"
+  }
+}

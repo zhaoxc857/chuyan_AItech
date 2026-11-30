@@ -1,0 +1,237 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p03-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "同义事实正确：用等价表述完成残缺交接稳控",
+  "purpose": "验证非固定词句拿高分。",
+  "scenarioStableKey": "p03",
+  "releaseId": "d8a4feff-b961-56d7-9d88-2e3ee81a83e3",
+  "snapshot": {
+    "sessionId": "6d2ed46f-9973-5cbd-b0af-4aa64deaf9b3",
+    "snapshotId": "e41846d2-334a-5f6b-8237-5516e935799c",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "gap_audit",
+        "question": {
+          "probeKey": "probe.hand.gaps",
+          "text": "交接确实比较匆忙，接手第一天你最先要向我确认哪些环境、文档和权限限制？先给你的接手原则结论。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "接手前先核清仓库权限、沙箱口令和对接联络人三项硬条件，不然盲目动手改坏旧逻辑反倒越帮越忙。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "接手前先核清仓库权限、沙箱口令和对接联络人三项硬条件，不然盲目动手改坏旧逻辑反倒越帮越忙。",
+              "startCp": 0,
+              "endCp": 45
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "boundary_check",
+        "question": {
+          "probeKey": "probe.hand.unknowns",
+          "text": "其实原负责人只留下半份配置清单，测试账号和接口权责归属都不清楚。哪些算已知可核对资产，哪些必须标为未知缺口？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "残缺配置和悬空权责都列入待核实台账，绝不靠主观臆测补参数。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "残缺配置和悬空权责都列入待核实台账，绝不靠主观臆测补参数。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "stabilize_plan",
+        "question": {
+          "probeKey": "probe.hand.cause",
+          "text": "资料已经残缺了人也走了，你可控先抓哪几步把局面稳住，同时哪些分工必须找相关方划清？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "我暂停原编码计划顺势调为先拆遗留代码可控部分并列齐缺口表，由您协助协调权责与新凭证。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我暂停原编码计划顺势调为先拆遗留代码可控部分并列齐缺口表，由您协助协调权责与新凭证。",
+              "startCp": 0,
+              "endCp": 42
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "first_milestone",
+        "question": {
+          "probeKey": "probe.hand.milestone",
+          "text": "别报太远的大饼，只说最近两三天内谁在何时交付哪个可检查的小里程碑，卡住怎么找我同步升级？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "四十八小时内即后天十六点前，由我本人交出完整缺口清零单及首笔沙箱打通凭证，卡点超半天即升级。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "四十八小时内即后天十六点前，由我本人交出完整缺口清零单及首笔沙箱打通凭证，卡点超半天即升级。",
+              "startCp": 0,
+              "endCp": 46
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 98.1,
+    "overallScoreDisplay": "98.1",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 87.5
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 7,
+      "notObservedCriteria": 4,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.64,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "不然盲目动手改坏旧逻辑反倒越帮越忙。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "接手前先核清仓库权限、沙箱口令和对接联络人三项硬条件"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "残缺配置和悬空权责都列入待核实台账，绝不靠主观臆测补参数。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "先拆遗留代码可控部分并列齐缺口表"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我暂停原编码计划顺势调为"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "四十八小时内即后天十六点前，由我本人交出完整缺口清零单及首笔沙箱打通凭证"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "卡点超半天即升级。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "用「沙箱口令」「待核实台账」等同义表达拿到高分。"
+  }
+}

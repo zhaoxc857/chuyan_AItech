@@ -1,0 +1,173 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p04-unobserved-01",
+  "kind": "unobserved",
+  "title": "未观察：仅完成第一阶段提前提交",
+  "purpose": "验证提前提交后的 no_opportunity 口径。",
+  "scenarioStableKey": "p04",
+  "releaseId": "b4d9f42b-a9fe-552a-bf4d-66153fee7eea",
+  "endEvent": "end.early-submit",
+  "snapshot": {
+    "sessionId": "7fc3850d-ce1c-58f6-a65f-0d4db7c367d7",
+    "snapshotId": "d81e6d3f-af70-5817-bbf2-07d2bac13610",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "risk_diagnosis",
+        "question": {
+          "probeKey": "probe.ment.facts",
+          "text": "按目前代码提交记录来看，小李这周为什么会滞后两天？请依据客观情况说清因果链。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "仓库两天无提交是因为小李卡在权限树接口，没及时问导致工期被阻塞两天。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "仓库两天无提交是因为小李卡在权限树接口，没及时问导致工期被阻塞两天。",
+              "startCp": 0,
+              "endCp": 34
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "risk_diagnosis",
+        "question": {
+          "probeKey": "probe.ment.empathy",
+          "text": "小李刚进组不久，在推进帮扶前你怎么理解他的心态顾虑，又要向我核实哪些周五节点的硬限制？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "体谅他刚入职怕被责备不敢开口，我先确认周五联调是否允许先保主登录鉴权链。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "体谅他刚入职怕被责备不敢开口，我先确认周五联调是否允许先保主登录鉴权链。",
+              "startCp": 0,
+              "endCp": 36
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": 75.0,
+      "D3": 75.0,
+      "D4": null,
+      "D5": 75.0,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 4,
+      "notObservedCriteria": 7,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 4,
+      "coverageRatio": 0.36,
+      "requiredCoverageRatio": 0.67,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "没及时问导致工期被阻塞两天。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我先确认周五联调是否允许先保主登录鉴权链。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "仓库两天无提交是因为小李卡在权限树接口"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "体谅他刚入职怕被责备不敢开口"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "仅完成第一阶段，D4/D6 未触及，quality=partial。"
+  }
+}

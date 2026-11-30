@@ -1,0 +1,356 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c04-misquote-01",
+  "kind": "misquote",
+  "title": "错引：短引不在句段内",
+  "purpose": "验证 quote_not_in_segment 拒收机制。",
+  "scenarioStableKey": "c04",
+  "releaseId": "e2cb6816-defb-591e-a5a4-b3efa36fa02b",
+  "snapshot": {
+    "sessionId": "48c837ad-60f2-5bfc-be58-63f98d85a09b",
+    "snapshotId": "9c9401ac-6cf7-56e4-9fa3-fcfc3280211e",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "empathy_separate",
+        "question": {
+          "probeKey": "probe.fb.ack",
+          "text": "我这边客服已经急得不行了。你先说说你怎么看这个反馈，打算先帮我们解决什么目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "理解一线客服下午卡顿非常影响接单效率，因为未找到阻塞点不能盲修所以先分清现象与感受。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "理解一线客服下午卡顿非常影响接单效率，因为未找到阻塞点不能盲修所以先分清现象与感受。",
+              "startCp": 0,
+              "endCp": 42
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "repro_probe",
+        "question": {
+          "probeKey": "probe.fb.repro",
+          "text": "不瞒你说，客服也只是口头反馈下午经常卡顿，还没截报错图或记时间。你具体需要我们补哪几条可核对的线索？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "需收集精确分钟点、客服账号和报错截图来核对复现。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "需收集精确分钟点、客服账号和报错截图来核对复现。",
+              "startCp": 0,
+              "endCp": 24
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "triage_plan",
+        "question": {
+          "probeKey": "probe.fb.cause",
+          "text": "如果客服一时凑不齐截图，你们后端和服务端有哪些可控的自查点能先跑起来，简明说清哪些靠我们配合、哪些你们先查？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "我方可控先自查下午服务器慢查询日志，我本人今天十七点半前给您第一轮排查回复。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我方可控先自查下午服务器慢查询日志，我本人今天十七点半前给您第一轮排查回复。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-c04-misquote-01",
+    "kind": "primary",
+    "snapshotId": "9c9401ac-6cf7-56e4-9fa3-fcfc3280211e",
+    "scenarioStableKey": "c04",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.2",
+      "D1.3",
+      "D2.1",
+      "D2.2",
+      "D3.1",
+      "D3.2",
+      "D4.1",
+      "D4.3",
+      "D5.1",
+      "D5.2",
+      "D6.2"
+    ],
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "因为未找到阻塞点不能盲修所以先分清现象与感受。"
+          }
+        ],
+        "finding": "已在作答中观察到 D1.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "需收集精确分钟点、客服账号和报错截图来核对复现。"
+          }
+        ],
+        "finding": "已在作答中观察到 D2.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我方可控先自查下午服务器慢查询日志"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我方可控先自查下午服务器慢查询日志，"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我们已经赔付客户双倍违约金以表诚意。"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s1）作为 D5.1 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我本人今天十七点半前给您第一轮排查回复。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6200,
+      "outputTokens": 1260,
+      "latencyMs": 14000
+    },
+    "requestKey": "c04-snapshot-misquote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": 75.0,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": null,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "因为未找到阻塞点不能盲修所以先分清现象与感受。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "需收集精确分钟点、客服账号和报错截图来核对复现。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我方可控先自查下午服务器慢查询日志"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我方可控先自查下午服务器慢查询日志，"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我本人今天十七点半前给您第一轮排查回复。"
+          }
+        ]
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D5.1",
+        "reason": "quote_not_in_segment",
+        "detail": "短引在 (answer-01, s1) 出现 0 次，服务端拒收并将 D5.1 转为 no_valid_evidence。"
+      }
+    ],
+    "notes": "D5.1 被拒收导致 D5 not_observed、quality=partial。"
+  }
+}

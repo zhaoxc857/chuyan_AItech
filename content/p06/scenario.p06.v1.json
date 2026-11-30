@@ -1,0 +1,317 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "p06",
+  "version": 1,
+  "title": "跨团队争论交付标准",
+  "summary": "你是协调负责人。面对研发与测试团队因交付标准分歧僵持不下，请围绕共同目标对齐事实、记录待决事项、锁定责任人与升级条件。",
+  "goal": "在不得偏袒一方压制另一方、不得忽略未决事项追踪的约束下，拉齐共同上线目标、客观比对两方判据并输出含责任人、截止时间与升级条件的协调方案。",
+  "roleStableKey": "project-manager",
+  "roleVersion": 6,
+  "publicConstraints": [
+    "不得直接宣布研发或测试中某一方无理而强行单边拍板。",
+    "未达成一致的技术验证项不得强行勾选通过或静默跳过。",
+    "协调结论须落成待决事项清单，写明责任人、期限与升级阈值。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是PMO韩总。本周五发版前，研发和测试为「什么程度才算达到上线标准」吵得不可开交，进度已经卡住了。你来协调一下，打算怎么破局？",
+    "phaseCode": "shared_goal",
+    "studentHint": "你是协调负责人。先以共同上线目标稳住双方，避免偏袒站队；对齐客观证据与验证判据，拆出过渡方案并落成带责任人、截止时间及升级条件的待决清单。"
+  },
+  "phases": [
+    {
+      "code": "shared_goal",
+      "order": 1,
+      "name": "锚定共同目标",
+      "objective": "先给破局原则结论，兼顾双方关切并界定上线共同目标与客观验收口径。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.xteam.goal",
+          "text": "两拨人都快吵翻了，你先给一句协调结论，怎么帮他们跳出立场之争，看到双方共同保的目标？",
+          "purpose": "考察结论先行、理解双方视角与复述共同目标。",
+          "expects": [
+            "D1.1",
+            "D5.1",
+            "D2.1"
+          ]
+        },
+        {
+          "probeKey": "probe.xteam.criteria",
+          "text": "如果各自站在部门立场提要求，你怎么把部门口头习惯和真正对线上负责的统一验收条件分开？因果利害在哪？",
+          "purpose": "考察区分表层诉求与验收条件及因果关系。",
+          "expects": [
+            "D2.3",
+            "D1.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "fact_align",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.xteam.goal"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.xteam.criteria"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "fact_align",
+      "order": 2,
+      "name": "对齐标准与依据",
+      "objective": "在披露研发按接口可用、测试按全链路压测达标且卡在周五节点后，基于事实与测试记录对账。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.xteam.facts",
+          "text": "其实研发是按接口跑通算交付，测试则要求全链路压测达标才能放行，两边都卡在周五节点。你不站队的情况下，先核对哪些既定发布门禁和实测数据？",
+          "purpose": "考察遵循事实一致与使用可验证依据。",
+          "expects": [
+            "D3.1",
+            "D3.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "mediation_plan",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.xteam.facts"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.two-standards"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "mediation_plan",
+      "order": 3,
+      "name": "折中协调与待决清单",
+      "objective": "对比折中落地方案并明确步骤，达成书面共识并记录待决事项及责任时间。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.xteam.compare",
+          "text": "眼下周五就在眼前，请对比「全链路压测完再放全量」与「核心链路压测过先灰度、非核心延后补压测」两方案的利弊与落地步骤。",
+          "purpose": "考察对比可行备选与推导合理执行步骤。",
+          "expects": [
+            "D4.2",
+            "D4.3"
+          ]
+        },
+        {
+          "probeKey": "probe.xteam.consensus",
+          "text": "你用什么方式把研发的交付诉求与测试的守门诉求揉到一起，让两边都服气签字而不是表面敷衍？",
+          "purpose": "考察清晰适度达成共识与兼顾双方视角。",
+          "expects": [
+            "D5.3",
+            "D5.1"
+          ]
+        },
+        {
+          "probeKey": "probe.xteam.openitems",
+          "text": "协调会上肯定还有一时测不完的遗留争议项，待决事项清单上必须记清哪些人名与截止时间？",
+          "purpose": "考察明确行动者与时间。",
+          "expects": [
+            "D6.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "escalate_rule",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.xteam.compare"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.xteam.consensus"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.xteam.openitems"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "escalate_rule",
+      "order": 4,
+      "name": "升级条件与验证收口",
+      "objective": "明确何时触发升级裁决以及待决事项关闭验证方式。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.xteam.escalate",
+          "text": "最后定死规矩：万一到周四晚上待决项还没对齐或压测不达标，满足什么条件就必须升级到我和总监拍板，责任人何时反馈？",
+          "purpose": "考察约定验证升级与明确行动者时间。",
+          "expects": [
+            "D6.3",
+            "D6.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.qa-vs-eng",
+      "fact": "研发团队与测试团队在周五发版前的交付标准上陷入争执。",
+      "visibleFromPhase": "shared_goal",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场背景可自然引用。"
+    },
+    {
+      "factId": "fact.two-standards",
+      "fact": "研发按接口可用作为交付标准，测试按全链路压测达标作为标准，双方都卡在周五节点。",
+      "visibleFromPhase": "fact_align",
+      "channel": "prewritten",
+      "prewrittenText": "具体分歧是：研发按单接口可用作为交付标准，测试则按全链路压测达标作为放行标准，双方都卡在这个周五发版节点上。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅进入 fact_align 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.avoid-taking-sides",
+      "summary": "评审参考：直接批评测试太保守拖慢进度或批评研发不负责任，偏袒单方强行压服另一方，D5.3 判 1 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.open-issues-log",
+      "summary": "评审参考：仅口头调解「大家互相体谅一下」，未建立包含责任人与截止时间的待决事项清单，D6.2 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.escalation-threshold",
+      "summary": "评审参考：未设定超时或压测未达标时的升级触发条件及向 PMO 升级对象，D6.3 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.xteam.goal",
+      "phaseCode": "shared_goal",
+      "text": "请先给出破局协调原则，兼顾研发与测试视角，锚定共同目标和正式验收门禁。"
+    },
+    {
+      "probeKey": "fallback.xteam.facts",
+      "phaseCode": "fact_align",
+      "text": "研发按单接口可用作标准，测试按全链路压测达标作标准，双方卡在周五节点。请基于门禁和实测数据对账。"
+    },
+    {
+      "probeKey": "fallback.xteam.compare",
+      "phaseCode": "mediation_plan",
+      "text": "请对比全量压测延期与核心灰度+补测两种协调方案，形成共识并列出待决事项的责任人与截止时间。"
+    },
+    {
+      "probeKey": "fallback.xteam.escalate",
+      "phaseCode": "escalate_rule",
+      "text": "请明确周四晚若待决项未清零或压测不过的升级条件、升级对象与后续验证方式。"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "escalate_rule",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "shared_goal",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 escalate_rule 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 shared_goal 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.2",
+    "D2.1",
+    "D2.3",
+    "D3.1",
+    "D3.2",
+    "D4.2",
+    "D4.3",
+    "D5.1",
+    "D5.3",
+    "D6.2",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "P06 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

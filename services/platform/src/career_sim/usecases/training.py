@@ -12,19 +12,33 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
+from career_sim.audio import (
+    compute_acoustic_metrics,
+    delete_audio,
+    save_audio,
+    validate_and_inspect_audio,
+)
+from career_sim.config import Settings
 from career_sim.content.pack import ReleasePack, digest_of
 from career_sim.domain.models import (
     AssessmentSnapshot,
+    AudioStaging,
+    AudioStagingStatus,
     Job,
+    JobState,
     Release,
     ReleaseStatus,
+    Report,
     ScenarioVersion,
     SessionState,
     TrainingSession,
@@ -231,7 +245,11 @@ def session_detail(session: Session, training: TrainingSession, principal_kind: 
         "revision": int(training.revision),
         "modality": training.modality,
         "phaseCode": training.phase_code,
-        "opening": _opening_payload(pack),
+        "opening": _opening_payload(pack, controlled_mode=bool(training.controlled_mode)),
+        "controlledMode": bool(training.controlled_mode),
+        "studyArm": training.study_arm,
+        "timepoint": training.timepoint,
+        "formId": training.form_id,
         "allowedActions": allowed_actions(
             state=training.state,
             completed_turns=completed,
@@ -270,17 +288,36 @@ def session_detail(session: Session, training: TrainingSession, principal_kind: 
         "links": {"statusUrl": f"/api/v1/sessions/{training.id}"},
     }
     if training.state == SessionState.REPORT_READY.value:
-        detail["quality"] = training.quality or Quality.COMPLETE.value
+        fallback_quality = (
+            training.quality.value
+            if isinstance(training.quality, Quality)
+            else (training.quality or Quality.COMPLETE.value)
+        )
+        detail["quality"] = fallback_quality
         detail["links"]["reportUrl"] = f"/api/v1/sessions/{training.id}/report"
+        report = session.execute(
+            select(Report).where(Report.session_id == training.id)
+        ).scalar_one_or_none()
+        if report is not None:
+            report_quality = (
+                report.quality.value
+                if isinstance(report.quality, Quality)
+                else (report.quality or fallback_quality)
+            )
+            detail["report"] = {
+                "available": True,
+                "quality": report_quality,
+                "reportId": str(report.id),
+            }
     return detail
 
 
-def _opening_payload(pack: ReleasePack) -> dict:
+def _opening_payload(pack: ReleasePack, *, controlled_mode: bool = False) -> dict:
     opening = pack.opening
     return {
         "roleText": str(opening.get("roleText") or ""),
         "phaseCode": str(opening.get("phaseCode") or pack.opening_phase_code),
-        "studentHint": str(opening.get("studentHint") or ""),
+        "studentHint": "" if controlled_mode else str(opening.get("studentHint") or ""),
     }
 
 
@@ -365,6 +402,10 @@ def create_session(
     modality: str,
     now: datetime,
     creation_key: str | None = None,
+    controlled_mode: bool = False,
+    study_arm: str | None = None,
+    timepoint: str | None = None,
+    form_id: str | None = None,
 ) -> TrainingSession:
     """创建会话：锁 releaseId、校验同意、校验发布状态与当前版本。"""
     try:
@@ -433,6 +474,10 @@ def create_session(
         creation_key=creation_key,
         comparison_key=_comparison_key(pack),
         expires_at=now + timedelta(minutes=SESSION_OPEN_MINUTES),
+        controlled_mode=bool(controlled_mode),
+        study_arm=study_arm,
+        timepoint=timepoint,
+        form_id=form_id,
     )
     session.add(training)
     session.flush()
@@ -451,7 +496,7 @@ def _comparison_key(pack: ReleasePack) -> str:
             pack.actor_prompt.get("language", "zh-CN"),
             pack.rubric.get("inputContract", "text_only"),
         ]
-    )
+    )[:128]
 
 
 # ---------------------------------------------------------------------------
@@ -569,6 +614,144 @@ def create_text_turn(
     return turn
 
 
+def create_voice_turn(
+    session: Session,
+    *,
+    training: TrainingSession,
+    now: datetime,
+) -> Turn:
+    """语音轮次初始化：创建 ASR_PENDING 轮次，等待后续 /audio 上传。"""
+    if training.state != SessionState.OPEN.value:
+        raise TrainingError(E.SESSION_NOT_OPEN, "会话已不在开放状态，不能创建新轮次")
+    pending = _pending_turn(session, training.id)
+    if pending is not None:
+        raise TrainingError(E.TURN_PENDING, "当前轮次尚未结束")
+
+    release = session.get(Release, training.release_id)
+    scenario = session.get(ScenarioVersion, release.scenario_version_id) if release else None
+    support = (scenario.modality_support or {}) if scenario else {}
+    if not bool(support.get("voice")):
+        raise TrainingError(E.VALIDATION_FAILED, "该任务暂不支持语音通道")
+
+    granted = granted_purposes(session, training.principal_id)
+    missing = [p for p in ("training_notice", "voice_asr_egress") if p not in granted]
+    if missing:
+        raise TrainingError(
+            E.CONSENT_REQUIRED,
+            "语音作答需要训练告知与语音转写外发同意；你也可以改用文字作答。",
+        )
+
+    pack = _pack(session, training)
+    phase_code = _advance_phase(session, training, pack)
+    used = _used_probe_keys(session, training.id, phase_code)
+    ordinal = _next_ordinal(session, training.id)
+    if ordinal > pack.max_completed_turns:
+        raise TrainingError(
+            E.SUBMIT_NOT_ALLOWED,
+            f"本任务最多 {pack.max_completed_turns} 个已完成轮次，请提交或放弃会话",
+        )
+    question = choose_question(pack, phase_code, ordinal=ordinal, used_probe_keys=used)
+
+    turn = Turn(
+        session_id=training.id,
+        ordinal=ordinal,
+        state=TurnState.ASR_PENDING.value,
+        modality=Modality.VOICE.value,
+        phase_code=phase_code,
+        question_kind=TurnQuestionKind(question.kind),
+        probe_key=question.probe_key,
+        question_text=question.text,
+    )
+    session.add(turn)
+    session.flush()
+    training.phase_code = phase_code
+    training.revision = int(training.revision) + 1
+    training.updated_at = now
+    return turn
+
+
+def attach_turn_audio(
+    session: Session,
+    *,
+    training: TrainingSession,
+    turn: Turn,
+    file_bytes: bytes,
+    declared_mime: str | None,
+    duration_ms: int | None,
+    now: datetime,
+    queue: JobQueue,
+    settings: Settings | None = None,
+) -> Turn:
+    """校验并暂存语音文件，登记 AudioStaging 并入队 ASR 转写。"""
+    if training.state != SessionState.OPEN.value or training.deleted_at is not None:
+        raise TrainingError(E.SESSION_NOT_OPEN, "会话已不在开放状态，不能上传录音")
+    if turn.session_id != training.id:
+        raise TrainingError(E.TURN_PENDING, "该轮次不属于当前会话")
+    if turn.modality != Modality.VOICE.value:
+        raise TrainingError(E.VALIDATION_FAILED, "仅语音轮次支持上传录音")
+    if turn.state != TurnState.ASR_PENDING.value:
+        raise TrainingError(E.TURN_PENDING, "当前轮次状态不允许上传录音")
+
+    existing_audio = session.execute(
+        select(AudioStaging).where(AudioStaging.turn_id == turn.id)
+    ).scalar_one_or_none()
+    if existing_audio is not None:
+        raise TrainingError(E.TURN_PENDING, "该轮次已上传录音，请勿重复上传")
+
+    granted = granted_purposes(session, training.principal_id)
+    missing = [p for p in ("training_notice", "voice_asr_egress") if p not in granted]
+    if missing:
+        raise TrainingError(
+            E.CONSENT_REQUIRED,
+            "语音作答需要训练告知与语音转写外发同意；你也可以改用文字作答。",
+        )
+
+    inspected = validate_and_inspect_audio(
+        file_bytes,
+        declared_mime=declared_mime,
+        duration_ms=duration_ms,
+    )
+    checksum = hashlib.sha256(file_bytes).hexdigest()
+    storage_key = save_audio(settings, file_bytes, ext=inspected.ext)
+    ttl_hours = min(24, max(1, int(getattr(settings, "audio_ttl_hours", 24) if settings else 24)))
+    try:
+        session.add(
+            AudioStaging(
+                session_id=training.id,
+                turn_id=turn.id,
+                storage_key=storage_key,
+                detected_mime=inspected.mime,
+                detected_format=inspected.fmt,
+                size_bytes=inspected.size_bytes,
+                duration_ms=inspected.duration_ms,
+                checksum_sha256=checksum,
+                status=AudioStagingStatus.REGISTERED.value,
+                ttl_expires_at=now + timedelta(hours=ttl_hours),
+            )
+        )
+        session.flush()
+        queue.enqueue(
+            session,
+            EnqueueRequest(
+                job_type="training.asr_transcribe",
+                logical_key=f"turn:{turn.id}",
+                payload={
+                    "turnId": str(turn.id),
+                    "sessionId": str(training.id),
+                    "audioFeatures": inspected.audio_features.as_dict(),
+                },
+                target_kind=TARGET_KIND,
+                target_id=training.id,
+            ),
+        )
+        training.revision = int(training.revision) + 1
+        training.updated_at = now
+    except Exception:
+        delete_audio(settings, storage_key)
+        raise
+    return turn
+
+
 def _next_ordinal(session: Session, training_session_id) -> int:
     current = session.execute(
         select(Turn.ordinal)
@@ -606,6 +789,7 @@ def confirm_turn(
     source: str,
     now: datetime,
     queue: JobQueue,
+    resolver=None,
 ) -> Turn:
     """确认转写或文字恢复；授权失败的 Actor 仅允许复用原作答显式重试。"""
     if training.state != SessionState.OPEN or training.deleted_at is not None:
@@ -625,6 +809,8 @@ def confirm_turn(
         raise TrainingError(
             E.TEXT_TOO_LONG, f"文字作答上限 1,500 Unicode 码点，当前 {code_points}"
         )
+    if not text.strip():
+        raise TrainingError(E.VALIDATION_FAILED, "文字作答不能为空")
 
     existing = session.execute(
         select(Utterance).where(
@@ -635,8 +821,54 @@ def confirm_turn(
     if existing is not None:
         return _retry_consent_actor(
             session, training=training, turn=turn, answer=existing,
-            text=text, source=source, now=now, queue=queue,
+            text=text, source=source, now=now, queue=queue, resolver=resolver,
         )
+
+    if source == "typed_recovery":
+        cancelled_asr = cast(
+            CursorResult[Any],
+            session.execute(
+                update(Job)
+                .where(
+                    Job.job_type == "training.asr_transcribe",
+                    Job.logical_key == f"turn:{turn.id}",
+                    Job.target_kind == TARGET_KIND,
+                    Job.target_id == training.id,
+                    Job.state.in_((JobState.PENDING.value, JobState.LEASED.value)),
+                )
+                .values(
+                    state=JobState.CANCELLED.value,
+                    lease_token=None,
+                    lease_until=None,
+                    last_error_code="typed_recovery",
+                    finished_at=now,
+                    updated_at=now,
+                )
+            ),
+        )
+        if cancelled_asr.rowcount and int(cancelled_asr.rowcount) > 0:
+            staged_result = cast(
+                CursorResult[Any],
+                session.execute(
+                    update(AudioStaging)
+                    .where(
+                        AudioStaging.turn_id == turn.id,
+                        AudioStaging.status != AudioStagingStatus.PURGED.value,
+                    )
+                    .values(ttl_expires_at=now, updated_at=now)
+                ),
+            )
+            if staged_result.rowcount and int(staged_result.rowcount) > 0:
+                queue.enqueue(
+                    session,
+                    EnqueueRequest(
+                        job_type="maintenance.purge_audio",
+                        logical_key=f"turn:{turn.id}",
+                        payload={"turnId": str(turn.id)},
+                        target_kind=TARGET_KIND,
+                        target_id=training.id,
+                    ),
+                )
 
     utterance_source = (
         UtteranceSource.ASR_CORRECTED
@@ -644,6 +876,20 @@ def confirm_turn(
         else UtteranceSource.TYPED_RECOVERY
     )
     normalized = normalize_text(text)
+    confirmed_quality: dict[str, Any] | None = None
+    if source == "corrected_asr":
+        draft = session.execute(
+            select(Utterance).where(
+                Utterance.turn_id == turn.id,
+                Utterance.kind == UtteranceKind.ASR_DRAFT.value,
+            )
+        ).scalar_one_or_none()
+        if draft is not None and isinstance(draft.quality, dict):
+            raw_acoustic = draft.quality.get("acoustic")
+            if isinstance(raw_acoustic, dict):
+                confirmed_quality = {
+                    "acoustic": compute_acoustic_metrics(raw_acoustic, normalized)
+                }
     session.add(
         Utterance(
             session_id=training.id,
@@ -656,6 +902,7 @@ def confirm_turn(
             text=normalized,
             text_digest=text_digest(normalized),
             segments=[segment.as_dict() for segment in segment_text(normalized)],
+            quality=confirmed_quality,
             confirmed_at=now,
         )
     )
@@ -679,9 +926,11 @@ def _retry_consent_actor(
     source: str,
     now: datetime,
     queue: JobQueue,
+    resolver=None,
 ) -> Turn:
     """调用方持主体/会话锁；只恢复授权终止作业，不改写已确认作答。"""
     from career_sim.jobs.lease import LeaseLostError
+    from career_sim.providers.base import ProviderError
     from career_sim.usecases.async_guard import require_dispatch_consent
 
     if (
@@ -708,8 +957,16 @@ def _retry_consent_actor(
     if _pending_turn(session, training.id) is not None:
         raise TrainingError(E.TURN_PENDING, "其他轮次尚未结束，不能恢复本轮")
     pack = _pack(session, training)
+    actor_provider_name = str(pack.actor_config.get("provider", "mock"))
+    if resolver is not None:
+        try:
+            actor_provider_name, _, _ = resolver.resolve_actor(
+                session, principal_id=training.principal_id, pack=pack
+            )
+        except ProviderError as exc:
+            raise TrainingError(E.PROVIDER_UNAVAILABLE, str(exc)) from None
     try:
-        require_dispatch_consent(session, training, str(pack.actor_config.get("provider", "mock")))
+        require_dispatch_consent(session, training, actor_provider_name)
     except LeaseLostError:
         raise TrainingError(E.CONSENT_REQUIRED, "恢复扮演前请重新确认当前训练告知和文本外发同意") from None
 
@@ -738,6 +995,32 @@ def discard_turn(
     turn.discarded_at = now
     turn.failure_code = None
     turn.failure_detail = None
+    session.execute(
+        update(Job)
+        .where(
+            Job.job_type == "training.asr_transcribe",
+            Job.logical_key == f"turn:{turn.id}",
+            Job.target_kind == TARGET_KIND,
+            Job.target_id == training.id,
+            Job.state.in_((JobState.PENDING.value, JobState.LEASED.value)),
+        )
+        .values(
+            state=JobState.CANCELLED.value,
+            lease_token=None,
+            lease_until=None,
+            last_error_code="turn_discarded",
+            finished_at=now,
+            updated_at=now,
+        )
+    )
+    session.execute(
+        update(AudioStaging)
+        .where(
+            AudioStaging.turn_id == turn.id,
+            AudioStaging.status != AudioStagingStatus.PURGED.value,
+        )
+        .values(ttl_expires_at=now, updated_at=now)
+    )
     queue.enqueue(
         session,
         EnqueueRequest(
@@ -758,8 +1041,11 @@ def submit_session(
     training: TrainingSession,
     now: datetime,
     queue: JobQueue,
+    resolver=None,
 ) -> SubmissionResult:
     """提交封存并排队评分：快照与评分入队同事务。"""
+    from career_sim.providers.base import ProviderError
+
     if training.state != SessionState.OPEN.value:
         raise TrainingError(E.SUBMIT_NOT_ALLOWED, "只有开放中的会话可以提交")
     pending = _pending_turn(session, training.id)
@@ -772,6 +1058,19 @@ def submit_session(
             E.SUBMIT_NOT_ALLOWED,
             f"至少需要 {pack.min_completed_turns} 个已完成作答才能提交",
         )
+
+    if resolver is not None:
+        try:
+            frozen_profile = resolver.resolve_runtime_profile(
+                session,
+                principal_id=training.principal_id,
+                pack=pack,
+                require_asr=False,
+            )
+        except ProviderError as exc:
+            raise TrainingError(E.PROVIDER_UNAVAILABLE, str(exc)) from None
+    else:
+        frozen_profile = dict(pack.provider_profile)
 
     answers = list(
         session.execute(
@@ -792,7 +1091,7 @@ def submit_session(
         rubric_version_id=pack and _rubric_version_id(session, training),
         prompt_version_id=_prompt_version_id(session, training),
         scorer_policy_version=pack.scorer_policy_version,
-        provider_profile=pack.provider_profile,
+        provider_profile=frozen_profile,
         answer_utterance_ids=[row.utterance_key for row in answers],
         content_digest=_snapshot_digest(answers),
         release_content_digest=digest_of(pack),
@@ -983,6 +1282,8 @@ def turn_detail(session: Session, *, training: TrainingSession, turn: Turn) -> d
     )
     payload = []
     for row in utterances:
+        if row.kind == UtteranceKind.ASR_DRAFT.value:
+            continue
         item = {
             "utteranceId": row.utterance_key,
             "role": row.speaker,
@@ -1037,12 +1338,15 @@ def turn_detail(session: Session, *, training: TrainingSession, turn: Turn) -> d
         "updatedAt": _iso(turn.updated_at),
     }
     draft = next((row for row in utterances if row.kind == UtteranceKind.ASR_DRAFT.value), None)
-    if draft is not None:
-        detail["asrDraft"] = {
+    if turn.state == TurnState.TRANSCRIPT_REVIEW.value and draft is not None:
+        asr_draft: dict[str, Any] = {
             "text": draft.text,
             "editable": True,
             "expiresAt": _iso(draft.created_at + timedelta(hours=24)),
         }
+        if isinstance(draft.quality, dict) and isinstance(draft.quality.get("acoustic"), dict):
+            asr_draft["acoustic"] = dict(draft.quality["acoustic"])
+        detail["asrDraft"] = asr_draft
     if turn.failure_code:
         detail["failure"] = {
             "code": turn.failure_code,
@@ -1116,9 +1420,11 @@ __all__ = [
     "SubmissionResult",
     "TrainingError",
     "abandon_session",
+    "attach_turn_audio",
     "confirm_turn",
     "create_session",
     "create_text_turn",
+    "create_voice_turn",
     "delete_session",
     "discard_turn",
     "get_owned_session",

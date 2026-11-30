@@ -1,0 +1,607 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
+import * as React from "react";
+import { createSourceLoader } from "./load-source.mjs";
+import { createPageDriver, findNodes, textContent } from "./page-driver.mjs";
+
+const releasePackFixture = JSON.parse(readFileSync(new URL("../../../../contracts/fixtures/c01-release-pack.json", import.meta.url), "utf8"));
+const reportSampleFixture = JSON.parse(readFileSync(new URL("../../../../contracts/fixtures/report-receipt-sample.json", import.meta.url), "utf8"));
+
+function installStorageMock(t) {
+  const store = new Map();
+  const prev = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    writable: true,
+    value: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+      clear: () => { store.clear(); },
+    },
+  });
+  t.after(() => {
+    if (prev) Object.defineProperty(globalThis, "localStorage", prev);
+    else delete globalThis.localStorage;
+  });
+}
+
+test("audio-recorder：WAV 编码、RIFF 时长解析与大小/格式校验", async () => {
+  const loadSource = createSourceLoader();
+  const { encodePcm16Wav, parseWavDurationMs, validateAudioFile } = loadSource("lib/audio-recorder.ts");
+
+  const samples = new Float32Array(16000 * 1.5);
+  const wavBlob = encodePcm16Wav(samples, 16000, 16000);
+  const wavBuffer = await wavBlob.arrayBuffer();
+  assert.equal(parseWavDurationMs(wavBuffer), 1500);
+
+  const wavFile = new File([wavBlob], "sample.wav", { type: "audio/wav" });
+  const valid = await validateAudioFile(wavFile);
+  assert.deepEqual(valid, { ok: true, durationMs: 1500 });
+
+  const badExt = new File([new Uint8Array([1, 2, 3])], "note.txt", { type: "text/plain" });
+  const badExtRes = await validateAudioFile(badExt);
+  assert.equal(badExtRes.ok, false);
+
+  const tooBig = new File([new Uint8Array(8 * 1024 * 1024 + 16)], "huge.wav", { type: "audio/wav" });
+  const tooBigRes = await validateAudioFile(tooBig);
+  assert.equal(tooBigRes.ok, false);
+
+  const longHeader = new Uint8Array(44);
+  const view = new DataView(longHeader.buffer);
+  longHeader.set([82, 73, 70, 70], 0);
+  view.setUint32(4, 36 + 16000 * 2 * 130, true);
+  longHeader.set([87, 65, 86, 69, 102, 109, 116, 32], 8);
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true);
+  view.setUint32(28, 32000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  longHeader.set([100, 97, 116, 97], 36);
+  view.setUint32(40, 16000 * 2 * 130, true);
+  const longFile = new File([longHeader], "long.wav", { type: "audio/wav" });
+  const longRes = await validateAudioFile(longFile);
+  assert.equal(longRes.ok, false);
+
+  // 非有限采样（Infinity / NaN）不得在插值时污染相邻有限采样
+  const adjBlob = encodePcm16Wav(new Float32Array([0.5, Infinity]), 16000, 16000);
+  const adjView = new DataView(await adjBlob.arrayBuffer());
+  assert.equal(adjView.getInt16(44, true), Math.round(0.5 * 0x7fff));
+  assert.equal(adjView.getInt16(46, true), 0);
+
+  const edgeBlob = encodePcm16Wav(new Float32Array([Number.NaN, -Infinity, -1.5, 1.5, 0.25]), 16000, 16000);
+  const edgeView = new DataView(await edgeBlob.arrayBuffer());
+  assert.deepEqual(
+    [0, 1, 2, 3, 4].map((idx) => edgeView.getInt16(44 + idx * 2, true)),
+    [0, 0, -32768, 32767, Math.round(0.25 * 0x7fff)],
+  );
+});
+
+test("mock 语音链路：同意门校验、上传幂等、转写确认、丢弃及声学指标与主分隔离", async (t) => {
+  installStorageMock(t);
+  const loadSource = createSourceLoader({
+    mocks: {
+      "../../../../../contracts/fixtures/c01-release-pack.json": releasePackFixture,
+      "../../../../../contracts/fixtures/report-receipt-sample.json": reportSampleFixture,
+    },
+  });
+  const db = loadSource("lib/mock/db.ts");
+  const { handleMockRequest, MockHttpError } = loadSource("lib/mock/handlers.ts");
+
+  db.resetState();
+  const principal = db.createPrincipal("account", "voice-tester", "pw-123456");
+  const sessionToken = db.issueToken(principal.id);
+  const csrf = db.csrfForSession(sessionToken);
+
+  const req = (method, path, body = null, extraHeaders = {}) =>
+    handleMockRequest({
+      method,
+      path,
+      query: new URLSearchParams(),
+      body,
+      headers: {
+        "x-mock-session": sessionToken,
+        ...(method !== "GET" ? { "x-csrf-token": csrf, "idempotency-key": `k-${Math.random()}` } : {}),
+        ...extraHeaders,
+      },
+    });
+
+  const detail = req("GET", "/scenarios/c01").body;
+  assert.equal(detail.modalitySupport.voice, true);
+  assert.ok(detail.consentRequirements.some((item) => item.purpose === "voice_asr_egress"));
+
+  // 未授予 voice_asr_egress 时创建语音会话返回 403 CONSENT_REQUIRED
+  req("PUT", "/me/consents/training_notice", { granted: true, noticeVersion: "1.0.0" });
+  req("PUT", "/me/consents/text_egress", { granted: true, noticeVersion: "1.0.0" });
+  assert.throws(
+    () => req("POST", "/sessions", { scenarioId: "c01", releaseId: detail.releaseId, modality: "voice" }),
+    (err) => err instanceof MockHttpError && err.code === "CONSENT_REQUIRED" && err.status === 403,
+  );
+
+  req("PUT", "/me/consents/voice_asr_egress", { granted: true, noticeVersion: "1.0.0" });
+  const created = req("POST", "/sessions", { scenarioId: "c01", releaseId: detail.releaseId, modality: "voice" }).body;
+  assert.equal(created.modality, "voice");
+
+  // 初始化第 1 轮语音轮次 -> 上传 FormData -> 幂等冲突检查 -> ASR 完成 -> 确认转写 -> 完成轮次
+  const turn1 = req("POST", `/sessions/${created.sessionId}/turns`, { modality: "voice" }, { "if-match": `"${created.revision}"` }).body;
+  assert.equal(turn1.state, "ASR_PENDING");
+  assert.ok(turn1.uploadUrl.endsWith(`/turns/${turn1.turnId}/audio`));
+
+  const formA = new FormData();
+  formA.append("file", new File([new Uint8Array(64)], "a.wav", { type: "audio/wav" }));
+  formA.append("durationMs", "4200");
+  const upload1 = req(
+    "POST",
+    `/sessions/${created.sessionId}/turns/${turn1.turnId}/audio`,
+    formA,
+    { "if-match": `"${turn1.revision}"`, "idempotency-key": "same-upload-key" },
+  ).body;
+
+  // 相同 Idempotency-Key + 不同 FormData 文件必须被判为 409 IDEMPOTENCY_CONFLICT
+  const formB = new FormData();
+  formB.append("file", new File([new Uint8Array(128)], "b.wav", { type: "audio/wav" }));
+  formB.append("durationMs", "8400");
+  assert.throws(
+    () => req(
+      "POST",
+      `/sessions/${created.sessionId}/turns/${turn1.turnId}/audio`,
+      formB,
+      { "if-match": `"${upload1.revision}"`, "idempotency-key": "same-upload-key" },
+    ),
+    (err) => err instanceof MockHttpError && err.code === "IDEMPOTENCY_CONFLICT" && err.status === 409,
+  );
+
+  db.completeAsrTurn(created.sessionId, turn1.turnId);
+  const reviewTurn = req("GET", `/sessions/${created.sessionId}/turns/${turn1.turnId}`).body;
+  assert.equal(reviewTurn.state, "TRANSCRIPT_REVIEW");
+  assert.equal(reviewTurn.asrDraft.editable, true);
+  assert.ok(reviewTurn.asrDraft.acoustic.speechRateCharsPerMin > 0);
+  assert.ok(reviewTurn.allowedActions.includes("confirm_turn"));
+  assert.ok(reviewTurn.allowedActions.includes("discard_turn"));
+
+  const confirmed = req(
+    "PUT",
+    `/sessions/${created.sessionId}/turns/${turn1.turnId}/confirm`,
+    { text: "修改后的语音作答内容，先对齐交付期限与阻塞原因。", source: "corrected_asr" },
+    { "if-match": `"${reviewTurn.revision}"` },
+  ).body;
+  assert.equal(confirmed.state, "ROLE_PENDING");
+  db.completeTurn(created.sessionId, turn1.turnId);
+
+  // 第 2 轮进入 TRANSCRIPT_REVIEW 后放弃
+  const sessionAfter1 = req("GET", `/sessions/${created.sessionId}`).body;
+  const turn2 = req("POST", `/sessions/${created.sessionId}/turns`, { modality: "voice" }, { "if-match": `"${sessionAfter1.revision}"` }).body;
+  const form2 = new FormData();
+  form2.append("file", new File([new Uint8Array(64)], "t2.wav", { type: "audio/wav" }));
+  form2.append("durationMs", "3000");
+  const up2 = req("POST", `/sessions/${created.sessionId}/turns/${turn2.turnId}/audio`, form2, { "if-match": `"${turn2.revision}"` }).body;
+  db.completeAsrTurn(created.sessionId, turn2.turnId);
+  const review2 = req("GET", `/sessions/${created.sessionId}/turns/${turn2.turnId}`).body;
+  const discarded = req("POST", `/sessions/${created.sessionId}/turns/${turn2.turnId}/discard`, null, { "if-match": `"${review2.revision}"` });
+  assert.equal(discarded.status, 204);
+  const afterDiscard = req("GET", `/sessions/${created.sessionId}`).body;
+  assert.equal(afterDiscard.progress.pendingTurn, null);
+  assert.equal(up2.turnId, turn2.turnId);
+
+  // 第 3 轮模拟 FAILED -> typed_recovery 恢复
+  const turn3 = req("POST", `/sessions/${created.sessionId}/turns`, { modality: "voice" }, { "if-match": `"${afterDiscard.revision}"` }).body;
+  const mockSession = db.getState().sessions[created.sessionId];
+  const mockTurn3 = mockSession.turns.find((item) => item.turnId === turn3.turnId);
+  mockTurn3.state = "FAILED";
+  mockTurn3.failure = { code: "ASR_TIMEOUT", message: "转写超时", retryable: true, recoverableActions: ["confirm_turn", "discard_turn"] };
+  const failedDetail = req("GET", `/sessions/${created.sessionId}/turns/${turn3.turnId}`).body;
+  assert.ok(failedDetail.allowedActions.includes("confirm_turn"));
+  const recovered = req(
+    "PUT",
+    `/sessions/${created.sessionId}/turns/${turn3.turnId}/confirm`,
+    { text: "文字补救作答：提出两个风险可控的替代排期方案。", source: "typed_recovery" },
+    { "if-match": `"${failedDetail.revision}"` },
+  ).body;
+  assert.equal(recovered.state, "ROLE_PENDING");
+  db.completeTurn(created.sessionId, turn3.turnId);
+
+  // 声学辅助指标进入 auxiliaryMetrics.acoustic，不影响 dimensions[*].score 或 overallScore
+  const textSession = db.createSession(principal.id, "text");
+  for (const turn of mockSession.turns.filter((item) => item.state === "COMPLETE")) {
+    const tText = db.createTurn(textSession, turn.utterances.find((u) => u.role === "student").text);
+    db.completeTurn(textSession.sessionId, tText.turnId);
+  }
+  const voiceReport = db.buildReport(mockSession);
+  const textReport = db.buildReport(textSession);
+  assert.ok(voiceReport.auxiliaryMetrics?.acoustic);
+  assert.equal(textReport.auxiliaryMetrics, undefined);
+  assert.equal(voiceReport.overallScore, textReport.overallScore);
+  assert.deepEqual(voiceReport.dimensions, textReport.dimensions);
+});
+
+test("AcousticMetricsCard 与报告页隔离：有声学数据时独立展示，缺失时不渲染", () => {
+  const driver = createPageDriver();
+  const baseReport = {
+    sessionId: "s-1",
+    reportId: "r-1",
+    releaseId: "rel-1",
+    scenarioTitle: "合成任务",
+    overallScoreDisplay: "72.5",
+    summary: "合成摘要",
+    notice: "合成口径",
+    criteria: [],
+    dimensions: [{ code: "D1", name: "需求澄清", status: "observed", score: 72.5, weight: 1, criteria: ["D1.1"], observedCriteria: 1 }],
+    coverage: { observedCriteria: 1, boundCriteria: 1 },
+    comparisonKey: { providerProfileId: "mock-poc-01", scorerPolicyVersion: "1.0.0" },
+  };
+  let currentReport = baseReport;
+  const loadSource = createSourceLoader({
+    mocks: {
+      react: { ...React, ...driver.hooks },
+      "next/navigation": { useSearchParams: () => new URLSearchParams({ session: "s-1" }) },
+      "@/components/shell/AppShell": { AppShell: ({ header, children }) => [header, children] },
+      "@/components/shell/PageHeader": { PageHeader: () => null },
+      "@/components/domain/ChartContainer": { ChartContainer: ({ table, children }) => [children, table] },
+      "@/components/domain/charts/DimensionRadar": { DimensionRadar: () => null },
+      "@/components/domain/CriterionCard": { CriterionCard: () => null },
+      "@/components/ui/Dialog": { Dialog: () => null },
+      "@/components/ui/LinkButton": { LinkButton: ({ href, children }) => React.createElement("a", { href }, children) },
+      "@/hooks/useAsyncResource": {
+        useAsyncResource: (_fn, deps) =>
+          deps[0] === "s-1"
+            ? { data: currentReport, loading: false, error: null, reload: () => {} }
+            : { data: [], loading: false, error: null, reload: () => {} },
+      },
+      "@/lib/announcer": { announce: () => {} },
+      "@/lib/settings": { apiMode: () => "mock", getApiBaseUrl: () => "/api/v1" },
+      "@/lib/mock/db": { getToken: () => "synthetic-token", setToken: () => {} },
+      "@/lib/mock": { mockRequest: () => ({ status: 200, ok: true, json: async () => ({}), header: () => null }) },
+    },
+  });
+
+  const ReportPage = loadSource("app/report/page.tsx").default;
+  const withoutAcoustic = textContent(driver.render(ReportPage));
+  assert.equal(withoutAcoustic.includes("表达声学参考"), false);
+  assert.ok(withoutAcoustic.includes("72.5"));
+
+  currentReport = {
+    ...baseReport,
+    auxiliaryMetrics: {
+      acoustic: {
+        speechRateCharsPerMin: 198.4,
+        pauseCount: 3,
+        totalPauseSec: 2.1,
+        meanPauseSec: 0.7,
+        fillerWordCount: 2,
+        fillerRate: 0.04,
+        effectiveSpeechSec: 18.5,
+        sampleCount: 2,
+      },
+    },
+  };
+  const withAcoustic = textContent(driver.render(ReportPage));
+  assert.ok(withAcoustic.includes("表达声学参考"));
+  assert.ok(withAcoustic.includes("辅助参考 · 不计分"));
+  assert.ok(withAcoustic.includes("198.4 字/分"));
+  assert.ok(withAcoustic.includes("72.5"));
+});
+
+test("PracticePage 语音状态机回归：上传失败刷新恢复、转写草稿防覆盖、弃轮防回流及终态屏蔽 FAILED", async (t) => {
+  const sessionStore = new Map();
+  const prevWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    writable: true,
+    value: {
+      sessionStorage: {
+        getItem: (k) => (sessionStore.has(k) ? sessionStore.get(k) : null),
+        setItem: (k, v) => { sessionStore.set(k, String(v)); },
+        removeItem: (k) => { sessionStore.delete(k); },
+        clear: () => { sessionStore.clear(); },
+      },
+    },
+  });
+  t.after(() => {
+    if (prevWindow) Object.defineProperty(globalThis, "window", prevWindow);
+    else delete globalThis.window;
+  });
+
+  function mountPractice(sessionId, handlers) {
+    const driver = createPageDriver();
+    const pollers = Array.from({ length: 2 }, () => ({
+      options: null,
+      starts: 0,
+      refreshes: 0,
+      stops: 0,
+      start() { this.starts += 1; },
+      stop() { this.stops += 1; },
+      pollNow() { this.refreshes += 1; },
+    }));
+    let pollIndex = 0;
+    const loadSource = createSourceLoader({
+      mocks: {
+        react: { ...React, ...driver.hooks },
+        "next/navigation": {
+          useSearchParams: () => new URLSearchParams({ session: sessionId }),
+          useRouter: () => ({ push: () => {}, replace: () => {} }),
+        },
+        "@/components/shell/AppShell": { AppShell: ({ header, children }) => [header, children] },
+        "@/components/shell/PageHeader": { PageHeader: () => null },
+        "@/components/domain/AnswerComposer": {
+          AnswerComposer: ({ label, value, onChange, disabled }) =>
+            React.createElement(
+              "div",
+              null,
+              label ? React.createElement("label", { htmlFor: "answer" }, label) : null,
+              React.createElement("textarea", {
+                id: "answer",
+                value,
+                disabled,
+                onChange: (event) => onChange(event.target.value),
+              }),
+            ),
+        },
+        "@/components/ui/Dialog": { Dialog: () => null },
+        "@/components/ui/LinkButton": { LinkButton: ({ href, children }) => React.createElement("a", { href }, children) },
+        "@/hooks/usePolling": {
+          usePolling: (options) => {
+            const p = pollers[pollIndex++];
+            p.options = options;
+            return p;
+          },
+        },
+        "@/lib/announcer": { announce: () => {} },
+        "@/lib/settings": { apiMode: () => "mock", getApiBaseUrl: () => "/api/v1" },
+        "@/lib/mock/db": { getToken: () => "synthetic-token", setToken: () => {} },
+        "@/lib/mock": {
+          mockRequest: async (req) => {
+            if (req.method === "GET" && req.path === "/auth/csrf") {
+              return { status: 200, ok: true, json: async () => ({ csrfToken: "csrf", headerName: "X-CSRF-Token" }), header: () => null };
+            }
+            return handlers(req);
+          },
+        },
+      },
+    });
+    const PracticePage = loadSource("app/practice/page.tsx").default;
+    let tree;
+    const render = () => {
+      pollIndex = 0;
+      tree = driver.render(PracticePage);
+      assert.equal(pollIndex, 2);
+      return tree;
+    };
+    render();
+    return {
+      pollers,
+      render,
+      text: () => textContent(tree),
+      nodes: (pred) => findNodes(tree, pred),
+      receiveSession: (res) => { pollers[0].options.onResult(res); render(); },
+      receiveTurn: (res) => { pollers[1].options.onResult(res); render(); },
+      async settle() { await nextTurn(); render(); },
+    };
+  }
+
+  const baseSession = {
+    sessionId: "v-sess-1",
+    revision: 1,
+    state: "OPEN",
+    modality: "voice",
+    allowedActions: ["view_status", "create_turn", "submit", "abandon"],
+    scenarioTitle: "合成语音回归",
+    scenarioStableKey: "c01",
+    releaseId: "rel-1",
+    phaseCode: "impact_ack",
+    recentTurns: [],
+    progress: {
+      completedTurns: 0,
+      maxCompletedTurns: 6,
+      pendingTurn: null,
+      phases: [{ code: "impact_ack", name: "影响澄清", status: "active" }],
+    },
+    opening: { roleText: "开场白", studentHint: "先回应对方" },
+  };
+
+  // 1) 上传失败 + 刷新：恢复 awaitingAudioTurnId，不陷入死锁，也不重复 createTurn
+  let createCalls = 0;
+  let uploadCalls = 0;
+  let shouldFailUpload = true;
+  const apiHandler = (req) => {
+    if (req.method === "POST" && req.path === "/sessions/v-sess-1/turns") {
+      createCalls += 1;
+      return {
+        status: 202,
+        ok: true,
+        json: async () => ({
+          id: "v-turn-1",
+          turnId: "v-turn-1",
+          sessionId: "v-sess-1",
+          ordinal: 1,
+          modality: "voice",
+          state: "ASR_PENDING",
+          revision: 2,
+          statusUrl: "/api/v1/sessions/v-sess-1/turns/v-turn-1",
+        }),
+        header: () => null,
+      };
+    }
+    if (req.method === "POST" && req.path === "/sessions/v-sess-1/turns/v-turn-1/audio") {
+      uploadCalls += 1;
+      if (shouldFailUpload) {
+        return {
+          status: 503,
+          ok: false,
+          json: async () => ({ code: "PROVIDER_UNAVAILABLE", message: "上传暂不可用", requestId: "req-up", retryable: true }),
+          header: () => null,
+        };
+      }
+      return {
+        status: 202,
+        ok: true,
+        json: async () => ({
+          id: "v-turn-1",
+          turnId: "v-turn-1",
+          sessionId: "v-sess-1",
+          ordinal: 1,
+          modality: "voice",
+          state: "ASR_PENDING",
+          revision: 3,
+          statusUrl: "/api/v1/sessions/v-sess-1/turns/v-turn-1",
+        }),
+        header: () => null,
+      };
+    }
+    if (req.method === "POST" && req.path === "/sessions/v-sess-1/turns/v-turn-1/discard") {
+      return { status: 204, ok: true, json: async () => ({}), header: () => null };
+    }
+    throw new Error(`unexpected request: ${req.method} ${req.path}`);
+  };
+
+  const { encodePcm16Wav } = createSourceLoader()("lib/audio-recorder.ts");
+  const attachAndUpload = async (page) => {
+    const wavBlob = encodePcm16Wav(new Float32Array(16000), 16000, 16000);
+    const wavFile = new File([wavBlob], "sample.wav", { type: "audio/wav" });
+    const fileInput = page.nodes((n) => n.type === "input" && n.props.id === "voice-audio-file")[0];
+    assert.ok(fileInput);
+    const target = { files: [wavFile], value: "sample.wav" };
+    fileInput.props.onChange({ target });
+    assert.equal(target.value, "");
+    await new Promise((r) => setTimeout(r, 20));
+    page.render();
+    const uploadBtn = page.nodes((n) => n.type === "button" && textContent(n) === "上传并转写")[0];
+    assert.ok(uploadBtn);
+    assert.equal(uploadBtn.props.disabled, false);
+    uploadBtn.props.onClick();
+    await new Promise((r) => setTimeout(r, 20));
+    page.render();
+  };
+
+  const page1 = mountPractice("v-sess-1", apiHandler);
+  page1.receiveSession(baseSession);
+  await attachAndUpload(page1);
+  assert.equal(createCalls, 1);
+  assert.equal(uploadCalls, 1);
+  assert.equal(sessionStore.get("cs_awaiting_audio_turn:v-sess-1"), "v-turn-1");
+
+  // 模拟整页刷新：全新组件实例通过 sessionStorage + ASR_PENDING 恢复可重传状态
+  const page2 = mountPractice("v-sess-1", apiHandler);
+  page2.receiveSession({
+    ...baseSession,
+    revision: 2,
+    progress: { ...baseSession.progress, pendingTurn: { turnId: "v-turn-1", state: "ASR_PENDING" } },
+  });
+  assert.ok(page2.text().includes("等待上传本轮音频"));
+  assert.equal(page2.text().includes("正在上传并转写录音"), false);
+  const fileInputAfterReload = page2.nodes((n) => n.type === "input" && n.props.id === "voice-audio-file")[0];
+  const recordBtnAfterReload = page2.nodes((n) => n.type === "button" && textContent(n) === "开始录音")[0];
+  assert.equal(fileInputAfterReload.props.disabled, false);
+  assert.equal(recordBtnAfterReload.props.disabled, false);
+
+  shouldFailUpload = false;
+  await attachAndUpload(page2);
+  assert.equal(createCalls, 1, "刷新重传不得重复创建轮次");
+  assert.equal(uploadCalls, 2);
+  assert.equal(sessionStore.has("cs_awaiting_audio_turn:v-sess-1"), false);
+
+  // 2) TRANSCRIPT_REVIEW 阶段 revision 变化不得覆盖用户正在编辑的转写草稿
+  page2.receiveTurn({
+    schemaVersion: "1.0.0",
+    turnId: "v-turn-1",
+    sessionId: "v-sess-1",
+    ordinal: 1,
+    state: "TRANSCRIPT_REVIEW",
+    modality: "voice",
+    roleMode: "model",
+    phaseCode: "impact_ack",
+    question: { text: "问题" },
+    utterances: [],
+    asrDraft: { text: "原始转写草稿", editable: true, quality: "complete", expiresAt: "2099-01-01T00:00:00Z" },
+    allowedActions: ["confirm_turn", "discard_turn", "view_status"],
+    revision: 4,
+    createdAt: "2026-11-30T00:00:00Z",
+  });
+  const textareaBefore = page2.nodes((n) => n.type === "textarea" && n.props.id === "answer")[0];
+  assert.equal(textareaBefore.props.value, "原始转写草稿");
+  textareaBefore.props.onChange({ target: { value: "用户精心修改后的作答" } });
+  page2.render();
+  page2.receiveTurn({
+    schemaVersion: "1.0.0",
+    turnId: "v-turn-1",
+    sessionId: "v-sess-1",
+    ordinal: 1,
+    state: "TRANSCRIPT_REVIEW",
+    modality: "voice",
+    roleMode: "model",
+    phaseCode: "impact_ack",
+    question: { text: "问题" },
+    utterances: [],
+    asrDraft: { text: "原始转写草稿", editable: true, quality: "complete", expiresAt: "2099-01-01T00:00:00Z" },
+    allowedActions: ["confirm_turn", "discard_turn", "view_status"],
+    revision: 5,
+    createdAt: "2026-11-30T00:00:00Z",
+  });
+  const textareaAfter = page2.nodes((n) => n.type === "textarea" && n.props.id === "answer")[0];
+  assert.equal(textareaAfter.props.value, "用户精心修改后的作答");
+
+  // 3) 不刷新弃轮后，旧 revision 的在途 sessionPolling（甚至同 turnId 残留快照）不得回流死锁
+  const discardBtn = page2.nodes((n) => n.type === "button" && textContent(n) === "放弃本轮录音")[0];
+  discardBtn.props.onClick();
+  await page2.settle();
+  assert.ok(page2.nodes((n) => n.type === "button" && textContent(n) === "上传并转写").length > 0);
+  page2.receiveSession({
+    ...baseSession,
+    revision: 4,
+    progress: { ...baseSession.progress, pendingTurn: { turnId: "v-turn-1", state: "TRANSCRIPT_REVIEW" } },
+  });
+  assert.equal(page2.text().includes("正在等待扮演回应"), false);
+  page2.receiveSession({
+    ...baseSession,
+    revision: 6,
+    progress: { ...baseSession.progress, pendingTurn: { turnId: "v-turn-1", state: "TRANSCRIPT_REVIEW" } },
+  });
+  assert.equal(page2.text().includes("正在等待扮演回应"), false);
+
+  // 验证 turn 离开 ASR_PENDING / pendingTurn 变化 / 非 OPEN 会话均会清理持久化条目
+  sessionStore.set("cs_awaiting_audio_turn:v-sess-clear", "t-stale");
+  const pageClear = mountPractice("v-sess-clear", apiHandler);
+  pageClear.receiveSession({
+    ...baseSession,
+    sessionId: "v-sess-clear",
+    state: "REPORT_READY",
+    recentTurns: [{
+      turnId: "t-fail",
+      ordinal: 1,
+      state: "FAILED",
+      modality: "voice",
+      roleMode: "model",
+      phaseCode: "impact_ack",
+      question: { text: "问题" },
+      studentAnswer: null,
+      createdAt: "2026-11-30T00:00:00Z",
+    }],
+  });
+  assert.equal(sessionStore.has("cs_awaiting_audio_turn:v-sess-clear"), false);
+  // 4) REPORT_READY 与 ABANDONED 会话不得水合末尾 FAILED 轮次
+  assert.equal(pageClear.text().includes("FAILED"), false);
+  assert.equal(pageClear.text().includes("处理失败"), false);
+
+  const pageAbandoned = mountPractice("v-sess-abandoned", apiHandler);
+  pageAbandoned.receiveSession({
+    ...baseSession,
+    sessionId: "v-sess-abandoned",
+    state: "ABANDONED",
+    recentTurns: [{
+      turnId: "t-fail-2",
+      ordinal: 1,
+      state: "FAILED",
+      modality: "voice",
+      roleMode: "model",
+      phaseCode: "impact_ack",
+      question: { text: "问题" },
+      studentAnswer: null,
+      createdAt: "2026-11-30T00:00:00Z",
+    }],
+  });
+  assert.equal(pageAbandoned.text().includes("FAILED"), false);
+  assert.equal(pageAbandoned.text().includes("处理失败"), false);
+});

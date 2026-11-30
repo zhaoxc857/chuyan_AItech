@@ -344,6 +344,46 @@ class TestReportEndpoints:
         assert coverage["maxCompletedTurns"] == 8
         assert coverage["boundCriteria"] == 11
 
+    def test_session_detail_includes_report_metadata_when_ready(
+        self, client, clean, app
+    ):
+        """GET /sessions/{id}：未就绪省略 report，REPORT_READY 返回 report 元信息并匹配契约。"""
+        _setup(client, "session-detail-report")
+        open_session = _new_session(client)
+        assert "report" not in open_session
+        assert "quality" not in open_session
+        open_detail = client.get(
+            f"/api/v1/sessions/{open_session['sessionId']}"
+        ).json()
+        assert "report" not in open_detail
+        assert "quality" not in open_detail
+
+        sid = _run_report_pipeline(app, "session-detail-report")
+        detail_response = client.get(f"/api/v1/sessions/{sid}")
+        assert detail_response.status_code == 200, detail_response.text
+        detail = detail_response.json()
+
+        report_response = client.get(f"/api/v1/sessions/{sid}/report")
+        assert report_response.status_code == 200, report_response.text
+        report_body = report_response.json()
+
+        assert detail["state"] == "REPORT_READY"
+        assert detail["report"] == {
+            "available": True,
+            "quality": report_body["quality"],
+            "reportId": report_body["reportId"],
+        }
+        assert detail["links"]["reportUrl"] == f"/api/v1/sessions/{sid}/report"
+
+        from career_sim.content.minischema import SchemaRegistry, SchemaValidator
+
+        registry = SchemaRegistry(CONTRACTS / "schemas")
+        schema, schema_dir = registry.load("api-session.schema.json")
+        errors = SchemaValidator(
+            schema, schema_dir=schema_dir, registry=registry
+        ).validate(detail)
+        assert errors == [], errors
+
     def test_export_is_desensitized(self, client, clean, app):
         """导出：脱敏副本，不带系统内部标识，注明仅培训用途。"""
         _setup(client, "report-export")

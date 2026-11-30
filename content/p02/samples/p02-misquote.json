@@ -1,0 +1,367 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p02-misquote-01",
+  "kind": "misquote",
+  "title": "错引：短引不在句段内",
+  "purpose": "验证 quote_not_in_segment 拒收机制。",
+  "scenarioStableKey": "p02",
+  "releaseId": "a38e770c-8db5-52f2-95b3-88f48c2c8d00",
+  "snapshot": {
+    "sessionId": "4c9c5f50-4e8a-5c6c-a4d7-162370f98ed1",
+    "snapshotId": "c3d8cb52-ec91-57f1-8250-0c85d06fe5eb",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "status_summary",
+        "question": {
+          "probeKey": "probe.rep.conclusion",
+          "text": "先给我一句总判断：这个里程碑目前绿灯还是黄灯红灯？你的汇报重点打算围绕我最关心的什么目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "本周里程碑目前亮黄灯，体谅您两分钟后开下个会，我围绕下周演示核心目标快速汇报。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "本周里程碑目前亮黄灯，体谅您两分钟后开下个会，我围绕下周演示核心目标快速汇报。",
+              "startCp": 0,
+              "endCp": 39
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "evidence_status",
+        "question": {
+          "probeKey": "probe.rep.verify",
+          "text": "我今天会上必须决定要不要追加联调人力或缩减非核心范围。请你把「已验证完成」「代码写完但待测」和「阻塞项」严格拆开，每类给一条可核查记录。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "凭构建单 BUILD-204 六项已验、三项待测不充数，LOG-502 显示身份接口阻塞。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "凭构建单 BUILD-204 六项已验、三项待测不充数，LOG-502 显示身份接口阻塞。",
+              "startCp": 0,
+              "endCp": 45
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "blocker_action",
+        "question": {
+          "probeKey": "probe.rep.cause",
+          "text": "卡住的外部身份认证联调里，哪些是你们自己可控的瓶颈，哪些还存在待核实的未知依赖边界？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "可控原因在缺本地模拟证书桩，请今天下午四点前在借人一天半或砍报表二选一拍板。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "可控原因在缺本地模拟证书桩，请今天下午四点前在借人一天半或砍报表二选一拍板。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-p02-misquote-01",
+    "kind": "primary",
+    "snapshotId": "c3d8cb52-ec91-57f1-8250-0c85d06fe5eb",
+    "scenarioStableKey": "p02",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.3",
+      "D2.1",
+      "D3.1",
+      "D3.2",
+      "D3.3",
+      "D4.1",
+      "D4.3",
+      "D5.1",
+      "D6.1",
+      "D6.2",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "所有十个模块上周五已经全部上线发布。"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s1）作为 D1.1 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我围绕下周演示核心目标快速汇报。"
+          }
+        ],
+        "finding": "已在作答中观察到 D2.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "凭构建单 BUILD-204 六项已验、三项待测不充数"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "可控原因在缺本地模拟证书桩"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "体谅您两分钟后开下个会"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "请今天下午四点前在借人一天半或砍报表二选一拍板。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6200,
+      "outputTokens": 1260,
+      "latencyMs": 14000
+    },
+    "requestKey": "p02-snapshot-misquote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": 75.0,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 5,
+      "notObservedCriteria": 7,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.42,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我围绕下周演示核心目标快速汇报。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "凭构建单 BUILD-204 六项已验、三项待测不充数"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "可控原因在缺本地模拟证书桩"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "体谅您两分钟后开下个会"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "请今天下午四点前在借人一天半或砍报表二选一拍板。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D1.1",
+        "reason": "quote_not_in_segment",
+        "detail": "短引在 (answer-01, s1) 出现 0 次，服务端拒收并将 D1.1 转为 no_valid_evidence。"
+      }
+    ],
+    "notes": "D1.1 被拒收导致 D1 not_observed、quality=partial。"
+  }
+}

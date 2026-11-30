@@ -1,0 +1,390 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { AUDIO_MAX_SECONDS, TEXT_MAX_CODEPOINTS } from "@/constants";
+import { countCodePoints } from "@/lib/answer-counter";
+import {
+  AUDIO_FILE_ACCEPT,
+  createVoiceRecorder,
+  mapRecorderError,
+  validateAudioFile,
+  type VoiceRecorderHandle,
+} from "@/lib/audio-recorder";
+import { turnFailureText } from "@/utils/errors";
+import type { ConfirmSource, TurnDetail } from "@/types/models";
+import { AnswerComposer } from "@/components/domain/AnswerComposer";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
+
+export interface VoiceTurnPanelProps {
+  canCreateTurn: boolean;
+  canSubmit: boolean;
+  turnLimitReached: boolean;
+  remainingTurns: number;
+  nextOrdinal: number;
+  pendingTurnId: string | null;
+  awaitingAudioTurnId: string | null;
+  turnDetail: TurnDetail | null;
+  draftText: string;
+  onDraftChange: (text: string) => void;
+  draftError?: string;
+  submitting: boolean;
+  onUploadVoice: (file: File | Blob, durationMs: number) => Promise<boolean>;
+  onConfirmTurn: (source: ConfirmSource, text: string) => void;
+  onDiscardTurn: () => void;
+  onSubmitSession: () => void;
+  onAbandonRequest: () => void;
+}
+
+interface SelectedAudio {
+  file: File | Blob;
+  name: string;
+  durationMs: number;
+  previewUrl: string | null;
+}
+
+function formatClock(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const min = String(Math.floor(totalSec / 60)).padStart(2, "0");
+  const sec = String(totalSec % 60).padStart(2, "0");
+  return `${min}:${sec}`;
+}
+
+export function VoiceTurnPanel({
+  canCreateTurn,
+  canSubmit,
+  turnLimitReached,
+  remainingTurns,
+  nextOrdinal,
+  pendingTurnId,
+  awaitingAudioTurnId,
+  turnDetail,
+  draftText,
+  onDraftChange,
+  draftError,
+  submitting,
+  onUploadVoice,
+  onConfirmTurn,
+  onDiscardTurn,
+  onSubmitSession,
+  onAbandonRequest,
+}: VoiceTurnPanelProps): React.JSX.Element {
+  const [recording, setRecording] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [selectedAudio, setSelectedAudio] = useState<SelectedAudio | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const recorderRef = useRef<VoiceRecorderHandle | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      recorderRef.current?.dispose();
+      recorderRef.current = null;
+      if (previewUrlRef.current && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  function replaceSelectedAudio(next: Omit<SelectedAudio, "previewUrl"> | null): void {
+    if (previewUrlRef.current && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    if (!next) {
+      setSelectedAudio(null);
+      return;
+    }
+    const url =
+      typeof URL !== "undefined" && typeof URL.createObjectURL === "function"
+        ? URL.createObjectURL(next.file)
+        : null;
+    previewUrlRef.current = url;
+    setSelectedAudio({ ...next, previewUrl: url });
+  }
+
+  async function handleStartRecording(): Promise<void> {
+    setLocalError(null);
+    const recorder = createVoiceRecorder({
+      onTick: (ms) => setElapsedMs(ms),
+      onMaxDuration: (recorded) => {
+        setRecording(false);
+        setElapsedMs(recorded.durationMs);
+        replaceSelectedAudio({ file: recorded.file, name: recorded.file.name, durationMs: recorded.durationMs });
+      },
+      onError: (msg) => {
+        setRecording(false);
+        setLocalError(msg);
+      },
+    });
+    recorderRef.current = recorder;
+    try {
+      await recorder.start();
+      setElapsedMs(0);
+      setRecording(true);
+    } catch (cause) {
+      recorder.dispose();
+      recorderRef.current = null;
+      setRecording(false);
+      setLocalError(mapRecorderError(cause));
+    }
+  }
+
+  async function handleStopRecording(): Promise<void> {
+    const recorder = recorderRef.current;
+    if (!recorder) return;
+    recorderRef.current = null;
+    setRecording(false);
+    try {
+      const recorded = await recorder.stop();
+      setElapsedMs(recorded.durationMs);
+      replaceSelectedAudio({ file: recorded.file, name: recorded.file.name, durationMs: recorded.durationMs });
+    } catch (cause) {
+      setLocalError(mapRecorderError(cause));
+    }
+  }
+
+  async function handleFileChange(file: File | null): Promise<void> {
+    setLocalError(null);
+    if (!file) return;
+    const checked = await validateAudioFile(file);
+    if (!checked.ok) {
+      replaceSelectedAudio(null);
+      setLocalError(checked.message);
+      return;
+    }
+    replaceSelectedAudio({ file, name: file.name, durationMs: checked.durationMs });
+  }
+
+  const codepoints = countCodePoints(draftText);
+  const overLimit = codepoints > TEXT_MAX_CODEPOINTS;
+  const emptyDraft = codepoints === 0;
+  const canConfirm = turnDetail?.allowedActions.includes("confirm_turn") ?? false;
+  const canDiscard = turnDetail?.allowedActions.includes("discard_turn") ?? false;
+
+  if (turnDetail?.state === "TRANSCRIPT_REVIEW") {
+    const acoustic = turnDetail.asrDraft?.acoustic;
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="info">待核对转写</Badge>
+          <span className="text-help text-ink-soft">请确认或修改识别出的文本，确认后才会推进对话并计入后续评估。</span>
+        </div>
+        {acoustic ? (
+          <div className="rounded-md border border-line bg-sunken p-3">
+            <p className="text-help font-medium text-ink-soft">本次录音声学参考（不计入评分）</p>
+            <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-micro text-ink-soft">
+              <div className="flex items-center gap-1">
+                <dt>语速</dt>
+                <dd className="cs-numeric m-0 text-ink">{acoustic.speechRateCharsPerMin.toFixed(1)} 字/分</dd>
+              </div>
+              <div className="flex items-center gap-1">
+                <dt>有效发声</dt>
+                <dd className="cs-numeric m-0 text-ink">{acoustic.effectiveSpeechSec.toFixed(1)} 秒</dd>
+              </div>
+              <div className="flex items-center gap-1">
+                <dt>停顿</dt>
+                <dd className="cs-numeric m-0 text-ink">{acoustic.pauseCount} 次</dd>
+              </div>
+              <div className="flex items-center gap-1">
+                <dt>填充词</dt>
+                <dd className="cs-numeric m-0 text-ink">{acoustic.fillerWordCount} 次</dd>
+              </div>
+            </dl>
+          </div>
+        ) : null}
+        <AnswerComposer
+          label="转写草稿（可修改后确认）"
+          value={draftText}
+          onChange={onDraftChange}
+          onSubmit={() => onConfirmTurn("corrected_asr", draftText)}
+          error={draftError}
+          disabled={submitting}
+          help="支持直接编辑识别文本；确认前不会发送给扮演角色。"
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="primary"
+            loading={submitting}
+            loadingLabel="正在确认"
+            disabled={submitting || !canConfirm || emptyDraft || overLimit}
+            onClick={() => onConfirmTurn("corrected_asr", draftText)}
+          >
+            确认并发送作答
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={submitting || !canDiscard}
+            onClick={onDiscardTurn}
+          >
+            放弃本轮录音
+          </Button>
+          <Button variant="ghost" onClick={onAbandonRequest}>
+            放弃练习
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (turnDetail?.state === "FAILED") {
+    return (
+      <div className="space-y-4">
+        <Notice
+          variant="danger"
+          assertive
+          title={turnFailureText(turnDetail.failure?.code ?? "") || "本轮语音处理失败"}
+        >
+          {turnDetail.failure?.message ?? "该轮次未能完成语音识别或角色回应，可改用文字补救或放弃本轮。"}
+        </Notice>
+        <AnswerComposer
+          label="文字补救作答"
+          value={draftText}
+          onChange={onDraftChange}
+          onSubmit={() => onConfirmTurn("typed_recovery", draftText)}
+          error={draftError}
+          disabled={submitting}
+          help="录音或识别失败时，可在此直接输入本轮文字作答并提交，无需重新录音。"
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="primary"
+            loading={submitting}
+            loadingLabel="正在发送"
+            disabled={submitting || !canConfirm || emptyDraft || overLimit}
+            onClick={() => onConfirmTurn("typed_recovery", draftText)}
+          >
+            改用文字发送本轮
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={submitting || !canDiscard}
+            onClick={onDiscardTurn}
+          >
+            放弃本轮
+          </Button>
+          <Button variant="ghost" onClick={onAbandonRequest}>
+            放弃练习
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const waitingPending = pendingTurnId !== null && awaitingAudioTurnId !== pendingTurnId;
+  const canUpload =
+    !waitingPending &&
+    !submitting &&
+    (awaitingAudioTurnId !== null || canCreateTurn);
+
+  return (
+    <div className="space-y-4">
+      {awaitingAudioTurnId ? (
+        <Notice variant="warning" title="等待上传本轮音频">
+          第 {nextOrdinal} 轮已创建，请重新选择或录制音频上传；系统不会重复创建轮次。
+        </Notice>
+      ) : null}
+
+      <div className="rounded-md border border-line bg-sunken p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {!recording ? (
+              <Button
+                variant="secondary"
+                disabled={!canUpload}
+                onClick={() => void handleStartRecording()}
+              >
+                开始录音
+              </Button>
+            ) : (
+              <Button variant="danger" onClick={() => void handleStopRecording()}>
+                停止录音
+              </Button>
+            )}
+            <span className="cs-numeric text-help text-ink-soft" aria-live="off">
+              {formatClock(elapsedMs)} / {formatClock(AUDIO_MAX_SECONDS * 1000)}
+            </span>
+          </div>
+          <Badge variant={recording ? "warning" : "neutral"}>
+            {recording ? "录音中" : "单轮 ≤ 8 MiB · 120 秒"}
+          </Badge>
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="voice-audio-file" className="block text-help font-medium text-ink-soft">
+            或上传本地音频文件（WAV / WebM / OGG / MP4 / MP3）
+          </label>
+          <input
+            id="voice-audio-file"
+            type="file"
+            accept={AUDIO_FILE_ACCEPT}
+            disabled={!canUpload || recording}
+            onChange={(event) => {
+              const file = event.target.files?.[0] ?? null;
+              event.target.value = "";
+              void handleFileChange(file);
+            }}
+            className="block w-full text-help text-ink-soft file:mr-3 file:rounded-md file:border file:border-line-strong file:bg-surface file:px-3 file:py-1.5 file:text-help file:font-medium file:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+          />
+        </div>
+
+        {selectedAudio ? (
+          <div className="space-y-2 pt-1">
+            <p className="text-help text-ink">
+              已就绪：<span className="font-medium">{selectedAudio.name}</span>
+              {selectedAudio.durationMs > 0 ? (
+                <span className="cs-numeric ml-2 text-ink-soft">
+                  （{(selectedAudio.durationMs / 1000).toFixed(1)} 秒）
+                </span>
+              ) : null}
+            </p>
+            {selectedAudio.previewUrl ? (
+              <audio controls src={selectedAudio.previewUrl} aria-label="录音试听" className="w-full" />
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {localError ? (
+        <Notice variant="danger" assertive title="音频准备未完成">
+          {localError}
+        </Notice>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          variant="primary"
+          loading={submitting}
+          loadingLabel="上传转写中"
+          disabled={!canUpload || recording || !selectedAudio}
+          onClick={() => {
+            if (!selectedAudio) return;
+            void onUploadVoice(selectedAudio.file, selectedAudio.durationMs).then((ok) => {
+              if (ok) replaceSelectedAudio(null);
+            });
+          }}
+        >
+          上传并转写
+        </Button>
+        <Button
+          variant="primary"
+          disabled={!canSubmit || submitting || pendingTurnId !== null}
+          onClick={onSubmitSession}
+        >
+          提交封存并评分
+        </Button>
+        <Button variant="ghost" onClick={onAbandonRequest}>
+          放弃练习
+        </Button>
+      </div>
+
+      <p className="text-help text-ink-soft">
+        {turnLimitReached
+          ? "已达到轮次上限，请提交封存并评分。"
+          : `还可以再录 ${remainingTurns} 轮；每轮转写后都会交由你核对确认。`}
+      </p>
+    </div>
+  );
+}

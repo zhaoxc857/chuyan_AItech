@@ -839,3 +839,100 @@ def test_response_matches_contract(setup):
         ("TestResult", client.post(PATH + "/test", json={"revision": 1, "confirmCost": True}, headers=headers(client)).json()),
     ):
         jsonschema.Draft202012Validator({**schema, "$ref": f"#/$defs/{reference}"}).validate(value)
+
+
+def test_multislot_copy_key_isolation_and_protocol_validation(setup):
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads((Path(__file__).resolve().parents[3] / "contracts/schemas/byok.schema.json").read_text(encoding="utf-8"))
+    client, store, tester, factory = setup
+
+    actor_res = client.put(
+        "/api/v1/me/model-connections/actor",
+        json={"baseUrl": "https://api.openai.com/v1", "modelId": "gpt-4o-mini", "apiKey": SECRET, "revision": 0},
+        headers=headers(client),
+    )
+    assert actor_res.status_code == 200, actor_res.text
+    assert actor_res.json()["slot"] == "actor"
+    assert actor_res.json()["protocol"] == "chat_completions"
+
+    # 协议与槽位不匹配被拒绝；同时指定 apiKey 与 copyKeyFromSlot 也被拒绝
+    bad_proto = client.put(
+        "/api/v1/me/model-connections/judge",
+        json={"protocol": "audio_transcriptions", "baseUrl": "https://api.openai.com/v1", "modelId": "gpt-4o", "copyKeyFromSlot": "actor", "revision": 0},
+        headers=headers(client),
+    )
+    assert bad_proto.status_code == 422
+
+    both_keys = client.put(
+        "/api/v1/me/model-connections/judge",
+        json={"baseUrl": "https://api.openai.com/v1", "modelId": "gpt-4o", "apiKey": SECRET, "copyKeyFromSlot": "actor", "revision": 0},
+        headers=headers(client),
+    )
+    assert both_keys.status_code == 422
+
+    # 地址不匹配不能 copyKeyFromSlot
+    bad_url = client.put(
+        "/api/v1/me/model-connections/judge",
+        json={"baseUrl": "https://api.deepseek.com/v1", "modelId": "deepseek-chat", "copyKeyFromSlot": "actor", "revision": 0},
+        headers=headers(client),
+    )
+    assert bad_url.status_code == 422
+
+    # 同地址复制 Key 到 judge 与 asr：生成各自独立的凭据引用 UUID
+    judge_res = client.put(
+        "/api/v1/me/model-connections/judge",
+        json={"protocol": "chat_completions", "baseUrl": "https://api.openai.com/v1", "modelId": "gpt-4o", "copyKeyFromSlot": "actor", "revision": 0},
+        headers=headers(client),
+    )
+    assert judge_res.status_code == 200, judge_res.text
+    assert judge_res.json()["slot"] == "judge"
+
+    asr_res = client.put(
+        "/api/v1/me/model-connections/asr",
+        json={"protocol": "audio_transcriptions", "baseUrl": "https://api.openai.com/v1", "modelId": "whisper-1", "copyKeyFromSlot": "actor", "revision": 0},
+        headers=headers(client),
+    )
+    assert asr_res.status_code == 200, asr_res.text
+    assert asr_res.json()["slot"] == "asr"
+    assert asr_res.json()["protocol"] == "audio_transcriptions"
+
+    settings_res = client.get("/api/v1/me/model-connections")
+    assert settings_res.status_code == 200
+    body = settings_res.json()
+    assert set(body["slots"]) == {"actor", "judge", "asr"}
+    jsonschema.Draft202012Validator({**schema, "$ref": "#/$defs/Settings"}).validate(body)
+    assert len(store.values) == 3
+
+    with factory() as session:
+        rows = {row.slot: row for row in session.execute(select(ModelConnection)).scalars().all()}
+        refs = {rows["actor"].credential_ref, rows["judge"].credential_ref, rows["asr"].credential_ref}
+        assert len(refs) == 3
+
+    # 删除 actor 不影响 judge/asr 凭据；更换 judge URL 但未传新 Key 被拒绝
+    del_actor = client.delete("/api/v1/me/model-connections/actor", headers={**headers(client), "If-Match": '"1"'})
+    assert del_actor.status_code == 204
+    assert len(store.values) == 2
+
+    url_change_no_key = client.put(
+        "/api/v1/me/model-connections/judge",
+        json={"baseUrl": "https://api.deepseek.com/v1", "modelId": "deepseek-reasoner", "revision": 1},
+        headers=headers(client),
+    )
+    assert url_change_no_key.status_code == 422
+
+    # 测试 asr 槽位触发 protocol="audio_transcriptions"
+    asr_test = client.post(
+        "/api/v1/me/model-connections/asr/test",
+        json={"revision": 1, "confirmCost": True},
+        headers=headers(client),
+    )
+    assert asr_test.status_code == 200
+    assert asr_test.json()["status"] == "connected"
+    assert tester.calls[-1]["protocol"] == "audio_transcriptions"
+
+    # 注销删除账号时清除全部剩余槽位（即使 actor 已被删除）
+    del_me = client.delete("/api/v1/me", headers=headers(client))
+    assert del_me.status_code == 202
+    assert store.values == {}
+    with factory() as session:
+        assert session.execute(select(ModelConnection)).scalars().all() == []

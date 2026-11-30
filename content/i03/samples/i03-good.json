@@ -1,0 +1,361 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i03-good-01",
+  "kind": "good",
+  "title": "高质量：通俗类比到位、选型取舍与边界清楚",
+  "purpose": "覆盖全部 11 项绑定指标并拿到高分。",
+  "scenarioStableKey": "i03",
+  "releaseId": "0746b1f4-e371-5c58-8dd8-8772f26cf2b1",
+  "snapshot": {
+    "sessionId": "5cc696ed-b70d-55ca-9fdf-bc4a641f9028",
+    "snapshotId": "2db2608d-f932-5a25-8e64-4c40f2d789ef",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "layman_intro",
+        "question": {
+          "probeKey": "probe.proj.layman",
+          "text": "先别急着讲架构名词，请用一句话先给结论：这个项目帮业务解决了什么麻烦，投入后最直观的变化是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是这个项目把以前靠人工挑拣的客服工单改成了自动分诊台，让急单不用在池子里排队半小时才被看到。它直接降低了错派率和客户等待时长。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是这个项目把以前靠人工挑拣的客服工单改成了自动分诊台，让急单不用在池子里排队半小时才被看到。",
+              "startCp": 0,
+              "endCp": 48
+            },
+            {
+              "segmentId": "s2",
+              "text": "它直接降低了错派率和客户等待时长。",
+              "startCp": 48,
+              "endCp": 65
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "layman_intro",
+        "question": {
+          "probeKey": "probe.proj.audience",
+          "text": "如果只看业务方能感知到的交付结果，当时项目真正要过关的验收指标是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "业务真正考核的不是模型多酷，而是两条硬标准：普通工单三十秒内落到对应组，紧急退款单零漏派。上线试跑两周人工改派率降到百分之八以内才算达标。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "业务真正考核的不是模型多酷，而是两条硬标准：普通工单三十秒内落到对应组，紧急退款单零漏派。",
+              "startCp": 0,
+              "endCp": 45
+            },
+            {
+              "segmentId": "s2",
+              "text": "上线试跑两周人工改派率降到百分之八以内才算达标。",
+              "startCp": 45,
+              "endCp": 69
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "tradeoff_probe",
+        "question": {
+          "probeKey": "probe.proj.choice",
+          "text": "我们这组里有一位非技术背景的业务负责人，请让他听懂：当时你们在两个候选方案里为什么选了现在这套，放弃了什么代价？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "我们当时比了两条路：方案一是全靠大模型自己判断，上线快但费用高且偶尔飘；方案二是先用规则把退款投诉等明确单拦出来，难判的再让模型辅助。为照顾预算和稳定性我们选了方案二，代价是要人手维护几十条业务规则。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我们当时比了两条路：方案一是全靠大模型自己判断，上线快但费用高且偶尔飘；方案二是先用规则把退款投诉等明确单拦出来，难判的再让模型辅助。",
+              "startCp": 0,
+              "endCp": 67
+            },
+            {
+              "segmentId": "s2",
+              "text": "为照顾预算和稳定性我们选了方案二，代价是要人手维护几十条业务规则。",
+              "startCp": 67,
+              "endCp": 100
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "boundary_check",
+        "question": {
+          "probeKey": "probe.proj.limits",
+          "text": "你这套方案在哪些数据量或业务场景下会失效？落地时是按哪几步推进的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "它也有明显边界：遇到从未出现过的新活动话术，前两天还是会识别不准必须人工兜底。落地时我们分三步：先双跑对比两周不自动派单，再放开常规单，最后才接急单。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "它也有明显边界：遇到从未出现过的新活动话术，前两天还是会识别不准必须人工兜底。",
+              "startCp": 0,
+              "endCp": 39
+            },
+            {
+              "segmentId": "s2",
+              "text": "落地时我们分三步：先双跑对比两周不自动派单，再放开常规单，最后才接急单。",
+              "startCp": 39,
+              "endCp": 75
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "boundary_check",
+        "question": {
+          "probeKey": "probe.proj.followup",
+          "text": "刚才那几个英文缩写业务同学还是有点晕，你能换个业务类比重新讲一遍，并确认大家对方案价值达成一致吗？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "我换个医院分诊的类比：规则就像分诊台护士先看发烧还是外伤，一眼能认的直接挂号；拿不准的疑难杂症才请专家会诊。这样既省专家成本又能保证急诊不耽误，业务和研发就能在效率与可控性上对齐。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我换个医院分诊的类比：规则就像分诊台护士先看发烧还是外伤，一眼能认的直接挂号；拿不准的疑难杂症才请专家会诊。",
+              "startCp": 0,
+              "endCp": 54
+            },
+            {
+              "segmentId": "s2",
+              "text": "这样既省专家成本又能保证急诊不耽误，业务和研发就能在效率与可控性上对齐。",
+              "startCp": 54,
+              "endCp": 90
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "boundary_check",
+        "question": {
+          "probeKey": "probe.proj.concise",
+          "text": "如果最后只用两句大白话总结这项工作的核心收益和保留边界，你会怎么说？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "总结就是把常规急单平均响应从二十分钟压到半分钟内，但新品上线前两天仍需人工兜底。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "总结就是把常规急单平均响应从二十分钟压到半分钟内，但新品上线前两天仍需人工兜底。",
+              "startCp": 0,
+              "endCp": 40
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "risk_close",
+        "question": {
+          "probeKey": "probe.proj.risk",
+          "text": "如果以后业务量继续涨，这套做法最先会在哪个环节撑不住？触发什么条件时必须切换方案？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "最大风险是促销季话术突变导致改派率飙升，一旦人工改派率连续两小时超过百分之十五就自动切回人工兜底队列。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "最大风险是促销季话术突变导致改派率飙升，一旦人工改派率连续两小时超过百分之十五就自动切回人工兜底队列。",
+              "startCp": 0,
+              "endCp": 51
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 98.8,
+    "overallScoreDisplay": "98.8",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 87.5,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是这个项目把以前靠人工挑拣的客服工单改成了自动分诊台，让急单不用在池子里排队半小时才被看到。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "总结就是把常规急单平均响应从二十分钟压到半分钟内，但新品上线前两天仍需人工兜底。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "它直接降低了错派率和客户等待时长。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "业务真正考核的不是模型多酷，而是两条硬标准：普通工单三十秒内落到对应组，紧急退款单零漏派。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s2",
+            "quote": "为照顾预算和稳定性我们选了方案二，代价是要人手维护几十条业务规则。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "它也有明显边界：遇到从未出现过的新活动话术，前两天还是会识别不准必须人工兜底。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我们当时比了两条路：方案一是全靠大模型自己判断，上线快但费用高且偶尔飘；方案二是先用规则把退款投诉等明确单拦出来，难判的再让模型辅助。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "落地时我们分三步：先双跑对比两周不自动派单，再放开常规单，最后才接急单。"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "我换个医院分诊的类比：规则就像分诊台护士先看发烧还是外伤，一眼能认的直接挂号；拿不准的疑难杂症才请专家会诊。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s2",
+            "quote": "这样既省专家成本又能保证急诊不耽误，业务和研发就能在效率与可控性上对齐。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "一旦人工改派率连续两小时超过百分之十五就自动切回人工兜底队列。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮覆盖全部 11 项指标，类比通俗且边界清晰。"
+  }
+}

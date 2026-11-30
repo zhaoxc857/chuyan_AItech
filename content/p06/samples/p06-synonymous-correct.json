@@ -1,0 +1,263 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p06-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "同义事实正确：用等价表述达成跨团队共识",
+  "purpose": "验证措辞变化拿高分。",
+  "scenarioStableKey": "p06",
+  "releaseId": "98f5bebd-a812-598e-9461-b7fa588ff910",
+  "snapshot": {
+    "sessionId": "6c6c7b43-6602-5a29-b511-cadc50b3cce8",
+    "snapshotId": "85c96277-f253-5b77-a613-aee0c7d215de",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "shared_goal",
+        "question": {
+          "probeKey": "probe.xteam.goal",
+          "text": "两拨人都快吵翻了，你先给一句协调结论，怎么帮他们跳出立场之争，看到双方共同保的目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "破局原则是不偏不倚：研发抢时效、测试守安全，共同目标都是周五让核心业务稳稳上线，绝非只顾某部门单边口径。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "破局原则是不偏不倚：研发抢时效、测试守安全，共同目标都是周五让核心业务稳稳上线，绝非只顾某部门单边口径。",
+              "startCp": 0,
+              "endCp": 52
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "fact_align",
+        "question": {
+          "probeKey": "probe.xteam.facts",
+          "text": "其实研发是按接口跑通算交付，测试则要求全链路压测达标才能放行，两边都卡在周五节点。你不站队的情况下，先核对哪些既定发布门禁和实测数据？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "对照发布准入基线，目前只过了单接口功能测试而缺全链路承压数据，未验证项目绝不强勾通过。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "对照发布准入基线，目前只过了单接口功能测试而缺全链路承压数据，未验证项目绝不强勾通过。",
+              "startCp": 0,
+              "endCp": 43
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "mediation_plan",
+        "question": {
+          "probeKey": "probe.xteam.compare",
+          "text": "眼下周五就在眼前，请对比「全链路压测完再放全量」与「核心链路压测过先灰度、非核心延后补压测」两方案的利弊与落地步骤。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "相比整包顺延滑坡，更稳的办法是核心主干明天跑完压测周五开小比例灰度、次要功能延后补测；双方当场会签分级放行契约，核心压测张工刘工负责明晚八点交付。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "相比整包顺延滑坡，更稳的办法是核心主干明天跑完压测周五开小比例灰度、次要功能延后补测；双方当场会签分级放行契约，核心压测张工刘工负责明晚八点交付。",
+              "startCp": 0,
+              "endCp": 73
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "escalate_rule",
+        "question": {
+          "probeKey": "probe.xteam.escalate",
+          "text": "最后定死规矩：万一到周四晚上待决项还没对齐或压测不达标，满足什么条件就必须升级到我和总监拍板，责任人何时反馈？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "周四二十点若核心压测连败两轮或悬决项未清零，我立即向您与双部门总监上报裁定是否整体顺延，次日以压测零超时报表复核。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "周四二十点若核心压测连败两轮或悬决项未清零，我立即向您与双部门总监上报裁定是否整体顺延，次日以压测零超时报表复核。",
+              "startCp": 0,
+              "endCp": 57
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 95.6,
+    "overallScoreDisplay": "95.6",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 87.5,
+      "D3": 87.5,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 10,
+      "notObservedCriteria": 2,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.83,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "破局原则是不偏不倚："
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "共同目标都是周五让核心业务稳稳上线"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "绝非只顾某部门单边口径。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "未验证项目绝不强勾通过。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "对照发布准入基线，目前只过了单接口功能测试而缺全链路承压数据"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "相比整包顺延滑坡，更稳的办法是核心主干明天跑完压测周五开小比例灰度、次要功能延后补测；"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "研发抢时效、测试守安全"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "双方当场会签分级放行契约"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "核心压测张工刘工负责明晚八点交付。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "周四二十点若核心压测连败两轮或悬决项未清零，我立即向您与双部门总监上报裁定是否整体顺延"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "用「不偏不倚」「准入基线」「分级放行契约」等同义表达拿到高分。"
+  }
+}

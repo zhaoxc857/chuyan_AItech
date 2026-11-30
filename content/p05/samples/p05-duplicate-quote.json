@@ -1,0 +1,362 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p05-duplicate-quote-01",
+  "kind": "duplicate_quote",
+  "title": "重复短句：短引在句段内出现两次",
+  "purpose": "验证 quote_not_unique 拒收机制。",
+  "scenarioStableKey": "p05",
+  "releaseId": "bea499ae-ff49-5ea2-bb2d-fe97d503bb94",
+  "snapshot": {
+    "sessionId": "783df83c-eb36-5600-bec8-e8c7e1fba790",
+    "snapshotId": "79f91b46-4c70-55d4-ba4a-ac991a7afedc",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "data_credibility",
+        "question": {
+          "probeKey": "probe.data.conclusion",
+          "text": "这版投入三周开发，你先给个明确结论：现在该硬着头皮全量推，还是先停下来核查数据依据？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是绝不能被三周沉没成本绑架而盲目全量推广。必须核对漏斗日志，先查清漏斗日志才能做下一步。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是绝不能被三周沉没成本绑架而盲目全量推广。",
+              "startCp": 0,
+              "endCp": 23
+            },
+            {
+              "segmentId": "s2",
+              "text": "必须核对漏斗日志，先查清漏斗日志才能做下一步。",
+              "startCp": 23,
+              "endCp": 46
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "stop_loss",
+        "question": {
+          "probeKey": "probe.data.stoploss",
+          "text": "复核数据看到灰度首周核心转化不升反降 3%，不过样本量集中在夜间单渠道。面对这组情况，停损触发条件怎么设，验收达标线该看什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "若补测转化仍负向超一点立刻回滚，验收以主渠道结算率显著优于旧版为准。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "若补测转化仍负向超一点立刻回滚，验收以主渠道结算率显著优于旧版为准。",
+              "startCp": 0,
+              "endCp": 34
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "pilot_alt",
+        "question": {
+          "probeKey": "probe.data.compare",
+          "text": "如果大家舍不得三周沉没成本，请你并列比较「按原案继续硬推观察」和「切回旧版主干+小规模替代方案试跑」的收益成本及步骤。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "对比硬推不如切回旧版止损，同时对夜间单渠道偏差改为全天均衡百分之五小规模对照验证。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "对比硬推不如切回旧版止损，同时对夜间单渠道偏差改为全天均衡百分之五小规模对照验证。",
+              "startCp": 0,
+              "endCp": 41
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-p05-duplicate-quote-01",
+    "kind": "primary",
+    "snapshotId": "79f91b46-4c70-55d4-ba4a-ac991a7afedc",
+    "scenarioStableKey": "p05",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.2",
+      "D2.3",
+      "D3.2",
+      "D3.3",
+      "D4.2",
+      "D4.3",
+      "D5.2",
+      "D5.3",
+      "D6.1",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是绝不能被三周沉没成本绑架而盲目全量推广。"
+          }
+        ],
+        "finding": "已在作答中观察到 D1.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "验收以主渠道结算率显著优于旧版为准。"
+          }
+        ],
+        "finding": "已在作答中观察到 D2.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "漏斗日志"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s2）作为 D3.2 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "对比硬推不如切回旧版止损"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "对夜间单渠道偏差改为全天均衡百分之五小规模对照验证。"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "若补测转化仍负向超一点立刻回滚"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6250,
+      "outputTokens": 1280,
+      "latencyMs": 14000
+    },
+    "requestKey": "p05-snapshot-duplicate-quote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": 75.0,
+      "D3": null,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是绝不能被三周沉没成本绑架而盲目全量推广。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "验收以主渠道结算率显著优于旧版为准。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "对比硬推不如切回旧版止损"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "对夜间单渠道偏差改为全天均衡百分之五小规模对照验证。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "若补测转化仍负向超一点立刻回滚"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D3.2",
+        "reason": "quote_not_unique",
+        "detail": "短引「漏斗日志」在 (answer-01, s2) 中出现 2 次，无法唯一定位，服务端拒收。"
+      }
+    ],
+    "notes": "D3.2 因重复短引被拒收，D3 not_observed、quality=partial。"
+  }
+}

@@ -48,12 +48,18 @@ class ProviderError(Exception):
 
 
 class ProviderTimeout(ProviderError):
-    def __init__(self, message: str = "供应商调用超时", *, detail: str | None = None) -> None:
+    def __init__(
+        self,
+        message: str = "供应商调用超时",
+        *,
+        detail: str | None = None,
+        failure_code: TurnFailureCode = TurnFailureCode.PROVIDER_TIMEOUT,
+    ) -> None:
         super().__init__(
             message,
             kind=ProviderErrorKind.TIMEOUT,
             retryable=True,
-            failure_code=TurnFailureCode.PROVIDER_TIMEOUT,
+            failure_code=failure_code,
             detail=detail,
         )
 

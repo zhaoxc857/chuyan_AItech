@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -67,6 +67,22 @@ class SessionCreateRequest(BaseModel):
     scenarioId: str = Field(pattern=STABLE_KEY_RE)
     releaseId: str
     modality: Literal["text", "voice"]
+    controlledMode: bool = False
+    studyArm: Literal["intervention", "control", "unspecified"] | None = None
+    timepoint: Literal["T0", "T4", "practice"] | None = None
+    formId: Literal["form_a", "form_b"] | None = None
+
+
+class ResearchReceiptBatchRequest(BaseModel):
+    """POST /research-receipts。"""
+
+    model_config = _STRICT
+
+    sessionIds: list[str] = Field(min_length=1, max_length=20)
+    studyPseudonym: str | None = Field(default=None, min_length=1, max_length=64)
+    studyArm: Literal["intervention", "control", "unspecified"] | None = None
+    timepoint: Literal["T0", "T4", "practice"] | None = None
+    formId: Literal["form_a", "form_b"] | None = None
 
 
 class TurnCreateTextRequest(BaseModel):
@@ -76,6 +92,20 @@ class TurnCreateTextRequest(BaseModel):
 
     modality: Literal["text"]
     text: str = Field(min_length=1, max_length=MAX_ANSWER_CODE_POINTS)
+
+
+class TurnCreateVoiceInitRequest(BaseModel):
+    """POST /sessions/{id}/turns（application/json，语音轮次初始化）。"""
+
+    model_config = _STRICT
+
+    modality: Literal["voice"]
+
+
+TurnCreateRequest = Annotated[
+    TurnCreateTextRequest | TurnCreateVoiceInitRequest,
+    Field(discriminator="modality"),
+]
 
 
 class TurnConfirmRequest(BaseModel):
@@ -93,7 +123,10 @@ __all__ = [
     "LoginRequest",
     "MAX_ANSWER_CODE_POINTS",
     "RegisterRequest",
+    "ResearchReceiptBatchRequest",
     "SessionCreateRequest",
     "TurnConfirmRequest",
+    "TurnCreateRequest",
     "TurnCreateTextRequest",
+    "TurnCreateVoiceInitRequest",
 ]

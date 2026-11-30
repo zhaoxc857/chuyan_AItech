@@ -1,0 +1,367 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p01-misquote-01",
+  "kind": "misquote",
+  "title": "错引：短引不在句段内",
+  "purpose": "验证 quote_not_in_segment 拒收机制。",
+  "scenarioStableKey": "p01",
+  "releaseId": "c4c8842a-6d9e-5008-be08-a098cf1adf88",
+  "snapshot": {
+    "sessionId": "5fc594cd-82ef-5750-a7e3-671722d973ed",
+    "snapshotId": "e3243cc0-2dab-5f46-a244-d3411ae77170",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "priority_call",
+        "question": {
+          "probeKey": "probe.res.conclusion",
+          "text": "两条线业务方都在催我，你先给个明确态度：哪条该排在前面，你看重两条线背后的什么影响？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先保支付改造再做数仓，理解您两端承压，我先确认合同违约线与可用工时限制。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先保支付改造再做数仓，理解您两端承压，我先确认合同违约线与可用工时限制。",
+              "startCp": 0,
+              "endCp": 36
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "dependency_probe",
+        "question": {
+          "probeKey": "probe.res.facts",
+          "text": "实话告诉你，两条线的硬依赖都在同一位后端主力张工身上，本周工时最多够先保一条主线。面对这个事实和现有工时表，你怎么排才不算自欺欺人？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "张工每周只够保一条线，绝不承诺两边齐头并进。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "张工每周只够保一条线，绝不承诺两边齐头并进。",
+              "startCp": 0,
+              "endCp": 22
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "options_tradeoff",
+        "question": {
+          "probeKey": "probe.res.compare",
+          "text": "既然张工同一时间只能扛一条主线，请对比「保客户支付、数仓顺延」与「张工先切支付核心接口再交接数仓」两种方案的收益、成本与因果取舍。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "对比整包顺延和切接口交接两方案建议前者，今天五点前我通知数仓方并锁定下周一接手时间。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "对比整包顺延和切接口交接两方案建议前者，今天五点前我通知数仓方并锁定下周一接手时间。",
+              "startCp": 0,
+              "endCp": 42
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-p01-misquote-01",
+    "kind": "primary",
+    "snapshotId": "e3243cc0-2dab-5f46-a244-d3411ae77170",
+    "scenarioStableKey": "p01",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.2",
+      "D2.2",
+      "D3.1",
+      "D3.2",
+      "D4.2",
+      "D4.3",
+      "D5.1",
+      "D5.3",
+      "D6.1",
+      "D6.2",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我们临时雇佣了十位外包程序员同时推进。"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s1）作为 D1.1 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我先确认合同违约线与可用工时限制。"
+          }
+        ],
+        "finding": "已在作答中观察到 D2.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "张工每周只够保一条线，绝不承诺两边齐头并进。"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "对比整包顺延和切接口交接两方案建议前者"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "理解您两端承压"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "今天五点前我通知数仓方并锁定下周一接手时间。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6200,
+      "outputTokens": 1260,
+      "latencyMs": 14000
+    },
+    "requestKey": "p01-snapshot-misquote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": 75.0,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 5,
+      "notObservedCriteria": 7,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.42,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我先确认合同违约线与可用工时限制。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "张工每周只够保一条线，绝不承诺两边齐头并进。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "对比整包顺延和切接口交接两方案建议前者"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "理解您两端承压"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "今天五点前我通知数仓方并锁定下周一接手时间。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D1.1",
+        "reason": "quote_not_in_segment",
+        "detail": "短引在 (answer-01, s1) 出现 0 次，服务端拒收并将 D1.1 转为 no_valid_evidence。"
+      }
+    ],
+    "notes": "D1.1 被拒收导致 D1 not_observed、quality=partial。"
+  }
+}

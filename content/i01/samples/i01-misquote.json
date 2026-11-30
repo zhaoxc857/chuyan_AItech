@@ -1,0 +1,384 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i01-misquote-01",
+  "kind": "misquote",
+  "title": "错引：评审短引不在原句段中",
+  "purpose": "验证 quote_not_in_segment 拒收机制。",
+  "scenarioStableKey": "i01",
+  "releaseId": "8e41610a-98a9-52ef-bcec-3c255ff82b67",
+  "snapshot": {
+    "sessionId": "f7341740-e683-5b5d-aea7-16e829fa2eac",
+    "snapshotId": "8e8de20f-f542-5336-a232-2b07bd6bea95",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "scope_clarify",
+        "question": {
+          "probeKey": "probe.intern.summary",
+          "text": "请先用一句话给结论：这段实习你解决了什么问题，你个人独立承担了哪一块，团队其他人分别负责什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我在五人团队中只负责对账脚本分片调度模块，另外四位同学负责清分接口与报表，目标是四点前对平账单。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我在五人团队中只负责对账脚本分片调度模块，另外四位同学负责清分接口与报表，目标是四点前对平账单。",
+              "startCp": 0,
+              "endCp": 48
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "boundary_probe",
+        "question": {
+          "probeKey": "probe.intern.boundary",
+          "text": "其实我了解过类似五人小组的项目，指标口径也常在中期统一调整过。请划清哪些改动是你亲自写的，哪些指标来自全组或口径调整？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "承认整体指标受口径调整影响，剥离后我个人写的分片脚本实测耗时下降约三成。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "承认整体指标受口径调整影响，剥离后我个人写的分片脚本实测耗时下降约三成。",
+              "startCp": 0,
+              "endCp": 36
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "evidence_deepen",
+        "question": {
+          "probeKey": "probe.intern.cause",
+          "text": "当时对账慢的根因里，哪些是上游表结构问题，哪些是你代码里可控的瓶颈？你按什么步骤推进改造的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "可控根因在于脚本缺索引导致全表扫描，若大促单量翻倍超三分钟即触发拆桶告警。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "可控根因在于脚本缺索引导致全表扫描，若大促单量翻倍超三分钟即触发拆桶告警。",
+              "startCp": 0,
+              "endCp": 37
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-i01-misquote-01",
+    "kind": "primary",
+    "snapshotId": "8e8de20f-f542-5336-a232-2b07bd6bea95",
+    "scenarioStableKey": "i01",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.3",
+      "D2.1",
+      "D2.3",
+      "D3.2",
+      "D3.3",
+      "D4.1",
+      "D4.3",
+      "D5.2",
+      "D5.3",
+      "D6.1",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我在五人团队中只负责对账脚本分片调度模块"
+          }
+        ],
+        "finding": "已在作答中观察到 D1.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "剥离后我个人写的分片脚本实测耗时下降约三成。"
+          }
+        ],
+        "finding": "已在作答中观察到 D1.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我在字节跳动负责了整个支付核心链路重构。"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s1）作为 D2.1 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "承认整体指标受口径调整影响"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "可控根因在于脚本缺索引导致全表扫描"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我个人写的分片脚本实测耗时下降约三成。"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "若大促单量翻倍超三分钟即触发拆桶告警。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6200,
+      "outputTokens": 1260,
+      "latencyMs": 14000
+    },
+    "requestKey": "i01-snapshot-misquote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": null,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 6,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.5,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我在五人团队中只负责对账脚本分片调度模块"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "剥离后我个人写的分片脚本实测耗时下降约三成。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "承认整体指标受口径调整影响"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "可控根因在于脚本缺索引导致全表扫描"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我个人写的分片脚本实测耗时下降约三成。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "若大促单量翻倍超三分钟即触发拆桶告警。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D2.1",
+        "reason": "quote_not_in_segment",
+        "detail": "句段 (answer-01, s1) 存在，但模型返回的短引在句段内出现 0 次，服务端拒收并不采信。"
+      }
+    ],
+    "notes": "D2.1 因错引被拒收并降为 no_valid_evidence，D2 为 null、quality=partial。"
+  }
+}

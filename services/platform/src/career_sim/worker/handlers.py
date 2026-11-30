@@ -16,12 +16,23 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 from copy import deepcopy
-from typing import Any
+from pathlib import Path
+from typing import Any, cast
 
 from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session, sessionmaker
 
+from career_sim.audio import (
+    AudioFeatures,
+    audio_features_from_duration,
+    compute_acoustic_metrics,
+    delete_audio,
+    extract_audio_features,
+    load_audio,
+)
 from career_sim.clock import Clock
+from career_sim.config import Settings
 from career_sim.content.pack import ReleasePack
 from career_sim.domain.actor_output import ActorOutputCheck, validate_actor_output
 from career_sim.domain.evidence import verify_judge_criteria
@@ -53,7 +64,8 @@ from career_sim.providers.base import (
     ProviderInvalidOutput,
 )
 from career_sim.providers.faults import FaultSpec
-from career_sim.providers.profiles import provider_profile_digest
+from career_sim.providers.profiles import is_snapshot_profile_valid, provider_profile_digest
+from career_sim.providers.resolver import ProviderProfileDriftError, ProviderResolver
 from career_sim.textutil import normalize_text, segment_text, text_digest
 from career_sim.usecases.async_guard import (
     DispatchConsent,
@@ -133,12 +145,14 @@ class ActorTurnHandler:
     def __init__(
         self,
         session_factory: sessionmaker[Session],
-        actor: ActorProvider,
+        actor: ActorProvider | None = None,
         *,
+        resolver: ProviderResolver | None = None,
         clock: Clock | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._actor = actor
+        self._resolver = resolver
         self._clock = clock or Clock()
 
     def __call__(self, ctx: JobContext) -> JobResult:
@@ -147,17 +161,33 @@ class ActorTurnHandler:
         with self._session_factory() as session:
             turn, training = lock_job_turn(session, ctx, turn_id)
             pack = release_pack_from_db(session, training.release_id)
-            consent = require_dispatch_consent(session, training, str(pack.actor_config.get("provider", "mock")))
+            if self._resolver is not None:
+                try:
+                    provider_name, actor_provider, actor_cfg = self._resolver.resolve_actor(
+                        session, principal_id=training.principal_id, pack=pack
+                    )
+                except ProviderError as exc:
+                    return JobResult.failure(
+                        exc.kind.value, exc.detail or str(exc), retryable=exc.retryable
+                    )
+            else:
+                if self._actor is None:
+                    raise RuntimeError("ActorTurnHandler 需要 actor 或 resolver")
+                actor_cfg = pack.actor_config
+                provider_name = str(actor_cfg.get("provider", "mock"))
+                actor_provider = self._actor
+            consent = require_dispatch_consent(session, training, provider_name)
             answers = confirmed_answers(session, training.id)
             request = build_actor_request(
                 pack,
                 turn=turn,
                 answers=answers,
                 request_key=_request_key(ctx.job_type, ctx.job.logical_key, ctx.job.generation),
+                actor_config=actor_cfg,
             )
 
         try:
-            reply = self._actor.generate(request)
+            reply = actor_provider.generate(request)
         except ProviderError as exc:
             # docs/ai-and-scoring.md §3.3 故障降级口径：
             #   - 超时/不可用（可重试）→ 轮次进 FAILED，作业按退避重试；
@@ -367,13 +397,17 @@ class AsrTranscribeHandler:
     def __init__(
         self,
         session_factory: sessionmaker[Session],
-        asr: AsrProvider,
+        asr: AsrProvider | None = None,
         *,
+        resolver: ProviderResolver | None = None,
         clock: Clock | None = None,
+        settings: Settings | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._asr = asr
+        self._resolver = resolver
         self._clock = clock or Clock()
+        self._settings = settings
 
     def __call__(self, ctx: JobContext) -> JobResult:
         from career_sim.providers.base import AsrRequest
@@ -382,11 +416,32 @@ class AsrTranscribeHandler:
         turn_id = uuid.UUID(str(payload["turnId"]))
         with self._session_factory() as session:
             turn, training = lock_job_turn(session, ctx, turn_id)
+            if not self._is_turn_transcribable(session, turn):
+                return JobResult.failure(
+                    "turn_already_confirmed",
+                    "该轮次已确认或不再处于待转写状态",
+                    retryable=False,
+                )
             pack = release_pack_from_db(session, training.release_id)
+            if self._resolver is not None:
+                try:
+                    provider_name, asr_provider, asr_cfg = self._resolver.resolve_asr(
+                        session, principal_id=training.principal_id, pack=pack
+                    )
+                except ProviderError as exc:
+                    return JobResult.failure(
+                        exc.kind.value, exc.detail or str(exc), retryable=exc.retryable
+                    )
+            else:
+                if self._asr is None:
+                    raise RuntimeError("AsrTranscribeHandler 需要 asr 或 resolver")
+                asr_cfg = pack.asr_config
+                provider_name = str(asr_cfg.get("provider", "mock"))
+                asr_provider = self._asr
             consent = require_dispatch_consent(
                 session,
                 training,
-                str(pack.asr_config.get("provider", "mock")),
+                provider_name,
                 egress_purpose="voice_asr_egress",
             )
             audio = session.execute(
@@ -394,30 +449,75 @@ class AsrTranscribeHandler:
             ).scalar_one_or_none()
             if audio is None:
                 return JobResult.failure("audio_missing", "未找到音频登记", retryable=False)
+            audio_id = audio.id
+            audio_storage_key = audio.storage_key
+            audio_fmt = audio.detected_format
+            audio_duration_ms = audio.duration_ms
             request = AsrRequest(
                 request_key=_request_key(ctx.job_type, ctx.job.logical_key, ctx.job.generation),
                 storage_key=audio.storage_key,
                 mime=audio.detected_mime,
                 duration_ms=audio.duration_ms,
+                model_id=str(asr_cfg.get("modelId", "")),
+                timeout_ms=int(asr_cfg.get("timeoutMs", 15000)),
             )
 
         try:
-            result = self._asr.transcribe(request)
+            result = asr_provider.transcribe(request)
         except ProviderError as exc:
-            self._mark_failed(ctx, turn_id, consent, exc)
+            marked = self._mark_failed(ctx, turn_id, consent, exc)
+            if not marked:
+                return JobResult.failure(
+                    "turn_already_confirmed",
+                    "该轮次已确认或不再处于待转写状态",
+                    retryable=False,
+                )
             return JobResult.failure(
                 exc.kind.value, exc.detail or str(exc), retryable=exc.retryable
             )
 
         text = normalize_text(result.text)
-        if not text:
-            self._mark_failed(ctx, turn_id, consent, code=TurnFailureCode.ASR_UNRECOGNIZED, detail="空转写")
+        if not text.strip():
+            marked = self._mark_failed(
+                ctx, turn_id, consent, code=TurnFailureCode.ASR_UNRECOGNIZED, detail="空转写"
+            )
+            if not marked:
+                return JobResult.failure(
+                    "turn_already_confirmed",
+                    "该轮次已确认或不再处于待转写状态",
+                    retryable=False,
+                )
             return JobResult.failure("asr_unrecognized", "空转写结果", retryable=False)
+
+        raw_features = payload.get("audioFeatures")
+        features: AudioFeatures | dict[str, Any]
+        if isinstance(raw_features, dict):
+            features = raw_features
+        else:
+            raw_bytes = b""
+            if self._settings is not None:
+                try:
+                    raw_bytes = load_audio(self._settings, audio_storage_key)
+                except (ValueError, OSError):
+                    raw_bytes = b""
+            if raw_bytes:
+                features = extract_audio_features(raw_bytes, audio_fmt, audio_duration_ms)
+            else:
+                features = audio_features_from_duration(audio_duration_ms, audio_fmt)
+
+        draft_quality = dict(result.quality or {})
+        draft_quality["acoustic"] = compute_acoustic_metrics(features, text)
 
         now = self._clock.now()
         with self._session_factory() as session:
             turn, training = lock_job_turn(session, ctx, turn_id)
             require_writeback_consent(session, training, consent)
+            if not self._is_turn_transcribable(session, turn):
+                return JobResult.failure(
+                    "turn_already_confirmed",
+                    "该轮次已确认或不再处于待转写状态",
+                    retryable=False,
+                )
             session.add(
                 Utterance(
                     session_id=turn.session_id,
@@ -430,13 +530,18 @@ class AsrTranscribeHandler:
                     text=text,
                     text_digest=text_digest(text),
                     segments=_segments_payload(text),
-                    quality=dict(result.quality or {}),
+                    quality=draft_quality,
                 )
             )
             session.execute(
                 update(Turn)
                 .where(Turn.id == turn_id)
-                .values(state=TurnState.TRANSCRIPT_REVIEW.value, updated_at=now)
+                .values(
+                    state=TurnState.TRANSCRIPT_REVIEW.value,
+                    failure_code=None,
+                    failure_detail=None,
+                    updated_at=now,
+                )
             )
             session.execute(
                 update(AudioStaging)
@@ -447,6 +552,16 @@ class AsrTranscribeHandler:
                     updated_at=now,
                 )
             )
+            ctx.queue.enqueue(
+                session,
+                EnqueueRequest(
+                    job_type="maintenance.purge_audio",
+                    logical_key=f"audio:{audio_id}",
+                    payload={"audioId": str(audio_id), "turnId": str(turn_id)},
+                    target_kind="training_session",
+                    target_id=training.id,
+                ),
+            )
             session.commit()
         return JobResult.success(
             {
@@ -455,6 +570,27 @@ class AsrTranscribeHandler:
                 "modelId": result.model_id,
             }
         )
+
+    @staticmethod
+    def _is_turn_transcribable(session: Session, turn: Turn) -> bool:
+        if turn.state not in (TurnState.ASR_PENDING.value, TurnState.FAILED.value):
+            return False
+        stmt = select(Utterance.id).where(
+            Utterance.turn_id == turn.id,
+            Utterance.kind == UtteranceKind.STUDENT_CONFIRMED.value,
+        )
+        if turn.state == TurnState.ASR_PENDING.value:
+            stmt = stmt.where(
+                Utterance.source.in_(
+                    (
+                        UtteranceSource.ASR_CORRECTED.value,
+                        UtteranceSource.ASR_CONFIRMED.value,
+                        UtteranceSource.TYPED_RECOVERY.value,
+                    )
+                )
+            )
+        confirmed = session.execute(stmt).scalar_one_or_none()
+        return confirmed is None
 
     def _mark_failed(
         self,
@@ -465,13 +601,16 @@ class AsrTranscribeHandler:
         *,
         code: TurnFailureCode | None = None,
         detail: str = "",
-    ) -> None:
+    ) -> bool:
         failure_code = code or (exc.failure_code if exc is not None else None)
-        failure_code = failure_code or TurnFailureCode.ASR_TIMEOUT
+        if failure_code is None or failure_code == TurnFailureCode.PROVIDER_TIMEOUT:
+            failure_code = TurnFailureCode.ASR_TIMEOUT
         now = self._clock.now()
         with self._session_factory() as session:
-            _, training = lock_job_turn(session, ctx, turn_id)
+            turn, training = lock_job_turn(session, ctx, turn_id)
             require_writeback_consent(session, training, consent)
+            if not self._is_turn_transcribable(session, turn):
+                return False
             session.execute(
                 update(Turn)
                 .where(Turn.id == turn_id)
@@ -482,7 +621,30 @@ class AsrTranscribeHandler:
                     updated_at=now,
                 )
             )
+            if exc is None or not exc.retryable:
+                session.execute(
+                    update(AudioStaging)
+                    .where(
+                        AudioStaging.turn_id == turn_id,
+                        AudioStaging.status != AudioStagingStatus.PURGED.value,
+                    )
+                    .values(
+                        ttl_expires_at=now,
+                        updated_at=now,
+                    )
+                )
+                ctx.queue.enqueue(
+                    session,
+                    EnqueueRequest(
+                        job_type="maintenance.purge_audio",
+                        logical_key=f"turn:{turn_id}",
+                        payload={"turnId": str(turn_id)},
+                        target_kind="training_session",
+                        target_id=training.id,
+                    ),
+                )
             session.commit()
+            return True
 
 
 # ---------------------------------------------------------------------------
@@ -498,12 +660,14 @@ class JudgeScoreHandler:
     def __init__(
         self,
         session_factory: sessionmaker[Session],
-        judge: JudgeProvider,
+        judge: JudgeProvider | None = None,
         *,
+        resolver: ProviderResolver | None = None,
         clock: Clock | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._judge = judge
+        self._resolver = resolver
         self._clock = clock or Clock()
 
     def __call__(self, ctx: JobContext) -> JobResult:
@@ -523,7 +687,7 @@ class JudgeScoreHandler:
             )
             pack = release_pack_from_db(session, snapshot.release_id)
             # 提交后的配置不能随发布记录漂移，更不能从真实供应商漂成 mock 绕过同意。
-            if snapshot.provider_profile != pack.provider_profile:
+            if not is_snapshot_profile_valid(snapshot.provider_profile, pack.provider_profile):
                 return JobResult.failure(
                     "provider_profile_mismatch",
                     "供应商配置与提交快照不一致，已停止评分；不会自动切换模型。",
@@ -537,7 +701,29 @@ class JudgeScoreHandler:
             except EvaluationError as exc:
                 return JobResult.failure("release_content_mismatch", str(exc), retryable=False)
             provider_profile = deepcopy(snapshot.provider_profile)
-            consent = require_dispatch_consent(session, training, str(pack.judge_config.get("provider", "mock")))
+            if self._resolver is not None:
+                try:
+                    provider_name, judge_provider, judge_cfg = self._resolver.resolve_judge(
+                        session,
+                        principal_id=training.principal_id,
+                        pack=pack,
+                        profile=provider_profile,
+                    )
+                except ProviderProfileDriftError as exc:
+                    return JobResult.failure(
+                        "provider_profile_mismatch", str(exc), retryable=False
+                    )
+                except ProviderError as exc:
+                    return JobResult.failure(
+                        exc.kind.value, exc.detail or str(exc), retryable=exc.retryable
+                    )
+            else:
+                if self._judge is None:
+                    raise RuntimeError("JudgeScoreHandler 需要 judge 或 resolver")
+                judge_cfg = dict((provider_profile or {}).get("judge") or pack.judge_config)
+                provider_name = str(judge_cfg.get("provider", "mock"))
+                judge_provider = self._judge
+            consent = require_dispatch_consent(session, training, provider_name)
             answers = confirmed_answers(session, snapshot.session_id)
             request = build_judge_request(
                 pack,
@@ -545,10 +731,11 @@ class JudgeScoreHandler:
                 answers=answers,
                 request_key=_request_key(ctx.job_type, ctx.job.logical_key, ctx.job.generation),
                 approved_reference_facts=hidden_reference_texts(pack),
+                judge_config=judge_cfg,
             )
 
         try:
-            output = self._judge.review(request)
+            output = judge_provider.review(request)
             # 先绑定本次冻结调用身份，再验证证据；不信任供应商自报的其他模型/快照。
             if (
                 output.snapshot_id != request.snapshot_id
@@ -649,8 +836,8 @@ class JudgeScoreHandler:
             }
         )
 
-    @staticmethod
     def _identity_writeback_rejection(
+        self,
         session: Session,
         snapshot: AssessmentSnapshot,
         provider_profile: dict[str, Any],
@@ -658,15 +845,30 @@ class JudgeScoreHandler:
     ) -> JobResult | None:
         # 同时比较派发副本：快照与发布记录一起变化也不能接纳旧调用结果。
         pack = release_pack_from_db(session, snapshot.release_id)
-        if (
-            snapshot.provider_profile != provider_profile
-            or pack.provider_profile != provider_profile
+        if not is_snapshot_profile_valid(
+            snapshot.provider_profile,
+            pack.provider_profile,
+            dispatched_profile=provider_profile,
         ):
             return JobResult.failure(
                 "provider_profile_mismatch",
                 "供应商配置在评审期间发生变化，已丢弃晚到结果；不会自动重试或切换模型。",
                 retryable=False,
             )
+        if self._resolver is not None and provider_profile.get("source") == "byok":
+            try:
+                self._resolver.resolve_judge(
+                    session,
+                    principal_id=snapshot.principal_id,
+                    pack=pack,
+                    profile=provider_profile,
+                )
+            except ProviderProfileDriftError:
+                return JobResult.failure(
+                    "provider_profile_mismatch",
+                    "BYOK 供应商配置在评审期间发生变化，已丢弃晚到结果；不会自动重试或切换模型。",
+                    retryable=False,
+                )
         try:
             require_evaluation_content(
                 pack,
@@ -817,9 +1019,18 @@ def _rejected_as_dict(item) -> dict[str, Any]:
 class PurgePrivacyHandler:
     job_type = "maintenance.purge_privacy"
 
-    def __init__(self, session_factory: sessionmaker[Session], *, clock: Clock | None = None):
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        *,
+        clock: Clock | None = None,
+        settings: Settings | None = None,
+        audio_staging_dir: Path | None = None,
+    ):
         self._session_factory = session_factory
         self._clock = clock or Clock()
+        self._settings = settings
+        self._audio_staging_dir = audio_staging_dir
 
     def __call__(self, ctx: JobContext) -> JobResult:
         from career_sim.domain.models import Principal, PrivacyRequest
@@ -830,6 +1041,9 @@ class PurgePrivacyHandler:
         )
 
         request_id = uuid.UUID(str(ctx.job.payload["requestId"]))
+        staging_target: Settings | Path | None = (
+            self._audio_staging_dir if self._audio_staging_dir is not None else self._settings
+        )
         with self._session_factory() as session:
             request = session.get(PrivacyRequest, request_id)
             if request is None:
@@ -852,11 +1066,11 @@ class PurgePrivacyHandler:
             if request.kind == "account_deletion":
                 if principal.disabled_at is None:
                     return JobResult.failure("principal_not_disabled", retryable=False)
-                count = purge_account_data(session, principal)
+                count = purge_account_data(session, principal, settings=staging_target)
             elif request.kind == "session_deletion":
                 requested = set((request.scope or {}).get("sessionIds", []))
                 ids = [row.id for row in training_rows if str(row.id) in requested and row.deleted_at is not None]
-                count = purge_training_data(session, ids)
+                count = purge_training_data(session, ids, settings=staging_target)
                 # 会话级旧幂等回执可能含已删除作答的副本，也需要清除。
                 from sqlalchemy import delete, or_
 
@@ -889,33 +1103,56 @@ class PurgePrivacyHandler:
 
 
 class PurgeAudioHandler:
-    """``maintenance.purge_audio``：按 TTL 回收已处理/孤儿音频登记。"""
+    """``maintenance.purge_audio``：按 TTL 回收已处理/孤儿音频登记并删除物理暂存文件。"""
 
     job_type = "maintenance.purge_audio"
 
-    def __init__(self, session_factory: sessionmaker[Session], *, clock: Clock | None = None) -> None:
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        *,
+        clock: Clock | None = None,
+        settings: Settings | None = None,
+        audio_staging_dir: Path | None = None,
+    ) -> None:
         self._session_factory = session_factory
         self._clock = clock or Clock()
+        self._staging_target: Settings | Path | None = (
+            audio_staging_dir if audio_staging_dir is not None else settings
+        )
 
     def __call__(self, ctx: JobContext) -> JobResult:
         payload = dict(ctx.job.payload)
         now = self._clock.now()
         with self._session_factory() as session:
-            stmt = (
-                update(AudioStaging)
-                .where(
-                    AudioStaging.status != AudioStagingStatus.PURGED.value,
-                    AudioStaging.ttl_expires_at <= now,
-                )
-                .values(
-                    status=AudioStagingStatus.PURGED.value,
-                    purged_at=now,
-                    updated_at=now,
-                )
-            )
+            filters = [
+                AudioStaging.status != AudioStagingStatus.PURGED.value,
+                AudioStaging.ttl_expires_at <= now,
+            ]
             if payload.get("audioId"):
-                stmt = stmt.where(AudioStaging.id == uuid.UUID(str(payload["audioId"])))
-            result = session.execute(stmt)
+                filters.append(AudioStaging.id == uuid.UUID(str(payload["audioId"])))
+            if payload.get("turnId"):
+                filters.append(AudioStaging.turn_id == uuid.UUID(str(payload["turnId"])))
+            rows = session.execute(
+                select(AudioStaging.id, AudioStaging.storage_key).where(*filters)
+            ).all()
+            if not rows:
+                return JobResult.success({"purged": 0})
+            for _audio_id, storage_key in rows:
+                delete_audio(self._staging_target, storage_key)
+            row_ids = [audio_id for audio_id, _ in rows]
+            result = cast(
+                CursorResult[Any],
+                session.execute(
+                    update(AudioStaging)
+                    .where(AudioStaging.id.in_(row_ids))
+                    .values(
+                        status=AudioStagingStatus.PURGED.value,
+                        purged_at=now,
+                        updated_at=now,
+                    )
+                ),
+            )
             session.commit()
             purged = int(result.rowcount or 0)
         return JobResult.success({"purged": purged})
@@ -1033,23 +1270,38 @@ def build_default_handlers(
     session_factory: sessionmaker[Session],
     providers: Any,
     *,
+    resolver: ProviderResolver | None = None,
     clock: Clock | None = None,
     include_demo: bool = True,
     faults: Iterable[FaultSpec | str] | None = None,
+    settings: Settings | None = None,
+    audio_staging_dir: Path | None = None,
 ) -> dict[str, Any]:
     """按处理器类型装配默认集合。"""
     clock = clock or Clock()
     handlers: dict[str, Any] = {
-        ActorTurnHandler.job_type: ActorTurnHandler(session_factory, providers.actor, clock=clock),
+        ActorTurnHandler.job_type: ActorTurnHandler(
+            session_factory, providers.actor, resolver=resolver, clock=clock
+        ),
         AsrTranscribeHandler.job_type: AsrTranscribeHandler(
-            session_factory, providers.asr, clock=clock
+            session_factory, providers.asr, resolver=resolver, clock=clock, settings=settings
         ),
         JudgeScoreHandler.job_type: JudgeScoreHandler(
-            session_factory, providers.judge, clock=clock
+            session_factory, providers.judge, resolver=resolver, clock=clock
         ),
         ReportBuildHandler.job_type: ReportBuildHandler(session_factory, clock=clock),
-        PurgeAudioHandler.job_type: PurgeAudioHandler(session_factory, clock=clock),
-        PurgePrivacyHandler.job_type: PurgePrivacyHandler(session_factory, clock=clock),
+        PurgeAudioHandler.job_type: PurgeAudioHandler(
+            session_factory,
+            clock=clock,
+            settings=settings,
+            audio_staging_dir=audio_staging_dir,
+        ),
+        PurgePrivacyHandler.job_type: PurgePrivacyHandler(
+            session_factory,
+            clock=clock,
+            settings=settings,
+            audio_staging_dir=audio_staging_dir,
+        ),
     }
     if include_demo:
         handlers[EchoHandler.job_type] = EchoHandler()

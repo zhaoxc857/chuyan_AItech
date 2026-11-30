@@ -8,8 +8,8 @@
 - 未观察到时推荐「补做测量」，而不是给短板标签；
 - 不以付费、标签或推断人口特征排序。
 
-P0 文字 v1 只有一种输入约定（text_only）与一个发布版本，
-因此不可比主要来自：维度未观察到、报告质量不足、脚本降级。
+不可比主要来自：任务/量规/评分策略/供应商配置/输入约定差异、
+维度未观察到、报告质量不足、脚本降级。
 """
 
 from __future__ import annotations
@@ -23,7 +23,11 @@ from sqlalchemy.orm import Session
 from career_sim.content.pack import ReleasePack
 from career_sim.domain.models import (
     CriterionResult,
+    Release,
+    ReleaseStatus,
     Report,
+    RubricVersion,
+    ScenarioVersion,
     TrainingSession,
     Turn,
 )
@@ -274,25 +278,6 @@ def _comparison_group(report: Report) -> str:
     return comparison.split("|")[0] if comparison else "ungrouped"
 
 
-def _comparison_payload(report: Report) -> dict:
-    comparison = report.comparison_key or ""
-    parts = dict(part.split(":", 1) for part in comparison.split("|") if ":" in part)
-    return {
-        "comparisonGroup": _comparison_group(report),
-        "equivalenceCalibrationVersion": "0.1.0",
-        "scorerPolicyVersion": parts.get("policy", ""),
-        "rubricVersion": int(parts.get("rubric", "0") or 0) or None,
-        "promptVersion": parts.get("prompt", ""),
-        "providerProfileId": "",
-        "judgeModelId": parts.get("judge", ""),
-        "language": "zh-CN",
-        "inputContract": "text_only",
-        "modality": "text",
-        "scriptFallbackUsed": False,
-        "comparable": report.quality == Quality.COMPLETE.value,
-    }
-
-
 def _dedupe(items: list[dict]) -> list[dict]:
     seen: set[tuple[str, str]] = set()
     result: list[dict] = []
@@ -325,7 +310,7 @@ def _recommendations(session: Session, reports: list[Report]) -> list[dict]:
                 "dimensionCode": code,
                 "criterionCode": _weakest_criterion(session, reports, code),
                 "reason": f"该维度平均得分 {average:.1f}/100，可针对练习提升。",
-                "scenarioStableKeys": _scenarios_with_dimension(session, reports, code),
+                "scenarioStableKeys": _scenarios_with_dimension(session, code),
                 "status": "available",
             }
         )
@@ -363,29 +348,40 @@ def _weakest_criterion(session: Session, reports: list[Report], dimension: str) 
     return rows.criterion_code if rows else None
 
 
-def _scenarios_with_dimension(
-    session: Session, reports: list[Report], dimension: str
-) -> list[str]:
-    keys: list[str] = []
-    for report in reports:
-        row = (
-            session.execute(
-                select(CriterionResult.id)
-                .where(
-                    CriterionResult.report_id == report.id,
-                    CriterionResult.dimension_code == dimension,
-                )
-                .limit(1)
-            )
-            .scalar_one_or_none()
-        )
-        if row is None:
+def _rubric_binds_dimension(dimensions: list[dict] | None, dimension_code: str) -> bool:
+    for item in dimensions or []:
+        if str(item.get("code", "")) != dimension_code:
             continue
-        training = session.get(TrainingSession, report.session_id)
-        key = _scenario_key(session, training)
-        if key and key not in keys:
-            keys.append(key)
-    return keys
+        for behavior in item.get("behaviors") or []:
+            if behavior.get("bound") is True:
+                return True
+    return False
+
+
+def _scenarios_with_dimension(session: Session, dimension: str) -> list[str]:
+    rows = session.execute(
+        select(Release, ScenarioVersion, RubricVersion)
+        .join(ScenarioVersion, ScenarioVersion.id == Release.scenario_version_id)
+        .join(RubricVersion, RubricVersion.id == Release.rubric_version_id)
+        .where(Release.release_status == ReleaseStatus.PUBLISHED.value)
+        .order_by(Release.stable_key.asc(), Release.version.desc())
+    ).all()
+    latest: dict[str, tuple[Release, ScenarioVersion, RubricVersion]] = {}
+    for release, scenario, rubric in rows:
+        if (
+            release.stable_key not in latest
+            or release.version > latest[release.stable_key][0].version
+        ):
+            latest[release.stable_key] = (release, scenario, rubric)
+
+    keys: list[str] = []
+    for stable_key in sorted(latest):
+        _release, scenario, rubric = latest[stable_key]
+        if _rubric_binds_dimension(rubric.dimensions, dimension):
+            s_key = str(scenario.stable_key)
+            if s_key and s_key not in keys:
+                keys.append(s_key)
+    return sorted(keys)
 
 
 __all__ = ["MIN_SERIES_POINTS", "progress"]

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -504,7 +505,9 @@ def aggregate(
 def _iso(value) -> str:
     if value is None:
         return ""
-    return value.isoformat(timespec="seconds").replace("+00:00", "Z")
+    if getattr(value, "tzinfo", None) is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def build_report_payload(
@@ -523,6 +526,7 @@ def build_report_payload(
     summary: str,
     samples_used: int,
     notice: str = NOTICE,
+    auxiliary_metrics: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """按 contracts/schemas/report.schema.json 组装报告（固定模板，不再调模型）。"""
     criteria_payload: list[dict[str, Any]] = []
@@ -574,7 +578,7 @@ def build_report_payload(
     ]
 
     coverage = aggregation.coverage
-    return {
+    payload: dict[str, Any] = {
         "schemaVersion": "1.0.0",
         "reportId": str(report_id),
         "sessionId": str(session_id),
@@ -607,6 +611,9 @@ def build_report_payload(
         "generatedAt": _iso(generated_at),
         "notice": notice,
     }
+    if auxiliary_metrics is not None:
+        payload["auxiliaryMetrics"] = auxiliary_metrics
+    return payload
 
 
 def build_summary(aggregation: Aggregation, scenario_title: str) -> str:

@@ -1,0 +1,173 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p05-unobserved-01",
+  "kind": "unobserved",
+  "title": "未观察：仅完成第一阶段提前提交",
+  "purpose": "验证提前提交后的 no_opportunity 口径。",
+  "scenarioStableKey": "p05",
+  "releaseId": "bea499ae-ff49-5ea2-bb2d-fe97d503bb94",
+  "endEvent": "end.early-submit",
+  "snapshot": {
+    "sessionId": "e34ccdcb-f9e2-5874-b238-cf50359ac792",
+    "snapshotId": "d4ac4d91-f362-573e-aa7c-604bf864597e",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "data_credibility",
+        "question": {
+          "probeKey": "probe.data.conclusion",
+          "text": "这版投入三周开发，你先给个明确结论：现在该硬着头皮全量推，还是先停下来核查数据依据？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是不能因为投入三周就硬推全量，应先调取漏斗日志与分桶记录暂停扩量核查。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是不能因为投入三周就硬推全量，应先调取漏斗日志与分桶记录暂停扩量核查。",
+              "startCp": 0,
+              "endCp": 37
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "data_credibility",
+        "question": {
+          "probeKey": "probe.data.quality",
+          "text": "要判断这组灰度数据靠不靠谱，有哪些统计边界和偏差因果必须先筛一遍？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "先查样本统计功效与渠道时间段偏差，因为单渠道夜间流量会直接造成整盘误判。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先查样本统计功效与渠道时间段偏差，因为单渠道夜间流量会直接造成整盘误判。",
+              "startCp": 0,
+              "endCp": 36
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": null,
+      "D3": 75.0,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 4,
+      "notObservedCriteria": 7,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 2,
+      "coverageRatio": 0.36,
+      "requiredCoverageRatio": 0.33,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是不能因为投入三周就硬推全量"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "因为单渠道夜间流量会直接造成整盘误判。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "应先调取漏斗日志与分桶记录暂停扩量核查。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "先查样本统计功效与渠道时间段偏差"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "仅完成第一阶段，D2/D4/D5/D6 未触及，quality=partial。"
+  }
+}

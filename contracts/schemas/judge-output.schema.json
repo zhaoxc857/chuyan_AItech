@@ -30,7 +30,7 @@
       "required": ["provider", "modelId", "temperature"],
       "properties": {
         "provider": { "type": "string", "pattern": "^[a-z0-9-]{2,32}$" },
-        "modelId": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "modelId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "temperature": { "type": "number", "minimum": 0, "maximum": 0.5 }
       }
     },

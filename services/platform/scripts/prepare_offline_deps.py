@@ -50,6 +50,7 @@ PACKAGES = [
     ("mypy_extensions", "1.0.0"),
     ("pathspec", "0.12.1"),
     ("tomli", "2.2.1"),
+    ("python-multipart", "0.0.34"),
 ]
 
 
@@ -122,6 +123,7 @@ def main() -> int:
         "pytest",
         "psycopg",
         "mypy",
+        "python_multipart",
     ):
         try:
             __import__(module)

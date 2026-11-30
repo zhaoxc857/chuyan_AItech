@@ -37,7 +37,6 @@ from career_sim.domain.models import (
     Principal,
     PrincipalKind,
     Release,
-    TrainingSession,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,6 +52,7 @@ EXPECTED_UNIQUE_CONSTRAINTS: dict[str, set[frozenset[str]]] = {
     "idempotency_records": {frozenset({"principal_id", "method", "path", "idempotency_key"})},
     "jobs": {frozenset({"job_type", "logical_key", "generation"})},
     "login_sessions": {frozenset({"token_hash"})},
+    "model_connections": {frozenset({"principal_id", "slot"})},
     "prompt_versions": {frozenset({"stable_key", "version"})},
     "releases": {frozenset({"stable_key", "version"})},
     "reports": {frozenset({"snapshot_id"})},
@@ -149,7 +149,7 @@ def test_fresh_upgrade_head_is_repeatable(fresh_db):
     try:
         with engine.connect() as conn:
             rows = conn.execute(text("SELECT version_num FROM alembic_version")).fetchall()
-        assert rows == [("0005",)]
+        assert rows == [("0007",)]
     finally:
         engine.dispose()
 
@@ -227,18 +227,27 @@ def test_snapshot_content_identity_upgrade_preserves_legacy_data(fresh_db, pack,
             principal = Principal(kind=PrincipalKind.ACCOUNT)
             session.add(principal)
             session.flush()
-            training = TrainingSession(
-                principal_id=principal.id, release_id=release.id,
-                modality=Modality.TEXT, phase_code="impact_ack",
+            training_id = uuid.uuid4()
+            training_sessions = Table(
+                "training_sessions", MetaData(), autoload_with=session.connection()
             )
-            session.add(training)
-            session.flush()
+            session.execute(
+                training_sessions.insert().values(
+                    id=training_id.hex,
+                    principal_id=principal.id.hex,
+                    release_id=release.id.hex,
+                    state="OPEN",
+                    revision=1,
+                    modality=Modality.TEXT.value,
+                    phase_code="impact_ack",
+                )
+            )
             # 反射真实 0004 表，不借用已含新列的当前快照 ORM。
             snapshots = Table("assessment_snapshots", MetaData(), autoload_with=session.connection())
             assert "release_content_digest" not in snapshots.c
             # SQLite 反射的 UUID 列是 CHAR(32)，按其实际存储格式绑定。
             session.execute(snapshots.insert().values(
-                id=snapshot_id.hex, session_id=training.id.hex, principal_id=principal.id.hex,
+                id=snapshot_id.hex, session_id=training_id.hex, principal_id=principal.id.hex,
                 release_id=release.id.hex, rubric_version_id=release.rubric_version_id.hex,
                 prompt_version_id=release.prompt_version_id.hex,
                 scorer_policy_version=release.scorer_policy_version,
@@ -265,6 +274,134 @@ def test_snapshot_content_identity_upgrade_preserves_legacy_data(fresh_db, pack,
                 "SELECT content_digest, release_content_digest FROM assessment_snapshots"
             )).one()
             assert tuple(row) == (answer_digest, None)
+    finally:
+        engine.dispose()
+
+
+def test_byok_multi_slot_upgrade_preserves_legacy_data(fresh_db):
+    url, _path = fresh_db
+    config = _config(url)
+    command.upgrade(config, "0005")
+    engine = create_engine(url)
+    try:
+        conn_id = uuid.uuid4()
+        with Session(engine) as session:
+            principal = Principal(kind=PrincipalKind.ACCOUNT)
+            session.add(principal)
+            session.flush()
+            connections = Table("model_connections", MetaData(), autoload_with=session.connection())
+            assert "slot" not in connections.c
+            session.execute(
+                connections.insert().values(
+                    id=conn_id.hex,
+                    principal_id=principal.id.hex,
+                    base_url="https://api.example.com/v1",
+                    model_id="gpt-4o-mini",
+                    credential_ref=str(uuid.uuid4()),
+                    retired_refs="[]",
+                    revision=2,
+                    test_status="connected",
+                )
+            )
+            session.commit()
+        command.upgrade(config, "head")
+        command.upgrade(config, "head")
+        columns = {column["name"]: column for column in inspect(engine).get_columns("model_connections")}
+        assert "slot" in columns
+        assert "protocol" in columns
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT slot, protocol, base_url, model_id FROM model_connections")
+            ).one()
+            assert tuple(row) == (
+                "actor",
+                "chat_completions",
+                "https://api.example.com/v1",
+                "gpt-4o-mini",
+            )
+        command.downgrade(config, "0005")
+        assert "slot" not in {
+            column["name"] for column in inspect(engine).get_columns("model_connections")
+        }
+        command.upgrade(config, "head")
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT slot, protocol, base_url, model_id FROM model_connections")
+            ).one()
+            assert tuple(row) == (
+                "actor",
+                "chat_completions",
+                "https://api.example.com/v1",
+                "gpt-4o-mini",
+            )
+    finally:
+        engine.dispose()
+
+
+def test_controlled_mode_upgrade_preserves_legacy_data(fresh_db, pack, contracts):
+    url, _path = fresh_db
+    config = _config(url)
+    command.upgrade(config, "0006")
+    engine = create_engine(url)
+    try:
+        session_id = uuid.uuid4()
+        with Session(engine) as session:
+            seeded = seed_release_pack(session, pack, contracts)
+            release = session.get(Release, seeded.release_id)
+            principal = Principal(kind=PrincipalKind.ACCOUNT)
+            session.add(principal)
+            session.flush()
+            training_table = Table(
+                "training_sessions", MetaData(), autoload_with=session.connection()
+            )
+            assert "controlled_mode" not in training_table.c
+            session.execute(
+                training_table.insert().values(
+                    id=session_id.hex,
+                    principal_id=principal.id.hex,
+                    release_id=release.id.hex,
+                    state="OPEN",
+                    revision=1,
+                    modality="text",
+                    phase_code="impact_ack",
+                    creation_key="legacy-key-0006",
+                )
+            )
+            session.commit()
+        command.upgrade(config, "head")
+        command.upgrade(config, "head")
+        columns = {
+            column["name"]: column
+            for column in inspect(engine).get_columns("training_sessions")
+        }
+        assert "controlled_mode" in columns
+        assert "study_arm" in columns
+        assert "timepoint" in columns
+        assert "form_id" in columns
+        with engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    "SELECT controlled_mode, study_arm, timepoint, form_id "
+                    "FROM training_sessions WHERE creation_key = 'legacy-key-0006'"
+                )
+            ).one()
+            assert bool(row[0]) is False
+            assert tuple(row[1:]) == (None, None, None)
+        command.downgrade(config, "0006")
+        assert "controlled_mode" not in {
+            column["name"]
+            for column in inspect(engine).get_columns("training_sessions")
+        }
+        command.upgrade(config, "head")
+        with engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    "SELECT controlled_mode, study_arm, timepoint, form_id "
+                    "FROM training_sessions WHERE creation_key = 'legacy-key-0006'"
+                )
+            ).one()
+            assert bool(row[0]) is False
+            assert tuple(row[1:]) == (None, None, None)
     finally:
         engine.dispose()
 

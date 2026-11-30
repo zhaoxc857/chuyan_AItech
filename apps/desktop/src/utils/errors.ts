@@ -10,7 +10,7 @@ const GUIDANCE: Partial<Record<ErrorCode, string>> = {
   CSRF_TOKEN_INVALID: '页面已打开较久，请刷新后重试。',
   FORBIDDEN: '当前账号没有该操作的权限。',
   RESOURCE_NOT_FOUND: '该资源可能已被删除，或不属于当前账号。',
-  CONSENT_REQUIRED: '请在账号页完成「训练告知」与「文本外发」同意后再开始评分练习。',
+  CONSENT_REQUIRED: '请先完成所需的授权同意；语音作答另需「语音识别外发」同意，文字通道不受影响。',
   VALIDATION_FAILED: '请检查输入内容后重试。',
   TEXT_TOO_LONG: '请把作答压缩到 1,500 码点以内，可分多轮表达。',
   AUDIO_TOO_LARGE: '请缩短录音，或改用文字作答。',

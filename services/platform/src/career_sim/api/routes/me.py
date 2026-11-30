@@ -29,7 +29,7 @@ from career_sim.enums import ConsentPurpose
 from career_sim.errors import ApiError
 from career_sim.errors import ErrorCode as E
 from career_sim.usecases import identity
-from career_sim.usecases.byok import connection_for, delete_connection
+from career_sim.usecases.byok import connections_for, delete_connection
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -89,7 +89,7 @@ def delete_me(
         return ctx.replay
     now = utcnow()
     session = ctx.session
-    if connection_for(session, ctx.principal.principal_id) is not None:
+    if any(connections_for(session, ctx.principal.principal_id).values()):
         local_account(request, ctx.principal)
         require_csrf(request, ctx.principal)
         delete_connection(session, ctx.principal.principal_id, get_store(request))

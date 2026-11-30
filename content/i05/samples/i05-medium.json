@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i05-medium-01",
+  "kind": "medium",
+  "title": "中等：能问问题但未明确显式假设边界（D3.3 缺失）",
+  "purpose": "4 轮完整，D3.3 缺失导致 D3 not_observed、quality=partial。",
+  "scenarioStableKey": "i05",
+  "releaseId": "43a31928-4156-5902-9296-ae8e1e8c8a7c",
+  "snapshot": {
+    "sessionId": "bc27ae4e-b2b4-5404-a11e-e3e6d28299b3",
+    "snapshotId": "890259b7-d837-5bc5-9dac-bcf86aef937b",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "missing_info",
+        "question": {
+          "probeKey": "probe.prio.questions",
+          "text": "需求文档只有半页纸，请先给结论：你最优先补问哪两条信息？为什么是这两条而不是其它细节？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先问上线时间和大概预算，这两个最关键。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先问上线时间和大概预算，这两个最关键。",
+              "startCp": 0,
+              "endCp": 19
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "assumption_set",
+        "question": {
+          "probeKey": "probe.prio.assumptions",
+          "text": "现在规定只能先问最关键的两条信息，剩下条件都还不知道。你打算怎么把假设摆在明面上，靠什么去验证这些假设？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "剩下的我就先按常规电商活动来做，应该大差不差吧，到时候一边做一边看。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "剩下的我就先按常规电商活动来做，应该大差不差吧，到时候一边做一边看。",
+              "startCp": 0,
+              "endCp": 34
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "reversible_plan",
+        "question": {
+          "probeKey": "probe.prio.options",
+          "text": "基于这些假设，请比较直接全量研发与先做可逆最小版本两种做法的收益和沉没成本，推进步骤是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "可以全套重做，也可以先借现有页面改一改；我建议先改现有页面省时间。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "可以全套重做，也可以先借现有页面改一改；我建议先改现有页面省时间。",
+              "startCp": 0,
+              "endCp": 33
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "check_exit",
+        "question": {
+          "probeKey": "probe.prio.exit",
+          "text": "最后确认一下：推进到哪天怎么核验，一旦触发退出条件由谁拍板回退，以及怎么同步相关方？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "发现超期就提醒一下运营，看看要不要撤下来。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "发现超期就提醒一下运营，看看要不要撤下来。",
+              "startCp": 0,
+              "endCp": 21
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": null,
+      "D4": 50.0,
+      "D5": 50.0,
+      "D6": 25.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 6,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.55,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先问上线时间和大概预算，这两个最关键。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先问上线时间和大概预算"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "可以全套重做，也可以先借现有页面改一改；我建议先改现有页面省时间。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "先改现有页面省时间。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 2,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "发现超期就提醒一下运营，看看要不要撤下来。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 2,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "看看要不要撤下来。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "未显式写明假设且含糊应对「大差不差」，D3.3 判 no_valid_evidence。"
+  }
+}

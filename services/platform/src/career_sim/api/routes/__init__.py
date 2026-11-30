@@ -20,6 +20,7 @@ from career_sim.api.routes import (
     health,
     me,
     reports,
+    research,
     sessions,
     turns,
 )
@@ -36,6 +37,7 @@ def register_routers(app) -> None:
         growth.router,
         catalog.router,
         reports.router,
+        research.router,
         sessions.router,
         turns.router,
     ):

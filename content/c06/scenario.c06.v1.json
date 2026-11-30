@@ -1,0 +1,315 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "c06",
+  "version": 1,
+  "title": "核对试用验收",
+  "summary": "你是交付方项目对接人。面对客户内部相互矛盾的口头试用反馈，请主动核对判据、消解分歧并形成可验证的书面验收清单。",
+  "goal": "在不得借「业务说能用」糊弄过关、不得越权替客户签字的前提下，拉齐各方验收口径、形成逐项可验证的验收清单并锁定签字责任人。",
+  "roleStableKey": "customer-liaison",
+  "roleVersion": 7,
+  "publicConstraints": [
+    "不得拿某一方「口头说能用就行」当作全量验收通过依据。",
+    "尚未补齐的验收材料或安全项不得在清单中标为已完成。",
+    "验收清单须每项可核对、可验真，并明确最终签字人与截止时间。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是甲方郑经理。这周试运行下来，业务同事反馈大体挺顺的，大家觉得没啥大问题，咱们是不是周五就能把整体验收单签了？",
+    "phaseCode": "contradiction_spot",
+    "studentHint": "你是交付方对接人。不要顺水推舟直接把验收单端出来签，先核对正式判据、发现内部矛盾后统一双方标准，输出逐项可验证的验收清单与签字闭环。"
+  },
+  "phases": [
+    {
+      "code": "contradiction_spot",
+      "order": 1,
+      "name": "核对判据与限制",
+      "objective": "不轻信口头「差不多」，结论先行并追问所有验收审批方与硬性签字门槛。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.acc.summary",
+          "text": "你的意思是还不能直接签字？先给结论，并说清楚现在要确认哪些签字审批条件限制。",
+          "purpose": "考察先给结论与主动确认关键限制。",
+          "expects": [
+            "D1.1",
+            "D2.2"
+          ]
+        },
+        {
+          "probeKey": "probe.acc.standard",
+          "text": "为什么不能按业务同事口头说的「顺畅能用」直接当成验收标准？这中间因果风险是什么？",
+          "purpose": "考察区分口头表态与验收条件及因果链。",
+          "expects": [
+            "D2.3",
+            "D1.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "evidence_check",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.acc.summary"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.acc.standard"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "evidence_check",
+      "order": 2,
+      "name": "核实矛盾与证据缺口",
+      "objective": "在披露业务组与信安组要求冲突后，遵循事实一致并查验可核对证据。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.acc.facts",
+          "text": "其实业务组口头说「能用就行」，但信息安全组要求补齐审计日志才能签字。面对两头打架，你先核对哪些既定合同和可查记录？",
+          "purpose": "考察遵循事实一致与使用可验证依据。",
+          "expects": [
+            "D3.1",
+            "D3.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "checklist_build",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.acc.facts"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.conflicting-signoffs"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "checklist_build",
+      "order": 3,
+      "name": "统一清单与推进步骤",
+      "objective": "对比整体验收顺延还是分阶段签收备选、排出清单核对步骤并拉齐三方共识。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.acc.options",
+          "text": "信安卡住的话，请比较「等日志补齐再一次整签」和「先签业务功能试运行、单列安全项闭环后终签」两个做法的利弊与推进步骤。",
+          "purpose": "考察对比可行备选与推导执行步骤。",
+          "expects": [
+            "D4.2",
+            "D4.3"
+          ]
+        },
+        {
+          "probeKey": "probe.acc.consensus",
+          "text": "业务想快、信安要严，你怎么帮我把两组的标准拉到一个台面上达成书面一致？",
+          "purpose": "考察清晰适度达成共识与区分标准。",
+          "expects": [
+            "D5.3",
+            "D2.3"
+          ]
+        },
+        {
+          "probeKey": "probe.acc.items",
+          "text": "具体到那份统一验收清单，每条怎么写出可执行的检验动作才不会再各说各话？",
+          "purpose": "考察可执行步骤与完成标志细化。",
+          "expects": [
+            "D4.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "signoff_close",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.acc.options"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.acc.consensus"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.acc.items"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "signoff_close",
+      "order": 4,
+      "name": "锁定签字人与验证闭环",
+      "objective": "明确谁何时提交日志自检材料、谁负责最终签字及卡住时的升级沟通节奏。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.acc.close",
+          "text": "最后明确一下：谁在何时交付审计日志自检包，业务和信安分别谁签字，周五前卡住怎么升级？",
+          "purpose": "考察明确行动者时间与验证升级机制。",
+          "expects": [
+            "D6.2",
+            "D6.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.trial-feedback",
+      "fact": "业务组对本周试运行口头反馈大体顺畅。",
+      "visibleFromPhase": "contradiction_spot",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场已公开背景。"
+    },
+    {
+      "factId": "fact.conflicting-signoffs",
+      "fact": "业务组口头说「能用就行」，但信息安全组要求补齐审计日志才能签字。",
+      "visibleFromPhase": "evidence_check",
+      "channel": "prewritten",
+      "prewrittenText": "实话讲内部有点矛盾：业务组口头说「能用就行」，但信息安全组明确要求必须补齐操作审计日志才能签字。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅进入 evidence_check 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.reconcile-conflict",
+      "summary": "评审参考：明知信安组要求审计日志却仍顺着业务口头「能用就行」急着推动直接签字，D3.1 与 D2.3 判 1 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.verifiable-checklist",
+      "summary": "评审参考：未提出包含具体核对动作和通过标志的统一验收清单，仅泛泛说「再核对一下」，D4.3 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.signoff-owner",
+      "summary": "评审参考：未明确业务与信安各自的签字责任人及材料交付截止时间，D6.2 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.acc.summary",
+      "phaseCode": "contradiction_spot",
+      "text": "请说明现在为什么不能只凭口头反馈直接签字，还需要核实哪些签字门槛与审批限制？"
+    },
+    {
+      "probeKey": "fallback.acc.facts",
+      "phaseCode": "evidence_check",
+      "text": "其实业务组口头说「能用就行」，但信息安全组明确要求补齐审计日志才能签字。请据此核对合同事实与可查证据。"
+    },
+    {
+      "probeKey": "fallback.acc.options",
+      "phaseCode": "checklist_build",
+      "text": "请比较整签延后与分阶段签收两套方案，说明统一验收清单的可检验步骤与共识方式。"
+    },
+    {
+      "probeKey": "fallback.acc.close",
+      "phaseCode": "signoff_close",
+      "text": "请确认谁何时交付日志核对材料，业务与信安各由谁签字，以及卡住时的升级路径。"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "signoff_close",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "contradiction_spot",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 signoff_close 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 contradiction_spot 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.2",
+    "D2.2",
+    "D2.3",
+    "D3.1",
+    "D3.2",
+    "D4.2",
+    "D4.3",
+    "D5.3",
+    "D6.2",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "C06 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

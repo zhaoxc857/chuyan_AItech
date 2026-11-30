@@ -6,11 +6,24 @@ import { buttonExpression, evaluate, openStaticBrowser, textExpression, waitFor 
 const syntheticKey = "synthetic-byok-browser-key-not-a-real-credential";
 const syntheticCsrf = "synthetic-byok-csrf";
 const initial = {
-  id: "33333333-3333-4333-8333-333333333331", protocol: "chat_completions",
+  id: "33333333-3333-4333-8333-333333333331", slot: "actor", protocol: "chat_completions",
   baseUrl: "https://synthetic-provider.invalid/v1", modelId: "synthetic-saved-model",
   revision: 3, hasKey: true, testStatus: "untested", testedAt: null, cleanupPending: false,
 };
 const latest = { ...initial, modelId: "synthetic-current-model", revision: 7 };
+const asrInitial = {
+  id: "33333333-3333-4333-8333-333333333339", slot: "asr", protocol: "audio_transcriptions",
+  baseUrl: "https://synthetic-asr.invalid/v1", modelId: "synthetic-asr-model",
+  revision: 1, hasKey: true, testStatus: "untested", testedAt: null, cleanupPending: false,
+};
+const judgeShared = {
+  id: "33333333-3333-4333-8333-333333333338", slot: "judge", protocol: "chat_completions",
+  baseUrl: initial.baseUrl, modelId: "synthetic-judge-model",
+  revision: 1, hasKey: true, testStatus: "untested", testedAt: null, cleanupPending: false,
+};
+function connectionsPayload(actor, { judge = null, asr = null, storageAvailable = true } = {}) {
+  return { storageAvailable, slots: { actor, judge, asr }, connection: actor };
+}
 const guestPrincipal = {
   id: "44444444-4444-4444-8444-444444444444", kind: "guest", handle: "synthetic-byok-switched-guest",
   state: "active", statusUrl: "/api/v1/me", consents: [],
@@ -30,7 +43,9 @@ const secondKey = "synthetic-second-account-key-not-a-real-credential";
 const modelInput = "[...document.querySelectorAll('main label')].find(node => node.textContent.startsWith('模型标识'))?.control";
 const keyInput = "document.querySelector('main input[type=password]')";
 const baseInput = "document.querySelector('main input[type=url]')";
+const copySelect = "[...document.querySelectorAll('main label')].find(node => node.textContent.startsWith('复用同地址槽位 Key'))?.control";
 const apiBaseInput = "[...document.querySelectorAll('main label')].find(node => node.textContent.startsWith('API 基址'))?.control";
+const tabExpression = (label) => `[...document.querySelectorAll('main [role=tab]')].find(node => node.textContent.includes(${JSON.stringify(label)}))`;
 const saveNotice = "配置已保存。未调用模型，也未改变当前训练或评分方式。";
 const deleteNotice = "模型配置与系统凭据已删除。供应商已经接收的数据不在本机删除范围内。";
 
@@ -39,6 +54,7 @@ const scenarioGroups = {
   account: { label: "正式账号 A→B 在途请求隔离", count: 16 },
   save: { label: "保存恢复与访客在途保存隔离", count: 6 },
   delete: { label: "删除恢复与访客在途删除隔离", count: 6 },
+  slots: { label: "多槽位切换、同地址 Key 复用与改址校验", count: 5 },
 };
 
 // 每组独立浏览器、请求状态及清理；仅 API 边界合成，生产页面与输入事件均真实执行。
@@ -145,11 +161,15 @@ async function runByokGroup(t, group) {
       assert.equal(state.csrf, 1, "同一页面只初始化一次合成 CSRF");
       return fulfill(requestId, { csrfToken: syntheticCsrf, headerName: "X-CSRF-Token" });
     }
-    assert.equal(url.pathname, "/api/v1/me/model-connection", "不能调用连接测试、训练、评分或其他 API");
+    const isSlotsRead = url.pathname === "/api/v1/me/model-connections";
+    const isSlotWrite = /^\/api\/v1\/me\/model-connections\/(actor|judge|asr)$/.test(url.pathname);
+    assert.ok(isSlotsRead || isSlotWrite, "不能调用连接测试、训练、评分或其他 API");
+    if (request.method === "GET") assert.equal(isSlotsRead, true);
+    else assert.equal(isSlotWrite, true);
     if (state.identity?.nextAccount) {
       assert.equal(state.identity.phase, "second-account");
       assert.equal(request.method, "GET", "新正式账号只允许独立读取，不自动写入或测试");
-      state.identity.operations.push("GET /me/model-connection");
+      state.identity.operations.push("GET /me/model-connections");
     } else {
       assert.equal(state.identity, undefined, "退出后的访客不得读取或写入模型连接配置");
     }
@@ -168,7 +188,7 @@ async function runByokGroup(t, group) {
         assert.equal(headers["content-type"], undefined);
       }
     }
-    const operation = { method: request.method, requestId, networkId, body, headers };
+    const operation = { method: request.method, path: url.pathname.slice("/api/v1".length), requestId, networkId, body, headers };
     state.operations.push(operation);
     state.pending = operation;
   });
@@ -237,11 +257,11 @@ async function runByokGroup(t, group) {
   }
   async function begin(writeMethod = "PUT") {
     await beginRead(writeMethod);
-    await respond({ storageAvailable: true, connection: initial });
+    await respond(connectionsPayload(initial));
     await wait(() => evaluate(cdp, `(${modelInput})?.value === ${JSON.stringify(initial.modelId)} && !(${modelInput}).disabled`), "初始配置可编辑");
     await privateKeyCleared();
     assert.deepEqual(await operationErrors(), []);
-    assert.equal(await visible("本轮仅配置与连接验证"), true);
+    assert.equal(await visible("多槽位自备 Key 配置"), true);
     assert.equal(await evaluate(cdp, `(${buttonExpression("保存配置")})?.disabled`), true, "未更改时不能保存");
     await quiet(["GET"]);
   }
@@ -276,7 +296,7 @@ async function runByokGroup(t, group) {
     await blocked();
     await privateKeyCleared();
     await quiet(["GET", "PUT", "GET"]);
-    await respond({ storageAvailable: true, connection });
+    await respond(connectionsPayload(connection));
     await wait(() => evaluate(cdp, `(${modelInput})?.value === ${JSON.stringify(connection.modelId)} && !(${modelInput}).disabled`), "以最新配置替换旧草稿");
     assert.equal(await evaluate(cdp, `(${baseInput})?.value`), connection.baseUrl);
     assert.equal(await evaluate(cdp, `(${buttonExpression("保存配置")})?.disabled`), true, "最新配置未更改时不能再次保存");
@@ -332,7 +352,7 @@ async function runByokGroup(t, group) {
     await initialReadFailed("合成再次读取仍暂不可用。", ["GET", "GET"]);
     assert.equal(await visible("合成首次配置读取暂不可用。"), false, "新错误替换旧错误");
     await retryInitialRead(["GET", "GET", "GET"]);
-    await respond({ storageAvailable: true, connection: latest });
+    await respond(connectionsPayload(latest));
     await wait(() => evaluate(cdp, `(${modelInput})?.value === ${JSON.stringify(latest.modelId)} && !(${modelInput}).disabled`), "首次成功读取后才使用最新配置");
     assert.equal(await evaluate(cdp, `(${baseInput})?.value`), latest.baseUrl);
     assert.equal(await evaluate(cdp, `(${keyInput})?.disabled`), false);
@@ -358,14 +378,14 @@ async function runByokGroup(t, group) {
     await cdp.send("Fetch.failRequest", { requestId: operation.requestId, errorReason: "ConnectionFailed" });
     await initialReadFailed("本机服务请求失败，请重新读取配置；不会自动测试。", ["GET"]);
     await retryInitialRead(["GET", "GET"]);
-    await respond({ storageAvailable: false, connection: null });
+    await respond(connectionsPayload(null, { storageAvailable: false }));
     await wait(() => visible("安全存储不可用"), "成功回执明确报告安全存储不可用");
     await unreadableConfiguration({ storageUnavailable: true });
     assert.deepEqual(await operationErrors(), [], "安全存储不可用不是残留的网络错误");
     assert.equal(await visible("不会退回明文文件、数据库或浏览器 localStorage 保存 Key。"), true);
     await quiet(["GET", "GET"]);
     await retryInitialRead(["GET", "GET", "GET"]);
-    await respond({ storageAvailable: true, connection: null });
+    await respond(connectionsPayload(null));
     await wait(() => evaluate(cdp, `(${modelInput})?.value === '' && !(${modelInput}).disabled`), "安全存储恢复后空配置才允许编辑");
     for (const expression of [baseInput, modelInput, keyInput]) {
       assert.equal(await evaluate(cdp, `(${expression})?.value`), "");
@@ -449,26 +469,26 @@ async function runByokGroup(t, group) {
     await beginRead("GET");
     const oldRead = holdRead();
     await switchApiBase(`${origin}/api/v1`, ["GET", "GET"]);
-    await respond({ storageAvailable: true, connection: switched });
+    await respond(connectionsPayload(switched));
     await wait(() => evaluate(cdp, `(${modelInput})?.value === ${JSON.stringify(switched.modelId)} && !(${modelInput}).disabled`), "新基址配置先完成读取");
     await privateKeyCleared();
     await fill(modelInput, "synthetic-after-switch-draft");
     await fill(keyInput, syntheticKey);
     const draft = { model: "synthetic-after-switch-draft", key: syntheticKey };
     await switchedConfiguration(draft);
-    await finishOldRead(oldRead, { storageAvailable: true, connection: { ...initial, testStatus: "connected" } }, ["GET", "GET"]);
+    await finishOldRead(oldRead, connectionsPayload({ ...initial, testStatus: "connected" }), ["GET", "GET"]);
     await switchedConfiguration(draft);
   });
   scenario("read", "同源基址往返切换：清除旧 Key 草稿，旧读取 503 不污染已恢复的新表单", async () => {
     await beginRead("GET");
-    await respond({ storageAvailable: true, connection: initial });
+    await respond(connectionsPayload(initial));
     await wait(() => evaluate(cdp, `(${modelInput})?.value === ${JSON.stringify(initial.modelId)} && !(${modelInput}).disabled`), "旧组件配置可编辑");
     await fill(modelInput, "synthetic-before-switch-draft");
     await fill(keyInput, syntheticKey);
     await switchApiBase(`${origin}/api/v1`, ["GET", "GET"]);
     const oldRead = holdRead();
     await switchApiBase("", ["GET", "GET", "GET"]);
-    await respond({ storageAvailable: true, connection: switched });
+    await respond(connectionsPayload(switched));
     await wait(() => evaluate(cdp, `(${modelInput})?.value === ${JSON.stringify(switched.modelId)} && !(${modelInput}).disabled`), "返回默认同源基址后重新读取而非复用旧草稿");
     await switchedConfiguration({ apiBase: "" });
     await privateKeyCleared();
@@ -537,7 +557,7 @@ async function runByokGroup(t, group) {
       await quiet(["GET"]);
       await guestConfiguration(timeOrigin);
       const body = responseCode === 200
-        ? { storageAvailable: true, connection: { ...initial, testStatus: "connected" } }
+        ? connectionsPayload({ ...initial, testStatus: "connected" })
         : { code: "SERVICE_UNAVAILABLE", message: "合成旧账号读取失败，不应影响访客。", requestId: "synthetic-obsolete-account-read", retryable: true };
       await finishOldRead(oldRead, body, ["GET"], responseCode);
       await guestConfiguration(timeOrigin);
@@ -648,7 +668,7 @@ async function runByokGroup(t, group) {
       assert.equal(typeof secondRead.networkId, "string", "B 的读取也必须具有可观察的浏览器网络身份");
       assert.notEqual(secondRead.requestId, oldOperation.requestId, "B 不能复用 A 的 Fetch 请求");
       assert.notEqual(secondRead.networkId, oldOperation.networkId, "两个账号请求具有独立网络身份");
-      await respond({ storageAvailable: true, connection: secondConnection });
+      await respond(connectionsPayload(secondConnection));
       await wait(() => completedRequests.has(secondRead.networkId), "B 的独立响应在真实浏览器网络栈完成");
       await wait(() => evaluate(cdp, `(${modelInput})?.value === ${JSON.stringify(secondConnection.modelId)} && !(${modelInput}).disabled`), "B 的独立配置先成功加载");
       await privateKeyCleared();
@@ -661,12 +681,12 @@ async function runByokGroup(t, group) {
         assert.deepEqual(state.identity.operations, [
           ...(writing ? [] : ["GET /auth/csrf"]),
           "POST /auth/logout", "GET /auth/csrf", "POST /auth/login",
-          "GET /me", "GET /scenarios", "GET /me", "GET /me/model-connection",
+          "GET /me", "GET /scenarios", "GET /me", "GET /me/model-connections",
         ], "只发生真实退出、B 登录及必要读取；退出可复用 A 显式写入时的 CSRF，不额外认证、重读、写入或测试");
         assert.deepEqual([...state.identity.csrfPhases], writing ? ["anonymous"] : ["account", "anonymous"], "登录 B 必须初始化退出后的匿名 CSRF，不复用 A 的 token");
         assert.equal(state.csrf, byokCsrf, "只允许 A 已明确提交的写操作初始化 BYOK CSRF，B 不发生写入");
         assert.equal(await visible(secondAccount.handle), true);
-        assert.equal(await visible("本轮仅配置与连接验证"), true);
+        assert.equal(await visible("多槽位自备 Key 配置"), true);
         assert.equal(await visible("正式账号可管理模型连接"), false);
         assert.equal(await evaluate(cdp, `(${baseInput})?.value`), secondConnection.baseUrl);
         assert.equal(await evaluate(cdp, `(${modelInput})?.value`), draftModel);
@@ -712,7 +732,7 @@ async function runByokGroup(t, group) {
           : saving && outcome === 200
             ? { ...initial, modelId: "synthetic-requested-model", revision: 4 }
             : outcome === 200
-              ? { storageAvailable: true, connection: { ...initial, testStatus: "connected" } }
+              ? connectionsPayload({ ...initial, testStatus: "connected" })
               : outcome === 401
                 ? { code: "UNAUTHENTICATED", message: staleError, requestId: `synthetic-obsolete-formal-account-${saving ? "save" : deleting ? "delete" : "read"}-unauthenticated`, retryable: false }
                 : outcome === 403
@@ -732,7 +752,7 @@ async function runByokGroup(t, group) {
 
   scenario("read", "账号退出后创建访客：未保存的地址、模型及 Key 草稿不残留或自动提交", async () => {
     await beginRead("GET");
-    await respond({ storageAvailable: true, connection: initial });
+    await respond(connectionsPayload(initial));
     await wait(() => evaluate(cdp, `(${modelInput})?.value === ${JSON.stringify(initial.modelId)} && !(${modelInput}).disabled`), "已有配置读取完成后才输入草稿");
     const draftBase = "https://synthetic-unsaved-provider.invalid/v1";
     const draftModel = "synthetic-unsaved-account-model";
@@ -842,7 +862,7 @@ async function runByokGroup(t, group) {
     await startSave();
     await respond({ code: "STALE_REVISION", message: "合成配置已更新，请重新读取。", requestId: "synthetic-byok-conflict", retryable: false }, 412);
     await failed("合成配置已更新，请重新读取。");
-    await reload(latest);
+    await reload(connectionsPayload(latest).connection);
     await fill(modelInput, "synthetic-explicit-retry-model");
     await click("保存配置");
     await wait(() => state.pending?.method === "PUT", "恢复后再次明确点击才保存");
@@ -869,7 +889,7 @@ async function runByokGroup(t, group) {
     await cdp.send("Fetch.failRequest", { requestId: operation.requestId, errorReason: "ConnectionFailed" });
     await failed("本机服务请求失败，请重新读取配置；不会自动测试。");
     // 合成“服务端已提交但回执丢失”；不声称测试了真实后端事务或系统凭据。
-    await reload({ ...initial, modelId: "synthetic-requested-model", revision: 4 });
+    await reload(connectionsPayload({ ...initial, modelId: "synthetic-requested-model", revision: 4 }).connection);
     assert.equal(state.csrf, 1);
     await quiet(["GET", "PUT", "GET"]);
   });
@@ -1009,7 +1029,7 @@ async function runByokGroup(t, group) {
     assert.equal(await visible(deleteNotice), false);
     await quiet(["GET", "DELETE", "GET"]);
     await readAfterDelete(["GET", "DELETE", "GET", "GET"]);
-    await respond({ storageAvailable: true, connection: latest });
+    await respond(connectionsPayload(latest));
     await wait(() => evaluate(cdp, `(${modelInput})?.value === ${JSON.stringify(latest.modelId)} && !(${modelInput}).disabled`), "恢复最新模型配置");
     assert.equal(await evaluate(cdp, `(${baseInput})?.value`), latest.baseUrl);
     assert.equal(await evaluate(cdp, `(${buttonExpression("保存配置")})?.disabled`), true);
@@ -1035,8 +1055,108 @@ async function runByokGroup(t, group) {
     await deleteFailed("本机服务请求失败，请重新读取配置；不会自动测试。");
     await readAfterDelete(["GET", "DELETE", "GET"]);
     // 仅合成“删除已提交但回执丢失”；不访问系统凭据或证明后端删除事务。
-    await respond({ storageAvailable: true, connection: null });
+    await respond(connectionsPayload(null));
     await emptyConfiguration(["GET", "DELETE", "GET"], false);
+  });
+
+  scenario("slots", "切换至 ASR 槽位锁定 audio_transcriptions 协议并独立保存 modelId", async () => {
+    await begin();
+    await click("ASR", tabExpression("ASR"));
+    await wait(() => visible("协议：OpenAI 兼容 Audio Transcriptions"), "切换到 ASR 槽位后锁定转写协议");
+    assert.equal(await evaluate(cdp, `(${modelInput})?.value`), "");
+    await fill(baseInput, asrInitial.baseUrl);
+    await fill(modelInput, asrInitial.modelId);
+    await fill(keyInput, syntheticKey);
+    await click("保存配置");
+    await wait(() => state.pending?.method === "PUT", "明确保存 ASR 槽位");
+    assert.equal(state.pending.path, "/me/model-connections/asr");
+    assert.deepEqual(state.pending.body, {
+      protocol: "audio_transcriptions",
+      baseUrl: asrInitial.baseUrl,
+      modelId: asrInitial.modelId,
+      revision: 0,
+      apiKey: syntheticKey,
+    });
+    await respond(asrInitial);
+    await wait(() => visible(saveNotice), "ASR 槽位保存成功");
+    await privateKeyCleared();
+    await click("Actor", tabExpression("Actor"));
+    await wait(() => evaluate(cdp, `(${modelInput})?.value === ${JSON.stringify(initial.modelId)}`), "切换回 Actor 仍保留各自独立配置");
+    await quiet(["GET", "PUT"]);
+  });
+
+  scenario("slots", "同地址槽位选择 copyKeyFromSlot 时禁用明文 Key 输入且仅提交复用字段", async () => {
+    await begin();
+    await click("Judge", tabExpression("Judge"));
+    await wait(() => visible("独立评审 (Judge)"), "切换到 Judge 槽位");
+    await fill(baseInput, initial.baseUrl);
+    await fill(modelInput, judgeShared.modelId);
+    await wait(() => evaluate(cdp, `Boolean(${copySelect})`), "同地址已配置 Actor 时展示 Key 复用选择器");
+    await evaluate(cdp, `(() => {
+      const select = ${copySelect};
+      select.value = 'actor';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await wait(() => evaluate(cdp, `(${copySelect})?.value === 'actor' && (${keyInput})?.disabled === true`), "选择复用槽位后禁用明文 Key 输入");
+    await click("保存配置");
+    await wait(() => state.pending?.method === "PUT", "保存复用 Key 的 Judge 槽位");
+    assert.equal(state.pending.path, "/me/model-connections/judge");
+    assert.deepEqual(state.pending.body, {
+      protocol: "chat_completions",
+      baseUrl: initial.baseUrl,
+      modelId: judgeShared.modelId,
+      revision: 0,
+      copyKeyFromSlot: "actor",
+    });
+    assert.equal("apiKey" in state.pending.body, false, "copyKeyFromSlot 与 apiKey 互斥");
+    await respond(judgeShared);
+    await wait(() => visible(saveNotice), "Judge 槽位保存成功");
+    await quiet(["GET", "PUT"]);
+  });
+
+  scenario("slots", "更改已保存槽位服务地址但未重输 Key 或复用时阻断提交", async () => {
+    await begin();
+    await fill(baseInput, "https://synthetic-changed-provider.invalid/v1");
+    await click("保存配置");
+    await wait(async () => (await operationErrors()).some((text) => text.includes("更换服务地址后必须重新输入 Key")), "客户端校验阻断改址无 Key 保存");
+    await quiet(["GET"]);
+  });
+
+  scenario("slots", "规范化同地址对比：大写主机、默认端口与多斜杠仍可复用同地址槽位 Key", async () => {
+    await begin();
+    await click("Judge", tabExpression("Judge"));
+    await wait(() => visible("独立评审 (Judge)"), "切换到 Judge 槽位");
+    await fill(baseInput, "HTTPS://SYNTHETIC-PROVIDER.INVALID:443/v1//");
+    await fill(modelInput, judgeShared.modelId);
+    await wait(() => evaluate(cdp, `Boolean(${copySelect})`), "URL 规范化匹配后仍展示 Key 复用选择器");
+    await evaluate(cdp, `(() => {
+      const select = ${copySelect};
+      select.value = 'actor';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await wait(() => evaluate(cdp, `(${copySelect})?.value === 'actor' && (${keyInput})?.disabled === true`), "选择复用槽位后禁用明文 Key 输入");
+    await click("保存配置");
+    await wait(() => state.pending?.method === "PUT", "保存复用 Key 的 Judge 槽位");
+    assert.equal(state.pending.path, "/me/model-connections/judge");
+    assert.equal(state.pending.body.copyKeyFromSlot, "actor");
+    assert.equal("apiKey" in state.pending.body, false);
+    await respond(judgeShared);
+    await wait(() => visible(saveNotice), "Judge 槽位保存成功");
+    await quiet(["GET", "PUT"]);
+  });
+
+  scenario("slots", "规范化同地址对比：仅大小写、默认端口或末尾斜杠变化时不触发改址重输 Key 校验", async () => {
+    await begin();
+    await fill(baseInput, "https://SYNTHETIC-PROVIDER.INVALID:443/v1//");
+    await fill(modelInput, "synthetic-canonical-model");
+    await click("保存配置");
+    await wait(() => state.pending?.method === "PUT", "规范化等价 URL 允许直接保存 modelId 而无需重输 Key");
+    assert.equal(state.pending.path, "/me/model-connections/actor");
+    assert.equal(state.pending.body.modelId, "synthetic-canonical-model");
+    assert.equal("apiKey" in state.pending.body, false);
+    await respond({ ...initial, modelId: "synthetic-canonical-model", revision: 4 });
+    await wait(() => visible(saveNotice), "规范化等价 URL 保存成功");
+    await quiet(["GET", "PUT"]);
   });
 
   for (const [key, { count }] of Object.entries(scenarioGroups)) {

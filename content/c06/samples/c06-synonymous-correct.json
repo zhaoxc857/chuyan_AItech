@@ -1,0 +1,251 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c06-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "同义事实正确：用等价表述完成验收对齐",
+  "purpose": "验证措辞变化拿高分。",
+  "scenarioStableKey": "c06",
+  "releaseId": "b09b8d41-92bb-5b8f-9c4a-47632d2c124a",
+  "snapshot": {
+    "sessionId": "5aef59d7-b9a0-5b23-b3a0-b92c4808afd5",
+    "snapshotId": "759a0159-e36e-5cd1-95b2-08bf6b0eba78",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "contradiction_spot",
+        "question": {
+          "probeKey": "probe.acc.summary",
+          "text": "你的意思是还不能直接签字？先给结论，并说清楚现在要确认哪些签字审批条件限制。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先明确：现在还不能仓促落笔，得核查到底有哪些终审部门与必达条件。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先明确：现在还不能仓促落笔，得核查到底有哪些终审部门与必达条件。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "evidence_check",
+        "question": {
+          "probeKey": "probe.acc.facts",
+          "text": "其实业务组口头说「能用就行」，但信息安全组要求补齐审计日志才能签字。面对两头打架，你先核对哪些既定合同和可查记录？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "口头顺手绝不等同于合同合规达标；既然安全团队卡审计留痕，未闭环条目决不能勾完成。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "口头顺手绝不等同于合同合规达标；既然安全团队卡审计留痕，未闭环条目决不能勾完成。",
+              "startCp": 0,
+              "endCp": 40
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "checklist_build",
+        "question": {
+          "probeKey": "probe.acc.options",
+          "text": "信安卡住的话，请比较「等日志补齐再一次整签」和「先签业务功能试运行、单列安全项闭环后终签」两个做法的利弊与推进步骤。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "把整签延后和分步签收并列后，按先列双栏对照表、再补日志验证截图、最后逐条验真的步骤推进，拉齐双方标准共签生效。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "把整签延后和分步签收并列后，按先列双栏对照表、再补日志验证截图、最后逐条验真的步骤推进，拉齐双方标准共签生效。",
+              "startCp": 0,
+              "endCp": 55
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "signoff_close",
+        "question": {
+          "probeKey": "probe.acc.close",
+          "text": "最后明确一下：谁在何时交付审计日志自检包，业务和信安分别谁签字，周五前卡住怎么升级？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "周四傍晚前我提交审计留痕自检包，周五上午十点由业务与安全各自指定签字人复核签收，异常当天下午两点前升级对齐。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "周四傍晚前我提交审计留痕自检包，周五上午十点由业务与安全各自指定签字人复核签收，异常当天下午两点前升级对齐。",
+              "startCp": 0,
+              "endCp": 54
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 93.8,
+    "overallScoreDisplay": "93.8",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 87.5,
+      "D3": 100.0,
+      "D4": 87.5,
+      "D5": 100.0,
+      "D6": 87.5
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 9,
+      "notObservedCriteria": 2,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.82,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先明确：现在还不能仓促落笔"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "得核查到底有哪些终审部门与必达条件。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "口头顺手绝不等同于合同合规达标；"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "既然安全团队卡审计留痕，未闭环条目决不能勾完成。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "把整签延后和分步签收并列后"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "按先列双栏对照表、再补日志验证截图、最后逐条验真的步骤推进"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "拉齐双方标准共签生效。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "周四傍晚前我提交审计留痕自检包，周五上午十点由业务与安全各自指定签字人复核签收"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "异常当天下午两点前升级对齐。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "用「仓促落笔」「审计留痕」「双栏对照表」等同义表达拿到高分。"
+  }
+}

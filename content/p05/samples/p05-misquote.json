@@ -1,0 +1,356 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p05-misquote-01",
+  "kind": "misquote",
+  "title": "错引：短引不在句段内",
+  "purpose": "验证 quote_not_in_segment 拒收机制。",
+  "scenarioStableKey": "p05",
+  "releaseId": "bea499ae-ff49-5ea2-bb2d-fe97d503bb94",
+  "snapshot": {
+    "sessionId": "834d14a6-b6be-5b10-9c78-5346ac8d131b",
+    "snapshotId": "a014a8e0-6015-5186-ba9b-065a380bd230",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "data_credibility",
+        "question": {
+          "probeKey": "probe.data.conclusion",
+          "text": "这版投入三周开发，你先给个明确结论：现在该硬着头皮全量推，还是先停下来核查数据依据？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "绝不能因三周人力硬推上线，先停扩量并查漏斗分桶日志核实。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "绝不能因三周人力硬推上线，先停扩量并查漏斗分桶日志核实。",
+              "startCp": 0,
+              "endCp": 28
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "stop_loss",
+        "question": {
+          "probeKey": "probe.data.stoploss",
+          "text": "复核数据看到灰度首周核心转化不升反降 3%，不过样本量集中在夜间单渠道。面对这组情况，停损触发条件怎么设，验收达标线该看什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "降百分之三需设停损线，全天候补测仍跌超一点即撤回，验收看主渠道核心转化达标。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "降百分之三需设停损线，全天候补测仍跌超一点即撤回，验收看主渠道核心转化达标。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "pilot_alt",
+        "question": {
+          "probeKey": "probe.data.compare",
+          "text": "如果大家舍不得三周沉没成本，请你并列比较「按原案继续硬推观察」和「切回旧版主干+小规模替代方案试跑」的收益成本及步骤。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "主干回退旧版后，针对夜间渠道偏差调整为全天候百分之五小规模对照试跑。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "主干回退旧版后，针对夜间渠道偏差调整为全天候百分之五小规模对照试跑。",
+              "startCp": 0,
+              "endCp": 34
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-p05-misquote-01",
+    "kind": "primary",
+    "snapshotId": "a014a8e0-6015-5186-ba9b-065a380bd230",
+    "scenarioStableKey": "p05",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.2",
+      "D2.3",
+      "D3.2",
+      "D3.3",
+      "D4.2",
+      "D4.3",
+      "D5.2",
+      "D5.3",
+      "D6.1",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "最新转化率提升了百分之五十可以直接全量推广。"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s1）作为 D1.1 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "验收看主渠道核心转化达标。"
+          }
+        ],
+        "finding": "已在作答中观察到 D2.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先停扩量并查漏斗分桶日志核实。"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "主干回退旧版后，"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "针对夜间渠道偏差调整为全天候百分之五小规模对照试跑。"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "降百分之三需设停损线，全天候补测仍跌超一点即撤回"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6200,
+      "outputTokens": 1260,
+      "latencyMs": 14000
+    },
+    "requestKey": "p05-snapshot-misquote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": 75.0,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "验收看主渠道核心转化达标。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先停扩量并查漏斗分桶日志核实。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "主干回退旧版后，"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "针对夜间渠道偏差调整为全天候百分之五小规模对照试跑。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "降百分之三需设停损线，全天候补测仍跌超一点即撤回"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D1.1",
+        "reason": "quote_not_in_segment",
+        "detail": "短引在 (answer-01, s1) 出现 0 次，服务端拒收并将 D1.1 转为 no_valid_evidence。"
+      }
+    ],
+    "notes": "D1.1 被拒收导致 D1 not_observed、quality=partial。"
+  }
+}

@@ -1,0 +1,149 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p01-empty-01",
+  "kind": "empty",
+  "title": "空答：无实质排期判断",
+  "purpose": "验证空答返回 insufficient。",
+  "scenarioStableKey": "p01",
+  "releaseId": "c4c8842a-6d9e-5008-be08-a098cf1adf88",
+  "snapshot": {
+    "sessionId": "f5b35e18-4255-5cd9-a184-ea7411cae732",
+    "snapshotId": "9f0a47a5-e0af-5719-9c7a-45d7b15946e0",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "priority_call",
+        "question": {
+          "probeKey": "probe.res.conclusion",
+          "text": "两条线业务方都在催我，你先给个明确态度：哪条该排在前面，你看重两条线背后的什么影响？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "都挺重要的。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "都挺重要的。",
+              "startCp": 0,
+              "endCp": 6
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "priority_call",
+        "question": {
+          "probeKey": "probe.res.constraint",
+          "text": "真正拍板先后顺序前，你还需要向我核实哪些硬截止、违约代价或人员可用工时限制？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "您定吧。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "您定吧。",
+              "startCp": 0,
+              "endCp": 4
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "insufficient",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": null,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 0,
+      "notObservedCriteria": 12,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 0,
+      "coverageRatio": 0.0,
+      "requiredCoverageRatio": 0.0,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "无有效优先级判断，quality=insufficient。"
+  }
+}

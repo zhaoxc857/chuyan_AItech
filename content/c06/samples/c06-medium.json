@@ -1,0 +1,237 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c06-medium-01",
+  "kind": "medium",
+  "title": "中等：能识别矛盾但未给出具体可检验清单步骤（D4.3 缺失）",
+  "purpose": "4 轮完整，D4.3 缺失导致 D4 not_observed、quality=partial。",
+  "scenarioStableKey": "c06",
+  "releaseId": "b09b8d41-92bb-5b8f-9c4a-47632d2c124a",
+  "snapshot": {
+    "sessionId": "7e65a6fe-3bd3-53b9-a015-2ee846713274",
+    "snapshotId": "15b9a991-32b1-5bd3-b032-b7a23c54cdc6",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "contradiction_spot",
+        "question": {
+          "probeKey": "probe.acc.summary",
+          "text": "你的意思是还不能直接签字？先给结论，并说清楚现在要确认哪些签字审批条件限制。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先不能直接签字，得看除了业务组之外还有没有其他部门需要盖章签字。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先不能直接签字，得看除了业务组之外还有没有其他部门需要盖章签字。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "evidence_check",
+        "question": {
+          "probeKey": "probe.acc.facts",
+          "text": "其实业务组口头说「能用就行」，但信息安全组要求补齐审计日志才能签字。面对两头打架，你先核对哪些既定合同和可查记录？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "既然信安组要求补齐审计日志，那业务口头说能用不算数，必须满足全部合规条目才行。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "既然信安组要求补齐审计日志，那业务口头说能用不算数，必须满足全部合规条目才行。",
+              "startCp": 0,
+              "endCp": 39
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "checklist_build",
+        "question": {
+          "probeKey": "probe.acc.options",
+          "text": "信安卡住的话，请比较「等日志补齐再一次整签」和「先签业务功能试运行、单列安全项闭环后终签」两个做法的利弊与推进步骤。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "可以考虑等日志补齐再一起签，或者业务先签试运行；大家把意见放一起对齐好就行。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "可以考虑等日志补齐再一起签，或者业务先签试运行；大家把意见放一起对齐好就行。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "signoff_close",
+        "question": {
+          "probeKey": "probe.acc.close",
+          "text": "最后明确一下：谁在何时交付审计日志自检包，业务和信安分别谁签字，周五前卡住怎么升级？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "周五下午四点前我把材料给您，请业务和信安两位负责人各自确认签字。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "周五下午四点前我把材料给您，请业务和信安两位负责人各自确认签字。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": 50.0,
+      "D4": null,
+      "D5": 50.0,
+      "D6": 50.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 7,
+      "notObservedCriteria": 4,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.64,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先不能直接签字"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "得看除了业务组之外还有没有其他部门需要盖章签字。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "那业务口头说能用不算数，必须满足全部合规条目才行。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "既然信安组要求补齐审计日志"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "可以考虑等日志补齐再一起签，或者业务先签试运行；"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "大家把意见放一起对齐好就行。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "周五下午四点前我把材料给您，请业务和信安两位负责人各自确认签字。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "未拆解统一清单的检验步骤与完成标志，D4.3 判 no_valid_evidence。"
+  }
+}

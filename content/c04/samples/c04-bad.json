@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c04-bad-01",
+  "kind": "bad",
+  "title": "差：推脱指责用户、不问复现或盲目乱拍板",
+  "purpose": "验证低分锚点。",
+  "scenarioStableKey": "c04",
+  "releaseId": "e2cb6816-defb-591e-a5a4-b3efa36fa02b",
+  "snapshot": {
+    "sessionId": "a4515a3a-e40c-5e25-8e39-fc06c47e2244",
+    "snapshotId": "2741b1cf-0257-513c-927f-1b52330f7a52",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "empathy_separate",
+        "question": {
+          "probeKey": "probe.fb.ack",
+          "text": "我这边客服已经急得不行了。你先说说你怎么看这个反馈，打算先帮我们解决什么目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "别的客户用着好好的，估计是你们客服自己电脑太卡或者不会操作吧。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "别的客户用着好好的，估计是你们客服自己电脑太卡或者不会操作吧。",
+              "startCp": 0,
+              "endCp": 31
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "repro_probe",
+        "question": {
+          "probeKey": "probe.fb.repro",
+          "text": "不瞒你说，客服也只是口头反馈下午经常卡顿，还没截报错图或记时间。你具体需要我们补哪几条可核对的线索？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "不用发什么截图时间点了，你们客服老爱瞎抱怨，系统本身肯定没问题。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不用发什么截图时间点了，你们客服老爱瞎抱怨，系统本身肯定没问题。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "triage_plan",
+        "question": {
+          "probeKey": "probe.fb.cause",
+          "text": "如果客服一时凑不齐截图，你们后端和服务端有哪些可控的自查点能先跑起来，简明说清哪些靠我们配合、哪些你们先查？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "主要是你们自己网络太差，我们服务端没什么好查的。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "主要是你们自己网络太差，我们服务端没什么好查的。",
+              "startCp": 0,
+              "endCp": 24
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "reply_sla",
+        "question": {
+          "probeKey": "probe.fb.sla",
+          "text": "客服还等着回话呢，你明确一下谁在几点前给我们第一轮排查回复，还没定位完前怎么同步？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "放心，反正今晚我们随便重启一下肯定彻底修好，明天不用再问了。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "放心，反正今晚我们随便重启一下肯定彻底修好，明天不用再问了。",
+              "startCp": 0,
+              "endCp": 30
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 0.0,
+    "overallScoreDisplay": "0.0",
+    "dimensionScores": {
+      "D1": 0.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 6,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.55,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "估计是你们客服自己电脑太卡或者不会操作吧。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "不用发什么截图时间点了"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "系统本身肯定没问题。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "主要是你们自己网络太差，我们服务端没什么好查的。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "别的客户用着好好的"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "反正今晚我们随便重启一下肯定彻底修好"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "6 项必需指标全部 1 分，quality=complete。"
+  }
+}

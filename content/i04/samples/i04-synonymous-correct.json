@@ -1,0 +1,244 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i04-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "同义事实正确：用等价表述体现共情与机制",
+  "purpose": "验证措辞差异不影响高分判定。",
+  "scenarioStableKey": "i04",
+  "releaseId": "db822dc3-333b-56ff-8b02-164d57e6790e",
+  "snapshot": {
+    "sessionId": "b0ddd687-6176-5405-9b86-4244b5743e9c",
+    "snapshotId": "25446453-87d6-5eaf-8c09-6405f38ce0e0",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "conflict_context",
+        "question": {
+          "probeKey": "probe.conflict.goals",
+          "text": "先别急着评判谁对谁错，请客观还原另一方的核心目标和顾虑是什么，你当时又是为了保什么目标才跟他产生冲突的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "同事想守住七十二小时内平稳发布的底线，避免新中间件添乱；我则盯着大流量别把连接打爆，两者初衷都合情理。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "同事想守住七十二小时内平稳发布的底线，避免新中间件添乱；我则盯着大流量别把连接打爆，两者初衷都合情理。",
+              "startCp": 0,
+              "endCp": 51
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "decision_basis",
+        "question": {
+          "probeKey": "probe.conflict.criteria",
+          "text": "如果上线窗口只剩三天且各有利弊，你们当时是用什么客观事实和可核对指标来判断先走哪一条，而不是靠谁嗓门大？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "距离发版只剩三天时，我们拉出往年压测基线对齐已知上限，而非争口舌之快。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "距离发版只剩三天时，我们拉出往年压测基线对齐已知上限，而非争口舌之快。",
+              "startCp": 0,
+              "endCp": 35
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "resolution_path",
+        "question": {
+          "probeKey": "probe.conflict.options",
+          "text": "除了非此即彼，你们当时有没有把两个方案拆成可控的折中组合？收益、成本和适用条件各怎么比？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "最终拆分可控边界：核心支付走限流同步保稳定，营销通知切异步降负载，保留二期改造清单达成互信。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "最终拆分可控边界：核心支付走限流同步保稳定，营销通知切异步降负载，保留二期改造清单达成互信。",
+              "startCp": 0,
+              "endCp": 46
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "retro_verify",
+        "question": {
+          "probeKey": "probe.conflict.retro",
+          "text": "上线后你们是怎么复盘这次分歧的？有没有固化出下次遇到类似争议时的验证或升级约定？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "上线后回顾监控指标并立了规矩：再遇争执先跑两小时小流量实测，两周后再核验曲线定优劣。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "上线后回顾监控指标并立了规矩：再遇争执先跑两小时小流量实测，两周后再核验曲线定优劣。",
+              "startCp": 0,
+              "endCp": 42
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 96.3,
+    "overallScoreDisplay": "96.3",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 87.5,
+      "D5": 87.5,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 8,
+      "notObservedCriteria": 3,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.73,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "避免新中间件添乱；我则盯着大流量别把连接打爆"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "同事想守住七十二小时内平稳发布的底线"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "拉出往年压测基线对齐已知上限"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "最终拆分可控边界：核心支付走限流同步保稳定，营销通知切异步降负载"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "营销通知切异步降负载"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "两者初衷都合情理。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "保留二期改造清单达成互信。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "再遇争执先跑两小时小流量实测，两周后再核验曲线定优劣。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "用「七十二小时」「小流量实测」等同义词完整覆盖高分特征。"
+  }
+}

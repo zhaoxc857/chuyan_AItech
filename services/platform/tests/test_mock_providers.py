@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 
+from career_sim.enums import TurnFailureCode
 from career_sim.providers.base import (
     ActorRequest,
     ConfirmedAnswer,
@@ -261,8 +262,9 @@ def test_mock_judge_rejection_faults_cover_every_golden_reason(contracts):
 
 def test_mock_judge_timeout_fault():
     provider = MockJudgeProvider(faults=[TIMEOUT])
-    with pytest.raises(ProviderTimeout):
+    with pytest.raises(ProviderTimeout) as exc_info:
         provider.review(_judge_request())
+    assert exc_info.value.failure_code == TurnFailureCode.PROVIDER_TIMEOUT
 
 
 def test_mock_judge_unparsable_fault():
@@ -300,8 +302,9 @@ def test_mock_asr_faults():
     request = AsrRequest(
         request_key="k", storage_key="s", mime="audio/webm", duration_ms=1000
     )
-    with pytest.raises(ProviderTimeout):
+    with pytest.raises(ProviderTimeout) as asr_timeout:
         MockAsrProvider(faults=["asr_timeout"]).transcribe(request)
+    assert asr_timeout.value.failure_code == TurnFailureCode.ASR_TIMEOUT
     with pytest.raises(AsrUnrecognized):
         MockAsrProvider(faults=["asr_unrecognized"]).transcribe(request)
 
@@ -416,3 +419,108 @@ def test_mock_actor_custom_replies_override_step_and_prewritten():
     reply = provider.generate(req)
     assert reply.reply == "自定义回复"
     assert reply.suggested_probe_key == "probe.deadline.hard"
+
+
+def test_mock_actor_rotates_probe_candidates_on_unknown_phase():
+    provider = MockActorProvider()
+    candidates = ("probe.alpha.one", "probe.alpha.two", "probe.alpha.three")
+    selected = []
+    for count in range(4):
+        answers = tuple(f"第{i + 1}轮" for i in range(count))
+        req = ActorRequest(
+            request_key=f"rot-{count}",
+            phase_code="custom_phase",
+            phase_name="自定义阶段",
+            phase_objective="请说明具体依据与边界。",
+            role_name="面试官",
+            role_identity="负责技术与岗位评估的面试官。",
+            role_stance="关注事实依据。",
+            role_knowledge_boundary="仅了解公开资料。",
+            role_emotion_tone="专业、冷静。",
+            allowed_facts=(),
+            prewritten_text=None,
+            confirmed_answers=answers,
+            probe_candidates=candidates,
+            max_reply_chars=300,
+            model_id="mock-actor-i01-v1",
+            temperature=0.4,
+        )
+        selected.append(provider.generate(req).suggested_probe_key)
+    assert selected == [
+        "probe.alpha.one",
+        "probe.alpha.one",
+        "probe.alpha.two",
+        "probe.alpha.three",
+    ]
+
+
+def test_mock_actor_generalizes_across_all_18_published_packs(contracts):
+    from career_sim.content.loader import load_and_validate_pack, load_catalog_pack_paths
+    from career_sim.content_path import default_content_dir
+    from career_sim.domain.actor_output import validate_actor_output
+    from career_sim.domain.session_rules import next_phase_code
+    from career_sim.usecases.release_content import build_actor_request, hidden_reference_texts
+
+    content_dir = default_content_dir()
+    assert content_dir is not None
+    pack_paths = load_catalog_pack_paths(content_dir / "catalog.json")
+    assert len(pack_paths) == 18
+
+    for pack_path in pack_paths:
+        pack, report = load_and_validate_pack(pack_path, contracts)
+        assert report.ok, (pack_path, report.errors)
+        provider = MockActorProvider(model_id=str(pack.actor_config.get("modelId", "mock")))
+        phase_code = pack.opening_phase_code
+        used: dict[str, set[str]] = {}
+        completed: dict[str, int] = {}
+        answers: list[ConfirmedAnswer] = []
+        seen_probes: list[str] = []
+        saw_prewritten = False
+        forbidden = tuple(str(item) for item in pack.prompt.get("actor", {}).get("forbidden", []))
+        hidden = hidden_reference_texts(pack)
+
+        for ordinal in range(1, pack.max_completed_turns + 1):
+            phase_code = next_phase_code(
+                pack,
+                phase_code,
+                completed_in_phase=completed.get(phase_code, 0),
+                used_probe_keys=used.get(phase_code, set()),
+            )
+            answers.append(
+                ConfirmedAnswer(
+                    utterance_id=f"{pack.stable_key}-ans-{ordinal:02d}",
+                    turn_ordinal=ordinal,
+                    text=f"第{ordinal}轮说明：我已核对现状、边界和下一步安排。",
+                    segments=(("s1", f"第{ordinal}轮说明：我已核对现状、边界和下一步安排。"),),
+                )
+            )
+            turn = type("TurnStub", (), {"phase_code": phase_code})()
+            request = build_actor_request(
+                pack,
+                turn=turn,
+                answers=answers,
+                request_key=f"{pack.stable_key}-step-{ordinal}",
+            )
+            reply = provider.generate(request)
+            check = validate_actor_output(
+                reply.reply,
+                reply.suggested_probe_key,
+                probe_candidates=request.probe_candidates,
+                max_reply_chars=request.max_reply_chars,
+                hidden_texts=hidden,
+                forbidden=forbidden,
+            )
+            assert check.ok, (pack.stable_key, ordinal, check)
+            if pack.stable_key != "c01":
+                assert "王经理" not in reply.reply
+            if request.prewritten_text and request.prewritten_text.strip():
+                saw_prewritten = True
+                if pack.stable_key != "c01" or phase_code == "deadline_probe":
+                    assert request.prewritten_text.strip() in reply.reply
+            if reply.suggested_probe_key:
+                seen_probes.append(reply.suggested_probe_key)
+                used.setdefault(phase_code, set()).add(reply.suggested_probe_key)
+            completed[phase_code] = completed.get(phase_code, 0) + 1
+
+        assert saw_prewritten, f"{pack.stable_key} 应在至少一轮触发 prewritten 规则"
+        assert len(set(seen_probes)) >= 2, f"{pack.stable_key} 追问应覆盖多个候选键: {seen_probes}"

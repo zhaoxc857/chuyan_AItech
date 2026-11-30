@@ -1,0 +1,235 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p02-medium-01",
+  "kind": "medium",
+  "title": "中等：能分状态但未明确提出可拍板的决策选项与时间（D6.2 缺失）",
+  "purpose": "4 轮完整，D6.2 缺失导致 D6 not_observed、quality=partial。",
+  "scenarioStableKey": "p02",
+  "releaseId": "a38e770c-8db5-52f2-95b3-88f48c2c8d00",
+  "snapshot": {
+    "sessionId": "b151ec4c-37df-5a23-96c1-18f0d038121d",
+    "snapshotId": "77e95e22-71a9-5b64-a63d-b797e474ac87",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "status_summary",
+        "question": {
+          "probeKey": "probe.rep.conclusion",
+          "text": "先给我一句总判断：这个里程碑目前绿灯还是黄灯红灯？你的汇报重点打算围绕我最关心的什么目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "知道您赶时间，目前整体进展还可以但身份认证有点阻塞，主要围绕本周里程碑节点来报。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "知道您赶时间，目前整体进展还可以但身份认证有点阻塞，主要围绕本周里程碑节点来报。",
+              "startCp": 0,
+              "endCp": 40
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "evidence_status",
+        "question": {
+          "probeKey": "probe.rep.verify",
+          "text": "我今天会上必须决定要不要追加联调人力或缩减非核心范围。请你把「已验证完成」「代码写完但待测」和「阻塞项」严格拆开，每类给一条可核查记录。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "目前六个模块过测试了，三个在测试中还没算完，阻塞的看网关错误码也能定位。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "目前六个模块过测试了，三个在测试中还没算完，阻塞的看网关错误码也能定位。",
+              "startCp": 0,
+              "endCp": 36
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "blocker_action",
+        "question": {
+          "probeKey": "probe.rep.cause",
+          "text": "卡住的外部身份认证联调里，哪些是你们自己可控的瓶颈，哪些还存在待核实的未知依赖边界？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "主要是我们自己没准备本地模拟证书工具，所以一直被卡住。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "主要是我们自己没准备本地模拟证书工具，所以一直被卡住。",
+              "startCp": 0,
+              "endCp": 27
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "decision_ask",
+        "question": {
+          "probeKey": "probe.rep.ask",
+          "text": "最后用一句话明确你要我今天几点前拍什么板，我拍完之后你们何时用什么方式给我验证结果？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "您看我们这边人手实在紧张，不知道上面能不能多想想办法帮帮我们。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "您看我们这边人手实在紧张，不知道上面能不能多想想办法帮帮我们。",
+              "startCp": 0,
+              "endCp": 31
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": 62.5,
+      "D4": 50.0,
+      "D5": 50.0,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 6,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.5,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "目前整体进展还可以但身份认证有点阻塞"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "主要围绕本周里程碑节点来报。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "三个在测试中还没算完"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "阻塞的看网关错误码也能定位。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "主要是我们自己没准备本地模拟证书工具"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "知道您赶时间"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "第 4 轮只向上叫苦「想想办法」，没有给出可选决策及截止时间，D6.2 判 no_valid_evidence。"
+  }
+}

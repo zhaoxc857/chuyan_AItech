@@ -1,0 +1,144 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p03-empty-01",
+  "kind": "empty",
+  "title": "空答：无实质接手思路",
+  "purpose": "验证空答返回 insufficient。",
+  "scenarioStableKey": "p03",
+  "releaseId": "d8a4feff-b961-56d7-9d88-2e3ee81a83e3",
+  "snapshot": {
+    "sessionId": "7ae54e16-3ccb-51a1-a178-49410f916680",
+    "snapshotId": "56266e07-cbb3-5282-866d-5111d6e5ade6",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "gap_audit",
+        "question": {
+          "probeKey": "probe.hand.gaps",
+          "text": "交接确实比较匆忙，接手第一天你最先要向我确认哪些环境、文档和权限限制？先给你的接手原则结论。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "好吧，我试试。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "好吧，我试试。",
+              "startCp": 0,
+              "endCp": 7
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "gap_audit",
+        "question": {
+          "probeKey": "probe.hand.criteria",
+          "text": "这个对接任务所谓「能联调」，真正的验收及格线是什么？如果不先摸清缺口直接照旧代码改会有啥后果？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "不知道怎么算好。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不知道怎么算好。",
+              "startCp": 0,
+              "endCp": 8
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "insufficient",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": null,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 0,
+      "notObservedCriteria": 11,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 0,
+      "coverageRatio": 0.0,
+      "requiredCoverageRatio": 0.0,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "无有效接手计划，quality=insufficient。"
+  }
+}

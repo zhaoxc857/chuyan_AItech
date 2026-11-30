@@ -1,0 +1,256 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p02-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "同义事实正确：用等价精炼表述做汇报",
+  "purpose": "验证不同措辞拿高分。",
+  "scenarioStableKey": "p02",
+  "releaseId": "a38e770c-8db5-52f2-95b3-88f48c2c8d00",
+  "snapshot": {
+    "sessionId": "805f101f-412e-5e60-90c9-44d792cfb742",
+    "snapshotId": "3aee4b63-d17c-5b3b-85c4-2a377bf3518e",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "status_summary",
+        "question": {
+          "probeKey": "probe.rep.conclusion",
+          "text": "先给我一句总判断：这个里程碑目前绿灯还是黄灯红灯？你的汇报重点打算围绕我最关心的什么目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "直奔结论：二期交付亮黄灯，体谅您马上要转场下个会，只围绕下周教务演练目标汇报重点状态。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "直奔结论：二期交付亮黄灯，体谅您马上要转场下个会，只围绕下周教务演练目标汇报重点状态。",
+              "startCp": 0,
+              "endCp": 43
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "evidence_status",
+        "question": {
+          "probeKey": "probe.rep.verify",
+          "text": "我今天会上必须决定要不要追加联调人力或缩减非核心范围。请你把「已验证完成」「代码写完但待测」和「阻塞项」严格拆开，每类给一条可核查记录。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "不把刚敲完的算入完成：六项已过集成构建单 BUILD-204 可查，三项尚在 QA 待验，单点登录靠网关报错 LOG-502 确认阻塞。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不把刚敲完的算入完成：六项已过集成构建单 BUILD-204 可查，三项尚在 QA 待验，单点登录靠网关报错 LOG-502 确认阻塞。",
+              "startCp": 0,
+              "endCp": 68
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "blocker_action",
+        "question": {
+          "probeKey": "probe.rep.cause",
+          "text": "卡住的外部身份认证联调里，哪些是你们自己可控的瓶颈，哪些还存在待核实的未知依赖边界？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "卡口可控因素在我们没建本地模拟证书桩，校方审批耗时则标注待核实；今天先搭模拟桩保其余回归推进。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "卡口可控因素在我们没建本地模拟证书桩，校方审批耗时则标注待核实；今天先搭模拟桩保其余回归推进。",
+              "startCp": 0,
+              "endCp": 47
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "decision_ask",
+        "question": {
+          "probeKey": "probe.rep.ask",
+          "text": "最后用一句话明确你要我今天几点前拍什么板，我拍完之后你们何时用什么方式给我验证结果？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "请今儿下午四点前在「借调资深研发一天半」或「砍掉非核心报表延后」间选定其一，明晚五点凭测试通过率复核反馈。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "请今儿下午四点前在「借调资深研发一天半」或「砍掉非核心报表延后」间选定其一，明晚五点凭测试通过率复核反馈。",
+              "startCp": 0,
+              "endCp": 53
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 95.6,
+    "overallScoreDisplay": "95.6",
+    "dimensionScores": {
+      "D1": 87.5,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 87.5
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 9,
+      "notObservedCriteria": 3,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.75,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "直奔结论：二期交付亮黄灯"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "六项已过集成构建单 BUILD-204 可查，三项尚在 QA 待验"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "只围绕下周教务演练目标汇报重点状态。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "不把刚敲完的算入完成："
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "单点登录靠网关报错 LOG-502 确认阻塞。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "卡口可控因素在我们没建本地模拟证书桩"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "体谅您马上要转场下个会"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "请今儿下午四点前在「借调资深研发一天半」或「砍掉非核心报表延后」间选定其一"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "明晚五点凭测试通过率复核反馈。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "用「直奔结论」「转场」「模拟证书桩」等同义表达拿到高分。"
+  }
+}

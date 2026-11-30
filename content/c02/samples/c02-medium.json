@@ -1,0 +1,242 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c02-medium-01",
+  "kind": "medium",
+  "title": "中等：问了部分问题但未核实使用限制（D2.2 缺失）",
+  "purpose": "4 轮完整，D2.2 缺失导致 D2 not_observed、quality=partial。",
+  "scenarioStableKey": "c02",
+  "releaseId": "924209a0-1f3c-57fe-9ea2-afb8f22a8fd8",
+  "snapshot": {
+    "sessionId": "17cdb610-fd76-59f3-8b7d-380b93865a06",
+    "snapshotId": "a511bdbd-956e-51ed-abc8-054c5fa96b7b",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "goal_restate",
+        "question": {
+          "probeKey": "probe.req.restate",
+          "text": "好，那按你目前的了解，我们要做这个看板究竟先帮谁解决什么问题？有哪些信息必须现在定下来不能靠猜？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我理解您是下个月想给管理层上一个经营看板，大概看看业务走势，我们先把大致框架搭起来。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我理解您是下个月想给管理层上一个经营看板，大概看看业务走势，我们先把大致框架搭起来。",
+              "startCp": 0,
+              "endCp": 42
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "criteria_probe",
+        "question": {
+          "probeKey": "probe.req.acceptance",
+          "text": "其实这事有点麻烦，我们内部不同部门要求并不一样。你们拿什么区分口头想要的「一目了然」和正式签字的验收标准？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "既然销售和运营要求不太一样，那我们回头看看哪边常用的指标为主，再定最终怎么验收。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "既然销售和运营要求不太一样，那我们回头看看哪边常用的指标为主，再定最终怎么验收。",
+              "startCp": 0,
+              "endCp": 40
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "scope_align",
+        "question": {
+          "probeKey": "probe.req.cause",
+          "text": "销售和运营口径撞车时，哪些是你们交付方能先梳理推进的，哪些需要我这边内部拍板？请说重点别绕弯。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "我们可以先做一张指标汇总表把差异列出来，具体采用哪个还是请您协调一下。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我们可以先做一张指标汇总表把差异列出来，具体采用哪个还是请您协调一下。",
+              "startCp": 0,
+              "endCp": 35
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "confirm_plan",
+        "question": {
+          "probeKey": "probe.req.confirm",
+          "text": "最后约定一下：谁在什么时间发给我确认材料，怎么验算这些口径对不对，我什么时候反馈给你？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "这周五前我把初稿清单发您看一下，到时候您给个反馈就行。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "这周五前我把初稿清单发您看一下，到时候您给个反馈就行。",
+              "startCp": 0,
+              "endCp": 27
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": null,
+      "D3": 50.0,
+      "D4": 50.0,
+      "D5": 50.0,
+      "D6": 50.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 7,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.58,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我们先把大致框架搭起来。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我理解您是下个月想给管理层上一个经营看板"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 2,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "再定最终怎么验收。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "既然销售和运营要求不太一样"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我们可以先做一张指标汇总表把差异列出来，具体采用哪个还是请您协调一下。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "您是下个月想给管理层上一个经营看板"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "这周五前我把初稿清单发您看一下"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "未主动确认使用角色、查看频率或权限限制，D2.2 判 no_valid_evidence。"
+  }
+}

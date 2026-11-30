@@ -1,0 +1,385 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i01-good-01",
+  "kind": "good",
+  "title": "高质量：个人边界清晰、证据可核对、口径修正坦诚",
+  "purpose": "覆盖全部 12 项绑定指标并获得高分（complete）。",
+  "scenarioStableKey": "i01",
+  "releaseId": "8e41610a-98a9-52ef-bcec-3c255ff82b67",
+  "snapshot": {
+    "sessionId": "96009a04-622a-5e27-91a5-9c09689aff11",
+    "snapshotId": "8539727a-046f-53fe-87c0-b1f64a96d1ad",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "scope_clarify",
+        "question": {
+          "probeKey": "probe.intern.summary",
+          "text": "请先用一句话给结论：这段实习你解决了什么问题，你个人独立承担了哪一块，团队其他人分别负责什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是我在五人组里独立负责夜间对账脚本的按商户分片重构，把对账从单线程改成了十并发。其余四位同事分别负责上游清分接口、告警配置和前端对账报表，我只主导分片调度与幂等校验模块。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是我在五人组里独立负责夜间对账脚本的按商户分片重构，把对账从单线程改成了十并发。",
+              "startCp": 0,
+              "endCp": 42
+            },
+            {
+              "segmentId": "s2",
+              "text": "其余四位同事分别负责上游清分接口、告警配置和前端对账报表，我只主导分片调度与幂等校验模块。",
+              "startCp": 42,
+              "endCp": 87
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "scope_clarify",
+        "question": {
+          "probeKey": "probe.intern.criteria",
+          "text": "你刚才提到优化了跑批效率，请问业务方当初的硬性达标标准是什么？哪些只是口头期待，哪些算正式验收通过？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "业务方口头希望越快越好，但正式验收标准很明确：凌晨四点前完成全量二十万笔对账且差错率为零。上线前连续七天自动化跑批零报警才算通过验收。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "业务方口头希望越快越好，但正式验收标准很明确：凌晨四点前完成全量二十万笔对账且差错率为零。",
+              "startCp": 0,
+              "endCp": 45
+            },
+            {
+              "segmentId": "s2",
+              "text": "上线前连续七天自动化跑批零报警才算通过验收。",
+              "startCp": 45,
+              "endCp": 67
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "boundary_probe",
+        "question": {
+          "probeKey": "probe.intern.boundary",
+          "text": "其实我了解过类似五人小组的项目，指标口径也常在中期统一调整过。请划清哪些改动是你亲自写的，哪些指标来自全组或口径调整？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "您提醒得对，全组整体跑批从四十分钟降到十二分钟里，有大约一半来自同期口径把历史归档表剥离出扫描范围。如果只算我个人写的分片脚本，单批稳定提速是百分之三十二，这部分我有单独对比压测。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "您提醒得对，全组整体跑批从四十分钟降到十二分钟里，有大约一半来自同期口径把历史归档表剥离出扫描范围。",
+              "startCp": 0,
+              "endCp": 50
+            },
+            {
+              "segmentId": "s2",
+              "text": "如果只算我个人写的分片脚本，单批稳定提速是百分之三十二，这部分我有单独对比压测。",
+              "startCp": 50,
+              "endCp": 90
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "evidence_deepen",
+        "question": {
+          "probeKey": "probe.intern.evidence",
+          "text": "你说查询耗时降了三成，如果现在让我核对，有哪条压测记录、PR 编号或线上监控日志能直接证明你的改动生效？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "可以直接查我名下的 PR#418 和测试环境压测单 PERF-0912，里面保留了同一批十万条脱敏账单的耗时截图。监控看板也记录了上线前后分片任务从二十四分钟降到十六分钟的曲线。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "可以直接查我名下的 PR#418 和测试环境压测单 PERF-0912，里面保留了同一批十万条脱敏账单的耗时截图。",
+              "startCp": 0,
+              "endCp": 57
+            },
+            {
+              "segmentId": "s2",
+              "text": "监控看板也记录了上线前后分片任务从二十四分钟降到十六分钟的曲线。",
+              "startCp": 57,
+              "endCp": 89
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "evidence_deepen",
+        "question": {
+          "probeKey": "probe.intern.cause",
+          "text": "当时对账慢的根因里，哪些是上游表结构问题，哪些是你代码里可控的瓶颈？你按什么步骤推进改造的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "上游清分落库延迟我无法直接改，但我可控的根因是原脚本全表扫索引失效且逐行查库。我先加了商户联合索引，再拆成独立分片队列，最后补了断点续跑校验。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "上游清分落库延迟我无法直接改，但我可控的根因是原脚本全表扫索引失效且逐行查库。",
+              "startCp": 0,
+              "endCp": 39
+            },
+            {
+              "segmentId": "s2",
+              "text": "我先加了商户联合索引，再拆成独立分片队列，最后补了断点续跑校验。",
+              "startCp": 39,
+              "endCp": 71
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "evidence_deepen",
+        "question": {
+          "probeKey": "probe.intern.adjust",
+          "text": "既然刚才说到口径调整过，如果只看你自己负责的脚本部分，你打算怎么修正刚才的收益表述，让我们对这块的评估达成一致？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "那我把简历里的描述修正一下：不写全组整体降七成，只写我负责的模块在同口径下提速百分之三十二。这样您评估我个人代码贡献时口径就完全对齐了，不会有歧义。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "那我把简历里的描述修正一下：不写全组整体降七成，只写我负责的模块在同口径下提速百分之三十二。",
+              "startCp": 0,
+              "endCp": 46
+            },
+            {
+              "segmentId": "s2",
+              "text": "这样您评估我个人代码贡献时口径就完全对齐了，不会有歧义。",
+              "startCp": 46,
+              "endCp": 74
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "risk_verify",
+        "question": {
+          "probeKey": "probe.intern.verify",
+          "text": "大促单量翻倍时你这套批量分片还会有什么风险？触发什么阈值时需要降级或复核验证？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "大促单量翻倍时风险在于单个大商户热点分片超时，只要单分片耗时超过三分钟就触发告警并自动二次拆桶。上线前我会用两倍流量回放压测并通过沙箱对账比对脚本逐笔校验一致。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "大促单量翻倍时风险在于单个大商户热点分片超时，只要单分片耗时超过三分钟就触发告警并自动二次拆桶。",
+              "startCp": 0,
+              "endCp": 48
+            },
+            {
+              "segmentId": "s2",
+              "text": "上线前我会用两倍流量回放压测并通过沙箱对账比对脚本逐笔校验一致。",
+              "startCp": 48,
+              "endCp": 80
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 96.9,
+    "overallScoreDisplay": "96.9",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 87.5,
+      "D6": 87.5
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 12,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是我在五人组里独立负责夜间对账脚本的按商户分片重构，把对账从单线程改成了十并发。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "可以直接查我名下的 PR#418 和测试环境压测单 PERF-0912，里面保留了同一批十万条脱敏账单的耗时截图。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "其余四位同事分别负责上游清分接口、告警配置和前端对账报表，我只主导分片调度与幂等校验模块。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "业务方口头希望越快越好，但正式验收标准很明确：凌晨四点前完成全量二十万笔对账且差错率为零。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "监控看板也记录了上线前后分片任务从二十四分钟降到十六分钟的曲线。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s2",
+            "quote": "如果只算我个人写的分片脚本，单批稳定提速是百分之三十二，这部分我有单独对比压测。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "上游清分落库延迟我无法直接改，但我可控的根因是原脚本全表扫索引失效且逐行查库。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s2",
+            "quote": "我先加了商户联合索引，再拆成独立分片队列，最后补了断点续跑校验。"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "那我把简历里的描述修正一下：不写全组整体降七成，只写我负责的模块在同口径下提速百分之三十二。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s2",
+            "quote": "这样您评估我个人代码贡献时口径就完全对齐了，不会有歧义。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "大促单量翻倍时风险在于单个大商户热点分片超时，只要单分片耗时超过三分钟就触发告警并自动二次拆桶。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s2",
+            "quote": "上线前我会用两倍流量回放压测并通过沙箱对账比对脚本逐笔校验一致。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整作答覆盖全部 7 个探针与 12 条绑定指标，得分完整。"
+  }
+}

@@ -7,11 +7,16 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
+from typing import Any, cast
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session, sessionmaker
 
+from career_sim.audio import delete_audio
 from career_sim.clock import FixedClock
+from career_sim.config import Settings
 from career_sim.domain.models import (
     Account,
     AssessmentSample,
@@ -83,10 +88,22 @@ def enqueue_privacy_request(
     return request
 
 
-def purge_training_data(session: Session, session_ids: list) -> int:
+def purge_training_data(
+    session: Session,
+    session_ids: list,
+    *,
+    settings: Settings | Path | None = None,
+) -> int:
     """显式按外键顺序清理，SQLite 与 PostgreSQL 得到相同结果。"""
     if not session_ids:
         return 0
+    storage_keys = list(
+        session.execute(
+            select(AudioStaging.storage_key).where(AudioStaging.session_id.in_(session_ids))
+        )
+        .scalars()
+        .all()
+    )
     snapshots = select(AssessmentSnapshot.id).where(AssessmentSnapshot.session_id.in_(session_ids))
     reports = select(Report.id).where(Report.session_id.in_(session_ids))
     for model, predicate in (
@@ -104,14 +121,24 @@ def purge_training_data(session: Session, session_ids: list) -> int:
     session.execute(
         update(StudySlot).where(StudySlot.session_id.in_(session_ids)).values(session_id=None)
     )
-    result = session.execute(
-        delete(TrainingSession).where(TrainingSession.id.in_(session_ids))
-        .execution_options(synchronize_session=False)
+    result = cast(
+        CursorResult[Any],
+        session.execute(
+            delete(TrainingSession).where(TrainingSession.id.in_(session_ids))
+            .execution_options(synchronize_session=False)
+        ),
     )
+    for key in storage_keys:
+        delete_audio(settings, key)
     return int(result.rowcount or 0)
 
 
-def purge_account_data(session: Session, principal: Principal) -> int:
+def purge_account_data(
+    session: Session,
+    principal: Principal,
+    *,
+    settings: Settings | Path | None = None,
+) -> int:
     from career_sim.providers.credentials import WindowsCredentialStore
     from career_sim.usecases.byok import delete_connection
 
@@ -123,7 +150,7 @@ def purge_account_data(session: Session, principal: Principal) -> int:
     enrollments = select(StudyEnrollment.id).where(StudyEnrollment.principal_id == principal.id)
     session.execute(delete(StudySlot).where(StudySlot.enrollment_id.in_(enrollments)))
     session.execute(delete(StudyEnrollment).where(StudyEnrollment.principal_id == principal.id))
-    count = purge_training_data(session, ids)
+    count = purge_training_data(session, ids, settings=settings)
     for model, column in (
         (Account, Account.principal_id),
         (LoginSession, LoginSession.principal_id),

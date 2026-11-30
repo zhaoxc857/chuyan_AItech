@@ -23,6 +23,7 @@ interface MinimalResponse {
   status: number;
   ok: boolean;
   json(): Promise<unknown>;
+  text?(): Promise<string>;
   header(name: string): string | null;
 }
 
@@ -133,10 +134,14 @@ async function rawRequest(
     }
   }
   const fetchHeaders: Record<string, string> = { ...headers };
-  let body: string | undefined;
+  let body: BodyInit | undefined;
   if (options.body !== undefined) {
-    body = JSON.stringify(options.body);
-    fetchHeaders["Content-Type"] = "application/json";
+    if (typeof FormData !== "undefined" && options.body instanceof FormData) {
+      body = options.body;
+    } else {
+      body = JSON.stringify(options.body);
+      fetchHeaders["Content-Type"] = "application/json";
+    }
   }
   const response = await fetch(url.toString(), {
     method,
@@ -149,6 +154,7 @@ async function rawRequest(
     status: response.status,
     ok: response.ok,
     json: () => response.json(),
+    text: typeof response.text === "function" ? () => response.text() : undefined,
     header: (name: string) => response.headers.get(name),
   };
 }
@@ -158,6 +164,21 @@ async function request<T>(method: string, path: string, options: RequestOptions 
   if (!res.ok) await throwFromResponse(res);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+async function requestRawText<T>(
+  method: string,
+  path: string,
+  options: RequestOptions = {},
+): Promise<{ data: T; rawText: string }> {
+  const res = await rawRequest(method, path, options);
+  if (!res.ok) await throwFromResponse(res);
+  if (typeof res.text === "function") {
+    const rawText = await res.text();
+    return { data: JSON.parse(rawText) as T, rawText };
+  }
+  const data = (await res.json()) as T;
+  return { data, rawText: JSON.stringify(data, null, 2) };
 }
 
 async function throwFromResponse(res: MinimalResponse): Promise<never> {
@@ -204,6 +225,7 @@ function captureSessionToken(res: MinimalResponse): void {
 
 import type {
   AuthSession,
+  ByokSlot,
   ConsentResponse,
   DeletionAccepted,
   MeResponse,
@@ -214,15 +236,20 @@ import type {
   ProgressResponse,
   Report,
   ReportExport,
+  ResearchReceipt,
+  ResearchReceiptBatchRequest,
   ScenarioDetail,
   ScenarioPage,
   SessionCreateRequest,
   SessionDetail,
   SessionPage,
+  StudyArm,
+  StudyFormId,
+  StudyTimepoint,
   SubmitAccepted,
   TurnAccepted,
   TurnConfirmRequest,
-  TurnCreateTextRequest,
+  TurnCreateRequest,
   TurnDetail,
 } from "@/types/models";
 
@@ -292,7 +319,7 @@ export const api = {
     return request("DELETE", "/me", { idempotencyScope: "delete-me" });
   },
 
-  /* BYOK：保存与启动不调用模型，只有 testModelConnection 主动外发合成请求。 */
+  /* BYOK：保存与启动不调用模型，只有 testModelConnection / testModelConnectionSlot 主动外发合成请求。 */
   modelConnection(): Promise<ModelConnectionSettings> {
     requireLocalModelBackend();
     return request("GET", "/me/model-connection");
@@ -311,17 +338,44 @@ export const api = {
       body: { revision, confirmCost: true }, idempotencyScope: "byok-test",
     });
   },
+  modelConnections(): Promise<ModelConnectionSettings> {
+    requireLocalModelBackend();
+    return request("GET", "/me/model-connections");
+  },
+  saveModelConnectionSlot(slot: ByokSlot, input: ModelConnectionUpdate): Promise<ModelConnection> {
+    requireLocalModelBackend();
+    return request("PUT", `/me/model-connections/${encodeURIComponent(slot)}`, {
+      body: input,
+      idempotencyScope: `byok-save-${slot}`,
+    });
+  },
+  deleteModelConnectionSlot(slot: ByokSlot, revision: number): Promise<void> {
+    requireLocalModelBackend();
+    return request("DELETE", `/me/model-connections/${encodeURIComponent(slot)}`, {
+      ifMatch: revision,
+      idempotencyScope: `byok-delete-${slot}`,
+    });
+  },
+  testModelConnectionSlot(slot: ByokSlot, revision: number): Promise<ModelConnectionTestResult> {
+    requireLocalModelBackend();
+    return request("POST", `/me/model-connections/${encodeURIComponent(slot)}/test`, {
+      body: { revision, confirmCost: true },
+      idempotencyScope: `byok-test-${slot}`,
+    });
+  },
 
   /* catalog */
-  scenarios(): Promise<ScenarioPage> {
-    return request("GET", "/scenarios");
+  scenarios(query?: { cursor?: string; limit?: number }): Promise<ScenarioPage> {
+    return request("GET", "/scenarios", query ? { query } : {});
   },
   scenario(id: string): Promise<ScenarioDetail> {
     return request("GET", `/scenarios/${encodeURIComponent(id)}`);
   },
 
   /* sessions */
-  createSession(input: SessionCreateRequest): Promise<SessionDetail> {
+  createSession(
+    input: Omit<SessionCreateRequest, "controlledMode"> & { controlledMode?: boolean },
+  ): Promise<SessionDetail> {
     return request("POST", "/sessions", { body: input, idempotencyScope: "create-session" });
   },
   sessions(query: { cursor?: string; limit?: number } = {}): Promise<SessionPage> {
@@ -335,8 +389,27 @@ export const api = {
   },
 
   /* turns */
-  createTurn(sessionId: string, revision: number, input: TurnCreateTextRequest): Promise<TurnAccepted> {
+  createTurn(sessionId: string, revision: number, input: TurnCreateRequest): Promise<TurnAccepted> {
     return request("POST", `/sessions/${encodeURIComponent(sessionId)}/turns`, { body: input, ifMatch: revision, idempotencyScope: "create-turn" });
+  },
+  uploadTurnAudio(
+    sessionId: string,
+    turnId: string,
+    revision: number,
+    file: File | Blob,
+    durationMs?: number,
+  ): Promise<TurnAccepted> {
+    const form = new FormData();
+    const filename = typeof File !== "undefined" && file instanceof File && file.name ? file.name : "recording.wav";
+    form.append("file", file, filename);
+    if (durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 0) {
+      form.append("durationMs", String(Math.round(durationMs)));
+    }
+    return request("POST", `/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}/audio`, {
+      body: form,
+      ifMatch: revision,
+      idempotencyScope: "upload-turn-audio",
+    });
   },
   turn(sessionId: string, turnId: string): Promise<TurnDetail> {
     return request("GET", `/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}`);
@@ -372,6 +445,46 @@ export const api = {
   },
   reportExport(sessionId: string): Promise<ReportExport> {
     return request("GET", `/sessions/${encodeURIComponent(sessionId)}/report/export`);
+  },
+  exportResearchReceipt(
+    sessionId: string,
+    query?: {
+      studyPseudonym?: string;
+      studyArm?: StudyArm;
+      timepoint?: StudyTimepoint;
+      formId?: StudyFormId;
+    },
+  ): Promise<ResearchReceipt> {
+    return request("GET", `/sessions/${encodeURIComponent(sessionId)}/research-receipt`, query ? { query } : {});
+  },
+  exportResearchReceiptFile(
+    sessionId: string,
+    query?: {
+      studyPseudonym?: string;
+      studyArm?: StudyArm;
+      timepoint?: StudyTimepoint;
+      formId?: StudyFormId;
+    },
+  ): Promise<{ receipt: ResearchReceipt; rawText: string }> {
+    return requestRawText<ResearchReceipt>(
+      "GET",
+      `/sessions/${encodeURIComponent(sessionId)}/research-receipt`,
+      query ? { query } : {},
+    ).then(({ data, rawText }) => ({ receipt: data, rawText }));
+  },
+  exportResearchReceiptsBatch(input: ResearchReceiptBatchRequest): Promise<ResearchReceipt> {
+    return request("POST", "/research-receipts", {
+      body: input,
+      idempotencyScope: "export-research-receipts",
+    });
+  },
+  exportResearchReceiptsBatchFile(
+    input: ResearchReceiptBatchRequest,
+  ): Promise<{ receipt: ResearchReceipt; rawText: string }> {
+    return requestRawText<ResearchReceipt>("POST", "/research-receipts", {
+      body: input,
+      idempotencyScope: "export-research-receipts",
+    }).then(({ data, rawText }) => ({ receipt: data, rawText }));
   },
 
   /* growth */

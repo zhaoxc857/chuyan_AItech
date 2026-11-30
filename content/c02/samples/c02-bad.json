@@ -1,0 +1,235 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c02-bad-01",
+  "kind": "bad",
+  "title": "差：不问限制直接拍板、替客户猜口径",
+  "purpose": "验证低分锚点。",
+  "scenarioStableKey": "c02",
+  "releaseId": "924209a0-1f3c-57fe-9ea2-afb8f22a8fd8",
+  "snapshot": {
+    "sessionId": "c9ea06f3-e69b-5802-8e70-65c1968fc149",
+    "snapshotId": "358986a2-6f96-52cd-a632-a3d6bfac646f",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "goal_restate",
+        "question": {
+          "probeKey": "probe.req.restate",
+          "text": "好，那按你目前的了解，我们要做这个看板究竟先帮谁解决什么问题？有哪些信息必须现在定下来不能靠猜？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "没问题，看板很简单的，我们按行业通用模板直接画一版，下周就给您做完。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "没问题，看板很简单的，我们按行业通用模板直接画一版，下周就给您做完。",
+              "startCp": 0,
+              "endCp": 34
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "criteria_probe",
+        "question": {
+          "probeKey": "probe.req.acceptance",
+          "text": "其实这事有点麻烦，我们内部不同部门要求并不一样。你们拿什么区分口头想要的「一目了然」和正式签字的验收标准？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "不用管销售和运营吵什么，我们直接按销售额总数展示，大家看着顺眼就算验收过。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不用管销售和运营吵什么，我们直接按销售额总数展示，大家看着顺眼就算验收过。",
+              "startCp": 0,
+              "endCp": 37
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "scope_align",
+        "question": {
+          "probeKey": "probe.req.cause",
+          "text": "销售和运营口径撞车时，哪些是你们交付方能先梳理推进的，哪些需要我这边内部拍板？请说重点别绕弯。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "你们内部自己沟通太慢了，不如直接全听我们研发的口径定死省事。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "你们内部自己沟通太慢了，不如直接全听我们研发的口径定死省事。",
+              "startCp": 0,
+              "endCp": 30
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "confirm_plan",
+        "question": {
+          "probeKey": "probe.req.confirm",
+          "text": "最后约定一下：谁在什么时间发给我确认材料，怎么验算这些口径对不对，我什么时候反馈给你？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "不用再书面确认了，我们抓紧写完上线您直接看就行。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不用再书面确认了，我们抓紧写完上线您直接看就行。",
+              "startCp": 0,
+              "endCp": 24
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 5.0,
+    "overallScoreDisplay": "5.0",
+    "dimensionScores": {
+      "D1": 25.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 6,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.5,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 2,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我们按行业通用模板直接画一版，下周就给您做完。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "没问题，看板很简单的"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "不用管销售和运营吵什么，我们直接按销售额总数展示"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "不如直接全听我们研发的口径定死省事。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "你们内部自己沟通太慢了"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "不用再书面确认了，我们抓紧写完上线您直接看就行。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "6 项必需指标全部 1–2 分，quality=complete。"
+  }
+}

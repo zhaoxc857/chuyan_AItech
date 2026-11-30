@@ -13,6 +13,7 @@ from career_sim.api.deps import (
     PrincipalContext,
     WriteContext,
     current_principal,
+    get_provider_resolver,
     get_session_factory,
     require_if_match,
     write_context,
@@ -50,6 +51,10 @@ def post_sessions(
         modality=body.modality,
         now=now,
         creation_key=ctx.mutation_key,
+        controlled_mode=body.controlledMode,
+        study_arm=body.studyArm,
+        timepoint=body.timepoint,
+        form_id=body.formId,
     )
     detail = training.session_detail(session, training_session, ctx.principal.kind)
     response = JSONResponse(status_code=201, content=detail)
@@ -90,6 +95,7 @@ def post_submit(
     sessionId: str,
     request: Request,
     ctx: WriteContext = Depends(write_context),
+    resolver=Depends(get_provider_resolver),
 ) -> JSONResponse:
     """提交封存并排队评分：快照与评分入队同事务。"""
     if ctx.replay is not None:
@@ -99,7 +105,11 @@ def post_submit(
     training_session = ctx.owned_session(sessionId)
     require_if_match(request, training_session.revision)
     result = training.submit_session(
-        session, training=training_session, now=now, queue=ctx.queue
+        session,
+        training=training_session,
+        now=now,
+        queue=ctx.queue,
+        resolver=resolver,
     )
     detail = training.session_detail(session, training_session, ctx.principal.kind)
     payload = {

@@ -1,0 +1,173 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i04-unobserved-01",
+  "kind": "unobserved",
+  "title": "未观察：仅完成第一阶段提前提交",
+  "purpose": "验证提前提交后未触及指标为 no_opportunity。",
+  "scenarioStableKey": "i04",
+  "releaseId": "db822dc3-333b-56ff-8b02-164d57e6790e",
+  "endEvent": "end.early-submit",
+  "snapshot": {
+    "sessionId": "ac642a00-05b0-5136-9cf9-4ced82727169",
+    "snapshotId": "6c343817-7444-5cd2-9821-e78083a89d3f",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "conflict_context",
+        "question": {
+          "probeKey": "probe.conflict.goals",
+          "text": "先别急着评判谁对谁错，请客观还原另一方的核心目标和顾虑是什么，你当时又是为了保什么目标才跟他产生冲突的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "同事想保三天内平稳发版不增新组件，我想用异步队列防高峰期拖垮数据库，双方目标都合理。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "同事想保三天内平稳发版不增新组件，我想用异步队列防高峰期拖垮数据库，双方目标都合理。",
+              "startCp": 0,
+              "endCp": 42
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "conflict_context",
+        "question": {
+          "probeKey": "probe.conflict.core",
+          "text": "表面上看是技术路线之争，背后大家真正都要达标的上线验收条件到底是什么？为什么两种做法会撞在一起？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "共同验收条件是活动上线零掉单且响应低于五百毫秒，因此两套诉求才会撞在一起。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "共同验收条件是活动上线零掉单且响应低于五百毫秒，因此两套诉求才会撞在一起。",
+              "startCp": 0,
+              "endCp": 37
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": 75.0,
+      "D3": null,
+      "D4": null,
+      "D5": 75.0,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 4,
+      "notObservedCriteria": 7,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 3,
+      "coverageRatio": 0.36,
+      "requiredCoverageRatio": 0.5,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "因此两套诉求才会撞在一起。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "同事想保三天内平稳发版不增新组件"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "共同验收条件是活动上线零掉单且响应低于五百毫秒"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "双方目标都合理。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "提前提交，D3/D4/D6 均未触及，quality=partial。"
+  }
+}

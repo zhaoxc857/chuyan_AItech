@@ -1,0 +1,223 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c04-medium-01",
+  "kind": "medium",
+  "title": "中等：能索要线索但未给出明确回复 SLA（D6.2 缺失）",
+  "purpose": "4 轮完整，D6.2 缺失导致 D6 not_observed、quality=partial。",
+  "scenarioStableKey": "c04",
+  "releaseId": "e2cb6816-defb-591e-a5a4-b3efa36fa02b",
+  "snapshot": {
+    "sessionId": "d497114e-1583-5edf-bdd3-3ce5928af274",
+    "snapshotId": "167efb8a-bfc5-52e4-a5da-e32f5cff1c04",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "empathy_separate",
+        "question": {
+          "probeKey": "probe.fb.ack",
+          "text": "我这边客服已经急得不行了。你先说说你怎么看这个反馈，打算先帮我们解决什么目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "理解客服下午卡顿很耽误工作，我们马上帮您查一查到底怎么回事。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "理解客服下午卡顿很耽误工作，我们马上帮您查一查到底怎么回事。",
+              "startCp": 0,
+              "endCp": 30
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "repro_probe",
+        "question": {
+          "probeKey": "probe.fb.repro",
+          "text": "不瞒你说，客服也只是口头反馈下午经常卡顿，还没截报错图或记时间。你具体需要我们补哪几条可核对的线索？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "需要您让客服发一下卡住时的时间点和账号，最好截个报错图，不然光说卡没法定位。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "需要您让客服发一下卡住时的时间点和账号，最好截个报错图，不然光说卡没法定位。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "triage_plan",
+        "question": {
+          "probeKey": "probe.fb.cause",
+          "text": "如果客服一时凑不齐截图，你们后端和服务端有哪些可控的自查点能先跑起来，简明说清哪些靠我们配合、哪些你们先查？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "如果截图一时没拿到，我们这边可以先查一下下午的服务器日志看有没有超时记录。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "如果截图一时没拿到，我们这边可以先查一下下午的服务器日志看有没有超时记录。",
+              "startCp": 0,
+              "endCp": 37
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "reply_sla",
+        "question": {
+          "probeKey": "probe.fb.sla",
+          "text": "客服还等着回话呢，你明确一下谁在几点前给我们第一轮排查回复，还没定位完前怎么同步？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "好的，查到有眉目了我第一时间跟您联系，尽快给你们反馈。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "好的，查到有眉目了我第一时间跟您联系，尽快给你们反馈。",
+              "startCp": 0,
+              "endCp": 27
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": 50.0,
+      "D4": 50.0,
+      "D5": 50.0,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "不然光说卡没法定位。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "需要您让客服发一下卡住时的时间点和账号，最好截个报错图"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "查一下下午的服务器日志"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我们这边可以先查一下下午的服务器日志看有没有超时记录。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "理解客服下午卡顿很耽误工作"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "第 4 轮只说「有眉目联系、尽快反馈」，缺少具体时间点与边界，D6.2 判 no_valid_evidence。"
+  }
+}

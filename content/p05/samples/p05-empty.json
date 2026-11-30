@@ -1,0 +1,144 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p05-empty-01",
+  "kind": "empty",
+  "title": "空答：无实质数据判断",
+  "purpose": "验证空答返回 insufficient。",
+  "scenarioStableKey": "p05",
+  "releaseId": "bea499ae-ff49-5ea2-bb2d-fe97d503bb94",
+  "snapshot": {
+    "sessionId": "f2470b78-adea-5acf-abf0-8d111a269d6b",
+    "snapshotId": "72153d96-da0d-56de-87d6-e88a984facef",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "data_credibility",
+        "question": {
+          "probeKey": "probe.data.conclusion",
+          "text": "这版投入三周开发，你先给个明确结论：现在该硬着头皮全量推，还是先停下来核查数据依据？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "再看看吧。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "再看看吧。",
+              "startCp": 0,
+              "endCp": 5
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "data_credibility",
+        "question": {
+          "probeKey": "probe.data.quality",
+          "text": "要判断这组灰度数据靠不靠谱，有哪些统计边界和偏差因果必须先筛一遍？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "数据我不太懂。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "数据我不太懂。",
+              "startCp": 0,
+              "endCp": 7
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "insufficient",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": null,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 0,
+      "notObservedCriteria": 11,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 0,
+      "coverageRatio": 0.0,
+      "requiredCoverageRatio": 0.0,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "无有效判断，quality=insufficient。"
+  }
+}

@@ -2,24 +2,47 @@
 
 import { useState } from "react";
 import { announce } from "@/lib/announcer";
-import { downloadJsonFile, jsonSaveError, jsonSaveMessage } from "@/lib/download";
+import { downloadJsonFile, downloadJsonText, jsonSaveError, jsonSaveMessage, researchReceiptFilename } from "@/lib/download";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { ApiError, api } from "@/api/client";
 import { errorGuidance } from "@/utils/errors";
 import { AppShell } from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { ConsentGate } from "@/components/domain/ConsentGate";
 import { HistorySessionNavigation } from "@/components/domain/HistorySessionNavigation";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Checkbox } from "@/components/ui/Choice";
 import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorAlert } from "@/components/ui/ErrorAlert";
+import { Input, Select } from "@/components/ui/Field";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { Table, type Column } from "@/components/ui/Table";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { formatDateTime } from "@/utils/time";
-import type { SessionListItem } from "@/types/models";
+import type { SessionListItem, StudyArm, StudyFormId, StudyTimepoint } from "@/types/models";
+
+const RECEIPT_ARM_OPTIONS: Array<{ value: StudyArm | ""; label: string }> = [
+  { value: "", label: "沿用会话或默认（未分组）" },
+  { value: "intervention", label: "干预组" },
+  { value: "control", label: "对照组" },
+  { value: "unspecified", label: "未分组" },
+];
+
+const RECEIPT_TIMEPOINT_OPTIONS: Array<{ value: StudyTimepoint | ""; label: string }> = [
+  { value: "", label: "沿用会话或默认（日常施测）" },
+  { value: "T0", label: "前测 T0" },
+  { value: "T4", label: "后测 T4" },
+  { value: "practice", label: "日常施测" },
+];
+
+const RECEIPT_FORM_OPTIONS: Array<{ value: StudyFormId | ""; label: string }> = [
+  { value: "", label: "沿用会话或无" },
+  { value: "form_a", label: "等值卷 A（I01 + C01）" },
+  { value: "form_b", label: "等值卷 B（I02 + P01）" },
+];
 
 const STATE_COPY: Record<SessionListItem["state"], { label: string; variant: BadgeVariant }> = {
   OPEN: { label: "进行中", variant: "primary" },
@@ -44,8 +67,24 @@ export default function HistoryPage(): React.JSX.Element {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [receiptDialogOpen, setReceiptDialogOpen] = useState(false);
+  const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
+  const [receiptExporting, setReceiptExporting] = useState(false);
+  const [receiptError, setReceiptError] = useState<unknown>(null);
+  const [receiptStatus, setReceiptStatus] = useState<string | null>(null);
+  const [studyPseudonym, setStudyPseudonym] = useState("");
+  const [studyArm, setStudyArm] = useState<StudyArm | "">("");
+  const [timepoint, setTimepoint] = useState<StudyTimepoint | "">("");
+  const [formId, setFormId] = useState<StudyFormId | "">("");
 
   const rows = data?.items ?? [];
+  const readyRows = rows.filter((row) => row.state === "REPORT_READY" && row.hasReport);
+  const latestFormARowIds = (["i01", "c01"] as const)
+    .map((key) => readyRows.find((row) => row.scenarioStableKey.toLowerCase() === key)?.sessionId)
+    .filter((id): id is string => Boolean(id));
+  const latestFormBRowIds = (["i02", "p01"] as const)
+    .map((key) => readyRows.find((row) => row.scenarioStableKey.toLowerCase() === key)?.sessionId)
+    .filter((id): id is string => Boolean(id));
 
   async function onExport(): Promise<void> {
     if (exporting || rows.length === 0) return;
@@ -92,6 +131,68 @@ export default function HistoryPage(): React.JSX.Element {
       setDeleteError(cause);
     } finally {
       setDeleting(false);
+    }
+  }
+
+  function openReceiptDialog(): void {
+    setReceiptError(null);
+    setReceiptStatus(null);
+    setStudyPseudonym("");
+    setStudyArm("");
+    setTimepoint("");
+    setFormId("");
+    setSelectedSessionIds(readyRows.slice(0, 1).map((row) => row.sessionId));
+    setReceiptDialogOpen(true);
+  }
+
+  function toggleSessionSelection(sessionId: string, checked: boolean): void {
+    setSelectedSessionIds((current) => {
+      if (checked) {
+        if (current.includes(sessionId) || current.length >= 20) return current;
+        return [...current, sessionId];
+      }
+      return current.filter((id) => id !== sessionId);
+    });
+  }
+
+  async function onExportReceipt(): Promise<void> {
+    if (receiptExporting || selectedSessionIds.length === 0) return;
+    setReceiptExporting(true);
+    setReceiptError(null);
+    setReceiptStatus(null);
+    try {
+      const cleanedPseudonym = studyPseudonym.trim();
+      const { rawText } = selectedSessionIds.length === 1
+        ? await api.exportResearchReceiptFile(selectedSessionIds[0], {
+            ...(cleanedPseudonym ? { studyPseudonym: cleanedPseudonym } : {}),
+            ...(studyArm ? { studyArm } : {}),
+            ...(timepoint ? { timepoint } : {}),
+            ...(formId ? { formId } : {}),
+          })
+        : await api.exportResearchReceiptsBatchFile({
+            sessionIds: selectedSessionIds,
+            ...(cleanedPseudonym ? { studyPseudonym: cleanedPseudonym } : {}),
+            ...(studyArm ? { studyArm } : {}),
+            ...(timepoint ? { timepoint } : {}),
+            ...(formId ? { formId } : {}),
+          });
+      const filename = researchReceiptFilename(
+        cleanedPseudonym || formId || "batch",
+        "research-receipt",
+      );
+      const result = await downloadJsonText(rawText, filename);
+      const message = jsonSaveMessage(result);
+      setReceiptStatus(message);
+      announce(message);
+      setReceiptDialogOpen(false);
+    } catch (cause) {
+      setReceiptError(cause);
+      const message = cause instanceof ApiError
+        ? `${cause.message}${errorGuidance(cause.code)}`
+        : jsonSaveError(cause);
+      announce(`研究回执导出失败。${message}`, "assertive");
+    } finally {
+      setReceiptExporting(false);
     }
   }
 
@@ -157,16 +258,26 @@ export default function HistoryPage(): React.JSX.Element {
           subtitle="按创建时间排序；删除立即从普通接口隐藏，并取消未发布作业"
           breadcrumb={[{ label: "欢迎", href: "/welcome" }, { label: "历史记录" }]}
           actions={
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={rows.length === 0}
-              loading={exporting}
-              loadingLabel="正在导出"
-              onClick={() => void onExport()}
-            >
-              下载已加载记录
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={readyRows.length === 0}
+                onClick={openReceiptDialog}
+              >
+                导出研究回执包
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={rows.length === 0}
+                loading={exporting}
+                loadingLabel="正在导出"
+                onClick={() => void onExport()}
+              >
+                下载已加载记录
+              </Button>
+            </div>
           }
         />
       }
@@ -174,6 +285,7 @@ export default function HistoryPage(): React.JSX.Element {
       <div className="mx-auto max-w-content">
         {exportStatus ? <p className="mb-4 text-help text-ink-soft" role="status">{exportStatus}</p> : null}
         {exportError ? <ErrorAlert className="mb-4" title="历史记录导出失败" onRetry={() => void onExport()}>{exportError}</ErrorAlert> : null}
+        {receiptStatus ? <p className="mb-4 text-help text-ink-soft" role="status">{receiptStatus}</p> : null}
         {loading ? (
           <LoadingBlock cards={1} label="正在加载历史记录" />
         ) : error ? (
@@ -251,6 +363,127 @@ export default function HistoryPage(): React.JSX.Element {
         <p className="mt-2 text-help text-ink-faint">
           默认焦点放在「取消」上——破坏性确认需要你多按一次 Tab 才能到达确认按钮。
         </p>
+      </Dialog>
+
+      <Dialog
+        open={receiptDialogOpen}
+        onClose={() => {
+          if (receiptExporting) return;
+          setReceiptDialogOpen(false);
+          setReceiptError(null);
+        }}
+        title="导出研究回执包"
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={receiptExporting}
+              onClick={() => {
+                setReceiptDialogOpen(false);
+                setReceiptError(null);
+              }}
+            >
+              取消
+            </Button>
+            <Button
+              variant="primary"
+              disabled={selectedSessionIds.length === 0}
+              loading={receiptExporting}
+              loadingLabel="正在导出回执"
+              onClick={() => void onExportReceipt()}
+            >
+              确认导出回执包
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-help text-ink-soft">
+            选择 1–20 份已就绪（<code className="cs-numeric">REPORT_READY</code>）会话，导出带 JCS SHA-256 校验摘要的脱敏研究回执包。
+          </p>
+          {latestFormARowIds.length > 0 || latestFormBRowIds.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {latestFormARowIds.length > 0 ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setSelectedSessionIds(latestFormARowIds);
+                    setFormId("form_a");
+                  }}
+                >
+                  选用最近等值卷 A（{latestFormARowIds.length} 份）
+                </Button>
+              ) : null}
+              {latestFormBRowIds.length > 0 ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setSelectedSessionIds(latestFormBRowIds);
+                    setFormId("form_b");
+                  }}
+                >
+                  选用最近等值卷 B（{latestFormBRowIds.length} 份）
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg border border-line bg-sunken p-3">
+            {readyRows.map((row) => {
+              const checked = selectedSessionIds.includes(row.sessionId);
+              const disabled = !checked && selectedSessionIds.length >= 20;
+              return (
+                <Checkbox
+                  key={row.sessionId}
+                  label={`${row.scenarioStableKey} · ${row.scenarioTitle} · ${formatDateTime(row.createdAt)}`}
+                  checked={checked}
+                  disabled={disabled}
+                  onChange={(nextChecked) => toggleSessionSelection(row.sessionId, nextChecked)}
+                />
+              );
+            })}
+          </div>
+          <Input
+            label="受试者编号（可选）"
+            placeholder="例如：P-001"
+            help="留空将使用已登记的研究编号或匿名主题编号；切勿填写姓名、账号名、邮箱或手机号。"
+            value={studyPseudonym}
+            onChange={(event) => setStudyPseudonym(event.target.value)}
+          />
+          <Select
+            label="研究分组"
+            value={studyArm}
+            onChange={(event) => setStudyArm(event.target.value as StudyArm | "")}
+            options={RECEIPT_ARM_OPTIONS}
+          />
+          <Select
+            label="施测时间点"
+            value={timepoint}
+            onChange={(event) => setTimepoint(event.target.value as StudyTimepoint | "")}
+            options={RECEIPT_TIMEPOINT_OPTIONS}
+          />
+          <Select
+            label="等值卷别"
+            value={formId}
+            onChange={(event) => setFormId(event.target.value as StudyFormId | "")}
+            options={RECEIPT_FORM_OPTIONS}
+          />
+          {receiptError ? (
+            <ErrorAlert title="研究回执导出失败" onRetry={() => void onExportReceipt()}>
+              {receiptError instanceof ApiError
+                ? `${receiptError.message}${errorGuidance(receiptError.code)}`
+                : jsonSaveError(receiptError)}
+            </ErrorAlert>
+          ) : null}
+          {receiptError instanceof ApiError && receiptError.code === "CONSENT_REQUIRED" ? (
+            <ConsentGate
+              className="mt-4"
+              purposes={["research_participation"]}
+              onGranted={() => setReceiptError(null)}
+            />
+          ) : null}
+        </div>
       </Dialog>
     </AppShell>
   );

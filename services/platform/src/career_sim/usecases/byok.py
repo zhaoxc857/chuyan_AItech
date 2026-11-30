@@ -21,6 +21,15 @@ INTERRUPTED_TEST_MESSAGE = (
 )
 
 
+VALID_SLOTS: tuple[str, ...] = ("actor", "judge", "asr")
+VALID_PROTOCOLS: tuple[str, ...] = ("chat_completions", "audio_transcriptions")
+DEFAULT_PROTOCOL_BY_SLOT: dict[str, str] = {
+    "actor": "chat_completions",
+    "judge": "chat_completions",
+    "asr": "audio_transcriptions",
+}
+
+
 def connection_test_status(row: ModelConnection) -> str:
     """只派生超时受理状态，不伪造供应商失败、完成时间或新的付费请求。"""
     if row.test_status != "testing":
@@ -41,10 +50,27 @@ def storage_error() -> ApiError:
     )
 
 
-def connection_for(session: Session, principal_id) -> ModelConnection | None:
+def connection_for(
+    session: Session, principal_id, slot: str = "actor"
+) -> ModelConnection | None:
     return session.execute(
-        select(ModelConnection).where(ModelConnection.principal_id == principal_id)
+        select(ModelConnection).where(
+            ModelConnection.principal_id == principal_id,
+            ModelConnection.slot == slot,
+        )
     ).scalar_one_or_none()
+
+
+def connections_for(session: Session, principal_id) -> dict[str, ModelConnection | None]:
+    rows = list(
+        session.execute(
+            select(ModelConnection).where(ModelConnection.principal_id == principal_id)
+        )
+        .scalars()
+        .all()
+    )
+    by_slot = {row.slot: row for row in rows}
+    return {slot: by_slot.get(slot) for slot in VALID_SLOTS}
 
 
 def connection_payload(row: ModelConnection, store: CredentialStore) -> dict:
@@ -54,7 +80,8 @@ def connection_payload(row: ModelConnection, store: CredentialStore) -> dict:
         configured = False
     return {
         "id": str(row.id),
-        "protocol": "chat_completions",
+        "slot": row.slot,
+        "protocol": row.protocol,
         "baseUrl": row.base_url,
         "modelId": row.model_id,
         "revision": row.revision,
@@ -62,6 +89,19 @@ def connection_payload(row: ModelConnection, store: CredentialStore) -> dict:
         "testStatus": connection_test_status(row),
         "testedAt": row.tested_at.isoformat() if row.tested_at else None,
         "cleanupPending": bool(row.retired_refs),
+    }
+
+
+def settings_payload(session: Session, principal_id, store: CredentialStore) -> dict:
+    rows = connections_for(session, principal_id)
+    slots = {
+        slot: connection_payload(row, store) if row is not None else None
+        for slot, row in rows.items()
+    }
+    return {
+        "storageAvailable": bool(store.available),
+        "slots": slots,
+        "connection": slots["actor"],
     }
 
 
@@ -77,14 +117,32 @@ def clean_retired(session: Session, row: ModelConnection, store: CredentialStore
     session.commit()
 
 
-def delete_connection(session: Session, principal_id, store: CredentialStore) -> None:
-    """删除凭据失败时保留引用并阻止宣称完成；账号删除也走同一路径。"""
-    row = connection_for(session, principal_id)
-    if row is None:
+def delete_connection(
+    session: Session,
+    principal_id,
+    store: CredentialStore,
+    *,
+    slot: str | None = None,
+) -> None:
+    """删除凭据失败时保留引用并阻止宣称完成；账号删除时清除全部槽位。"""
+    if slot is not None:
+        row = connection_for(session, principal_id, slot=slot)
+        rows = [row] if row is not None else []
+    else:
+        rows = list(
+            session.execute(
+                select(ModelConnection).where(ModelConnection.principal_id == principal_id)
+            )
+            .scalars()
+            .all()
+        )
+    if not rows:
         return
     try:
-        for reference in [row.credential_ref, *row.retired_refs]:
-            store.delete(reference)
+        for row in rows:
+            for reference in [row.credential_ref, *row.retired_refs]:
+                store.delete(reference)
     except CredentialError:
         raise storage_error() from None
-    session.delete(row)
+    for row in rows:
+        session.delete(row)

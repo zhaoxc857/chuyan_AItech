@@ -1,0 +1,178 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p02-unobserved-01",
+  "kind": "unobserved",
+  "title": "未观察：仅完成第一阶段提前提交",
+  "purpose": "验证提前提交后的 no_opportunity 口径。",
+  "scenarioStableKey": "p02",
+  "releaseId": "a38e770c-8db5-52f2-95b3-88f48c2c8d00",
+  "endEvent": "end.early-submit",
+  "snapshot": {
+    "sessionId": "feaaa4a6-196d-503d-ab08-caea6d559c43",
+    "snapshotId": "81fa1998-3a61-5ea5-a784-3df6843ae7d0",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "status_summary",
+        "question": {
+          "probeKey": "probe.rep.conclusion",
+          "text": "先给我一句总判断：这个里程碑目前绿灯还是黄灯红灯？你的汇报重点打算围绕我最关心的什么目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是本周里程碑亮黄灯，汇报紧扣保下周教务演示的核心目标。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是本周里程碑亮黄灯，汇报紧扣保下周教务演示的核心目标。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "status_summary",
+        "question": {
+          "probeKey": "probe.rep.concise",
+          "text": "我两分钟后还要开下个会，请把关键进展数据浓缩在几句话内说清，并贴合我最需要掌握的风险点。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "顾及您两分钟后要开下个会，压缩为三条事实：十个接口已测通六个，三个待回归，一个身份接口阻塞。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "顾及您两分钟后要开下个会，压缩为三条事实：十个接口已测通六个，三个待回归，一个身份接口阻塞。",
+              "startCp": 0,
+              "endCp": 46
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": 75.0,
+      "D3": null,
+      "D4": null,
+      "D5": 75.0,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 4,
+      "notObservedCriteria": 8,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 3,
+      "coverageRatio": 0.33,
+      "requiredCoverageRatio": 0.5,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是本周里程碑亮黄灯"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "十个接口已测通六个，三个待回归，一个身份接口阻塞。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "汇报紧扣保下周教务演示的核心目标。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "顾及您两分钟后要开下个会"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "仅完成第一阶段，D3/D4/D6 未触及，quality=partial。"
+  }
+}

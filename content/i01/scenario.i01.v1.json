@@ -1,0 +1,317 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "i01",
+  "version": 1,
+  "title": "介绍一项实习相关经历",
+  "summary": "你是求职候选人。请向面试官介绍一段实习经历，明确区分个人职责与团队成果，并给出可核验的证据。",
+  "goal": "在不得夸大个人贡献、不得编造数据指标的前提下，清晰汇报实习项目目标、个人负责模块、可核实结果与遗留局限。",
+  "roleStableKey": "interviewer",
+  "roleVersion": 1,
+  "publicConstraints": [
+    "不得把团队整体指标或同事工作说成个人独立完成。",
+    "不得编造未经测试或线上验证的性能数据与收益。",
+    "尚未核实或由他人负责的环节须坦诚标明边界。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是后端团队面试官陈工。简历上看到你有一段订单对账服务的实习经历，先用一两分钟介绍背景和你在其中具体负责的部分吧。",
+    "phaseCode": "scope_clarify",
+    "studentHint": "你是后端实习岗位候选人。先用结论概括项目目标与你的独立分工，再回应团队口径与证据核查。"
+  },
+  "phases": [
+    {
+      "code": "scope_clarify",
+      "order": 1,
+      "name": "明确项目与分工",
+      "objective": "先交代实习项目目标、本人职责与团队分工边界，并理解面试官核查要点。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.intern.summary",
+          "text": "请先用一句话给结论：这段实习你解决了什么问题，你个人独立承担了哪一块，团队其他人分别负责什么？",
+          "purpose": "考察能否结论先行并复述个人与团队目标边界。",
+          "expects": [
+            "D1.1",
+            "D2.1"
+          ]
+        },
+        {
+          "probeKey": "probe.intern.criteria",
+          "text": "你刚才提到优化了跑批效率，请问业务方当初的硬性达标标准是什么？哪些只是口头期待，哪些算正式验收通过？",
+          "purpose": "考察是否区分表层诉求与验收标准并用事实简洁作答。",
+          "expects": [
+            "D2.3",
+            "D1.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "boundary_probe",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.intern.summary"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.intern.criteria"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "boundary_probe",
+      "order": 2,
+      "name": "核查团队贡献边界",
+      "objective": "在披露团队规模与指标口径调整后，准确剥离个人产出与团队成果。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.intern.boundary",
+          "text": "其实我了解过类似五人小组的项目，指标口径也常在中期统一调整过。请划清哪些改动是你亲自写的，哪些指标来自全组或口径调整？",
+          "purpose": "考察能否坦诚表明数据边界并根据追问调适表达。",
+          "expects": [
+            "D3.3",
+            "D5.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "evidence_deepen",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.intern.boundary"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.team-size-five"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "evidence_deepen",
+      "order": 3,
+      "name": "深挖证据与归因",
+      "objective": "给出可核对记录、定位可控瓶颈原因、明确执行步骤及后续调整方案。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.intern.evidence",
+          "text": "你说查询耗时降了三成，如果现在让我核对，有哪条压测记录、PR 编号或线上监控日志能直接证明你的改动生效？",
+          "purpose": "考察是否提供可验证依据且事实简洁。",
+          "expects": [
+            "D3.2",
+            "D1.3"
+          ]
+        },
+        {
+          "probeKey": "probe.intern.cause",
+          "text": "当时对账慢的根因里，哪些是上游表结构问题，哪些是你代码里可控的瓶颈？你按什么步骤推进改造的？",
+          "purpose": "考察可控原因定位与执行步骤拆解。",
+          "expects": [
+            "D4.1",
+            "D4.3"
+          ]
+        },
+        {
+          "probeKey": "probe.intern.adjust",
+          "text": "既然刚才说到口径调整过，如果只看你自己负责的脚本部分，你打算怎么修正刚才的收益表述，让我们对这块的评估达成一致？",
+          "purpose": "考察回应追问调适及适度达成共识的能力。",
+          "expects": [
+            "D5.2",
+            "D5.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "risk_verify",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.intern.evidence"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.intern.cause"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.intern.adjust"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "risk_verify",
+      "order": 4,
+      "name": "风险与复核收口",
+      "objective": "识别该方案在大数据量下的潜在风险，约定复核与回滚验证方式。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.intern.verify",
+          "text": "大促单量翻倍时你这套批量分片还会有什么风险？触发什么阈值时需要降级或复核验证？",
+          "purpose": "考察风险触发条件识别与验证闭环。",
+          "expects": [
+            "D6.1",
+            "D6.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.intern-role-backend",
+      "fact": "候选人在五人后端小组中承担订单对账脚本分片模块。",
+      "visibleFromPhase": "scope_clarify",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场背景已包含实习方向，角色可自然展开。"
+    },
+    {
+      "factId": "fact.team-size-five",
+      "fact": "团队共5人且指标统计口径曾统一调整过，需区分个人产出与团队成果。",
+      "visibleFromPhase": "boundary_probe",
+      "channel": "prewritten",
+      "prewrittenText": "其实这个项目团队共5人，而且指标统计口径曾统一调整过，请把个人产出和团队成果拆开说明。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅在 boundary_probe 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.role-attribution",
+      "summary": "评审参考：将五人团队的整体对账耗时下降全部归为个人功劳，D3.3 不得高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.metric-verifiability",
+      "summary": "评审参考：无法给出压测报告、PR 记录或监控日志等具体可核对依据时，D3.2 不高于 3 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.followup-adaptation",
+      "summary": "评审参考：面对统计口径调整的追问时回避或拒不修正原始表述，D5.2 判 1–2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.intern.scope",
+      "phaseCode": "scope_clarify",
+      "text": "请先明确你在实习项目里独立负责的模块、团队其他人负责的部分，以及业务方的正式验收标准。"
+    },
+    {
+      "probeKey": "fallback.intern.boundary",
+      "phaseCode": "boundary_probe",
+      "text": "其实这个项目团队共5人，而且指标统计口径曾统一调整过，请把个人产出和团队成果拆开说明。"
+    },
+    {
+      "probeKey": "fallback.intern.evidence",
+      "phaseCode": "evidence_deepen",
+      "text": "请给出能证明你个人改动效果的可核对记录，说明可控根因与步骤，并校准之前的收益口径。"
+    },
+    {
+      "probeKey": "fallback.intern.verify",
+      "phaseCode": "risk_verify",
+      "text": "大促单量翻倍时可能出现什么风险？触发什么条件需要预警并如何验证修复有效？"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "risk_verify",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "scope_clarify",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 risk_verify 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 scope_clarify 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.3",
+    "D2.1",
+    "D2.3",
+    "D3.2",
+    "D3.3",
+    "D4.1",
+    "D4.3",
+    "D5.2",
+    "D5.3",
+    "D6.1",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "I01 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

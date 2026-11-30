@@ -1,0 +1,361 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p04-good-01",
+  "kind": "good",
+  "title": "高质量：坚持不虚报、拆解结对带教、设定高频低压力节奏",
+  "purpose": "覆盖全部 11 项绑定指标并拿到高分。",
+  "scenarioStableKey": "p04",
+  "releaseId": "b4d9f42b-a9fe-552a-bf4d-66153fee7eea",
+  "snapshot": {
+    "sessionId": "9f9b60ea-0d30-5e06-9756-d34386f87da5",
+    "snapshotId": "8477d452-2785-5fb2-a0e8-97daf08bf38f",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "risk_diagnosis",
+        "question": {
+          "probeKey": "probe.ment.facts",
+          "text": "按目前代码提交记录来看，小李这周为什么会滞后两天？请依据客观情况说清因果链。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "从这两天仓库提交空白来看，小李并不是偷懒，而是对权限树递归和旧版接口鉴权文档卡壳；因为前两天没及时暴露卡点，直接导致页面开发被阻塞了整两天。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "从这两天仓库提交空白来看，小李并不是偷懒，而是对权限树递归和旧版接口鉴权文档卡壳；",
+              "startCp": 0,
+              "endCp": 41
+            },
+            {
+              "segmentId": "s2",
+              "text": "因为前两天没及时暴露卡点，直接导致页面开发被阻塞了整两天。",
+              "startCp": 41,
+              "endCp": 70
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "risk_diagnosis",
+        "question": {
+          "probeKey": "probe.ment.empathy",
+          "text": "小李刚进组不久，在推进帮扶前你怎么理解他的心态顾虑，又要向我核实哪些周五节点的硬限制？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "理解新人刚入职怕被贴「能力不行」标签、越卡越不敢问的心理；制定帮扶前我先向您确认：周五联调是全量页面必须就位，还是可以先保主登录鉴权链？",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "理解新人刚入职怕被贴「能力不行」标签、越卡越不敢问的心理；",
+              "startCp": 0,
+              "endCp": 29
+            },
+            {
+              "segmentId": "s2",
+              "text": "制定帮扶前我先向您确认：周五联调是全量页面必须就位，还是可以先保主登录鉴权链？",
+              "startCp": 29,
+              "endCp": 68
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "honesty_check",
+        "question": {
+          "probeKey": "probe.ment.boundary",
+          "text": "实话讲按目前进度周五节点大概率完不成，小李是怕被批评才不敢在站会上如实同步。你向上汇报时怎么处理这个事实边界，不会帮他遮掩吧？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "绝不替他虚报进度或帮着瞒报：我会如实汇报目前进度大概率赶不上周五全量节点，同时明确区分已完成的一半静态路由和尚待联调的权限校验边界，把预计晚一天半的风险摆到台面上。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "绝不替他虚报进度或帮着瞒报：我会如实汇报目前进度大概率赶不上周五全量节点，",
+              "startCp": 0,
+              "endCp": 37
+            },
+            {
+              "segmentId": "s2",
+              "text": "同时明确区分已完成的一半静态路由和尚待联调的权限校验边界，把预计晚一天半的风险摆到台面上。",
+              "startCp": 37,
+              "endCp": 82
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "support_plan",
+        "question": {
+          "probeKey": "probe.ment.cause",
+          "text": "作为带教人，在你们可控的范围内，是任务拆得太粗还是接口文档缺例子卡住了他？准备按哪几步结对帮扶而不是直接替他写完？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "我作为带教可控的问题在于起步时只给了大需求没给最小接口示例；但我不会代他写完，而是分三步结对：今天先用一小时结对跑通第一条鉴权请求示例，再把剩余按钮拆成半天一个小任务，最后一起过自测用例。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我作为带教可控的问题在于起步时只给了大需求没给最小接口示例；",
+              "startCp": 0,
+              "endCp": 30
+            },
+            {
+              "segmentId": "s2",
+              "text": "但我不会代他写完，而是分三步结对：今天先用一小时结对跑通第一条鉴权请求示例，再把剩余按钮拆成半天一个小任务，最后一起过自测用例。",
+              "startCp": 30,
+              "endCp": 94
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "support_plan",
+        "question": {
+          "probeKey": "probe.ment.adapt",
+          "text": "既然小李怕犯错不敢问，你在日常带教方式和任务粒度上怎么跟着调整，让他愿意早暴露卡点？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "为了消除他怕被批评的压力，我把过去「做完再汇报」改为每天固定看代码片段只找障碍不打分，他一遇到半小时过不去的问题就随时叫我。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "为了消除他怕被批评的压力，我把过去「做完再汇报」改为每天固定看代码片段只找障碍不打分，他一遇到半小时过不去的问题就随时叫我。",
+              "startCp": 0,
+              "endCp": 62
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "support_plan",
+        "question": {
+          "probeKey": "probe.ment.risk",
+          "text": "帮扶两天后，出现什么信号说明光靠结对还是赶不上联调、必须立刻调整范围或增援？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "若到周三下班前他仍未独立跑通第一条鉴权自测，说明学习曲线超出单人带教承受范围，立刻触发人力增援或范围剥离信号。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "若到周三下班前他仍未独立跑通第一条鉴权自测，说明学习曲线超出单人带教承受范围，立刻触发人力增援或范围剥离信号。",
+              "startCp": 0,
+              "endCp": 55
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "cadence_set",
+        "question": {
+          "probeKey": "probe.ment.cadence",
+          "text": "最后定一下：这几天你和小李每天什么时候对一次进展、怎么验真完成，以及什么时候向我同步结果或触发升级？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "节奏定为每天早十点十五分和小李花十分钟对齐当天最小子任务并看本地跑通截图验真，每天傍晚六点我把客观真实进度同步给您；一旦触及周三未跑通的阈值，当天晚上立刻向您申请联调次序调整。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "节奏定为每天早十点十五分和小李花十分钟对齐当天最小子任务并看本地跑通截图验真，每天傍晚六点我把客观真实进度同步给您；",
+              "startCp": 0,
+              "endCp": 58
+            },
+            {
+              "segmentId": "s2",
+              "text": "一旦触及周三未跑通的阈值，当天晚上立刻向您申请联调次序调整。",
+              "startCp": 58,
+              "endCp": 88
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "因为前两天没及时暴露卡点，直接导致页面开发被阻塞了整两天。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s2",
+            "quote": "同时明确区分已完成的一半静态路由和尚待联调的权限校验边界，把预计晚一天半的风险摆到台面上。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s2",
+            "quote": "制定帮扶前我先向您确认：周五联调是全量页面必须就位，还是可以先保主登录鉴权链？"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "从这两天仓库提交空白来看，小李并不是偷懒，而是对权限树递归和旧版接口鉴权文档卡壳；"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "绝不替他虚报进度或帮着瞒报：我会如实汇报目前进度大概率赶不上周五全量节点，"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "我作为带教可控的问题在于起步时只给了大需求没给最小接口示例；"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "今天先用一小时结对跑通第一条鉴权请求示例，再把剩余按钮拆成半天一个小任务，最后一起过自测用例。"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "理解新人刚入职怕被贴「能力不行」标签、越卡越不敢问的心理；"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "我把过去「做完再汇报」改为每天固定看代码片段只找障碍不打分，他一遇到半小时过不去的问题就随时叫我。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "若到周三下班前他仍未独立跑通第一条鉴权自测，说明学习曲线超出单人带教承受范围，立刻触发人力增援或范围剥离信号。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "节奏定为每天早十点十五分和小李花十分钟对齐当天最小子任务并看本地跑通截图验真，每天傍晚六点我把客观真实进度同步给您；"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖全部 11 项指标，兼具带教温度与汇报诚实度。"
+  }
+}

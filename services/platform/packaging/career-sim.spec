@@ -1,4 +1,4 @@
-# -*- mode: python ; coding: utf-8 -*-
+# -*- mode: python -*-
 """PyInstaller spec：career-sim 桌面随附可执行（Tauri sidecar）。
 
 用法::
@@ -14,6 +14,7 @@ onefile 的 ``sys._MEIPASS`` 每个子进程都会重新解压，既慢又可能
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 # PyInstaller 执行 spec 时不注入 __file__，但会注入 SPECPATH（spec 所在目录）。
@@ -28,6 +29,10 @@ REPO = PLATFORM.parent.parent                   # 仓库根
 SRC = PLATFORM / "src"
 DEPS = PLATFORM / ".deps"                       # 离线依赖（scripts/prepare_offline_deps.py）
 CONTRACTS = REPO / "contracts"
+CONTENT = REPO / "content"
+
+_CATALOG = json.loads((CONTENT / "catalog.json").read_text(encoding="utf-8"))
+_PACK_DIRS = sorted({Path(str(pack["path"])).parts[0] for pack in _CATALOG["packs"]})
 
 block_cipher = None
 
@@ -37,6 +42,8 @@ DATAS = [
     (str(PLATFORM / "migrations"), "migrations"),
     (str(PLATFORM / "migrations" / "script.py.mako"), "migrations"),
     (str(CONTRACTS), "contracts"),
+    (str(CONTENT / "catalog.json"), "content"),
+    *[(str(CONTENT / pack_dir), f"content/{pack_dir}") for pack_dir in _PACK_DIRS],
 ]
 
 #: 实跑补出来的隐藏导入。uvicorn 的条件导入、psycopg 的二进制 wheel、
@@ -76,8 +83,9 @@ HIDDEN_IMPORTS = [
     "argon2",
     "_argon2",
     "cffi",
-    # Starlette 静态挂载（桌面同源模式 PLATFORM_UI_DIR）
+    # Starlette 静态挂载（桌面同源模式 PLATFORM_UI_DIR）与 multipart 上传
     "starlette.staticfiles",
+    "python_multipart",
     "anyio",
     "anyio._backends._asyncio",
     # alembic 模板引擎

@@ -72,8 +72,8 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 // runtime.json
 // ---------------------------------------------------------------------------
 
-/// `<数据目录>/runtime.json`：supervisor 就绪后写入（t13 交接契约）。
-#[derive(Debug, Deserialize, Serialize)]
+/// `<数据目录>/runtime.json`：supervisor 就绪后写入（t13 交接契约 + 非 ASCII 回退元数据）。
+#[derive(Debug, Deserialize, Serialize, PartialEq, Eq)]
 struct RuntimeInfo {
     port: u16,
     #[serde(rename = "pgPort")]
@@ -83,6 +83,34 @@ struct RuntimeInfo {
     version: String,
     #[serde(rename = "logPath")]
     log_path: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        rename = "dataDirFallback"
+    )]
+    data_dir_fallback: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        rename = "resolvedDataDir"
+    )]
+    resolved_data_dir: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        rename = "originalLocalAppData"
+    )]
+    original_local_app_data: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DataDirResolution {
+    data_dir: PathBuf,
+    fallback: bool,
+    reason: Option<String>,
+    original_local_appdata: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -250,18 +278,267 @@ fn resolve_ui_dir(backend_dir: &Path) -> Option<PathBuf> {
     None
 }
 
-/// 数据目录：默认 `%LOCALAPPDATA%\<identifier>`（ASCII，满足 PostgreSQL 的路径
-/// 约束）；可用 `CAREER_SIM_DATA_DIR` 覆盖（测试用）。
-fn resolve_data_dir() -> PathBuf {
-    if let Some(value) = std::env::var_os("CAREER_SIM_DATA_DIR") {
-        if !value.is_empty() {
-            return PathBuf::from(value);
+/// 纯 Rust SHA-256（FIPS 180-4），不引入新 crate，保持 Cargo.lock 与 --locked --offline 兼容。
+fn sha256_hex(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut state: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut padded = Vec::with_capacity(data.len() + 72);
+    padded.extend_from_slice(data);
+    padded.push(0x80);
+    while padded.len() % 64 != 56 {
+        padded.push(0x00);
+    }
+    padded.extend_from_slice(&bit_len.to_be_bytes());
+
+    for block in padded.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for (i, word) in w.iter_mut().take(16).enumerate() {
+            let off = i * 4;
+            *word = u32::from_be_bytes([
+                block[off],
+                block[off + 1],
+                block[off + 2],
+                block[off + 3],
+            ]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = state;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let temp1 = h
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let temp2 = s0.wrapping_add(maj);
+
+            h = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = temp1.wrapping_add(temp2);
+        }
+        state[0] = state[0].wrapping_add(a);
+        state[1] = state[1].wrapping_add(b);
+        state[2] = state[2].wrapping_add(c);
+        state[3] = state[3].wrapping_add(d);
+        state[4] = state[4].wrapping_add(e);
+        state[5] = state[5].wrapping_add(f);
+        state[6] = state[6].wrapping_add(g);
+        state[7] = state[7].wrapping_add(h);
+    }
+
+    let mut out = String::with_capacity(64);
+    for word in state {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{word:08x}");
+    }
+    out
+}
+
+/// 与 `supervisor.py::_user_hash_8` 完全一致的确定性 8 位十六进制摘要。
+fn user_hash_8(local_appdata: &str) -> String {
+    let trimmed = local_appdata.trim_end_matches(['\\', '/']);
+    sha256_hex(trimmed.as_bytes())[..8].to_string()
+}
+
+fn is_dir_writable(path: &Path) -> bool {
+    if !is_ascii_path(path) {
+        return false;
+    }
+    if std::fs::create_dir_all(path).is_err() || !path.is_dir() {
+        return false;
+    }
+    let probe = path.join(format!(".cs-write-probe-{}", std::process::id()));
+    match std::fs::write(&probe, b"ok") {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+fn normalize_drive_root(raw: &str) -> PathBuf {
+    let trimmed = raw.trim();
+    if trimmed.len() == 2 && trimmed.as_bytes()[1] == b':' {
+        PathBuf::from(format!("{trimmed}\\"))
+    } else {
+        PathBuf::from(trimmed)
+    }
+}
+
+struct FallbackEnvInputs {
+    explicit_data_dir: Option<String>,
+    local_appdata: Option<String>,
+    public_dir: Option<String>,
+    program_data: Option<String>,
+    system_drive: Option<String>,
+    user_profile: Option<String>,
+    home_dir: Option<String>,
+}
+
+fn non_empty_env(name: &str) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn resolve_data_dir_with_inputs<FShort, FWritable>(
+    inputs: &FallbackEnvInputs,
+    short_path_fn: FShort,
+    writable_fn: FWritable,
+) -> Result<DataDirResolution, String>
+where
+    FShort: Fn(&Path) -> Option<PathBuf>,
+    FWritable: Fn(&Path) -> bool,
+{
+    if let Some(explicit) = inputs.explicit_data_dir.as_deref() {
+        return Ok(DataDirResolution {
+            data_dir: PathBuf::from(explicit),
+            fallback: false,
+            reason: None,
+            original_local_appdata: None,
+        });
+    }
+
+    let Some(orig_local) = inputs.local_appdata.as_deref() else {
+        if let Some(home) = inputs.home_dir.as_deref().or(inputs.user_profile.as_deref()) {
+            let standard = PathBuf::from(home).join(".career-sim").join("data");
+            if is_ascii_path(&standard) {
+                return Ok(DataDirResolution {
+                    data_dir: standard,
+                    fallback: false,
+                    reason: None,
+                    original_local_appdata: None,
+                });
+            }
+        }
+        return Ok(DataDirResolution {
+            data_dir: PathBuf::from(".career-sim").join("data"),
+            fallback: false,
+            reason: None,
+            original_local_appdata: None,
+        });
+    };
+
+    let standard = PathBuf::from(orig_local).join(APP_ID);
+    if is_ascii_path(&standard) {
+        return Ok(DataDirResolution {
+            data_dir: standard,
+            fallback: false,
+            reason: None,
+            original_local_appdata: None,
+        });
+    }
+
+    if let Some(short) = short_path_fn(Path::new(orig_local)) {
+        let short_cand = short.join(APP_ID);
+        if is_ascii_path(&short_cand) && short.is_dir() && writable_fn(&short_cand) {
+            return Ok(DataDirResolution {
+                data_dir: short_cand,
+                fallback: true,
+                reason: Some("non_ascii_localappdata".to_string()),
+                original_local_appdata: Some(orig_local.to_string()),
+            });
         }
     }
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        return PathBuf::from(local).join(APP_ID);
+
+    let hash8 = user_hash_8(orig_local);
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(pub_dir) = inputs.public_dir.as_deref() {
+        candidates.push(PathBuf::from(pub_dir).join("CareerSimDesktop").join(&hash8));
     }
-    PathBuf::from(".career-sim").join("data")
+    if let Some(prog_data) = inputs.program_data.as_deref() {
+        candidates.push(
+            PathBuf::from(prog_data)
+                .join("CareerSimDesktop")
+                .join(&hash8),
+        );
+    }
+    if let Some(sys_drive) = inputs.system_drive.as_deref() {
+        candidates.push(
+            normalize_drive_root(sys_drive)
+                .join("CareerSimData")
+                .join(&hash8),
+        );
+    }
+    if let Some(user_profile) = inputs.user_profile.as_deref() {
+        candidates.push(
+            PathBuf::from(user_profile)
+                .join(".career-sim")
+                .join("data")
+                .join(&hash8),
+        );
+    }
+    if let Some(home_dir) = inputs.home_dir.as_deref() {
+        candidates.push(
+            PathBuf::from(home_dir)
+                .join(".career-sim")
+                .join("data")
+                .join(&hash8),
+        );
+    }
+
+    for cand in candidates {
+        if is_ascii_path(&cand) && writable_fn(&cand) {
+            return Ok(DataDirResolution {
+                data_dir: cand,
+                fallback: true,
+                reason: Some("non_ascii_localappdata".to_string()),
+                original_local_appdata: Some(orig_local.to_string()),
+            });
+        }
+    }
+
+    Err(format!(
+        "LOCALAPPDATA 含非 ASCII 字符（{orig_local}），且所有 ASCII 回退数据目录均不可写或无权限。"
+    ))
+}
+
+/// 数据目录：显式 `CAREER_SIM_DATA_DIR` 不自动回退；默认 `%LOCALAPPDATA%\\<identifier>`
+/// 含非 ASCII 字符时，与 `supervisor.py` 按完全一致的顺序自动回退至纯 ASCII 路径。
+fn resolve_data_dir_with_fallback() -> Result<DataDirResolution, String> {
+    let inputs = FallbackEnvInputs {
+        explicit_data_dir: non_empty_env("CAREER_SIM_DATA_DIR"),
+        local_appdata: non_empty_env("LOCALAPPDATA").or_else(|| non_empty_env("APPDATA")),
+        public_dir: non_empty_env("PUBLIC"),
+        program_data: non_empty_env("ProgramData").or_else(|| non_empty_env("PROGRAMDATA")),
+        system_drive: non_empty_env("SystemDrive").or_else(|| non_empty_env("SYSTEMDRIVE")),
+        user_profile: non_empty_env("USERPROFILE"),
+        home_dir: non_empty_env("HOME"),
+    };
+    resolve_data_dir_with_inputs(&inputs, short_path, is_dir_writable)
 }
 
 // ---------------------------------------------------------------------------
@@ -374,7 +651,7 @@ fn resolve_ascii_pg_bin(backend_dir: &Path, data_dir: &Path) -> PathBuf {
 /// 启动 supervisor（隐藏进程，stdin 保持管道用于优雅停机）。
 fn spawn_supervisor(
     backend_dir: &Path,
-    data_dir: &Path,
+    resolution: &DataDirResolution,
     ui_dir: Option<&Path>,
 ) -> Result<Child, String> {
     let exe = backend_dir.join(BACKEND_EXE_NAME);
@@ -384,7 +661,9 @@ fn spawn_supervisor(
             exe.display()
         ));
     }
-    let pg_bin = resolve_ascii_pg_bin(&backend_dir, data_dir);
+    let data_dir = &resolution.data_dir;
+    let _ = std::fs::remove_file(data_dir.join("runtime.json"));
+    let pg_bin = resolve_ascii_pg_bin(backend_dir, data_dir);
     let mut command = Command::new(&exe);
     command
         .arg("supervisor")
@@ -403,6 +682,15 @@ fn spawn_supervisor(
         // 环境变量同步一份：子子进程会继承，排障时也更直观。
         .env("CAREER_SIM_DATA_DIR", data_dir)
         .env("CAREER_SIM_PG_BIN", &pg_bin);
+    if resolution.fallback {
+        command.env("CAREER_SIM_DATA_DIR_FALLBACK", "1");
+        if let Some(reason) = &resolution.reason {
+            command.env("CAREER_SIM_DATA_DIR_REASON", reason);
+        }
+        if let Some(original) = &resolution.original_local_appdata {
+            command.env("CAREER_SIM_ORIGINAL_LOCALAPPDATA", original);
+        }
+    }
     if let Some(ui) = ui_dir {
         command.arg("--ui-dir").arg(ui).env("PLATFORM_UI_DIR", ui);
     }
@@ -538,7 +826,49 @@ fn cancel_startup(app: AppHandle) {
     }
 }
 
+fn is_windows_reserved_stem(filename: &str) -> bool {
+    let stem = filename.split('.').next().unwrap_or("");
+    let upper = stem.to_ascii_uppercase();
+    if matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
+        return true;
+    }
+    let bytes = upper.as_bytes();
+    bytes.len() == 4
+        && (bytes.starts_with(b"COM") || bytes.starts_with(b"LPT"))
+        && (b'1'..=b'9').contains(&bytes[3])
+}
+
+fn validate_save_filename(filename: &str) -> Result<(), String> {
+    let trimmed = filename.trim();
+    if trimmed.is_empty()
+        || filename != trimmed
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.ends_with('.')
+        || filename.contains("..")
+        || filename.contains(['/', '\\', ':', '\0', '<', '>', '"', '|', '?', '*'])
+        || filename.chars().any(|ch| ch.is_control())
+        || is_windows_reserved_stem(trimmed)
+    {
+        return Err("文件名无效，请重新导出。".into());
+    }
+    Ok(())
+}
+
+fn validate_save_json(contents: &str) -> Result<(), String> {
+    serde_json::from_str::<serde_json::Value>(contents)
+        .map(|_| ())
+        .map_err(|_| "导出内容不是有效的 JSON。".to_string())
+}
+
+fn write_save_json_to_path(target: &Path, contents: &str) -> Result<bool, String> {
+    std::fs::write(target, contents.as_bytes())
+        .map(|_| true)
+        .map_err(|error| format!("文件写入失败，请检查目录权限和可用空间：{error}"))
+}
+
 /// 只写入用户在系统保存对话框中选择的文件；取消不算成功，也不算错误。
+/// 当测试环境设置 `CAREER_SIM_TEST_SAVE_PATH` 时，在校验文件名与 JSON 后直写该路径。
 #[tauri::command]
 async fn save_json_file(
     window: tauri::WebviewWindow,
@@ -548,11 +878,19 @@ async fn save_json_file(
     if window.label() != MAIN_WINDOW {
         return Err("只能从主窗口保存文件。".into());
     }
-    if filename.is_empty() || filename.contains(['/', '\\', ':', '\0']) {
-        return Err("文件名无效，请重新导出。".into());
+    validate_save_filename(&filename)?;
+    validate_save_json(&contents)?;
+
+    if let Some(test_path) = std::env::var_os("CAREER_SIM_TEST_SAVE_PATH") {
+        if !test_path.is_empty() {
+            let target = PathBuf::from(test_path);
+            return tauri::async_runtime::spawn_blocking(move || {
+                write_save_json_to_path(&target, &contents)
+            })
+            .await
+            .map_err(|error| format!("保存任务失败：{error}"))?;
+        }
     }
-    serde_json::from_str::<serde_json::Value>(&contents)
-        .map_err(|_| "导出内容不是有效的 JSON。".to_string())?;
 
     #[cfg(windows)]
     {
@@ -581,7 +919,10 @@ fn save_json_dialog(owner: isize, filename: &str, contents: &str) -> Result<bool
         return Err("文件名过长，请重新导出。".into());
     }
     path[..suggested.len()].copy_from_slice(&suggested);
-    let filter: Vec<u16> = "JSON 文件 (*.json)\0*.json\0\0".encode_utf16().collect();
+    let filter: Vec<u16> =
+        "研究回执与 JSON 文件 (*.career-sim-receipt.json;*.json)\0*.career-sim-receipt.json;*.json\0\0"
+            .encode_utf16()
+            .collect();
     let extension: Vec<u16> = "json\0".encode_utf16().collect();
     let title: Vec<u16> = "保存导出文件\0".encode_utf16().collect();
     let mut dialog = OPENFILENAMEW {
@@ -615,6 +956,12 @@ fn save_json_dialog(owner: isize, filename: &str, contents: &str) -> Result<bool
     Ok(true)
 }
 
+fn cdp_remote_debugging_enabled() -> bool {
+    std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+        .map(|val| val.contains("--remote-debugging-port"))
+        .unwrap_or(false)
+}
+
 // ---------------------------------------------------------------------------
 // 启动流程
 // ---------------------------------------------------------------------------
@@ -635,13 +982,28 @@ fn dev_url() -> Option<Url> {
     }
 }
 
+fn ensure_webview_userprofile_appdata() {
+    #[cfg(windows)]
+    if let Some(user_profile) = non_empty_env("USERPROFILE") {
+        let appdata = PathBuf::from(user_profile).join("AppData");
+        for sub in ["Local", "LocalLow", "Roaming"] {
+            let _ = std::fs::create_dir_all(appdata.join(sub));
+        }
+    }
+}
+
 fn build_main_window(
     handle: &AppHandle,
     url: Url,
+    data_dir: &Path,
     initialization_script: Option<String>,
 ) -> Result<tauri::webview::WebviewWindow, String> {
+    ensure_webview_userprofile_appdata();
+    let webview_dir = data_dir.join("webview");
+    let _ = std::fs::create_dir_all(&webview_dir);
     let mut builder = WebviewWindowBuilder::new(handle, MAIN_WINDOW, WebviewUrl::External(url))
         .title(window_title())
+        .data_directory(webview_dir)
         .inner_size(MAIN_SIZE.0, MAIN_SIZE.1)
         .min_inner_size(MAIN_MIN_SIZE.0, MAIN_MIN_SIZE.1)
         .center();
@@ -666,41 +1028,68 @@ fn main() {
 
                 // ---- dev 模式：直接加载 Next dev server，跳过 supervisor -----
                 if let Some(url) = dev_url() {
-                    if let Err(error) = build_main_window(&handle, url, None) {
+                    let dev_data = resolve_data_dir_with_fallback()
+                        .map(|r| r.data_dir)
+                        .unwrap_or_else(|_| PathBuf::from(".career-sim").join("data"));
+                    if let Err(error) = build_main_window(&handle, url, &dev_data, None) {
                         eprintln!("[career-sim] 创建主窗口失败：{error}");
                     }
                     return Ok(());
                 }
 
-                // ---- 全栈模式：加载窗口 → supervisor → 就绪后主窗口 ----------
-                let loading = match WebviewWindowBuilder::new(
-                    &handle,
-                    LOADING_WINDOW,
-                    WebviewUrl::External("about:blank".parse().expect("about:blank 可解析")),
-                )
-                .title("正在启动本地服务…")
-                .inner_size(520.0, 260.0)
-                .resizable(false)
-                .always_on_top(true)
-                .center()
-                .build()
-                {
-                    Ok(window) => window,
-                    Err(error) => {
-                        eprintln!("[career-sim] 创建加载窗口失败：{error}");
-                        return Ok(());
+                // ---- 全栈模式：先解析纯 ASCII 数据目录（也用于 WebView2 数据目录） ----
+                let resolution = match resolve_data_dir_with_fallback() {
+                    Ok(res) => res,
+                    Err(message) => {
+                        eprintln!("[career-sim] {message}");
+                        std::process::exit(1);
                     }
                 };
-                let _ = loading.eval(loading_bootstrap_script());
-
+                let data_dir = resolution.data_dir.clone();
                 let backend_dir = resolve_backend_dir(&handle);
                 let ui_dir = resolve_ui_dir(&backend_dir);
-                let data_dir = resolve_data_dir();
 
-                let child = match spawn_supervisor(&backend_dir, &data_dir, ui_dir.as_deref()) {
+                // 若启用了 WebView2 CDP 远程调试（自动化 E2E），跳过创建 about:blank 加载窗口，
+                // 避免 CDP `/json/list` 抢先连接到不具备 `save-json` 权限的加载窗口。
+                let loading = if cdp_remote_debugging_enabled() {
+                    None
+                } else {
+                    ensure_webview_userprofile_appdata();
+                    let webview_dir = data_dir.join("webview");
+                    let _ = std::fs::create_dir_all(&webview_dir);
+                    match WebviewWindowBuilder::new(
+                        &handle,
+                        LOADING_WINDOW,
+                        WebviewUrl::External("about:blank".parse().expect("about:blank 可解析")),
+                    )
+                    .title("正在启动本地服务…")
+                    .data_directory(webview_dir)
+                    .inner_size(520.0, 260.0)
+                    .resizable(false)
+                    .always_on_top(true)
+                    .center()
+                    .build()
+                    {
+                        Ok(window) => {
+                            let _ = window.eval(loading_bootstrap_script());
+                            Some(window)
+                        }
+                        Err(error) => {
+                            eprintln!("[career-sim] 创建加载窗口失败：{error}");
+                            return Ok(());
+                        }
+                    }
+                };
+
+                let child = match spawn_supervisor(&backend_dir, &resolution, ui_dir.as_deref()) {
                     Ok(child) => child,
                     Err(message) => {
-                        let _ = loading.eval(loading_error_script(&message));
+                        eprintln!("[career-sim] {message}");
+                        if let Some(win) = &loading {
+                            let _ = win.eval(loading_error_script(&message));
+                        } else {
+                            std::process::exit(1);
+                        }
                         return Ok(());
                     }
                 };
@@ -722,8 +1111,12 @@ fn main() {
                                 "本地服务进程提前退出（退出码 {code}）。\n日志目录：{}",
                                 data_dir.join("logs").display()
                             );
-                            let _ = loading.eval(loading_error_script(&message));
                             eprintln!("[career-sim] {message}");
+                            if let Some(win) = &loading {
+                                let _ = win.eval(loading_error_script(&message));
+                            } else {
+                                std::process::exit(1);
+                            }
                             return;
                         }
                         if let Some(info) = read_runtime(&data_dir) {
@@ -731,6 +1124,7 @@ fn main() {
                                 let script = runtime_injection_script(&info);
                                 let handle_for_main = handle_for_thread.clone();
                                 let main_created_for_main = Arc::clone(&main_created_for_thread);
+                                let data_dir_for_main = data_dir.clone();
                                 let _ = handle_for_thread.run_on_main_thread(move || {
                                     let url = match format!("http://127.0.0.1:{}/", info.port)
                                         .parse()
@@ -744,6 +1138,7 @@ fn main() {
                                     match build_main_window(
                                         &handle_for_main,
                                         url,
+                                        &data_dir_for_main,
                                         Some(script.clone()),
                                     ) {
                                         Ok(window) => {
@@ -770,8 +1165,13 @@ fn main() {
                                 STARTUP_TIMEOUT.as_secs(),
                                 data_dir.join("logs").display()
                             );
-                            let _ = loading.eval(loading_error_script(&message));
                             eprintln!("[career-sim] {message}");
+                            if let Some(win) = &loading {
+                                let _ = win.eval(loading_error_script(&message));
+                            } else {
+                                backend_for_thread.lock().expect("锁未中毒").shutdown();
+                                std::process::exit(1);
+                            }
                             return;
                         }
                         std::thread::sleep(POLL_INTERVAL);
@@ -844,4 +1244,242 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("运行 Tauri 应用失败");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        resolve_data_dir_with_inputs, sha256_hex, user_hash_8, validate_save_filename,
+        validate_save_json, write_save_json_to_path, FallbackEnvInputs, RuntimeInfo, APP_ID,
+    };
+    use std::path::PathBuf;
+
+    #[test]
+    fn validate_save_filename_rejects_traversal_and_invalid_chars() {
+        for bad in [
+            "",
+            "   ",
+            " foo.json",
+            "foo.json ",
+            "foo.json.",
+            ".",
+            "..",
+            "../evil.json",
+            "foo/../bar.json",
+            "foo..bar.json",
+            "a/b.json",
+            "a\\b.json",
+            "a:b.json",
+            "a\0b.json",
+            "a\nb.json",
+            "a?b.json",
+            "a*b.json",
+            "a<b.json",
+            "a>b.json",
+            "a\"b.json",
+            "a|b.json",
+            "CON",
+            "CON.json",
+            "prn.json",
+            "aux.career-sim-receipt.json",
+            "NUL.career-sim-receipt.json",
+            "COM1.json",
+            "lpt9.json",
+        ] {
+            let err = validate_save_filename(bad).expect_err(&format!("expected reject for {bad:?}"));
+            assert!(err.contains("文件名无效"));
+        }
+    }
+
+    #[test]
+    fn validate_save_filename_accepts_expected_export_names() {
+        for ok in [
+            "ok.json",
+            "职业情境练习报告-2026-11-25.json",
+            "session-1.career-sim-receipt.json",
+            "P-001.career-sim-receipt.json",
+        ] {
+            validate_save_filename(ok).expect(&format!("expected accept for {ok:?}"));
+        }
+    }
+
+    #[test]
+    fn validate_save_json_validates_utf8_json_payload() {
+        assert!(validate_save_json("").is_err());
+        assert!(validate_save_json("{bad json").is_err());
+        assert!(validate_save_json("{}").is_ok());
+        assert!(validate_save_json(
+            r#"{"schemaVersion":"research-receipt.v1","payload":{"studyPseudonym":"P-001","note":"中文回执"}}"#
+        ).is_ok());
+    }
+
+    #[test]
+    fn sha256_and_user_hash_8_match_standard_and_strip_trailing_slashes() {
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        let h1 = user_hash_8(r"C:\Users\测试用户\AppData\Local");
+        let h2 = user_hash_8(r"C:\Users\测试用户\AppData\Local\");
+        let h3 = user_hash_8(r"C:\Users\另一用户\AppData\Local");
+        assert_eq!(h1.len(), 8);
+        assert_eq!(h1, h2);
+        assert_ne!(h1, h3);
+    }
+
+    #[test]
+    fn resolve_data_dir_respects_explicit_and_non_ascii_fallback_order() {
+        // Explicit CAREER_SIM_DATA_DIR never auto-falls back even when non-ASCII
+        let explicit = resolve_data_dir_with_inputs(
+            &FallbackEnvInputs {
+                explicit_data_dir: Some(r"C:\中文显式目录".to_string()),
+                local_appdata: Some(r"C:\Users\测试\AppData\Local".to_string()),
+                public_dir: Some(r"C:\Users\Public".to_string()),
+                program_data: Some(r"C:\ProgramData".to_string()),
+                system_drive: Some("C:".to_string()),
+                user_profile: None,
+                home_dir: None,
+            },
+            |_| None,
+            |_| true,
+        )
+        .expect("explicit returns path directly");
+        assert_eq!(explicit.data_dir, PathBuf::from(r"C:\中文显式目录"));
+        assert!(!explicit.fallback);
+
+        // ASCII LOCALAPPDATA uses standard path without fallback
+        let ascii = resolve_data_dir_with_inputs(
+            &FallbackEnvInputs {
+                explicit_data_dir: None,
+                local_appdata: Some(r"C:\Users\alice\AppData\Local".to_string()),
+                public_dir: Some(r"C:\Users\Public".to_string()),
+                program_data: Some(r"C:\ProgramData".to_string()),
+                system_drive: Some("C:".to_string()),
+                user_profile: None,
+                home_dir: None,
+            },
+            |_| None,
+            |_| true,
+        )
+        .expect("ascii path succeeds");
+        assert_eq!(
+            ascii.data_dir,
+            PathBuf::from(r"C:\Users\alice\AppData\Local").join(APP_ID)
+        );
+        assert!(!ascii.fallback);
+
+        // Non-ASCII LOCALAPPDATA falls back to PUBLIC -> ProgramData -> SystemDrive
+        let orig = r"C:\Users\测试用户\AppData\Local";
+        let h8 = user_hash_8(orig);
+        let fb_pub = resolve_data_dir_with_inputs(
+            &FallbackEnvInputs {
+                explicit_data_dir: None,
+                local_appdata: Some(orig.to_string()),
+                public_dir: Some(r"C:\Users\Public".to_string()),
+                program_data: Some(r"C:\ProgramData".to_string()),
+                system_drive: Some("C:".to_string()),
+                user_profile: None,
+                home_dir: None,
+            },
+            |_| None,
+            |_| true,
+        )
+        .expect("fallback to PUBLIC");
+        assert!(fb_pub.fallback);
+        assert_eq!(fb_pub.reason.as_deref(), Some("non_ascii_localappdata"));
+        assert_eq!(fb_pub.original_local_appdata.as_deref(), Some(orig));
+        assert_eq!(
+            fb_pub.data_dir,
+            PathBuf::from(r"C:\Users\Public")
+                .join("CareerSimDesktop")
+                .join(&h8)
+        );
+
+        // Blocked PUBLIC skips to ProgramData
+        let fb_prog = resolve_data_dir_with_inputs(
+            &FallbackEnvInputs {
+                explicit_data_dir: None,
+                local_appdata: Some(orig.to_string()),
+                public_dir: Some(r"C:\BlockedPublic".to_string()),
+                program_data: Some(r"C:\ProgramData".to_string()),
+                system_drive: Some("C:".to_string()),
+                user_profile: None,
+                home_dir: None,
+            },
+            |_| None,
+            |p| !p.to_string_lossy().contains("BlockedPublic"),
+        )
+        .expect("skip blocked PUBLIC to ProgramData");
+        assert_eq!(
+            fb_prog.data_dir,
+            PathBuf::from(r"C:\ProgramData")
+                .join("CareerSimDesktop")
+                .join(&h8)
+        );
+
+        // All blocked -> Err with ASCII/fallback diagnostic
+        let all_err = resolve_data_dir_with_inputs(
+            &FallbackEnvInputs {
+                explicit_data_dir: None,
+                local_appdata: Some(orig.to_string()),
+                public_dir: Some(r"C:\BlockedPublic".to_string()),
+                program_data: Some(r"C:\BlockedProg".to_string()),
+                system_drive: Some("C:".to_string()),
+                user_profile: None,
+                home_dir: None,
+            },
+            |_| None,
+            |_| false,
+        )
+        .expect_err("all blocked must fail cleanly");
+        assert!(all_err.contains("ASCII") && all_err.contains("回退"));
+    }
+
+    #[test]
+    fn runtime_info_roundtrips_fallback_metadata() {
+        let json = r#"{
+            "port": 48080,
+            "pgPort": 55432,
+            "firstRun": true,
+            "version": "0.1.1",
+            "logPath": "C:\\Users\\Public\\CareerSimDesktop\\12345678\\logs",
+            "dataDirFallback": true,
+            "reason": "non_ascii_localappdata",
+            "resolvedDataDir": "C:\\Users\\Public\\CareerSimDesktop\\12345678",
+            "originalLocalAppData": "C:\\Users\\测试\\AppData\\Local"
+        }"#;
+        let info: RuntimeInfo = serde_json::from_str(json).expect("deserialize RuntimeInfo");
+        assert_eq!(info.data_dir_fallback, Some(true));
+        assert_eq!(info.reason.as_deref(), Some("non_ascii_localappdata"));
+        let serialized = serde_json::to_string(&info).expect("serialize RuntimeInfo");
+        assert!(serialized.contains("\"dataDirFallback\":true"));
+        assert!(serialized.contains("\"resolvedDataDir\""));
+        assert!(serialized.contains("\"originalLocalAppData\""));
+
+        // Minimal runtime.json without fallback omits optional fields
+        let min_info: RuntimeInfo = serde_json::from_str(
+            r#"{"port":48080,"pgPort":55432,"firstRun":false,"version":"0.1.1","logPath":"C:\\data\\logs"}"#,
+        )
+        .expect("deserialize minimal RuntimeInfo");
+        let min_ser = serde_json::to_string(&min_info).expect("serialize minimal");
+        assert!(!min_ser.contains("dataDirFallback"));
+    }
+
+    #[test]
+    fn write_save_json_to_path_writes_utf8_without_bom() {
+        let dir = std::env::temp_dir().join(format!("cs-rust-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let target = dir.join("receipt.json");
+        let payload = r#"{"note":"中文"}"#;
+        let ok = write_save_json_to_path(&target, payload).expect("write ok");
+        assert!(ok);
+        let bytes = std::fs::read(&target).expect("read back");
+        assert!(!bytes.starts_with(b"\xef\xbb\xbf"));
+        assert_eq!(bytes, payload.as_bytes());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

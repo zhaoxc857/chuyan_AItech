@@ -1,0 +1,362 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p03-duplicate-quote-01",
+  "kind": "duplicate_quote",
+  "title": "重复短句：短引在句段内出现两次",
+  "purpose": "验证 quote_not_unique 拒收机制。",
+  "scenarioStableKey": "p03",
+  "releaseId": "d8a4feff-b961-56d7-9d88-2e3ee81a83e3",
+  "snapshot": {
+    "sessionId": "567b691c-2708-57af-aa62-55b8b49a4032",
+    "snapshotId": "4a688b65-f34e-58d3-be84-05aae5d4d00a",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "gap_audit",
+        "question": {
+          "probeKey": "probe.hand.gaps",
+          "text": "交接确实比较匆忙，接手第一天你最先要向我确认哪些环境、文档和权限限制？先给你的接手原则结论。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "接手先核清文档权限和接口负责人限制。不能盲目开工，因为盲目开工一定会踩坑返工。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "接手先核清文档权限和接口负责人限制。",
+              "startCp": 0,
+              "endCp": 18
+            },
+            {
+              "segmentId": "s2",
+              "text": "不能盲目开工，因为盲目开工一定会踩坑返工。",
+              "startCp": 18,
+              "endCp": 39
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "boundary_check",
+        "question": {
+          "probeKey": "probe.hand.unknowns",
+          "text": "其实原负责人只留下半份配置清单，测试账号和接口权责归属都不清楚。哪些算已知可核对资产，哪些必须标为未知缺口？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "把缺失凭证和未知权责明确登记为待确认边界。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "把缺失凭证和未知权责明确登记为待确认边界。",
+              "startCp": 0,
+              "endCp": 21
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "stabilize_plan",
+        "question": {
+          "probeKey": "probe.hand.cause",
+          "text": "资料已经残缺了人也走了，你可控先抓哪几步把局面稳住，同时哪些分工必须找相关方划清？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "我改原编码计划为先盘仓库并补缺口，后天十六点前我本人交付《缺口清零表》和沙箱实测回执。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我改原编码计划为先盘仓库并补缺口，后天十六点前我本人交付《缺口清零表》和沙箱实测回执。",
+              "startCp": 0,
+              "endCp": 43
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-p03-duplicate-quote-01",
+    "kind": "primary",
+    "snapshotId": "4a688b65-f34e-58d3-be84-05aae5d4d00a",
+    "scenarioStableKey": "p03",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.2",
+      "D2.2",
+      "D2.3",
+      "D3.2",
+      "D3.3",
+      "D4.1",
+      "D4.3",
+      "D5.2",
+      "D6.2",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "盲目开工"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s2）作为 D1.2 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "接手先核清文档权限和接口负责人限制。"
+          }
+        ],
+        "finding": "已在作答中观察到 D2.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "把缺失凭证和未知权责明确登记为待确认边界。"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "先盘仓库并补缺口"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我改原编码计划为先盘仓库并补缺口"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "后天十六点前我本人交付《缺口清零表》和沙箱实测回执。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6250,
+      "outputTokens": 1280,
+      "latencyMs": 14000
+    },
+    "requestKey": "p03-snapshot-duplicate-quote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": 75.0,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "接手先核清文档权限和接口负责人限制。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "把缺失凭证和未知权责明确登记为待确认边界。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "先盘仓库并补缺口"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我改原编码计划为先盘仓库并补缺口"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "后天十六点前我本人交付《缺口清零表》和沙箱实测回执。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D1.2",
+        "reason": "quote_not_unique",
+        "detail": "短引「盲目开工」在 (answer-01, s2) 中出现 2 次，无法唯一定位，服务端拒收。"
+      }
+    ],
+    "notes": "D1.2 因重复短引被拒收，D1 not_observed、quality=partial。"
+  }
+}

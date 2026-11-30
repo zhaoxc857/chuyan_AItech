@@ -1,0 +1,178 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i01-unobserved-01",
+  "kind": "unobserved",
+  "title": "未观察：仅完成第一阶段即提前提交",
+  "purpose": "验证提前提交后未触及阶段指标判为 no_opportunity。",
+  "scenarioStableKey": "i01",
+  "releaseId": "8e41610a-98a9-52ef-bcec-3c255ff82b67",
+  "endEvent": "end.early-submit",
+  "snapshot": {
+    "sessionId": "6ee23c8b-9756-5433-8164-e712a5556b4d",
+    "snapshotId": "2de35d1a-432d-523d-a17e-a95d674bb4f6",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "scope_clarify",
+        "question": {
+          "probeKey": "probe.intern.summary",
+          "text": "请先用一句话给结论：这段实习你解决了什么问题，你个人独立承担了哪一块，团队其他人分别负责什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我独立负责对账脚本的分片任务模块，其余接口开发与报表展示由另外四位同事完成。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我独立负责对账脚本的分片任务模块，其余接口开发与报表展示由另外四位同事完成。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "scope_clarify",
+        "question": {
+          "probeKey": "probe.intern.criteria",
+          "text": "你刚才提到优化了跑批效率，请问业务方当初的硬性达标标准是什么？哪些只是口头期待，哪些算正式验收通过？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "正式验收标准是凌晨四点前零差错对完二十万笔订单，而不只是跑得快一点。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "正式验收标准是凌晨四点前零差错对完二十万笔订单，而不只是跑得快一点。",
+              "startCp": 0,
+              "endCp": 34
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": 75.0,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 4,
+      "notObservedCriteria": 8,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 2,
+      "coverageRatio": 0.33,
+      "requiredCoverageRatio": 0.33,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我独立负责对账脚本的分片任务模块"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "凌晨四点前零差错对完二十万笔订单"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "其余接口开发与报表展示由另外四位同事完成。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "正式验收标准是凌晨四点前零差错对完二十万笔订单，而不只是跑得快一点。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "仅完成第一阶段两轮（end.early-submit），D3–D6 必需指标未触及，quality=partial。"
+  }
+}

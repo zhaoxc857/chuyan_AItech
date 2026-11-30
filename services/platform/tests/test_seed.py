@@ -141,3 +141,33 @@ def test_seed_rejects_digest_mismatch(pg_session, pack, contracts):
     report = validate_release_pack(ReleasePack(raw=broken), contracts, use_jsonschema=False)
     assert not report.ok
     assert any("digest" in item for item in report.errors), report.errors
+
+
+def test_seed_all_catalog_is_idempotent_in_postgres(pg_session, pg_clean, contracts):
+    from career_sim.content.loader import load_and_validate_pack, load_catalog_pack_paths
+    from career_sim.content_path import default_content_dir
+
+    content_dir = default_content_dir()
+    assert content_dir is not None
+    paths = load_catalog_pack_paths(content_dir / "catalog.json")
+    assert len(paths) == 18
+
+    for pack_path in paths:
+        pack, report = load_and_validate_pack(pack_path, contracts)
+        assert report.ok, (pack_path, report.errors)
+        res = seed_release_pack(pg_session, pack, contracts)
+        assert res.created
+    pg_session.commit()
+
+    for pack_path in paths:
+        pack, _ = load_and_validate_pack(pack_path, contracts)
+        res = seed_release_pack(pg_session, pack, contracts)
+        assert res.existing and not res.created
+    pg_session.commit()
+
+    assert pg_session.scalar(select(func.count()).select_from(Release)) == 18
+    assert pg_session.scalar(select(func.count()).select_from(Scenario)) == 18
+    assert pg_session.scalar(select(func.count()).select_from(RoleVersion)) == 18
+    assert pg_session.scalar(select(func.count()).select_from(ScenarioVersion)) == 18
+    assert pg_session.scalar(select(func.count()).select_from(RubricVersion)) == 18
+    assert pg_session.scalar(select(func.count()).select_from(PromptVersion)) == 18

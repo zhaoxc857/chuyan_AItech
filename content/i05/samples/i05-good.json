@@ -1,0 +1,355 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i05-good-01",
+  "kind": "good",
+  "title": "高质量：精准抓大放小、显式假设、可逆步进与止损闭环",
+  "purpose": "覆盖全部 11 项绑定指标并拿到高分。",
+  "scenarioStableKey": "i05",
+  "releaseId": "43a31928-4156-5902-9296-ae8e1e8c8a7c",
+  "snapshot": {
+    "sessionId": "ee1460ff-53f6-5bf1-b879-0d8aa9c733f4",
+    "snapshotId": "e53841ac-b337-5431-b088-b314eb083a2f",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "missing_info",
+        "question": {
+          "probeKey": "probe.prio.questions",
+          "text": "需求文档只有半页纸，请先给结论：你最优先补问哪两条信息？为什么是这两条而不是其它细节？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是先问两条：第一，活动硬截止日期和不可撤回的外部承诺时间；第二，此次促销最核心的单一转化目标与保底流量级。这两条决定排期能不能动以及技术底座扛不扛得住。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是先问两条：第一，活动硬截止日期和不可撤回的外部承诺时间；第二，此次促销最核心的单一转化目标与保底流量级。",
+              "startCp": 0,
+              "endCp": 55
+            },
+            {
+              "segmentId": "s2",
+              "text": "这两条决定排期能不能动以及技术底座扛不扛得住。",
+              "startCp": 55,
+              "endCp": 78
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "missing_info",
+        "question": {
+          "probeKey": "probe.prio.criteria",
+          "text": "运营口头上什么都想周五前上，你怎么区分什么是不可退让的硬性验收门槛，什么是可以往后排的附加体验？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "我会把「页面样式微调」等表面期待拆到二期，只把「领券下单闭环与资金准确」作为不可退让的验收红线，因为前者的缺失只影响美观，后者出错直接导致客诉与资损。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会把「页面样式微调」等表面期待拆到二期，只把「领券下单闭环与资金准确」作为不可退让的验收红线，",
+              "startCp": 0,
+              "endCp": 48
+            },
+            {
+              "segmentId": "s2",
+              "text": "因为前者的缺失只影响美观，后者出错直接导致客诉与资损。",
+              "startCp": 48,
+              "endCp": 75
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "assumption_set",
+        "question": {
+          "probeKey": "probe.prio.assumptions",
+          "text": "现在规定只能先问最关键的两条信息，剩下条件都还不知道。你打算怎么把假设摆在明面上，靠什么去验证这些假设？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "对其余未知条件我会白纸黑字写下显式假设：假设沿用现有券模板、假设峰值不超过平时两倍，同时翻看近三次促销埋点数据来核对假设是否站得住脚，绝不把猜测当已知。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "对其余未知条件我会白纸黑字写下显式假设：假设沿用现有券模板、假设峰值不超过平时两倍，",
+              "startCp": 0,
+              "endCp": 42
+            },
+            {
+              "segmentId": "s2",
+              "text": "同时翻看近三次促销埋点数据来核对假设是否站得住脚，绝不把猜测当已知。",
+              "startCp": 42,
+              "endCp": 76
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "reversible_plan",
+        "question": {
+          "probeKey": "probe.prio.options",
+          "text": "基于这些假设，请比较直接全量研发与先做可逆最小版本两种做法的收益和沉没成本，推进步骤是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "对比两种做法：全量重开发周期长、一旦假设错沉没成本极高；可逆最小方案先上开关控制的静态页加现有券接口，成本只需半天且随时可关。步骤是先搭开关配置，再联调核心领券，最后小流量灰度。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "对比两种做法：全量重开发周期长、一旦假设错沉没成本极高；可逆最小方案先上开关控制的静态页加现有券接口，成本只需半天且随时可关。",
+              "startCp": 0,
+              "endCp": 63
+            },
+            {
+              "segmentId": "s2",
+              "text": "步骤是先搭开关配置，再联调核心领券，最后小流量灰度。",
+              "startCp": 63,
+              "endCp": 89
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "reversible_plan",
+        "question": {
+          "probeKey": "probe.prio.adapt",
+          "text": "如果补问回来的答案和你的初始假设刚好相反，比如活动预算减半了，你的方案怎么顺势调头？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "如果回传答案说预算减半，我立刻把独立活动页改成借用首页现有Banner位，只保留高转化单品链路，保住核心投入产出。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "如果回传答案说预算减半，我立刻把独立活动页改成借用首页现有Banner位，只保留高转化单品链路，保住核心投入产出。",
+              "startCp": 0,
+              "endCp": 57
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "reversible_plan",
+        "question": {
+          "probeKey": "probe.prio.risk",
+          "text": "这个可逆方案在实施前两天，出现什么信号时说明方向已经走偏、不能再往下投人力了？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "一旦开关灰度两小时后领券成功率低于百分之九十五，或核心开发评估超出两天红线，立刻触发停损信号。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "一旦开关灰度两小时后领券成功率低于百分之九十五，或核心开发评估超出两天红线，立刻触发停损信号。",
+              "startCp": 0,
+              "endCp": 47
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "check_exit",
+        "question": {
+          "probeKey": "probe.prio.exit",
+          "text": "最后确认一下：推进到哪天怎么核验，一旦触发退出条件由谁拍板回退，以及怎么同步相关方？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "约定第二天下午五点对账核验，若触发停损阈值则由我和运营负责人同步确认一键关闭功能开关并切回备用静态提示页。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "约定第二天下午五点对账核验，若触发停损阈值则由我和运营负责人同步确认一键关闭功能开关并切回备用静态提示页。",
+              "startCp": 0,
+              "endCp": 53
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是先问两条：第一，活动硬截止日期和不可撤回的外部承诺时间；第二，此次促销最核心的单一转化目标与保底流量级。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s2",
+            "quote": "因为前者的缺失只影响美观，后者出错直接导致客诉与资损。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "这两条决定排期能不能动以及技术底座扛不扛得住。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "只把「领券下单闭环与资金准确」作为不可退让的验收红线，"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s2",
+            "quote": "同时翻看近三次促销埋点数据来核对假设是否站得住脚"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "对其余未知条件我会白纸黑字写下显式假设：假设沿用现有券模板、假设峰值不超过平时两倍，"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "对比两种做法：全量重开发周期长、一旦假设错沉没成本极高；可逆最小方案先上开关控制的静态页加现有券接口，成本只需半天且随时可关。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "步骤是先搭开关配置，再联调核心领券，最后小流量灰度。"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "如果回传答案说预算减半，我立刻把独立活动页改成借用首页现有Banner位，只保留高转化单品链路"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "一旦开关灰度两小时后领券成功率低于百分之九十五，或核心开发评估超出两天红线，立刻触发停损信号。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "约定第二天下午五点对账核验，若触发停损阈值则由我和运营负责人同步确认一键关闭功能开关并切回备用静态提示页。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖 11 项指标，问题聚焦、显式假设、可逆性强。"
+  }
+}

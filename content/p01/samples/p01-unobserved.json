@@ -1,0 +1,178 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p01-unobserved-01",
+  "kind": "unobserved",
+  "title": "未观察：仅完成第一阶段提前提交",
+  "purpose": "验证提前提交后的 no_opportunity 口径。",
+  "scenarioStableKey": "p01",
+  "releaseId": "c4c8842a-6d9e-5008-be08-a098cf1adf88",
+  "endEvent": "end.early-submit",
+  "snapshot": {
+    "sessionId": "52ec0db4-df2e-585f-80d2-c2e0f411aad1",
+    "snapshotId": "caf1a1d4-96c7-5498-9278-e5d6f3d2753f",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "priority_call",
+        "question": {
+          "probeKey": "probe.res.conclusion",
+          "text": "两条线业务方都在催我，你先给个明确态度：哪条该排在前面，你看重两条线背后的什么影响？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是先保大客户支付改造、数仓顺延；理解您两头承压，支付对客户履约影响最直接。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是先保大客户支付改造、数仓顺延；理解您两头承压，支付对客户履约影响最直接。",
+              "startCp": 0,
+              "endCp": 39
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "priority_call",
+        "question": {
+          "probeKey": "probe.res.constraint",
+          "text": "真正拍板先后顺序前，你还需要向我核实哪些硬截止、违约代价或人员可用工时限制？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "必须先核实支付违约金红线和数仓晚三天是否卡住月结，因为停机代价直接决定排序先后。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "必须先核实支付违约金红线和数仓晚三天是否卡住月结，因为停机代价直接决定排序先后。",
+              "startCp": 0,
+              "endCp": 40
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": 75.0,
+      "D3": null,
+      "D4": null,
+      "D5": 75.0,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 4,
+      "notObservedCriteria": 8,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 3,
+      "coverageRatio": 0.33,
+      "requiredCoverageRatio": 0.5,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是先保大客户支付改造、数仓顺延；"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "因为停机代价直接决定排序先后。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "必须先核实支付违约金红线和数仓晚三天是否卡住月结"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "理解您两头承压，支付对客户履约影响最直接。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "仅完成第一阶段，D3/D4/D6 未触及，quality=partial。"
+  }
+}

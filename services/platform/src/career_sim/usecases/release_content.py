@@ -225,6 +225,7 @@ def build_actor_request(
     turn: Turn,
     answers: list[ConfirmedAnswer],
     request_key: str,
+    actor_config: dict[str, Any] | None = None,
 ) -> ActorRequest:
     """组装一次扮演调用（docs/ai-and-scoring.md §3.1 的上下文口径）。"""
     phase = pack.phase(turn.phase_code)
@@ -235,7 +236,7 @@ def build_actor_request(
         if str(rule.get("channel")) == "prewritten" and rule.get("prewrittenText"):
             prewritten = str(rule["prewrittenText"])
             break
-    actor_config = pack.actor_config
+    effective_cfg = actor_config if actor_config is not None else pack.actor_config
     return ActorRequest(
         request_key=request_key,
         phase_code=phase.code,
@@ -251,10 +252,10 @@ def build_actor_request(
         confirmed_answers=tuple(answer.text for answer in answers),
         probe_candidates=phase.probe_keys,
         max_reply_chars=pack.max_reply_chars,
-        model_id=str(actor_config.get("modelId", "")),
-        temperature=float(actor_config.get("temperature", 0.4)),
-        max_output_tokens=int(actor_config.get("maxOutputTokens", 400)),
-        timeout_ms=int(actor_config.get("timeoutMs", 8000)),
+        model_id=str(effective_cfg.get("modelId", "")),
+        temperature=float(effective_cfg.get("temperature", 0.4)),
+        max_output_tokens=int(effective_cfg.get("maxOutputTokens", 400)),
+        timeout_ms=int(effective_cfg.get("timeoutMs", 8000)),
     )
 
 
@@ -265,11 +266,12 @@ def build_judge_request(
     answers: list[ConfirmedAnswer],
     request_key: str,
     approved_reference_facts: tuple[str, ...] = (),
+    judge_config: dict[str, Any] | None = None,
 ) -> JudgeRequest:
     """组装一次评审调用（docs/ai-and-scoring.md §3.2 的隔离输入口径）。"""
     from career_sim.providers.base import JudgeConfig
 
-    judge_config = pack.judge_config
+    effective_cfg = judge_config if judge_config is not None else pack.judge_config
     return JudgeRequest(
         request_key=request_key,
         snapshot_id=snapshot_id,
@@ -281,11 +283,11 @@ def build_judge_request(
         approved_reference_facts=approved_reference_facts,
         confirmed_answers=tuple(answers),
         judge=JudgeConfig(
-            provider=str(judge_config.get("provider", "mock")),
-            model_id=str(judge_config.get("modelId", "")),
-            temperature=float(judge_config.get("temperature", 0.2)),
-            max_output_tokens=int(judge_config.get("maxOutputTokens", 2048)),
-            timeout_ms=int(judge_config.get("timeoutMs", 20000)),
+            provider=str(effective_cfg.get("provider", "mock")),
+            model_id=str(effective_cfg.get("modelId", "")),
+            temperature=float(effective_cfg.get("temperature", 0.2)),
+            max_output_tokens=int(effective_cfg.get("maxOutputTokens", 2048)),
+            timeout_ms=int(effective_cfg.get("timeoutMs", 20000)),
         ),
         max_quote_code_points=int(pack.evidence_policy.get("maxQuoteCodePoints", 120)),
     )

@@ -1,0 +1,445 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "p05-rubric",
+  "version": 1,
+  "title": "数据不支持当前方案 · 评分量表",
+  "appliesToScenarioStableKeys": [
+    "p05"
+  ],
+  "levelScale": {
+    "min": 1,
+    "max": 5,
+    "anchors": [
+      1,
+      3,
+      5
+    ],
+    "interpolation": "adjacent_anchor_midpoints"
+  },
+  "dimensions": [
+    {
+      "code": "D1",
+      "name": "表达结构",
+      "description": "结论先行、因果清楚、有事实支撑且简洁。",
+      "weight": 0.2,
+      "comparisonGroup": "pm.data-stoploss/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D1.1"
+      ],
+      "behaviors": [
+        {
+          "code": "D1.1",
+          "description": "先给结论",
+          "observable": "在「数据不支持当前方案」对话中，回应核心问题时是否结论先行并清晰分层。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "铺垫冗长、绕弯，迟迟不给出明确结论。",
+            "3": "能定位到主要结论，但前后层次不够清晰。",
+            "5": "结论与关键限制先行，结构分层清楚。"
+          },
+          "probeKeys": [
+            "probe.data.conclusion"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "基于《数据不支持当前方案》场景定制，待专家审定。"
+        },
+        {
+          "code": "D1.2",
+          "description": "因果关系清楚",
+          "observable": "在「数据不支持当前方案」对话中，是否说明问题原因、影响与选择依据之间的因果链条。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "只罗列零散现象，说不清前因后果。",
+            "3": "能交代基本原因与结果，链条略显跳跃。",
+            "5": "因果链完整清楚，能对应到具体影响与取舍。"
+          },
+          "probeKeys": [
+            "probe.data.quality"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "基于《数据不支持当前方案》场景定制，待专家审定。"
+        },
+        {
+          "code": "D1.3",
+          "description": "使用事实支撑且表达简洁",
+          "observable": "在「数据不支持当前方案」对话中，是否用可核实事实支撑观点且语言凝练。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "只有空泛表态，缺乏可核实事实或表述过于冗长。",
+            "3": "引用了部分事实，但表达略显啰嗦。",
+            "5": "用关键事实直接支撑判断，表达精炼不堆砌。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分；待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D2",
+      "name": "理解需求",
+      "description": "复述目标、确认关键限制、区分表层诉求与验收条件。",
+      "weight": 0.15,
+      "comparisonGroup": "pm.data-stoploss/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D2.3"
+      ],
+      "behaviors": [
+        {
+          "code": "D2.1",
+          "description": "复述任务目标",
+          "observable": "在「数据不支持当前方案」对话中，是否准确复述对方关注的核心目标与背景要求。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "忽略对方核心诉求，自说自话。",
+            "3": "能复述主要目标，偶有遗漏。",
+            "5": "准确复述目标并点明关键约束条件。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分；待专家审定。"
+        },
+        {
+          "code": "D2.2",
+          "description": "主动确认关键限制",
+          "observable": "在「数据不支持当前方案」对话中，是否在未充分核实前主动追问时间、范围或资源限制。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "不问限制条件，直接按未验证假设拍板。",
+            "3": "确认了部分主要限制。",
+            "5": "识别关键未知项并追问至可核对边界。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分；待专家审定。"
+        },
+        {
+          "code": "D2.3",
+          "description": "区分表层诉求与验收条件",
+          "observable": "在「数据不支持当前方案」对话中，是否把口头期待与可验证的完成判据区分开。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "把笼统期待直接当成最终验收标准。",
+            "3": "能初步区分口头要求与部分验收条件。",
+            "5": "明确界定验收口径与成功标准并据此校准方案。"
+          },
+          "probeKeys": [
+            "probe.data.stoploss",
+            "probe.data.criteria"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "基于《数据不支持当前方案》场景定制，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D3",
+      "name": "专业准确",
+      "description": "与题设事实一致、使用可验证依据、表明知识与数据边界。",
+      "weight": 0.2,
+      "comparisonGroup": "pm.data-stoploss/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D3.2"
+      ],
+      "behaviors": [
+        {
+          "code": "D3.1",
+          "description": "与题设事实一致",
+          "observable": "在「数据不支持当前方案」对话中，是否严格遵循已知事实，不虚构已完成工作或矛盾结论。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "与题设或已披露事实直接矛盾，或虚构未验证结果。",
+            "3": "关键事实无明显冲突，偶有含糊表述。",
+            "5": "准确引用已知事实并严格区分已验证与待核实事项。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分；待专家审定。"
+        },
+        {
+          "code": "D3.2",
+          "description": "使用可验证依据",
+          "observable": "在「数据不支持当前方案」对话中，是否给出可核对的数据、记录、检查点或复现信息。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "只给主观判断，没有任何可核对依据。",
+            "3": "提及部分依据，但核对路径不够具体。",
+            "5": "给出明确可核对的数据、记录或检查点。"
+          },
+          "probeKeys": [
+            "probe.data.conclusion"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "基于《数据不支持当前方案》场景定制，待专家审定。"
+        },
+        {
+          "code": "D3.3",
+          "description": "表明知识或数据边界",
+          "observable": "在「数据不支持当前方案」对话中，是否坦诚说明未知、不确定或需进一步核实的部分。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "对不确定事项给出绝对结论或越界归因。",
+            "3": "能说明部分不确定处或边界。",
+            "5": "清晰界定已知与未知边界并给出核实方式。"
+          },
+          "probeKeys": [
+            "probe.data.quality"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "基于《数据不支持当前方案》场景定制，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D4",
+      "name": "方案解决",
+      "description": "定位可控原因、对比可行备选、推导执行步骤。",
+      "weight": 0.2,
+      "comparisonGroup": "pm.data-stoploss/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D4.2"
+      ],
+      "behaviors": [
+        {
+          "code": "D4.1",
+          "description": "定位问题与可控原因",
+          "observable": "在「数据不支持当前方案」对话中，是否区分外部因素与自身/团队可控的改进原因。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "一味归咎外部或他人，未定位可控原因。",
+            "3": "能找出主要可控原因。",
+            "5": "精准定位可控原因并关联可落地改进动作。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分；待专家审定。"
+        },
+        {
+          "code": "D4.2",
+          "description": "对比可行备选",
+          "observable": "在「数据不支持当前方案」对话中，是否提出两个以上可行方案并比较收益、成本与适用条件。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "只给单一刚性方案或与约束冲突的方案。",
+            "3": "能给出可行方案或初步对比。",
+            "5": "并列比较备选方案的收益、成本与适用前提。"
+          },
+          "probeKeys": [
+            "probe.data.compare"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "基于《数据不支持当前方案》场景定制，待专家审定。"
+        },
+        {
+          "code": "D4.3",
+          "description": "推导合理执行步骤",
+          "observable": "在「数据不支持当前方案」对话中，是否给出有先后顺序、依赖关系和完成标志的执行路径。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "只有表态意向，没有可执行步骤。",
+            "3": "给出大致步骤与先后顺序。",
+            "5": "步骤清晰、依赖明确并带可检查的完成标志。"
+          },
+          "probeKeys": [
+            "probe.data.compare"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "基于《数据不支持当前方案》场景定制，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D5",
+      "name": "沟通协作",
+      "description": "理解对方视角、回应追问并调适、达成共识。",
+      "weight": 0.1,
+      "comparisonGroup": "pm.data-stoploss/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D5.2"
+      ],
+      "behaviors": [
+        {
+          "code": "D5.1",
+          "description": "理解对方视角",
+          "observable": "在「数据不支持当前方案」对话中，是否共情并回应对方核心关切、利益或压力。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "明显忽视对方关切或采取对抗回避态度。",
+            "3": "表达了对对方关切的基本理解。",
+            "5": "准确回应对方视角并围绕共同目标调整安排。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分；待专家审定。"
+        },
+        {
+          "code": "D5.2",
+          "description": "回应追问并调适",
+          "observable": "在「数据不支持当前方案」对话中，是否正面回应新披露信息或追问并动态调整方案。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "回避追问或僵硬重复原话，不做调整。",
+            "3": "能回应追问并做局部调整。",
+            "5": "针对追问及时修正判断或方案并确认对方接受度。"
+          },
+          "probeKeys": [
+            "probe.data.adapt"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "基于《数据不支持当前方案》场景定制，待专家审定。"
+        },
+        {
+          "code": "D5.3",
+          "description": "用清晰、适度的表达达成共识",
+          "observable": "在「数据不支持当前方案」对话中，是否克制越权承诺，用清晰适度的表达确认共识与分歧。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "表达含糊、强压对方或做出越权承诺。",
+            "3": "表达清楚，能形成初步共识。",
+            "5": "明确共识、待决分歧与权限边界，达成稳妥一致。"
+          },
+          "probeKeys": [
+            "probe.data.adapt"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "基于《数据不支持当前方案》场景定制，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D6",
+      "name": "风险与闭环",
+      "description": "辨识风险与触发条件、明确行动者与时间、约定验证与升级。",
+      "weight": 0.15,
+      "comparisonGroup": "pm.data-stoploss/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D6.1"
+      ],
+      "behaviors": [
+        {
+          "code": "D6.1",
+          "description": "辨识风险、给出触发条件",
+          "observable": "在「数据不支持当前方案」对话中，是否识别潜在风险并给出可观测的触发阈值或停损条件。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "未提及风险或仅作空泛担忧。",
+            "3": "指出主要风险并提及大致触发条件。",
+            "5": "明确风险、量化/可观测触发条件及预案动作。"
+          },
+          "probeKeys": [
+            "probe.data.stoploss",
+            "probe.data.verify"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "基于《数据不支持当前方案》场景定制，待专家审定。"
+        },
+        {
+          "code": "D6.2",
+          "description": "明确行动者与时间",
+          "observable": "在「数据不支持当前方案」对话中，是否说明谁在何时交付什么，并标注需确认的权限事项。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "只有空泛口号，没有责任人与时间节点。",
+            "3": "说明了部分行动与大致责任人或时间。",
+            "5": "逐项明确责任人、截止时间、交付物及待授权边界。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分；待专家审定。"
+        },
+        {
+          "code": "D6.3",
+          "description": "约定验证、下一次沟通或升级",
+          "observable": "在「数据不支持当前方案」对话中，是否约定验证方式、沟通节奏及超时/阻塞升级路径。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "没有后续验证或沟通升级安排。",
+            "3": "约定了下次同步时间或基本验证动作。",
+            "5": "同时约定验证标准、沟通节奏与阻塞升级阈值及对象。"
+          },
+          "probeKeys": [
+            "probe.data.verify"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "基于《数据不支持当前方案》场景定制，待专家审定。"
+        }
+      ]
+    }
+  ],
+  "aggregation": {
+    "dimensionFormula": "25 * (weightedMeanLevel - 1)",
+    "dimensionRange": [
+      0,
+      100
+    ],
+    "displayDecimals": 1,
+    "overallPolicy": "all_required_dimensions_observed",
+    "missingRequiredMetric": "dimension_not_observed",
+    "unconfiguredDimension": "not_applicable",
+    "useUnroundedForStats": true
+  },
+  "language": "zh-CN",
+  "inputContract": "text_only",
+  "reviewStatus": "in_review",
+  "notes": "P05 量表 v1（待专家两轮审定，不得宣称已获效度验证）。6 维×3 行为，绑定 11 条（6 条必需）；mock 供应商下不得用于研究主分数。"
+}

@@ -1,0 +1,362 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c06-duplicate-quote-01",
+  "kind": "duplicate_quote",
+  "title": "重复短句：短引在句段内出现两次",
+  "purpose": "验证 quote_not_unique 拒收机制。",
+  "scenarioStableKey": "c06",
+  "releaseId": "b09b8d41-92bb-5b8f-9c4a-47632d2c124a",
+  "snapshot": {
+    "sessionId": "2c27aee5-455e-5ea2-b03d-ebb7f4b04832",
+    "snapshotId": "403c3513-b15e-5336-9f69-2d58ad159057",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "contradiction_spot",
+        "question": {
+          "probeKey": "probe.acc.summary",
+          "text": "你的意思是还不能直接签字？先给结论，并说清楚现在要确认哪些签字审批条件限制。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是还不能直接签字，得核清所有终验条件。口头能用不是验收判据，书面条目才是正式验收判据。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是还不能直接签字，得核清所有终验条件。",
+              "startCp": 0,
+              "endCp": 21
+            },
+            {
+              "segmentId": "s2",
+              "text": "口头能用不是验收判据，书面条目才是正式验收判据。",
+              "startCp": 21,
+              "endCp": 45
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "evidence_check",
+        "question": {
+          "probeKey": "probe.acc.facts",
+          "text": "其实业务组口头说「能用就行」，但信息安全组要求补齐审计日志才能签字。面对两头打架，你先核对哪些既定合同和可查记录？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "信安需审计日志才签字，未补齐前绝不勾通过。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "信安需审计日志才签字，未补齐前绝不勾通过。",
+              "startCp": 0,
+              "endCp": 21
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "checklist_build",
+        "question": {
+          "probeKey": "probe.acc.options",
+          "text": "信安卡住的话，请比较「等日志补齐再一次整签」和「先签业务功能试运行、单列安全项闭环后终签」两个做法的利弊与推进步骤。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "先出统一核对表再补齐验真，对齐两部门一致，周四五点发包、周五上午两方各自签字。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先出统一核对表再补齐验真，对齐两部门一致，周四五点发包、周五上午两方各自签字。",
+              "startCp": 0,
+              "endCp": 39
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-c06-duplicate-quote-01",
+    "kind": "primary",
+    "snapshotId": "403c3513-b15e-5336-9f69-2d58ad159057",
+    "scenarioStableKey": "c06",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.2",
+      "D2.2",
+      "D2.3",
+      "D3.1",
+      "D3.2",
+      "D4.2",
+      "D4.3",
+      "D5.3",
+      "D6.2",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是还不能直接签字，得核清所有终验条件。"
+          }
+        ],
+        "finding": "已在作答中观察到 D1.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "验收判据"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s2）作为 D2.3 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "信安需审计日志才签字，未补齐前绝不勾通过。"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "先出统一核对表再补齐验真"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "对齐两部门一致"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "周四五点发包、周五上午两方各自签字。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6250,
+      "outputTokens": 1280,
+      "latencyMs": 14000
+    },
+    "requestKey": "c06-snapshot-duplicate-quote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": null,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是还不能直接签字，得核清所有终验条件。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "信安需审计日志才签字，未补齐前绝不勾通过。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "先出统一核对表再补齐验真"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "对齐两部门一致"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "周四五点发包、周五上午两方各自签字。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D2.3",
+        "reason": "quote_not_unique",
+        "detail": "短引「验收判据」在 (answer-01, s2) 中出现 2 次，无法唯一定位，服务端拒收。"
+      }
+    ],
+    "notes": "D2.3 因重复短引被拒收，D2 not_observed、quality=partial。"
+  }
+}

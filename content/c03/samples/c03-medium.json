@@ -1,0 +1,223 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c03-medium-01",
+  "kind": "medium",
+  "title": "中等：能谈取舍但未明确书面变更责任人与时间（D6.2 缺失）",
+  "purpose": "4 轮完整，D6.2 缺失导致 D6 not_observed、quality=partial。",
+  "scenarioStableKey": "c03",
+  "releaseId": "fab216b9-35be-5b83-af67-0874c35cb2ff",
+  "snapshot": {
+    "sessionId": "75b915bf-c76f-5a14-9462-8f9289f92eb2",
+    "snapshotId": "201fde9d-68eb-5c08-8933-b5bea875a2eb",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "change_impact",
+        "question": {
+          "probeKey": "probe.chg.conclusion",
+          "text": "你的意思是加这个自定义导出就会拖慢原定交付吗？请先给结论，再问清楚你要核实的范围或时间限制。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "加这个功能肯定会影响原计划，得先确认您到底哪些字段急着要、能不能挪一挪别的功能。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "加这个功能肯定会影响原计划，得先确认您到底哪些字段急着要、能不能挪一挪别的功能。",
+              "startCp": 0,
+              "endCp": 40
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "constraint_check",
+        "question": {
+          "probeKey": "probe.chg.facts",
+          "text": "直接给你交底吧，合同预算和本月上线日期都不能加，必须在这个框里取舍。你拿什么已有工作量和排期依据来跟我谈怎么取舍？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "既然预算和上线日不动，按目前剩的人天算，全做肯定装不下。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "既然预算和上线日不动，按目前剩的人天算，全做肯定装不下。",
+              "startCp": 0,
+              "endCp": 28
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "split_options",
+        "question": {
+          "probeKey": "probe.chg.compare",
+          "text": "既然框架锁死了，请比较至少两种取舍方案的收益、代价和步骤，比如置换现有非核心项还是拆到二期？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "要么拿固定模板替换个次要页面本月上，要么全部放到二期再说，您看选哪个比较稳妥。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "要么拿固定模板替换个次要页面本月上，要么全部放到二期再说，您看选哪个比较稳妥。",
+              "startCp": 0,
+              "endCp": 39
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "written_signoff",
+        "question": {
+          "probeKey": "probe.chg.signoff",
+          "text": "最后敲定一下书面变更流程：谁在何时出变更单，我什么时候签字生效，万一签字延迟怎么应对？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "行，那回头两边内部对好之后大家走个邮件确认就行。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "行，那回头两边内部对好之后大家走个邮件确认就行。",
+              "startCp": 0,
+              "endCp": 24
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": 50.0,
+      "D4": 50.0,
+      "D5": 50.0,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "加这个功能肯定会影响原计划"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "得先确认您到底哪些字段急着要、能不能挪一挪别的功能。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "既然预算和上线日不动"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "要么拿固定模板替换个次要页面本月上，要么全部放到二期再说"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "您看选哪个比较稳妥。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "第 4 轮未给出谁何时发变更单及何时签字，D6.2 判 no_valid_evidence。"
+  }
+}

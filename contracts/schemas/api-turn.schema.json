@@ -59,6 +59,7 @@
         "text": { "$ref": "common.schema.json#/$defs/StudentAnswerText" },
         "editable": { "const": true },
         "quality": { "$ref": "../enums.json#/$defs/Quality" },
+        "acoustic": { "$ref": "common.schema.json#/$defs/AcousticMetrics" },
         "expiresAt": { "$ref": "common.schema.json#/$defs/Timestamp" }
       }
     },

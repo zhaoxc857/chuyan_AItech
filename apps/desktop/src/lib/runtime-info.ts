@@ -29,6 +29,14 @@ export interface CareerSimRuntime {
   version: string;
   /** 日志目录（排障时给用户路径）。 */
   logPath: string;
+  /** 是否因非 ASCII %LOCALAPPDATA% 自动回退至纯 ASCII 数据目录。 */
+  dataDirFallback?: boolean;
+  /** 回退原因（例如 non_ascii_localappdata）。 */
+  reason?: string;
+  /** 实际解析并使用的纯 ASCII 数据目录。 */
+  resolvedDataDir?: string;
+  /** 触发回退前的原始 LOCALAPPDATA 路径。 */
+  originalLocalAppData?: string;
 }
 
 export const RUNTIME_EVENT = "career-sim:runtime";
@@ -39,13 +47,26 @@ function readGlobal(): CareerSimRuntime | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as Partial<CareerSimRuntime>;
   if (typeof value.port !== "number" || typeof value.version !== "string") return null;
-  return {
+  const runtime: CareerSimRuntime = {
     port: value.port,
     pgPort: typeof value.pgPort === "number" ? value.pgPort : 0,
     firstRun: value.firstRun === true,
     version: value.version,
     logPath: typeof value.logPath === "string" ? value.logPath : "",
   };
+  if (typeof value.dataDirFallback === "boolean") {
+    runtime.dataDirFallback = value.dataDirFallback;
+  }
+  if (typeof value.reason === "string" && value.reason.length > 0) {
+    runtime.reason = value.reason;
+  }
+  if (typeof value.resolvedDataDir === "string" && value.resolvedDataDir.length > 0) {
+    runtime.resolvedDataDir = value.resolvedDataDir;
+  }
+  if (typeof value.originalLocalAppData === "string" && value.originalLocalAppData.length > 0) {
+    runtime.originalLocalAppData = value.originalLocalAppData;
+  }
+  return runtime;
 }
 
 /** 同步读取（可能为 null：非桌面壳或尚未注入）。 */

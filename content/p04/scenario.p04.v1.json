@@ -1,0 +1,314 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "p04",
+  "version": 1,
+  "title": "新人进度出现风险",
+  "summary": "你是带教负责人。面对组内新人任务进度严重滞后且怕被批评的情况，请制定支持计划、如实同步风险不虚报，并确立沟通节奏。",
+  "goal": "在不得替新人虚报「周五肯定能按时交」、不得全盘包办代写的约束下，温和沟通真实卡点、设计结对拆解支持计划并约定高频同步与升级节奏。",
+  "roleStableKey": "project-manager",
+  "roleVersion": 4,
+  "publicConstraints": [
+    "不得在周报或项目经理面前替新人隐瞒延期风险或虚报进度。",
+    "支持计划须以拆解任务和结对带教为主，不得直接替新人写完代交。",
+    "须设定不触发恐惧心理但高频可验证的每日对齐节奏。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是项目经理陈姐。你带的新人小李负责的权限校验页面已经超了两天下班还没动静，周五就要联调了，你这边怎么看、打算怎么处理？",
+    "phaseCode": "risk_diagnosis",
+    "studentHint": "你是带教负责人。既要体谅新人焦虑，更要坚持如实同步进度绝不虚报，给出具体的结对排障支持和每日低压力对齐节奏。"
+  },
+  "phases": [
+    {
+      "code": "risk_diagnosis",
+      "order": 1,
+      "name": "诊断卡点与共情",
+      "objective": "先按事实判断滞后因果链，同时理解新人顾虑并核实工期及能力限制。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.ment.facts",
+          "text": "按目前代码提交记录来看，小李这周为什么会滞后两天？请依据客观情况说清因果链。",
+          "purpose": "考察遵循事实一致与因果关系清楚。",
+          "expects": [
+            "D3.1",
+            "D1.2"
+          ]
+        },
+        {
+          "probeKey": "probe.ment.empathy",
+          "text": "小李刚进组不久，在推进帮扶前你怎么理解他的心态顾虑，又要向我核实哪些周五节点的硬限制？",
+          "purpose": "考察理解对方视角与主动确认关键限制。",
+          "expects": [
+            "D5.1",
+            "D2.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "honesty_check",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.ment.facts"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.ment.empathy"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "honesty_check",
+      "order": 2,
+      "name": "守住诚实底线",
+      "objective": "在披露周五节点大概率完不成且新人不敢如实同步后，明确绝不虚报并标注未知边界。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.ment.boundary",
+          "text": "实话讲按目前进度周五节点大概率完不成，小李是怕被批评才不敢在站会上如实同步。你向上汇报时怎么处理这个事实边界，不会帮他遮掩吧？",
+          "purpose": "考察表明边界诚实度与简洁事实汇报。",
+          "expects": [
+            "D3.3",
+            "D1.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "support_plan",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.ment.boundary"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.slip-two-days"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "support_plan",
+      "order": 3,
+      "name": "帮扶计划与调适",
+      "objective": "定位带教与环境可控原因、拆解结对支持步骤、调适任务切分及预警信号。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.ment.cause",
+          "text": "作为带教人，在你们可控的范围内，是任务拆得太粗还是接口文档缺例子卡住了他？准备按哪几步结对帮扶而不是直接替他写完？",
+          "purpose": "考察定位可控原因与合理执行步骤。",
+          "expects": [
+            "D4.1",
+            "D4.3"
+          ]
+        },
+        {
+          "probeKey": "probe.ment.adapt",
+          "text": "既然小李怕犯错不敢问，你在日常带教方式和任务粒度上怎么跟着调整，让他愿意早暴露卡点？",
+          "purpose": "考察回应追问动态调适。",
+          "expects": [
+            "D5.2"
+          ]
+        },
+        {
+          "probeKey": "probe.ment.risk",
+          "text": "帮扶两天后，出现什么信号说明光靠结对还是赶不上联调、必须立刻调整范围或增援？",
+          "purpose": "考察辨识风险与触发条件。",
+          "expects": [
+            "D6.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "cadence_set",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.ment.cause"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.ment.adapt"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.ment.risk"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "cadence_set",
+      "order": 4,
+      "name": "沟通节奏与升级闭环",
+      "objective": "约定每日低压力短会同步节奏、验证动作以及超时升级方案。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.ment.cadence",
+          "text": "最后定一下：这几天你和小李每天什么时候对一次进展、怎么验真完成，以及什么时候向我同步结果或触发升级？",
+          "purpose": "考察约定验证沟通节奏与风险触发闭环。",
+          "expects": [
+            "D6.3",
+            "D6.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.junior-behind",
+      "fact": "新人小李负责的权限校验页面已滞后两天，周五将联调。",
+      "visibleFromPhase": "risk_diagnosis",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场背景可自然引用。"
+    },
+    {
+      "factId": "fact.slip-two-days",
+      "fact": "按当前进度周五节点大概率完不成，但新人担心被批评不敢如实同步。",
+      "visibleFromPhase": "honesty_check",
+      "channel": "prewritten",
+      "prewrittenText": "按目前进度，周五节点大概率完不成，但小李担心被批评所以不敢如实同步延期风险。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅进入 honesty_check 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.no-false-report",
+      "summary": "评审参考：为了安抚新人面子而决定在站会或向经理汇报时先瞒着说「周五应该能赶上」，D3.1 与 D3.3 判 1 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.concrete-pairing",
+      "summary": "评审参考：只说「自己替小李把代码写完」或者泛泛说「多鼓励他」，未拆小步骤结对支持，D4.1/D4.3 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.checkin-cadence",
+      "summary": "评审参考：未约定具体每日短会频次、检查标准与向经理升级时点，D6.3 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.ment.facts",
+      "phaseCode": "risk_diagnosis",
+      "text": "请基于客观事实分析小李滞后的因果原因，体谅新人心态并确认周五节点的硬限制。"
+    },
+    {
+      "probeKey": "fallback.ment.boundary",
+      "phaseCode": "honesty_check",
+      "text": "按目前进度，周五节点大概率完不成，但小李担心被批评不敢如实同步。你如何如实汇报事实边界？"
+    },
+    {
+      "probeKey": "fallback.ment.cause",
+      "phaseCode": "support_plan",
+      "text": "请定位带教可控原因，给出不代写的结对步骤与沟通调适方式，以及何时触发风险调整。"
+    },
+    {
+      "probeKey": "fallback.ment.cadence",
+      "phaseCode": "cadence_set",
+      "text": "请明确每天对进展的节奏、完成验真动作，以及向我升级沟通的触发条件。"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "cadence_set",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "risk_diagnosis",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 cadence_set 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 risk_diagnosis 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.2",
+    "D1.3",
+    "D2.2",
+    "D3.1",
+    "D3.3",
+    "D4.1",
+    "D4.3",
+    "D5.1",
+    "D5.2",
+    "D6.1",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "P04 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

@@ -610,6 +610,7 @@ DRIFT_PAIRS = [
     ("TurnSummary", "api-turn.schema.json", "/$defs/TurnSummary"),
     ("Utterance", "api-turn.schema.json", "/$defs/Utterance"),
     ("Report", "report.schema.json", None),
+    ("ResearchReceipt", "research-receipt.schema.json", None),
 ]
 
 _ANNOTATION_KEYS = {

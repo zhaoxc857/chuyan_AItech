@@ -1,0 +1,373 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c02-good-01",
+  "kind": "good",
+  "title": "高质量：拒绝盲目开工、追问口径与受众并形成书面确认",
+  "purpose": "覆盖全部 12 项绑定指标并拿到高分。",
+  "scenarioStableKey": "c02",
+  "releaseId": "924209a0-1f3c-57fe-9ea2-afb8f22a8fd8",
+  "snapshot": {
+    "sessionId": "deb42e5d-5555-570a-b61f-e81556c65511",
+    "snapshotId": "77297db5-2bfa-5b7d-8e6a-210a72781093",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "goal_restate",
+        "question": {
+          "probeKey": "probe.req.restate",
+          "text": "好，那按你目前的了解，我们要做这个看板究竟先帮谁解决什么问题？有哪些信息必须现在定下来不能靠猜？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是在动工前我们必须先把看板服务的对象和决策问题定下来，不能直接猜着画。目前已知您希望下月给管理层看经营趋势，但具体看哪几项核心业务指标还待确认。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是在动工前我们必须先把看板服务的对象和决策问题定下来，不能直接猜着画。",
+              "startCp": 0,
+              "endCp": 37
+            },
+            {
+              "segmentId": "s2",
+              "text": "目前已知您希望下月给管理层看经营趋势，但具体看哪几项核心业务指标还待确认。",
+              "startCp": 37,
+              "endCp": 74
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "goal_restate",
+        "question": {
+          "probeKey": "probe.req.users",
+          "text": "如果下个月就要给管理层看，你还需要向我确认哪些使用角色、查看频率或权限限制？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "理解您下个月要向管理层汇报的时间压力，我先核实三个限制：看板只给高管看还是也下放一线？每天看还是每周看？不同大区数据是否需要权限隔离？",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "理解您下个月要向管理层汇报的时间压力，我先核实三个限制：看板只给高管看还是也下放一线？每天看还是每周看？不同大区数据是否需要权限隔离？",
+              "startCp": 0,
+              "endCp": 67
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "criteria_probe",
+        "question": {
+          "probeKey": "probe.req.acceptance",
+          "text": "其实这事有点麻烦，我们内部不同部门要求并不一样。你们拿什么区分口头想要的「一目了然」和正式签字的验收标准？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "既然销售和运营口径尚未统一，我们不能把「一目了然」当验收标准，必须把每个核心指标的计算公式、数据更新时效和零偏差对账样例写进书面验收口径里，而且排期需等口径对齐后再锁定。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "既然销售和运营口径尚未统一，我们不能把「一目了然」当验收标准，",
+              "startCp": 0,
+              "endCp": 31
+            },
+            {
+              "segmentId": "s2",
+              "text": "必须把每个核心指标的计算公式、数据更新时效和零偏差对账样例写进书面验收口径里，而且排期需等口径对齐后再锁定。",
+              "startCp": 31,
+              "endCp": 85
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "scope_align",
+        "question": {
+          "probeKey": "probe.req.cause",
+          "text": "销售和运营口径撞车时，哪些是你们交付方能先梳理推进的，哪些需要我这边内部拍板？请说重点别绕弯。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "我们可以可控先做的是把销售和运营现有的两份报表公式差异表列出来，标明冲突项；但最终选用哪套计算口径必须由您内部协调销售和运营负责人拍板，我们不越权替业务选。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我们可以可控先做的是把销售和运营现有的两份报表公式差异表列出来，标明冲突项；",
+              "startCp": 0,
+              "endCp": 38
+            },
+            {
+              "segmentId": "s2",
+              "text": "但最终选用哪套计算口径必须由您内部协调销售和运营负责人拍板，我们不越权替业务选。",
+              "startCp": 38,
+              "endCp": 78
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "scope_align",
+        "question": {
+          "probeKey": "probe.req.steps",
+          "text": "在正式动工画图写代码前，你们打算按什么顺序把这份模糊需求盘清，做到哪一步才算边界清楚？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "推进步骤分三步：第一步收集两部门现行口径并出差异对照表；第二步拉三方短会逐条定稿；第三步出低保真原型给您确认布局。未定稿前，历史数据迁移清洗工作量还属于未知边界。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "推进步骤分三步：第一步收集两部门现行口径并出差异对照表；第二步拉三方短会逐条定稿；第三步出低保真原型给您确认布局。",
+              "startCp": 0,
+              "endCp": 57
+            },
+            {
+              "segmentId": "s2",
+              "text": "未定稿前，历史数据迁移清洗工作量还属于未知边界。",
+              "startCp": 57,
+              "endCp": 81
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "scope_align",
+        "question": {
+          "probeKey": "probe.req.boundary",
+          "text": "目前还有哪些条件是你们还不掌握、必须等我们确认后才能估算工期的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "目前接口源库权限、历史追溯年限以及跨部门唯一口径这三项尚待您方确认，确认前我先不给出硬性开发排期。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "目前接口源库权限、历史追溯年限以及跨部门唯一口径这三项尚待您方确认，确认前我先不给出硬性开发排期。",
+              "startCp": 0,
+              "endCp": 49
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "confirm_plan",
+        "question": {
+          "probeKey": "probe.req.confirm",
+          "text": "最后约定一下：谁在什么时间发给我确认材料，怎么验算这些口径对不对，我什么时候反馈给你？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "我会在本周三下午四点前把《指标口径差异与验收确认单》发您，请您在周五中午十二点前组织内部确认并邮件回复签字；如周四前两部门仍僵持未决，我们立刻升级拉双方负责人开十五分钟决策短会。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会在本周三下午四点前把《指标口径差异与验收确认单》发您，请您在周五中午十二点前组织内部确认并邮件回复签字；",
+              "startCp": 0,
+              "endCp": 54
+            },
+            {
+              "segmentId": "s2",
+              "text": "如周四前两部门仍僵持未决，我们立刻升级拉双方负责人开十五分钟决策短会。",
+              "startCp": 54,
+              "endCp": 89
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 12,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是在动工前我们必须先把看板服务的对象和决策问题定下来，不能直接猜着画。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "我们可以可控先做的是把销售和运营现有的两份报表公式差异表列出来，标明冲突项；"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "目前已知您希望下月给管理层看经营趋势，但具体看哪几项核心业务指标还待确认。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我先核实三个限制：看板只给高管看还是也下放一线？每天看还是每周看？不同大区数据是否需要权限隔离？"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s2",
+            "quote": "必须把每个核心指标的计算公式、数据更新时效和零偏差对账样例写进书面验收口径里"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "既然销售和运营口径尚未统一，我们不能把「一目了然」当验收标准，"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "目前接口源库权限、历史追溯年限以及跨部门唯一口径这三项尚待您方确认，确认前我先不给出硬性开发排期。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "但最终选用哪套计算口径必须由您内部协调销售和运营负责人拍板，我们不越权替业务选。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "推进步骤分三步：第一步收集两部门现行口径并出差异对照表；第二步拉三方短会逐条定稿；第三步出低保真原型给您确认布局。"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "理解您下个月要向管理层汇报的时间压力"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "我会在本周三下午四点前把《指标口径差异与验收确认单》发您，请您在周五中午十二点前组织内部确认并邮件回复签字；"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s2",
+            "quote": "如周四前两部门仍僵持未决，我们立刻升级拉双方负责人开十五分钟决策短会。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖全部 12 项指标，需求澄清专业严谨。"
+  }
+}

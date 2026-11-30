@@ -1,0 +1,38 @@
+{
+  "policyVersion": "1.0.0",
+  "sampling": {
+    "primarySamples": 1,
+    "resamples": 1,
+    "temperature": 0.2,
+    "agreementTolerance": 1,
+    "tieBreak": "first_valid_primary",
+    "maxAdditionalReviews": 1,
+    "onDisagreement": "abstain_with_disagreement"
+  },
+  "evidence": {
+    "requireUtteranceId": true,
+    "requireSegmentId": true,
+    "maxQuoteCodePoints": 120,
+    "requireUniqueMatchInSegment": true,
+    "allowCrossSnapshot": false,
+    "allowRoleUtterance": false,
+    "onMismatch": "reject_criterion"
+  },
+  "aggregation": {
+    "dimensionFormula": "25 * (weightedMeanLevel - 1)",
+    "dimensionRange": [
+      0,
+      100
+    ],
+    "displayDecimals": 1,
+    "overallPolicy": "all_required_dimensions_observed",
+    "useUnroundedForStats": true
+  },
+  "retry": {
+    "technicalRetries": 3,
+    "backoff": "exponential_jitter",
+    "onExhausted": "SCORE_FAILED",
+    "scoreFailedRetryKeepsSnapshot": true,
+    "retryMinIntervalSeconds": 60
+  }
+}

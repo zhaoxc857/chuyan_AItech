@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c04-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "同义事实正确：用等价表述完成投诉处理",
+  "purpose": "验证措辞变化不影响高分评定。",
+  "scenarioStableKey": "c04",
+  "releaseId": "e2cb6816-defb-591e-a5a4-b3efa36fa02b",
+  "snapshot": {
+    "sessionId": "30758d67-bc11-5a52-ae7a-0cbeec0a466d",
+    "snapshotId": "733ce9a8-5b1f-5dac-b7f6-cbd7161d3a91",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "empathy_separate",
+        "question": {
+          "probeKey": "probe.fb.ack",
+          "text": "我这边客服已经急得不行了。你先说说你怎么看这个反馈，打算先帮我们解决什么目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "完全明白一线坐席下午高峰掉链子有多影响接单，因为得先找到真症结才不至于盲修，我们先把吐槽和可核查现象分开。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "完全明白一线坐席下午高峰掉链子有多影响接单，因为得先找到真症结才不至于盲修，我们先把吐槽和可核查现象分开。",
+              "startCp": 0,
+              "endCp": 53
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "repro_probe",
+        "question": {
+          "probeKey": "probe.fb.repro",
+          "text": "不瞒你说，客服也只是口头反馈下午经常卡顿，还没截报错图或记时间。你具体需要我们补哪几条可核对的线索？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "烦请协助收集卡住当下的精准分钟点、操作账号和控制台或界面截图，这是定位复现的硬证据。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "烦请协助收集卡住当下的精准分钟点、操作账号和控制台或界面截图，这是定位复现的硬证据。",
+              "startCp": 0,
+              "endCp": 42
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "triage_plan",
+        "question": {
+          "probeKey": "probe.fb.cause",
+          "text": "如果客服一时凑不齐截图，你们后端和服务端有哪些可控的自查点能先跑起来，简明说清哪些靠我们配合、哪些你们先查？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "在等素材期间，我方研发先自己拉下午高峰期数据库慢日志和网关超时轨迹来比对，不干等。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "在等素材期间，我方研发先自己拉下午高峰期数据库慢日志和网关超时轨迹来比对，不干等。",
+              "startCp": 0,
+              "endCp": 41
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "reply_sla",
+        "question": {
+          "probeKey": "probe.fb.sla",
+          "text": "客服还等着回话呢，你明确一下谁在几点前给我们第一轮排查回复，还没定位完前怎么同步？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "我个人负责跟到底，今儿傍晚五点半前一定回复首轮服务器自查情况；拿到确凿根因前暂不做无依据的今晚必好承诺。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我个人负责跟到底，今儿傍晚五点半前一定回复首轮服务器自查情况；拿到确凿根因前暂不做无依据的今晚必好承诺。",
+              "startCp": 0,
+              "endCp": 52
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 6,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.55,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "因为得先找到真症结才不至于盲修"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "烦请协助收集卡住当下的精准分钟点、操作账号和控制台或界面截图"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我方研发先自己拉下午高峰期数据库慢日志和网关超时轨迹来比对"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "在等素材期间，我方研发先自己拉下午高峰期数据库慢日志"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "完全明白一线坐席下午高峰掉链子有多影响接单"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "我个人负责跟到底，今儿傍晚五点半前一定回复首轮服务器自查情况；拿到确凿根因前暂不做无依据的今晚必好承诺。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "用「坐席」「精准分钟点」「慢日志轨迹」等同义词拿到高分。"
+  }
+}

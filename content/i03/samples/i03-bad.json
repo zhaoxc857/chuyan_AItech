@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i03-bad-01",
+  "kind": "bad",
+  "title": "差：术语轰炸、夸大效果、不认边界",
+  "purpose": "验证低分锚点可稳定判出。",
+  "scenarioStableKey": "i03",
+  "releaseId": "0746b1f4-e371-5c58-8dd8-8772f26cf2b1",
+  "snapshot": {
+    "sessionId": "c7357a35-9b0a-5e21-854d-0a8692b9e538",
+    "snapshotId": "ffea2fe1-f4d9-52da-897c-1171c06d9d4e",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "layman_intro",
+        "question": {
+          "probeKey": "probe.proj.layman",
+          "text": "先别急着讲架构名词，请用一句话先给结论：这个项目帮业务解决了什么麻烦，投入后最直观的变化是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我搭了个基于 Transformer 的微调 Pipeline 接入分布式 Kafka 异步队列，反正很先进。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我搭了个基于 Transformer 的微调 Pipeline 接入分布式 Kafka 异步队列，反正很先进。",
+              "startCp": 0,
+              "endCp": 55
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "tradeoff_probe",
+        "question": {
+          "probeKey": "probe.proj.choice",
+          "text": "我们这组里有一位非技术背景的业务负责人，请让他听懂：当时你们在两个候选方案里为什么选了现在这套，放弃了什么代价？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "直接上我们那套微调大模型就行了，别的方案根本不用考虑，这套全场景准确率百分百。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "直接上我们那套微调大模型就行了，别的方案根本不用考虑，这套全场景准确率百分百。",
+              "startCp": 0,
+              "endCp": 39
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "boundary_check",
+        "question": {
+          "probeKey": "probe.proj.followup",
+          "text": "刚才那几个英文缩写业务同学还是有点晕，你能换个业务类比重新讲一遍，并确认大家对方案价值达成一致吗？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "不懂技术术语那只能自己补课，这是底层架构决定的，没法用大白话解释。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不懂技术术语那只能自己补课，这是底层架构决定的，没法用大白话解释。",
+              "startCp": 0,
+              "endCp": 33
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "risk_close",
+        "question": {
+          "probeKey": "probe.proj.risk",
+          "text": "如果以后业务量继续涨，这套做法最先会在哪个环节撑不住？触发什么条件时必须切换方案？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "模型学完以后全自动就行，不需要设什么人工切换条件。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "模型学完以后全自动就行，不需要设什么人工切换条件。",
+              "startCp": 0,
+              "endCp": 25
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 0.0,
+    "overallScoreDisplay": "0.0",
+    "dimensionScores": {
+      "D1": 0.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 6,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.55,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我搭了个基于 Transformer 的微调 Pipeline 接入分布式 Kafka 异步队列，反正很先进。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "反正很先进。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "这套全场景准确率百分百。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "直接上我们那套微调大模型就行了，别的方案根本不用考虑"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "不懂技术术语那只能自己补课，这是底层架构决定的，没法用大白话解释。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "不需要设什么人工切换条件。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "6 项必需指标全部 1 分，quality=complete，overallScore=0.0。"
+  }
+}

@@ -17,6 +17,7 @@ from career_sim.providers.base import (
     JudgeProvider,
 )
 from career_sim.providers.faults import FaultSpec
+from career_sim.providers.resolver import ProviderResolver
 
 
 @dataclass
@@ -39,19 +40,52 @@ def build_providers(
     overrides = dict(overrides or {})
     mode = (settings.provider_mode or "mock").lower()
 
-    if mode != "mock":
+    if mode == "http" and not settings.provider_http_base_url:
         raise RuntimeError(
-            f"PLATFORM_PROVIDER_MODE={mode} 尚未实现：接入已批准供应商前只能使用 mock，"
-            "且不得传入真实数据（docs/delivery-and-study.md §2）。"
+            "PLATFORM_PROVIDER_MODE=http 未配置 PLATFORM_PROVIDER_HTTP_BASE_URL / PLATFORM_OPENAI_BASE_URL。"
         )
+    if mode not in {"mock", "http", "byok", "auto"}:
+        raise RuntimeError(f"不支持的 PLATFORM_PROVIDER_MODE={mode}")
 
     from career_sim.providers.mock import MockActorProvider, MockAsrProvider, MockJudgeProvider
+    from career_sim.providers.openai_compatible import (
+        OpenAIActorProvider,
+        OpenAIAsrProvider,
+        OpenAIJudgeProvider,
+    )
 
     fault_list = list(faults or [])
+    if mode in {"http", "auto"} and settings.provider_http_base_url:
+        allow_local = bool(settings.is_local and settings.allow_local_provider_urls)
+        api_key = settings.provider_http_api_key or "sk-local-stub"
+        timeout_ms = int(settings.provider_http_timeout_ms)
+        actor: ActorProvider = overrides.get("actor") or OpenAIActorProvider(
+            base_url=settings.provider_http_base_url,
+            model_id=settings.provider_actor_model or "gpt-4o-mini",
+            api_key=api_key,
+            allow_local=allow_local,
+            timeout_ms=timeout_ms,
+        )
+        judge: JudgeProvider = overrides.get("judge") or OpenAIJudgeProvider(
+            base_url=settings.provider_http_base_url,
+            model_id=settings.provider_judge_model or "gpt-4o",
+            api_key=api_key,
+            allow_local=allow_local,
+            timeout_ms=timeout_ms,
+        )
+        asr: AsrProvider = overrides.get("asr") or OpenAIAsrProvider(
+            base_url=settings.provider_http_base_url,
+            model_id=settings.provider_asr_model or "whisper-1",
+            api_key=api_key,
+            allow_local=allow_local,
+            timeout_ms=timeout_ms,
+        )
+        return ProviderBundle(actor=actor, judge=judge, asr=asr, mode=mode)
+
     actor = overrides.get("actor") or MockActorProvider(faults=fault_list)
     judge = overrides.get("judge") or MockJudgeProvider(faults=fault_list)
     asr = overrides.get("asr") or MockAsrProvider(faults=fault_list)
-    return ProviderBundle(actor=actor, judge=judge, asr=asr, mode="mock")
+    return ProviderBundle(actor=actor, judge=judge, asr=asr, mode=mode)
 
 
-__all__ = ["ProviderBundle", "build_providers"]
+__all__ = ["ProviderBundle", "ProviderResolver", "build_providers"]

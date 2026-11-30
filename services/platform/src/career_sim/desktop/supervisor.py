@@ -10,7 +10,7 @@
   stdout/stderr 都重定向到数据目录下的日志文件。PyInstaller windowed 模式下
   ``sys.stdout``/``sys.stderr`` 是 ``None``，任何裸 ``print`` 都会 AttributeError，
   所以 ``main()`` 第一件事就是换掉它们。
-- **幂等 bootstrap**：``alembic upgrade head`` 与 C01 seed 都可重复执行，因此每次
+- **幂等 bootstrap**：``alembic upgrade head`` 与 content seed 都可重复执行，因此每次
   启动都跑一遍，不引入「版本升级」分支。
 - **端口自适应**：PG 与 API 端口都可能被占用（例如用户本机装有 PostgreSQL 且
   用了 55432），顺序向上扫描并把最终端口写进 ``runtime.json``。
@@ -22,8 +22,13 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import csv
+import ctypes
+import hashlib
+import io
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -31,6 +36,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
 
@@ -48,6 +54,14 @@ from career_sim.desktop import (
 
 #: 数据目录的环境变量名（Rust sidecar 注入）。
 DATA_DIR_ENV = "CAREER_SIM_DATA_DIR"
+#: Rust sidecar 告知 supervisor 已发生非 ASCII 回退的环境变量名。
+DATA_DIR_FALLBACK_ENV = "CAREER_SIM_DATA_DIR_FALLBACK"
+#: 数据目录回退原因环境变量名。
+DATA_DIR_REASON_ENV = "CAREER_SIM_DATA_DIR_REASON"
+#: 触发回退前的原始 %LOCALAPPDATA% 路径环境变量名。
+ORIGINAL_LOCALAPPDATA_ENV = "CAREER_SIM_ORIGINAL_LOCALAPPDATA"
+#: 默认回退原因标识（Interface Contract 5）。
+DEFAULT_FALLBACK_REASON = "non_ascii_localappdata"
 #: PostgreSQL bin/ 目录的环境变量名。
 PG_BIN_ENV = "CAREER_SIM_PG_BIN"
 #: PG 端口环境变量名。
@@ -56,25 +70,221 @@ PG_PORT_ENV = "CAREER_SIM_PG_PORT"
 SHUTDOWN_COMMAND = "shutdown"
 
 
+@dataclass(frozen=True)
+class DataDirResolution:
+    """数据目录解析结果（含非 ASCII 回退元数据）。"""
+
+    data_dir: Path
+    fallback: bool = False
+    reason: str | None = None
+    original_local_appdata: str | None = None
+
+
 # --------------------------------------------------------------------------- #
 # 小工具
 # --------------------------------------------------------------------------- #
 def _bundle_root() -> Path:
     """定位 alembic.ini / migrations / contracts 所在的目录。
 
-    冻结运行时（onedir 或 onefile）PyInstaller 把 datas 解到 ``sys._MEIPASS``；
-    源码树里本文件位于 ``services/platform/src/career_sim/desktop/supervisor.py``，
-    根即 ``parents[3]``。
+    冻结运行时（onedir）优先使用与 ``career-sim.exe`` 同级的目录（与构建后同步布局对齐），
+    否则回退到 PyInstaller ``sys._MEIPASS``；源码树里位于 ``parents[3]``。
     """
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        if (exe_dir / "alembic.ini").is_file():
+            return exe_dir
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
         return Path(str(meipass))
     return Path(__file__).resolve().parents[3]
 
 
+def _is_ascii_str(value: str) -> bool:
+    return all(ord(ch) <= 127 for ch in value)
+
+
+def _user_hash_8(local_appdata: str) -> str:
+    normalized = local_appdata.rstrip("\\/")
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:8]
+
+
+def _try_short_path_ascii(path: Path) -> Path | None:
+    if os.name != "nt" or not path.exists():
+        return None
+    try:
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        get_short = kernel32.GetShortPathNameW
+        get_short.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+        get_short.restype = wintypes.DWORD
+        buf = ctypes.create_unicode_buffer(1024)
+        written = get_short(str(path), buf, len(buf))
+        if written == 0 or written >= len(buf):
+            return None
+        short = buf.value
+        if not short or not _is_ascii_str(short):
+            return None
+        short_path = Path(short)
+        return short_path if short_path.exists() else None
+    except Exception:
+        return None
+
+
+def _is_dir_writable(path: Path) -> bool:
+    if not _is_ascii_str(str(path)):
+        return False
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        if not path.is_dir():
+            return False
+        probe = path / f".cs-write-probe-{os.getpid()}"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        return True
+    except OSError:
+        return False
+
+
+def _normalize_drive_root(raw_drive: str) -> Path:
+    cleaned = raw_drive.strip()
+    if len(cleaned) == 2 and cleaned[1] == ":":
+        return Path(f"{cleaned}\\")
+    return Path(cleaned)
+
+
+def _is_postgres_pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        try:
+            proc = subprocess.run(
+                ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                creationflags=_creationflags(),
+                timeout=10,
+                check=False,
+            )
+            for row in csv.reader(io.StringIO(proc.stdout)):
+                if len(row) >= 2 and row[1].strip().isdigit() and int(row[1].strip()) == pid:
+                    return "postgres" in row[0].strip().lower()
+            return False
+        except Exception:
+            return False
+    proc_comm = Path(f"/proc/{pid}/comm")
+    if proc_comm.is_file():
+        with contextlib.suppress(OSError):
+            return "postgres" in proc_comm.read_text(encoding="utf-8", errors="replace").lower()
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
 def _creationflags() -> int:
     """Windows 上不弹控制台窗口；其它平台没有这个概念。"""
     return CREATE_NO_WINDOW if os.name == "nt" else 0
+
+
+def _create_kill_on_close_job() -> int | None:
+    """Windows 作业对象：supervisor 异常退出时内核自动终止全部子进程，防止孤儿 postgres/api/worker。"""
+    if os.name != "nt":
+        return None
+    try:
+        from ctypes import wintypes
+
+        class _IoCounters(ctypes.Structure):
+            _fields_ = [
+                ("ReadOperationCount", ctypes.c_uint64),
+                ("WriteOperationCount", ctypes.c_uint64),
+                ("OtherOperationCount", ctypes.c_uint64),
+                ("ReadTransferCount", ctypes.c_uint64),
+                ("WriteTransferCount", ctypes.c_uint64),
+                ("OtherTransferCount", ctypes.c_uint64),
+            ]
+
+        class _BasicLimitInfo(ctypes.Structure):
+            _fields_ = [
+                ("PerProcessUserTimeLimit", ctypes.c_int64),
+                ("PerJobUserTimeLimit", ctypes.c_int64),
+                ("LimitFlags", wintypes.DWORD),
+                ("MinimumWorkingSetSize", ctypes.c_size_t),
+                ("MaximumWorkingSetSize", ctypes.c_size_t),
+                ("ActiveProcessLimit", wintypes.DWORD),
+                ("Affinity", ctypes.c_size_t),
+                ("PriorityClass", wintypes.DWORD),
+                ("SchedulingClass", wintypes.DWORD),
+            ]
+
+        class _ExtendedLimitInfo(ctypes.Structure):
+            _fields_ = [
+                ("BasicLimitInformation", _BasicLimitInfo),
+                ("IoInfo", _IoCounters),
+                ("ProcessMemoryLimit", ctypes.c_size_t),
+                ("JobMemoryLimit", ctypes.c_size_t),
+                ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                ("PeakJobMemoryUsed", ctypes.c_size_t),
+            ]
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
+        kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+        kernel32.SetInformationJobObject.argtypes = [
+            wintypes.HANDLE,
+            wintypes.INT,
+            wintypes.LPVOID,
+            wintypes.DWORD,
+        ]
+        kernel32.SetInformationJobObject.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
+        job = kernel32.CreateJobObjectW(None, None)
+        if not job:
+            return None
+        info = _ExtendedLimitInfo()
+        info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        ok = kernel32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))
+        if not ok:
+            kernel32.CloseHandle(job)
+            return None
+        return int(job)
+    except Exception:
+        return None
+
+
+def _assign_process_to_job(job_handle: int | None, process: subprocess.Popen[Any]) -> None:
+    if os.name != "nt" or not job_handle:
+        return
+    try:
+        from ctypes import wintypes
+
+        proc_handle = getattr(process, "_handle", None)
+        if not proc_handle:
+            return
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+        kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
+        kernel32.AssignProcessToJobObject(wintypes.HANDLE(job_handle), wintypes.HANDLE(int(proc_handle)))
+    except Exception:
+        pass
+
+
+def _close_job_handle(job_handle: int | None) -> None:
+    if os.name != "nt" or not job_handle:
+        return
+    with contextlib.suppress(Exception):
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        kernel32.CloseHandle(wintypes.HANDLE(job_handle))
 
 
 def _port_is_free(port: int, host: str = "127.0.0.1") -> bool:
@@ -158,6 +368,9 @@ class Supervisor:
         api_port: int,
         pg_port: int,
         log_stream: IO[str],
+        data_dir_fallback: bool = False,
+        fallback_reason: str | None = None,
+        original_local_appdata: str | None = None,
     ) -> None:
         self.data_dir = data_dir
         self.pg_bin = pg_bin
@@ -172,6 +385,10 @@ class Supervisor:
         self._stopping = False
         self._children: list[tuple[str, subprocess.Popen]] = []
         self._pg_process: subprocess.Popen | None = None
+        self._job_handle: int | None = _create_kill_on_close_job()
+        self._data_dir_fallback = data_dir_fallback
+        self._fallback_reason = fallback_reason
+        self._original_local_appdata = original_local_appdata
 
     # -- 日志 ---------------------------------------------------------------
     def log(self, message: str, *args: Any) -> None:
@@ -196,14 +413,24 @@ class Supervisor:
         env["PLATFORM_API_HOST"] = "127.0.0.1"
         env["PLATFORM_API_PORT"] = str(self.api_port)
         env["PLATFORM_CONTRACTS_DIR"] = str(self.contracts_dir)
+        content_dir = self.content_dir
+        if content_dir is not None:
+            env["PLATFORM_CONTENT_DIR"] = str(content_dir)
         env["PLATFORM_ALEMBIC_INI"] = str(root / "alembic.ini")
         env["PLATFORM_MIGRATIONS_DIR"] = str(root / "migrations")
         if self.ui_dir is not None:
             env["PLATFORM_UI_DIR"] = str(self.ui_dir)
         else:
             env.pop("PLATFORM_UI_DIR", None)
-        # 桌面端永远只监听回环；供应商默认 mock（接入真实供应商前不得传真实数据）。
-        env.setdefault("PLATFORM_PROVIDER_MODE", "mock")
+        # 桌面端永远只监听回环；默认 auto，按账号 BYOK 槽位优先解析真实供应商，未配置时回落 mock。
+        env.setdefault("PLATFORM_PROVIDER_MODE", "auto")
+        env.setdefault("PLATFORM_AUDIO_STAGING_DIR", str(self.data_dir / "audio_staging"))
+        env["CAREER_SIM_DATA_DIR"] = str(self.data_dir)
+        if self._data_dir_fallback:
+            env[DATA_DIR_FALLBACK_ENV] = "1"
+            env[DATA_DIR_REASON_ENV] = self._fallback_reason or DEFAULT_FALLBACK_REASON
+            if self._original_local_appdata is not None:
+                env[ORIGINAL_LOCALAPPDATA_ENV] = self._original_local_appdata
         return env
 
     @property
@@ -220,11 +447,68 @@ class Supervisor:
 
         return require_contracts_dir()
 
+    @property
+    def content_dir(self) -> Path | None:
+        bundled = _bundle_root() / "content"
+        if (bundled / "catalog.json").is_file():
+            return bundled
+        from career_sim.content_path import default_content_dir
+
+        return default_content_dir()
+
     # -- PostgreSQL ---------------------------------------------------------
+    def _ensure_pg_writable_acls(self) -> None:
+        """在 Windows 上仅对 pgdata 与 logs 设 Low Integrity Level（绝不碰 <data_dir> 根或 pgsql 链接）。"""
+        if os.name != "nt":
+            return
+        for target in (self.pgdata, self.logs_dir):
+            try:
+                target.mkdir(parents=True, exist_ok=True)
+                completed = subprocess.run(
+                    ["icacls", str(target), "/setintegritylevel", "(OI)(CI)L"],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    creationflags=_creationflags(),
+                    timeout=15,
+                    check=False,
+                )
+                if completed.returncode != 0:
+                    self.log(
+                        "icacls 设置 Low IL 失败（非致命）%s: %s",
+                        target,
+                        (completed.stderr or completed.stdout).strip(),
+                    )
+            except Exception as exc:  # noqa: BLE001
+                self.log("icacls 设置 Low IL 异常（非致命）%s: %s", target, exc)
+
+    def _cleanup_stale_postmaster_pid(self) -> None:
+        pid_file = self.pgdata / "postmaster.pid"
+        if not pid_file.is_file():
+            return
+        pid: int | None = None
+        try:
+            first_line = pid_file.read_text(encoding="utf-8", errors="replace").splitlines()[0].strip()
+            pid = int(first_line)
+        except (OSError, IndexError, ValueError):
+            pid = None
+        if pid is not None and _is_postgres_pid_alive(pid):
+            self.log("检测到仍在运行的 postgres 进程 pid=%s，保留 postmaster.pid", pid)
+            return
+        self.log("检测到崩溃残留的 postmaster.pid（pid=%s 未运行），清理后恢复：%s", pid, pid_file)
+        with contextlib.suppress(OSError):
+            pid_file.unlink(missing_ok=True)
+
     def _initdb_if_needed(self) -> None:
         if (self.pgdata / "PG_VERSION").is_file():
             self.log("复用已有数据目录 %s（跳过 initdb）", self.pgdata)
             return
+        if self.pgdata.exists():
+            self.log("检测到未完成初始化的 pgdata（缺少 PG_VERSION），清理后重建：%s", self.pgdata)
+            shutil.rmtree(self.pgdata)
+        self._ensure_pg_writable_acls()
         self.log("首启：initdb -> %s", self.pgdata)
         self._first_run = True
         command = [
@@ -257,6 +541,8 @@ class Supervisor:
 
     def start_postgres(self) -> None:
         self._initdb_if_needed()
+        self._ensure_pg_writable_acls()
+        self._cleanup_stale_postmaster_pid()
         command = [
             str(self.pg_bin / "postgres.exe"),
             "-D",
@@ -276,6 +562,7 @@ class Supervisor:
             creationflags=_creationflags(),
             cwd=str(self.pg_bin),
         )
+        _assign_process_to_job(self._job_handle, self._pg_process)
         handle.close()  # 子进程已继承句柄
         self._wait_postgres_ready()
 
@@ -307,24 +594,30 @@ class Supervisor:
         raise RuntimeError(f"postgres 在 {PG_READY_TIMEOUT}s 内未就绪：{last!r}")
 
     def stop_postgres(self) -> None:
-        pg_ctl = self.pg_bin / "pg_ctl.exe"
-        if pg_ctl.is_file():
-            self._run(
-                [
-                    str(pg_ctl),
-                    "-D",
-                    str(self.pgdata),
-                    "-m",
-                    "fast",
-                    "-t",
-                    str(TERMINATE_GRACE),
-                    "stop",
-                ],
-                self.logs_dir / "postgres-stop.log",
-                "pg_ctl stop",
-            )
+        if self._pg_process is None:
             return
-        # 没有 pg_ctl（裁剪过的 bin/）就退回信号/终止。
+        pg_ctl = self.pg_bin / "pg_ctl.exe"
+        if pg_ctl.is_file() and (self.pgdata / "PG_VERSION").is_file():
+            try:
+                self._run(
+                    [
+                        str(pg_ctl),
+                        "-D",
+                        str(self.pgdata),
+                        "-m",
+                        "fast",
+                        "-t",
+                        str(TERMINATE_GRACE),
+                        "stop",
+                    ],
+                    self.logs_dir / "postgres-stop.log",
+                    "pg_ctl stop",
+                )
+                self._pg_process = None
+                return
+            except Exception as exc:  # noqa: BLE001
+                self.log("pg_ctl stop 失败，回退进程终止：%s", exc)
+        # 没有 pg_ctl 或 pg_ctl 失败就退回信号/终止。
         _terminate(self._pg_process, "postgres", self.log)
         self._pg_process = None
 
@@ -356,16 +649,18 @@ class Supervisor:
         self.log("数据库就绪：%s", self.database_url)
 
     def bootstrap(self) -> None:
-        """进程内跑「建库 + alembic upgrade head + C01 seed」（幂等）。"""
+        """进程内跑「建库 + alembic upgrade head + content seed」（幂等）。"""
         root = _bundle_root()
-        os.environ.update(
-            {
-                "PLATFORM_DATABASE_URL": self.database_url,
-                "PLATFORM_CONTRACTS_DIR": str(self.contracts_dir),
-                "PLATFORM_ALEMBIC_INI": str(root / "alembic.ini"),
-                "PLATFORM_MIGRATIONS_DIR": str(root / "migrations"),
-            }
-        )
+        env_updates = {
+            "PLATFORM_DATABASE_URL": self.database_url,
+            "PLATFORM_CONTRACTS_DIR": str(self.contracts_dir),
+            "PLATFORM_ALEMBIC_INI": str(root / "alembic.ini"),
+            "PLATFORM_MIGRATIONS_DIR": str(root / "migrations"),
+        }
+        content_dir = self.content_dir
+        if content_dir is not None:
+            env_updates["PLATFORM_CONTENT_DIR"] = str(content_dir)
+        os.environ.update(env_updates)
         self._ensure_database()
         from career_sim.cli import run_migrations
         from career_sim.content.seed import main as seed_main
@@ -373,11 +668,18 @@ class Supervisor:
         code = run_migrations(self.database_url)
         if code != 0:
             raise RuntimeError(f"alembic upgrade head 退出码 {code}")
-        code = seed_main(
-            ["--default", "--database-url", self.database_url, "--contracts", str(self.contracts_dir)]
-        )
+        seed_args = [
+            "--default",
+            "--database-url",
+            self.database_url,
+            "--contracts",
+            str(self.contracts_dir),
+        ]
+        if content_dir is not None:
+            seed_args.extend(["--content", str(content_dir)])
+        code = seed_main(seed_args)
         if code != 0:
-            raise RuntimeError(f"seed C01 退出码 {code}")
+            raise RuntimeError(f"seed 退出码 {code}")
         self.log("bootstrap 完成（建库 + 迁移 + seed）")
 
     # -- api / worker -------------------------------------------------------
@@ -403,6 +705,7 @@ class Supervisor:
                 env=env,
                 cwd=str(self.data_dir),
             )
+            _assign_process_to_job(self._job_handle, process)
             handle.close()
             self._children.append((name, process))
 
@@ -429,13 +732,19 @@ class Supervisor:
 
     # -- runtime.json -------------------------------------------------------
     def write_runtime(self) -> None:
-        payload = {
+        payload: dict[str, Any] = {
             "port": self.api_port,
             "pgPort": self.pg_port,
             "firstRun": self._first_run,
             "version": __version__,
             "logPath": str(self.logs_dir),
+            "resolvedDataDir": str(self.data_dir),
         }
+        if self._data_dir_fallback:
+            payload["dataDirFallback"] = True
+            payload["reason"] = self._fallback_reason or DEFAULT_FALLBACK_REASON
+            if self._original_local_appdata is not None:
+                payload["originalLocalAppData"] = self._original_local_appdata
         self.runtime_path.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
@@ -445,6 +754,8 @@ class Supervisor:
     def start(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.logs_dir.mkdir(parents=True, exist_ok=True)
+        with contextlib.suppress(OSError):
+            self.runtime_path.unlink(missing_ok=True)
         self.log(
             "supervisor 启动 version=%s data=%s apiPort=%s pgPort=%s",
             __version__,
@@ -452,6 +763,13 @@ class Supervisor:
             self.api_port,
             self.pg_port,
         )
+        if self._data_dir_fallback:
+            self.log(
+                "数据目录已自动回退（fallback）至纯 ASCII 路径：reason=%s originalLocalAppData=%s resolvedDataDir=%s",
+                self._fallback_reason or DEFAULT_FALLBACK_REASON,
+                self._original_local_appdata or "",
+                self.data_dir,
+            )
         # PostgreSQL 的 Windows 限制：路径必须 ASCII（见 _require_ascii_path）。
         _require_ascii_path(self.pg_bin, "PostgreSQL bin/ 目录")
         _require_ascii_path(self.data_dir, "数据目录")
@@ -470,6 +788,8 @@ class Supervisor:
             _terminate(process, name, self.log)
         self._children.clear()
         self.stop_postgres()
+        _close_job_handle(self._job_handle)
+        self._job_handle = None
         self.log("停机完成")
         with contextlib.suppress(Exception):
             self._log_stream.flush()
@@ -505,14 +825,97 @@ class Supervisor:
 # --------------------------------------------------------------------------- #
 # 入口
 # --------------------------------------------------------------------------- #
-def _default_data_dir() -> Path:
-    env = os.environ.get(DATA_DIR_ENV)
-    if env and env.strip():
-        return Path(env.strip()).expanduser()
-    local = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+def _resolve_fallback_data_dir(original_local_appdata: str) -> DataDirResolution:
+    local_path = Path(original_local_appdata)
+    short = _try_short_path_ascii(local_path)
+    if short is not None:
+        short_cand = short / DEFAULT_APP_ID
+        if _is_dir_writable(short_cand):
+            return DataDirResolution(
+                data_dir=short_cand,
+                fallback=True,
+                reason=DEFAULT_FALLBACK_REASON,
+                original_local_appdata=original_local_appdata,
+            )
+
+    hash8 = _user_hash_8(original_local_appdata)
+    candidates: list[Path] = []
+    pub = os.environ.get("PUBLIC", "").strip()
+    if pub:
+        candidates.append(Path(pub) / "CareerSimDesktop" / hash8)
+    prog_data = os.environ.get("PROGRAMDATA", "").strip()
+    if prog_data:
+        candidates.append(Path(prog_data) / "CareerSimDesktop" / hash8)
+    sys_drive = os.environ.get("SYSTEMDRIVE", "").strip()
+    if sys_drive:
+        candidates.append(_normalize_drive_root(sys_drive) / "CareerSimData" / hash8)
+    user_profile = os.environ.get("USERPROFILE", "").strip()
+    if user_profile:
+        candidates.append(Path(user_profile) / ".career-sim" / "data" / hash8)
+    home_env = os.environ.get("HOME", "").strip()
+    if home_env:
+        candidates.append(Path(home_env) / ".career-sim" / "data" / hash8)
+    candidates.append(Path.home() / ".career-sim" / "data" / hash8)
+
+    seen: set[Path] = set()
+    for cand in candidates:
+        if cand in seen:
+            continue
+        seen.add(cand)
+        if _is_dir_writable(cand):
+            return DataDirResolution(
+                data_dir=cand,
+                fallback=True,
+                reason=DEFAULT_FALLBACK_REASON,
+                original_local_appdata=original_local_appdata,
+            )
+
+    raise RuntimeError(
+        f"LOCALAPPDATA 含非 ASCII 字符（{original_local_appdata}），"
+        "且所有 ASCII 回退数据目录均不可写或无权限，无法启动本地 PostgreSQL。"
+    )
+
+
+def resolve_data_dir_info(explicit_data_dir: Path | None = None) -> DataDirResolution:
+    """解析数据目录；显式指定时不自动回退，默认 %LOCALAPPDATA% 含非 ASCII 时回退。"""
+    if explicit_data_dir is not None or os.environ.get(DATA_DIR_ENV, "").strip():
+        chosen = (
+            explicit_data_dir.expanduser()
+            if explicit_data_dir is not None
+            else Path(os.environ[DATA_DIR_ENV].strip()).expanduser()
+        )
+        fallback_flag = os.environ.get(DATA_DIR_FALLBACK_ENV, "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        if fallback_flag:
+            return DataDirResolution(
+                data_dir=chosen,
+                fallback=True,
+                reason=os.environ.get(DATA_DIR_REASON_ENV) or DEFAULT_FALLBACK_REASON,
+                original_local_appdata=(
+                    os.environ.get(ORIGINAL_LOCALAPPDATA_ENV)
+                    or os.environ.get("LOCALAPPDATA")
+                ),
+            )
+        return DataDirResolution(data_dir=chosen, fallback=False)
+
+    local = (os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or "").strip()
     if local:
-        return Path(local) / DEFAULT_APP_ID
-    return Path.home() / ".career-sim" / "data"
+        standard = Path(local) / DEFAULT_APP_ID
+        if _is_ascii_str(str(standard)):
+            return DataDirResolution(data_dir=standard, fallback=False)
+        return _resolve_fallback_data_dir(local)
+
+    home_default = Path.home() / ".career-sim" / "data"
+    if _is_ascii_str(str(home_default)):
+        return DataDirResolution(data_dir=home_default, fallback=False)
+    return _resolve_fallback_data_dir(str(home_default))
+
+
+def _default_data_dir() -> Path:
+    return resolve_data_dir_info().data_dir
 
 
 def _default_pg_bin() -> Path:
@@ -559,9 +962,19 @@ def _redirect_console_to_log(log_path: Path) -> IO[str]:
 
 def main(argv: list[str] | None = None) -> int:
     args, _unknown = build_parser().parse_known_args(argv)
-    data_dir = args.data_dir or _default_data_dir()
+    try:
+        resolution = resolve_data_dir_info(args.data_dir)
+    except Exception as exc:  # noqa: BLE001 - 回退目录全部不可写时明确诊断并退出
+        if sys.stderr is not None:
+            with contextlib.suppress(Exception):
+                sys.stderr.write(f"[career-sim supervisor] {type(exc).__name__}: {exc}\n")
+                sys.stderr.flush()
+        return 1
+
+    data_dir = resolution.data_dir
     logs_dir = data_dir / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
+    orig_stdout, orig_stderr = sys.stdout, sys.stderr
     log_stream = _redirect_console_to_log(logs_dir / "supervisor.log")
 
     supervisor = Supervisor(
@@ -571,6 +984,9 @@ def main(argv: list[str] | None = None) -> int:
         api_port=args.api_port if args.api_port is not None else DEFAULT_API_PORT,
         pg_port=args.pg_port if args.pg_port is not None else DEFAULT_PG_PORT,
         log_stream=log_stream,
+        data_dir_fallback=resolution.fallback,
+        fallback_reason=resolution.reason,
+        original_local_appdata=resolution.original_local_appdata,
     )
 
     def _on_signal(signum: int, _frame: Any) -> None:
@@ -583,19 +999,27 @@ def main(argv: list[str] | None = None) -> int:
             signal.signal(signum, _on_signal)
 
     try:
-        supervisor.api_port = _pick_port(supervisor.api_port)
-        supervisor.pg_port = _pick_port(supervisor.pg_port)
-        supervisor.start()
-    except Exception as exc:  # noqa: BLE001 - 启动失败必须落日志再退出
-        supervisor.log("启动失败：%s: %s", type(exc).__name__, exc)
-        supervisor.stop()
-        return 1
+        try:
+            supervisor.api_port = _pick_port(supervisor.api_port)
+            supervisor.pg_port = _pick_port(supervisor.pg_port)
+            supervisor.start()
+        except Exception as exc:  # noqa: BLE001 - 启动失败必须落日志再退出
+            supervisor.log("启动失败：%s: %s", type(exc).__name__, exc)
+            supervisor.stop()
+            return 1
 
-    try:
-        supervisor.wait_for_shutdown(sys.stdin)
+        try:
+            supervisor.wait_for_shutdown(sys.stdin)
+        finally:
+            supervisor.stop()
+        return 0
     finally:
-        supervisor.stop()
-    return 0
+        if sys.stdout is log_stream:
+            sys.stdout = orig_stdout
+        if sys.stderr is log_stream:
+            sys.stderr = orig_stderr
+        with contextlib.suppress(Exception):
+            log_stream.close()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,144 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c03-empty-01",
+  "kind": "empty",
+  "title": "空答：未说明影响或方案",
+  "purpose": "验证空答返回 insufficient。",
+  "scenarioStableKey": "c03",
+  "releaseId": "fab216b9-35be-5b83-af67-0874c35cb2ff",
+  "snapshot": {
+    "sessionId": "a7a5e2c2-1ea1-5440-aefe-657983582afe",
+    "snapshotId": "926f05e8-77e2-5a8d-93ae-22ea49dab4f8",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "change_impact",
+        "question": {
+          "probeKey": "probe.chg.conclusion",
+          "text": "你的意思是加这个自定义导出就会拖慢原定交付吗？请先给结论，再问清楚你要核实的范围或时间限制。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "收到，我看看。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "收到，我看看。",
+              "startCp": 0,
+              "endCp": 7
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "change_impact",
+        "question": {
+          "probeKey": "probe.chg.criteria",
+          "text": "这个自定义导出里，哪些是合规审计上必须有的功能，哪些其实只是业务方顺嘴提的加分项？为什么这样分界？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "都行。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "都行。",
+              "startCp": 0,
+              "endCp": 3
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "insufficient",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": null,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 0,
+      "notObservedCriteria": 11,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 0,
+      "coverageRatio": 0.0,
+      "requiredCoverageRatio": 0.0,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "无有效回答，quality=insufficient。"
+  }
+}

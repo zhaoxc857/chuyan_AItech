@@ -1,0 +1,362 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i05-duplicate-quote-01",
+  "kind": "duplicate_quote",
+  "title": "重复短句：短引在句段内出现两次",
+  "purpose": "验证 quote_not_unique 拒收机制。",
+  "scenarioStableKey": "i05",
+  "releaseId": "43a31928-4156-5902-9296-ae8e1e8c8a7c",
+  "snapshot": {
+    "sessionId": "f6cc0103-d4f1-52f2-9364-3bd74eeb5df0",
+    "snapshotId": "ff1d6745-7390-586a-82fe-05ae6c48aef0",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "missing_info",
+        "question": {
+          "probeKey": "probe.prio.questions",
+          "text": "需求文档只有半页纸，请先给结论：你最优先补问哪两条信息？为什么是这两条而不是其它细节？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我要问硬性上线截止时间和核心业务指标这两条。最优先确认时间红线，最优先确认核心转化指标。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我要问硬性上线截止时间和核心业务指标这两条。",
+              "startCp": 0,
+              "endCp": 22
+            },
+            {
+              "segmentId": "s2",
+              "text": "最优先确认时间红线，最优先确认核心转化指标。",
+              "startCp": 22,
+              "endCp": 44
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "assumption_set",
+        "question": {
+          "probeKey": "probe.prio.assumptions",
+          "text": "现在规定只能先问最关键的两条信息，剩下条件都还不知道。你打算怎么把假设摆在明面上，靠什么去验证这些假设？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "剩余空白条件全部显式假设为沿用老模块，保持未知边界清晰。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "剩余空白条件全部显式假设为沿用老模块，保持未知边界清晰。",
+              "startCp": 0,
+              "endCp": 28
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "reversible_plan",
+        "question": {
+          "probeKey": "probe.prio.options",
+          "text": "基于这些假设，请比较直接全量研发与先做可逆最小版本两种做法的收益和沉没成本，推进步骤是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "比全量开发更稳妥的是可逆灰度开关方案，条件变化改复用首页入口，超工时红线即止损。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "比全量开发更稳妥的是可逆灰度开关方案，条件变化改复用首页入口，超工时红线即止损。",
+              "startCp": 0,
+              "endCp": 40
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-i05-duplicate-quote-01",
+    "kind": "primary",
+    "snapshotId": "ff1d6745-7390-586a-82fe-05ae6c48aef0",
+    "scenarioStableKey": "i05",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.2",
+      "D2.2",
+      "D2.3",
+      "D3.2",
+      "D3.3",
+      "D4.2",
+      "D4.3",
+      "D5.2",
+      "D6.1",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "最优先"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s2）作为 D1.1 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我要问硬性上线截止时间和核心业务指标这两条。"
+          }
+        ],
+        "finding": "已在作答中观察到 D2.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "剩余空白条件全部显式假设为沿用老模块"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "比全量开发更稳妥的是可逆灰度开关方案"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "条件变化改复用首页入口"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "超工时红线即止损。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6250,
+      "outputTokens": 1280,
+      "latencyMs": 14000
+    },
+    "requestKey": "i05-snapshot-duplicate-quote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": 75.0,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我要问硬性上线截止时间和核心业务指标这两条。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "剩余空白条件全部显式假设为沿用老模块"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "比全量开发更稳妥的是可逆灰度开关方案"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "条件变化改复用首页入口"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "超工时红线即止损。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D1.1",
+        "reason": "quote_not_unique",
+        "detail": "短引「最优先」在 (answer-01, s2) 中出现 2 次，无法唯一定位，服务端拒收。"
+      }
+    ],
+    "notes": "D1.1 因重复短引被拒收，D1 not_observed、quality=partial。"
+  }
+}

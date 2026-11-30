@@ -1,0 +1,144 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i06-empty-01",
+  "kind": "empty",
+  "title": "空答：未说明数据或反例思路",
+  "purpose": "验证空答返回 insufficient。",
+  "scenarioStableKey": "i06",
+  "releaseId": "0490d5c8-8af4-5595-8b84-986dd0fd8544",
+  "snapshot": {
+    "sessionId": "6a236b88-a520-502b-951f-8b3d8d82809e",
+    "snapshotId": "4c386c6c-e479-5ad2-9e25-ae161d622f7e",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "claim_present",
+        "question": {
+          "probeKey": "probe.counter.claim",
+          "text": "请用事实简洁总结你的原结论：实验对比的是哪两群人、各自样本量多大，结论成立的前提是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "就写着涨了 5%。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "就写着涨了 5%。",
+              "startCp": 0,
+              "endCp": 9
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "claim_present",
+        "question": {
+          "probeKey": "probe.counter.baseline",
+          "text": "当时放量前你有没有确认过分群限制条件，比如新老用户占比或投放渠道是否均匀？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "没关注分群。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "没关注分群。",
+              "startCp": 0,
+              "endCp": 6
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "insufficient",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": null,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 0,
+      "notObservedCriteria": 11,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 0,
+      "coverageRatio": 0.0,
+      "requiredCoverageRatio": 0.0,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "无有效分析信息，quality=insufficient。"
+  }
+}

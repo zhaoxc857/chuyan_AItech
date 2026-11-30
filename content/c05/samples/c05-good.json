@@ -1,0 +1,349 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c05-good-01",
+  "kind": "good",
+  "title": "高质量：不吹牛、大白话翻译、成本周期风险全并列",
+  "purpose": "覆盖全部 11 项绑定指标并拿到高分。",
+  "scenarioStableKey": "c05",
+  "releaseId": "8c685587-52b9-5c78-8e40-69697f7be791",
+  "snapshot": {
+    "sessionId": "ab9dc1de-52b5-570c-8b14-db575496083d",
+    "snapshotId": "74c56abf-f04a-5550-b8c1-9dcd1f1d4027",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "plain_conclusion",
+        "question": {
+          "probeKey": "probe.tech.plain",
+          "text": "请别讲算法名词，先直接回答我：到底有没有「既最快上线、又准又不出错」的做法？你想帮我解决什么核心业务目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是目前没有「既马上上线、又省钱、还百分百不出错」的完美方案，速度、成本和准确度三者必须做取舍。我方要帮您实现的业务目标是在控制预算和赶上下月活动的前提下，把商品推荐转化稳步做上去。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是目前没有「既马上上线、又省钱、还百分百不出错」的完美方案，速度、成本和准确度三者必须做取舍。",
+              "startCp": 0,
+              "endCp": 49
+            },
+            {
+              "segmentId": "s2",
+              "text": "我方要帮您实现的业务目标是在控制预算和赶上下月活动的前提下，把商品推荐转化稳步做上去。",
+              "startCp": 49,
+              "endCp": 92
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "plain_conclusion",
+        "question": {
+          "probeKey": "probe.tech.need",
+          "text": "如果我想要「推荐得准」，在业务验收上到底算多准才合格？把口头期待变成业务硬标准怎么定？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "口头说的「推得准」得落到两项验收硬指标：主推热门商品匹配准确不低于八成五，且高敏禁忌品绝不能误推。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "口头说的「推得准」得落到两项验收硬指标：主推热门商品匹配准确不低于八成五，且高敏禁忌品绝不能误推。",
+              "startCp": 0,
+              "endCp": 49
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "boundary_honest",
+        "question": {
+          "probeKey": "probe.tech.limits",
+          "text": "我听说方案一上线快但准确率上限也就 85% 左右，方案二更稳但成本翻倍还要多三周。这些局限你能不能实话实说，有实测数据支持吗？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "我如实交代边界：方案一按商品标签匹配，我们用贵司过去一万条历史订单回测过，准确率上限就是百分之八十五左右，遇到新品或冷门组合还是会猜偏；方案二能突破到九成以上，但要重新标注历史数据，没法跳过额外三周人工和算力成本。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我如实交代边界：方案一按商品标签匹配，我们用贵司过去一万条历史订单回测过，准确率上限就是百分之八十五左右，遇到新品或冷门组合还是会猜偏；",
+              "startCp": 0,
+              "endCp": 68
+            },
+            {
+              "segmentId": "s2",
+              "text": "方案二能突破到九成以上，但要重新标注历史数据，没法跳过额外三周人工和算力成本。",
+              "startCp": 68,
+              "endCp": 107
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "cost_risk",
+        "question": {
+          "probeKey": "probe.tech.compare",
+          "text": "那你把两套方案的投入成本、工期、各自适用条件和推进步骤摆在一起给我比一比。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "把账放一块比：方案一两周上线、费用仅标准版，适合赶下月活动先跑起来，风险是百分之十五长尾品可能推得不够贴合；方案二费翻倍、多三周，适合把大盘长期精细化做深。如果先走方案一，步骤是先加高敏品黑名单，再按历史热销规则上线，最后观察两周转化数据。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "把账放一块比：方案一两周上线、费用仅标准版，适合赶下月活动先跑起来，风险是百分之十五长尾品可能推得不够贴合；方案二费翻倍、多三周，适合把大盘长期精细化做深。",
+              "startCp": 0,
+              "endCp": 78
+            },
+            {
+              "segmentId": "s2",
+              "text": "如果先走方案一，步骤是先加高敏品黑名单，再按历史热销规则上线，最后观察两周转化数据。",
+              "startCp": 78,
+              "endCp": 120
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "cost_risk",
+        "question": {
+          "probeKey": "probe.tech.align",
+          "text": "按我们市场部下个月要赶活动但又怕推错商品伤品牌的情况，你怎么替我权衡并一起拍板定调？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "完全理解您既要赶下月活动又担心伤品牌的顾虑。我建议我们先就「一期先用方案一加人工审核黑名单赶活动、跑通效果后再看要不要投方案二」达成一致，不强求一步透支双倍预算。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "完全理解您既要赶下月活动又担心伤品牌的顾虑。我建议我们先就「一期先用方案一加人工审核黑名单赶活动、跑通效果后再看要不要投方案二」达成一致，不强求一步透支双倍预算。",
+              "startCp": 0,
+              "endCp": 81
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "cost_risk",
+        "question": {
+          "probeKey": "probe.tech.concise",
+          "text": "如果让我向老板用两句话汇报这次技术取舍，怎么写最简洁实在、不吹牛？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "向老板汇报就两句：一期先用标准成本方案两周落地保下月活动，已知准确率上限约八成五并配黑名单防伤品牌，后续视收益再决定是否加预算升级。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "向老板汇报就两句：一期先用标准成本方案两周落地保下月活动，已知准确率上限约八成五并配黑名单防伤品牌，后续视收益再决定是否加预算升级。",
+              "startCp": 0,
+              "endCp": 66
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "risk_guard",
+        "question": {
+          "probeKey": "probe.tech.risk",
+          "text": "如果先上轻量版，出现什么报错或点击异常就代表风险触发了，你们有什么止损开关？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "主要风险是误推或点击率骤降，一旦上线后连续三天推荐点击率低于原有人工位，或出现哪怕一次敏感品误推，立刻触发自动关停回切人工精选列表。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "主要风险是误推或点击率骤降，一旦上线后连续三天推荐点击率低于原有人工位，或出现哪怕一次敏感品误推，立刻触发自动关停回切人工精选列表。",
+              "startCp": 0,
+              "endCp": 66
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是目前没有「既马上上线、又省钱、还百分百不出错」的完美方案，速度、成本和准确度三者必须做取舍。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "一期先用标准成本方案两周落地保下月活动，已知准确率上限约八成五并配黑名单防伤品牌"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "我方要帮您实现的业务目标是在控制预算和赶上下月活动的前提下，把商品推荐转化稳步做上去。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "口头说的「推得准」得落到两项验收硬指标：主推热门商品匹配准确不低于八成五，且高敏禁忌品绝不能误推。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我们用贵司过去一万条历史订单回测过，准确率上限就是百分之八十五左右"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "遇到新品或冷门组合还是会猜偏；"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "方案一两周上线、费用仅标准版，适合赶下月活动先跑起来，风险是百分之十五长尾品可能推得不够贴合；方案二费翻倍、多三周，适合把大盘长期精细化做深。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "如果先走方案一，步骤是先加高敏品黑名单，再按历史热销规则上线，最后观察两周转化数据。"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "完全理解您既要赶下月活动又担心伤品牌的顾虑。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "我建议我们先就「一期先用方案一加人工审核黑名单赶活动、跑通效果后再看要不要投方案二」达成一致，不强求一步透支双倍预算。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "一旦上线后连续三天推荐点击率低于原有人工位，或出现哪怕一次敏感品误推，立刻触发自动关停回切人工精选列表。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖全部 11 项指标，诚实务实且无技术黑话。"
+  }
+}

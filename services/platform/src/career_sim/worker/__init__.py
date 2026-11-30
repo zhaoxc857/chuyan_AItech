@@ -15,6 +15,7 @@ import contextlib
 import signal
 import threading
 
+from career_sim.audio import load_audio
 from career_sim.clock import Clock
 from career_sim.config import Settings
 from career_sim.db import make_engine, make_session_factory
@@ -22,6 +23,7 @@ from career_sim.jobs.queue import JobQueue
 from career_sim.jobs.worker import Worker
 from career_sim.logging_setup import configure_logging, get_logger
 from career_sim.providers.registry import build_providers
+from career_sim.providers.resolver import ProviderResolver
 from career_sim.worker.handlers import build_default_handlers
 
 
@@ -39,8 +41,17 @@ def build_worker(settings: Settings, *, clock: Clock | None = None) -> Worker:
         default_max_attempts=settings.job_default_max_attempts,
     )
     providers = build_providers(settings)
+    resolver = ProviderResolver(
+        settings,
+        audio_loader=lambda key: load_audio(settings, key),
+    )
     handlers = build_default_handlers(
-        factory, providers, clock=clock, include_demo=settings.allow_demo_jobs
+        factory,
+        providers,
+        resolver=resolver,
+        clock=clock,
+        include_demo=settings.allow_demo_jobs,
+        settings=settings,
     )
     return Worker(settings, queue=queue, handlers=handlers, clock=clock)
 

@@ -117,6 +117,7 @@ def _snapshot(env, *, slots=("resample",)):
             provider_profile=dict(release.provider_profile),
             answer_utterance_ids=["answer-01"],
             content_digest="sha256:" + "1" * 64,
+            release_content_digest=release.digest,
         )
         session.add(snapshot)
         session.flush()
@@ -131,7 +132,7 @@ def _snapshot(env, *, slots=("resample",)):
                 request_key=f"synthetic-{slot}",
                 status="succeeded",
                 raw_output={"sentinel": "must-not-change"},
-                parsed={"accepted": [], "rejected": []},
+                parsed={"accepted": [], "rejected": [], "releaseContentDigest": release.digest},
                 completed_at=NOW,
             ))
         session.commit()

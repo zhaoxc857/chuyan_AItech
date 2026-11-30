@@ -1,0 +1,173 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p03-unobserved-01",
+  "kind": "unobserved",
+  "title": "未观察：仅完成第一阶段提前提交",
+  "purpose": "验证提前提交后的 no_opportunity 口径。",
+  "scenarioStableKey": "p03",
+  "releaseId": "d8a4feff-b961-56d7-9d88-2e3ee81a83e3",
+  "endEvent": "end.early-submit",
+  "snapshot": {
+    "sessionId": "475922ff-6368-5a60-a221-bc137fe4e466",
+    "snapshotId": "a5abd5f5-8733-54e0-bc9e-8a5a5c9218a3",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "gap_audit",
+        "question": {
+          "probeKey": "probe.hand.gaps",
+          "text": "交接确实比较匆忙，接手第一天你最先要向我确认哪些环境、文档和权限限制？先给你的接手原则结论。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先给原则结论：接手先盘清文档与权限限制，不能直接开工。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先给原则结论：接手先盘清文档与权限限制，不能直接开工。",
+              "startCp": 0,
+              "endCp": 27
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "gap_audit",
+        "question": {
+          "probeKey": "probe.hand.criteria",
+          "text": "这个对接任务所谓「能联调」，真正的验收及格线是什么？如果不先摸清缺口直接照旧代码改会有啥后果？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "正式验收是沙箱下单与异常重试零报错，不摸清缺口盲改会误覆盖配置引发联调崩溃。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "正式验收是沙箱下单与异常重试零报错，不摸清缺口盲改会误覆盖配置引发联调崩溃。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": 75.0,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 4,
+      "notObservedCriteria": 7,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 2,
+      "coverageRatio": 0.36,
+      "requiredCoverageRatio": 0.33,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先给原则结论：接手先盘清文档与权限限制"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "不摸清缺口盲改会误覆盖配置引发联调崩溃。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "接手先盘清文档与权限限制"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "正式验收是沙箱下单与异常重试零报错"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "仅完成第一阶段，D3–D6 未触及，quality=partial。"
+  }
+}

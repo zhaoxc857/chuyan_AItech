@@ -1,0 +1,149 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p02-empty-01",
+  "kind": "empty",
+  "title": "空答：无实质汇报内容",
+  "purpose": "验证空答返回 insufficient。",
+  "scenarioStableKey": "p02",
+  "releaseId": "a38e770c-8db5-52f2-95b3-88f48c2c8d00",
+  "snapshot": {
+    "sessionId": "3e48abba-79b5-5f42-a8c5-ba94a7f5a4d3",
+    "snapshotId": "68229a98-c53f-522b-b24e-02583fe9f1c2",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "status_summary",
+        "question": {
+          "probeKey": "probe.rep.conclusion",
+          "text": "先给我一句总判断：这个里程碑目前绿灯还是黄灯红灯？你的汇报重点打算围绕我最关心的什么目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "都在写着呢。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "都在写着呢。",
+              "startCp": 0,
+              "endCp": 6
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "status_summary",
+        "question": {
+          "probeKey": "probe.rep.concise",
+          "text": "我两分钟后还要开下个会，请把关键进展数据浓缩在几句话内说清，并贴合我最需要掌握的风险点。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "应该差不多。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "应该差不多。",
+              "startCp": 0,
+              "endCp": 6
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "insufficient",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": null,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 0,
+      "notObservedCriteria": 12,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 0,
+      "coverageRatio": 0.0,
+      "requiredCoverageRatio": 0.0,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "无有效汇报内容，quality=insufficient。"
+  }
+}

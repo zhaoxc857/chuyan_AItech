@@ -11,6 +11,7 @@ import hashlib
 import json
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from career_sim.textutil import normalize_text
@@ -406,6 +407,31 @@ def load_pack(path_or_text: str, *, from_path: bool = True) -> ReleasePack:
             raise PackError(f"发布包不是合法 JSON: {exc}") from exc
     if not isinstance(raw, dict):
         raise PackError("发布包顶层必须是 JSON 对象")
+    if "parts" in raw and "content" not in raw:
+        if not from_path:
+            raise PackError("含 parts 的分部发布包必须从文件路径载入")
+        parts_map = raw.get("parts")
+        if not isinstance(parts_map, dict) or not parts_map:
+            raise PackError(f"发布包 parts 字段必须是非空对象: {path_or_text}")
+        base_dir = Path(path_or_text).resolve().parent
+        ordered_keys = ("role", "scenario", "rubric", "prompt", "scorerPolicy")
+        remaining = [key for key in parts_map if key not in ordered_keys]
+        content_obj: dict[str, Any] = {}
+        for key in (*ordered_keys, *remaining):
+            if key not in parts_map:
+                continue
+            rel = parts_map[key]
+            if not isinstance(rel, str) or not rel.strip():
+                raise PackError(f"发布包 parts[{key!r}] 必须是文件路径: {path_or_text}")
+            part_path = (base_dir / rel).resolve()
+            try:
+                content_obj[key] = json.loads(part_path.read_text(encoding="utf-8"))
+            except OSError as exc:
+                raise PackError(f"无法读取发布包分部文件 {key} ({part_path}): {exc}") from exc
+            except json.JSONDecodeError as exc:
+                raise PackError(f"发布包分部文件不是合法 JSON {key} ({part_path}): {exc}") from exc
+        raw = {key: value for key, value in raw.items() if key != "parts"}
+        raw["content"] = content_obj
     return ReleasePack(raw=raw)
 
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { announce } from "@/lib/announcer";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { ApiError, api } from "@/api/client";
@@ -19,13 +20,20 @@ import { formatRelative } from "@/utils/time";
 import type { ScenarioSummary } from "@/types/models";
 
 const ALL_ROLES = "all";
+const ALL_DIMENSIONS = "all";
 
 /** 输入方式文案：文字 / 语音二值来自契约 modalitySupport。 */
 function modalityText(item: ScenarioSummary): string {
-  if (item.modalitySupport.text) {
-    return item.modalitySupport.voice ? "文字（语音暂未接入）" : "文字";
-  }
-  return "语音（暂未接入）";
+  if (item.modalitySupport.text && item.modalitySupport.voice) return "文字 / 语音";
+  if (item.modalitySupport.text) return "文字";
+  return "语音";
+}
+
+function formBadgeLabel(stableKey: string): string | null {
+  const key = stableKey.toLowerCase();
+  if (key === "i01" || key === "c01") return "等值卷 A";
+  if (key === "i02" || key === "p01") return "等值卷 B";
+  return null;
 }
 
 /** 错误态文案：服务端 message 在前、可执行的下一步在后（契约错误体 → 人话）。 */
@@ -36,9 +44,59 @@ function errorText(error: unknown): string {
   return "请重试；若持续失败，请保留页面信息联系平台管理员。";
 }
 
+function CatalogFallback(): React.JSX.Element {
+  return (
+    <AppShell
+      header={
+        <PageHeader
+          title="任务库"
+          subtitle="开始前会展示目标、约束与所需输入；已发布任务才会出现在这里"
+          breadcrumb={[{ label: "欢迎", href: "/welcome" }, { label: "任务库" }]}
+        />
+      }
+    >
+      <div className="mx-auto max-w-content">
+        <LoadingBlock cards={3} />
+      </div>
+    </AppShell>
+  );
+}
+
 export default function CatalogPage(): React.JSX.Element {
+  return (
+    <Suspense fallback={<CatalogFallback />}>
+      <CatalogContent />
+    </Suspense>
+  );
+}
+
+function CatalogContent(): React.JSX.Element {
+  const params = useSearchParams();
+  const dimensionParam = params.get("dimension") ?? ALL_DIMENSIONS;
   const [role, setRole] = useState(ALL_ROLES);
-  const { data, loading, error, reload } = useAsyncResource(() => api.scenarios(), []);
+  const [dimensionOverride, setDimensionOverride] = useState<{
+    fromParam: string;
+    value: string;
+  } | null>(null);
+  const dimension =
+    dimensionOverride && dimensionOverride.fromParam === dimensionParam
+      ? dimensionOverride.value
+      : dimensionParam || ALL_DIMENSIONS;
+
+  const { data, loading, error, reload } = useAsyncResource(async () => {
+    const first = await api.scenarios();
+    if (!first.nextCursor) return first;
+    const allItems = [...first.items];
+    let cursor: string | null | undefined = first.nextCursor;
+    const seen = new Set<string>();
+    while (cursor && !seen.has(cursor)) {
+      seen.add(cursor);
+      const page = await api.scenarios({ cursor });
+      allItems.push(...page.items);
+      cursor = page.nextCursor;
+    }
+    return { ...first, items: allItems, nextCursor: null };
+  }, []);
 
   const published = useMemo(() => data?.items ?? [], [data]);
 
@@ -52,12 +110,31 @@ export default function CatalogPage(): React.JSX.Element {
     ];
   }, [published]);
 
-  const items = useMemo(
-    () => (role === ALL_ROLES ? published : published.filter((item) => item.roleName === role)),
-    [published, role],
-  );
+  const dimensionOptions = useMemo(() => {
+    const codes = Array.from(
+      new Set(published.flatMap((item) => item.dimensionCodes ?? [])),
+    ).sort();
+    if (dimension !== ALL_DIMENSIONS && !codes.includes(dimension)) {
+      codes.push(dimension);
+      codes.sort();
+    }
+    return [
+      { value: ALL_DIMENSIONS, label: "全部维度" },
+      ...codes.map((code) => ({ value: code, label: code })),
+    ];
+  }, [published, dimension]);
 
-  const filtering = role !== ALL_ROLES;
+  const items = useMemo(
+    () =>
+      published.filter((item) => {
+        if (role !== ALL_ROLES && item.roleName !== role) return false;
+        if (dimension !== ALL_DIMENSIONS && !(item.dimensionCodes ?? []).includes(dimension)) {
+          return false;
+        }
+        return true;
+      }),
+    [published, role, dimension],
+  );
 
   return (
     <AppShell
@@ -113,20 +190,45 @@ export default function CatalogPage(): React.JSX.Element {
           />
         ) : items.length === 0 ? (
           <EmptyState
-            title="这个角色下暂时没有已发布任务"
-            description="换一个角色看看，或清掉筛选条件查看全部已发布任务。"
+            title="当前筛选条件下暂时没有已发布任务"
+            description="换一个角色或维度看看，或清掉筛选条件查看全部已发布任务。"
             action={
-              <Button variant="secondary" onClick={() => setRole(ALL_ROLES)}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setRole(ALL_ROLES);
+                  setDimensionOverride({ fromParam: dimensionParam, value: ALL_DIMENSIONS });
+                }}
+              >
                 看全部任务
               </Button>
             }
           />
         ) : (
           <>
-            <p className="mb-5 text-help text-ink-soft" aria-live="polite">
-              共 {items.length} 个已发布任务
-              {filtering ? `（角色：${role}）` : ""}
-            </p>
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+              <p className="text-help text-ink-soft" aria-live="polite">
+                共 {items.length} 个已发布任务
+                {role !== ALL_ROLES ? `（角色：${role}）` : ""}
+                {dimension !== ALL_DIMENSIONS ? `（维度：${dimension}）` : ""}
+              </p>
+              <div className="w-44">
+                <Select
+                  label="按维度筛选"
+                  value={dimension}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setDimensionOverride({ fromParam: dimensionParam, value: next });
+                    announce(
+                      next === ALL_DIMENSIONS
+                        ? "已显示全部维度的任务"
+                        : `已筛选维度：${next}`,
+                    );
+                  }}
+                  options={dimensionOptions}
+                />
+              </div>
+            </div>
             <ul
               className="grid list-none gap-6 p-0"
               style={{ gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))" }}
@@ -139,7 +241,14 @@ export default function CatalogPage(): React.JSX.Element {
                     className="flex w-full flex-col"
                     title={scenario.scenarioTitle}
                     subtitle={`${scenario.roleName} · 约 ${scenario.estimatedMinutes} 分钟`}
-                    actions={<Badge variant="neutral">{scenario.scenarioStableKey}</Badge>}
+                    actions={
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {formBadgeLabel(scenario.scenarioStableKey) ? (
+                          <Badge variant="info">{formBadgeLabel(scenario.scenarioStableKey)}</Badge>
+                        ) : null}
+                        <Badge variant="neutral">{scenario.scenarioStableKey}</Badge>
+                      </div>
+                    }
                   >
                     <p className="flex-1 text-body text-ink-soft">{scenario.goal}</p>
                     <dl className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-micro text-ink-faint">
@@ -165,6 +274,9 @@ export default function CatalogPage(): React.JSX.Element {
                 </li>
               ))}
             </ul>
+            <p className="mt-6 text-help text-ink-soft">
+              研究等值卷说明：等值卷 A（I01 + C01）与等值卷 B（I02 + P01）各自完整覆盖全部 6 维 18 项指标，可用于前后测受控施测。
+            </p>
           </>
         )}
       </div>

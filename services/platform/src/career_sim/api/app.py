@@ -26,6 +26,7 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -33,9 +34,12 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from career_sim import __version__
-from career_sim.api.errors import install_error_handlers
+from career_sim.api.errors import install_error_handlers, request_id_of
 from career_sim.api.routes import API_PREFIX, register_routers
+from career_sim.audio import MAX_AUDIO_BODY_BYTES
 from career_sim.config import Settings
+from career_sim.errors import ApiError
+from career_sim.errors import ErrorCode as E
 from career_sim.logging_setup import get_logger
 
 #: 桌面同源模式下静态 UI 的环境变量名（见模块 docstring）。
@@ -49,8 +53,41 @@ class RawBodyMiddleware(BaseHTTPMiddleware):
         self, request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
-            body = await request.body()
-            request.state.raw_body = body
+            if request.method == "POST" and request.url.path.endswith("/audio"):
+                raw_len = request.headers.get("content-length")
+                if raw_len is not None:
+                    try:
+                        if int(raw_len) > MAX_AUDIO_BODY_BYTES:
+                            error = ApiError(
+                                E.AUDIO_TOO_LARGE,
+                                "请求体超过 8 MiB 录音上限。",
+                                retryable=False,
+                            )
+                            return JSONResponse(
+                                status_code=error.status,
+                                content=error.envelope(request_id_of(request)),
+                            )
+                    except ValueError:
+                        pass
+                buf = bytearray()
+                async for chunk in request.stream():
+                    buf.extend(chunk)
+                    if len(buf) > MAX_AUDIO_BODY_BYTES:
+                        error = ApiError(
+                            E.AUDIO_TOO_LARGE,
+                            "请求体超过 8 MiB 录音上限。",
+                            retryable=False,
+                        )
+                        return JSONResponse(
+                            status_code=error.status,
+                            content=error.envelope(request_id_of(request)),
+                        )
+                body = bytes(buf)
+                request._body = body
+                request.state.raw_body = body
+            else:
+                body = await request.body()
+                request.state.raw_body = body
         return await call_next(request)
 
 
@@ -165,10 +202,10 @@ def create_app(settings: Settings | None = None, **overrides: Any) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    # 注意顺序：RawBody 必须先于 RequestContext 执行（中间件是洋葱模型，
-    # 后 add 的先执行）。
-    app.add_middleware(RequestContextMiddleware)
+    # 注意顺序：RequestContext 必须在 RawBody 外层（洋葱模型后 add 先执行），
+    # 这样 RawBody 对 /audio 返回 413 时也已具备 request_id 与响应头。
     app.add_middleware(RawBodyMiddleware)
+    app.add_middleware(RequestContextMiddleware)
 
     install_error_handlers(app)
     register_routers(app)

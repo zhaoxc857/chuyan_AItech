@@ -274,12 +274,41 @@ export default function AccountPage(): React.JSX.Element {
                     {runtime.logPath || "—"}
                   </dd>
                 </div>
+                {runtime.resolvedDataDir ? (
+                  <div className="sm:col-span-3">
+                    <dt className="text-help text-ink-soft">数据目录</dt>
+                    <dd className="m-0 font-mono text-help break-all text-ink">
+                      {runtime.resolvedDataDir}
+                    </dd>
+                  </div>
+                ) : null}
               </dl>
             ) : (
               <p className="text-body text-ink-soft">
                 正在读取本地服务信息…若长时间没有出现，请从日志目录查看后端启动情况。
               </p>
             )}
+            {runtime?.dataDirFallback ? (
+              <Notice
+                variant="info"
+                title="数据目录已自动回退至纯 ASCII 路径"
+                className="mt-4"
+              >
+                <p className="m-0">
+                  检测到当前 Windows 用户目录包含非 ASCII 字符，内嵌 PostgreSQL 需要纯 ASCII 路径，已自动回退并隔离数据目录：
+                </p>
+                {runtime.resolvedDataDir ? (
+                  <p className="mt-1 mb-0 font-mono break-all">
+                    当前数据目录：{runtime.resolvedDataDir}
+                  </p>
+                ) : null}
+                {runtime.originalLocalAppData ? (
+                  <p className="mt-1 mb-0 font-mono break-all">
+                    原始 LOCALAPPDATA：{runtime.originalLocalAppData}
+                  </p>
+                ) : null}
+              </Notice>
+            ) : null}
             {runtime?.firstRun ? (
               <Notice variant="info" title="首次运行" className="mt-4">
                 首次启动会初始化本地数据库，可能需要多等一会儿；此后启动会直接复用。

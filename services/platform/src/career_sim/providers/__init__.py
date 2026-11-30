@@ -6,4 +6,18 @@
 
 from __future__ import annotations
 
-__all__ = ["base", "faults", "mock", "registry"]
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from career_sim.providers.resolver import ProviderResolver
+
+
+def __getattr__(name: str) -> Any:
+    if name == "ProviderResolver":
+        from career_sim.providers.resolver import ProviderResolver
+
+        return ProviderResolver
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+__all__ = ["ProviderResolver", "base", "faults", "mock", "openai_compatible", "registry", "resolver"]

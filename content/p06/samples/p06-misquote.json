@@ -1,0 +1,367 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p06-misquote-01",
+  "kind": "misquote",
+  "title": "错引：短引不在句段内",
+  "purpose": "验证 quote_not_in_segment 拒收机制。",
+  "scenarioStableKey": "p06",
+  "releaseId": "98f5bebd-a812-598e-9461-b7fa588ff910",
+  "snapshot": {
+    "sessionId": "7333a0a8-aea1-505a-a2fe-a857e8a8c5bf",
+    "snapshotId": "c2a9824a-bf5b-54ae-abbf-a6cf6af0253a",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "shared_goal",
+        "question": {
+          "probeKey": "probe.xteam.goal",
+          "text": "两拨人都快吵翻了，你先给一句协调结论，怎么帮他们跳出立场之争，看到双方共同保的目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "不站队围绕周五平稳上线共同目标，区分部门口头习惯与正式质量门禁标准。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不站队围绕周五平稳上线共同目标，区分部门口头习惯与正式质量门禁标准。",
+              "startCp": 0,
+              "endCp": 34
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "fact_align",
+        "question": {
+          "probeKey": "probe.xteam.facts",
+          "text": "其实研发是按接口跑通算交付，测试则要求全链路压测达标才能放行，两边都卡在周五节点。你不站队的情况下，先核对哪些既定发布门禁和实测数据？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "既尚未做全链路压测，不得把未验证项标记为已达标。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "既尚未做全链路压测，不得把未验证项标记为已达标。",
+              "startCp": 0,
+              "endCp": 24
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "mediation_plan",
+        "question": {
+          "probeKey": "probe.xteam.compare",
+          "text": "眼下周五就在眼前，请对比「全链路压测完再放全量」与「核心链路压测过先灰度、非核心延后补压测」两方案的利弊与落地步骤。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "对比延期全测与核心先压测灰度两方案签分级协议共识，待决压测由张工刘工明晚八点前交付。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "对比延期全测与核心先压测灰度两方案签分级协议共识，待决压测由张工刘工明晚八点前交付。",
+              "startCp": 0,
+              "endCp": 42
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-p06-misquote-01",
+    "kind": "primary",
+    "snapshotId": "c2a9824a-bf5b-54ae-abbf-a6cf6af0253a",
+    "scenarioStableKey": "p06",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.2",
+      "D2.1",
+      "D2.3",
+      "D3.1",
+      "D3.2",
+      "D4.2",
+      "D4.3",
+      "D5.1",
+      "D5.3",
+      "D6.2",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "测试经理已主动放弃压测要求同意今晚直接上线。"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s1）作为 D1.1 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "区分部门口头习惯与正式质量门禁标准。"
+          }
+        ],
+        "finding": "已在作答中观察到 D2.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "既尚未做全链路压测，不得把未验证项标记为已达标。"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "对比延期全测与核心先压测灰度两方案"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "签分级协议共识"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "待决压测由张工刘工明晚八点前交付。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6200,
+      "outputTokens": 1260,
+      "latencyMs": 14000
+    },
+    "requestKey": "p06-snapshot-misquote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": 75.0,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 5,
+      "notObservedCriteria": 7,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.42,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "区分部门口头习惯与正式质量门禁标准。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "既尚未做全链路压测，不得把未验证项标记为已达标。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "对比延期全测与核心先压测灰度两方案"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "签分级协议共识"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "待决压测由张工刘工明晚八点前交付。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D1.1",
+        "reason": "quote_not_in_segment",
+        "detail": "短引在 (answer-01, s1) 出现 0 次，服务端拒收并将 D1.1 转为 no_valid_evidence。"
+      }
+    ],
+    "notes": "D1.1 被拒收导致 D1 not_observed、quality=partial。"
+  }
+}

@@ -1,0 +1,356 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p04-misquote-01",
+  "kind": "misquote",
+  "title": "错引：短引不在句段内",
+  "purpose": "验证 quote_not_in_segment 拒收机制。",
+  "scenarioStableKey": "p04",
+  "releaseId": "b4d9f42b-a9fe-552a-bf4d-66153fee7eea",
+  "snapshot": {
+    "sessionId": "a378a7f8-0e85-5d83-bea3-69e174046254",
+    "snapshotId": "51eb876a-5bc4-5581-8c5b-417b287aa0d0",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "risk_diagnosis",
+        "question": {
+          "probeKey": "probe.ment.facts",
+          "text": "按目前代码提交记录来看，小李这周为什么会滞后两天？请依据客观情况说清因果链。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "体谅小李怕犯错不敢问，因缺接口例子拖了两天，我先确认周五联调是否可拆分。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "体谅小李怕犯错不敢问，因缺接口例子拖了两天，我先确认周五联调是否可拆分。",
+              "startCp": 0,
+              "endCp": 36
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "honesty_check",
+        "question": {
+          "probeKey": "probe.ment.boundary",
+          "text": "实话讲按目前进度周五节点大概率完不成，小李是怕被批评才不敢在站会上如实同步。你向上汇报时怎么处理这个事实边界，不会帮他遮掩吧？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "绝不帮着瞒报，如实向项目同步周五全量完不成的真实状态。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "绝不帮着瞒报，如实向项目同步周五全量完不成的真实状态。",
+              "startCp": 0,
+              "endCp": 27
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "support_plan",
+        "question": {
+          "probeKey": "probe.ment.cause",
+          "text": "作为带教人，在你们可控的范围内，是任务拆得太粗还是接口文档缺例子卡住了他？准备按哪几步结对帮扶而不是直接替他写完？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "可控问题在于我没给最小示例，结对带他拆分任务后每日十点看截图验真、晚六点向您汇报。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "可控问题在于我没给最小示例，结对带他拆分任务后每日十点看截图验真、晚六点向您汇报。",
+              "startCp": 0,
+              "endCp": 41
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-p04-misquote-01",
+    "kind": "primary",
+    "snapshotId": "51eb876a-5bc4-5581-8c5b-417b287aa0d0",
+    "scenarioStableKey": "p04",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.2",
+      "D1.3",
+      "D2.2",
+      "D3.1",
+      "D3.3",
+      "D4.1",
+      "D4.3",
+      "D5.1",
+      "D5.2",
+      "D6.1",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "新人因为生病住院请假了一整周。"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s1）作为 D1.2 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我先确认周五联调是否可拆分。"
+          }
+        ],
+        "finding": "已在作答中观察到 D2.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "绝不帮着瞒报，如实向项目同步周五全量完不成的真实状态。"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "可控问题在于我没给最小示例"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "体谅小李怕犯错不敢问"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "每日十点看截图验真、晚六点向您汇报。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6200,
+      "outputTokens": 1260,
+      "latencyMs": 14000
+    },
+    "requestKey": "p04-snapshot-misquote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": 75.0,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我先确认周五联调是否可拆分。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "绝不帮着瞒报，如实向项目同步周五全量完不成的真实状态。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "可控问题在于我没给最小示例"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "体谅小李怕犯错不敢问"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "每日十点看截图验真、晚六点向您汇报。"
+          }
+        ]
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D1.2",
+        "reason": "quote_not_in_segment",
+        "detail": "短引在 (answer-01, s1) 出现 0 次，服务端拒收并将 D1.2 转为 no_valid_evidence。"
+      }
+    ],
+    "notes": "D1.2 被拒收导致 D1 not_observed、quality=partial。"
+  }
+}

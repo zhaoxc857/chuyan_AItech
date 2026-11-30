@@ -43,6 +43,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     column,
+    false,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -307,13 +308,17 @@ class Account(TimestampMixin, Base):
 
 
 class ModelConnection(TimestampMixin, Base):
-    """每账号一份 BYOK 元数据；凭据只存在系统凭据库。"""
+    """每账号多槽位 BYOK 元数据（actor/judge/asr）；凭据只存在系统凭据库。"""
 
     __tablename__ = "model_connections"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     principal_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("principals.id", ondelete="CASCADE"), nullable=False, unique=True
+        Uuid, ForeignKey("principals.id", ondelete="CASCADE"), nullable=False
+    )
+    slot: Mapped[str] = mapped_column(String(16), nullable=False, server_default="actor")
+    protocol: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default="chat_completions"
     )
     base_url: Mapped[str] = mapped_column(String(512), nullable=False)
     model_id: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -325,7 +330,15 @@ class ModelConnection(TimestampMixin, Base):
     test_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    __table_args__ = (CheckConstraint("revision >= 1", name="ck_model_connections_revision"),)
+    __table_args__ = (
+        UniqueConstraint("principal_id", "slot", name="uq_model_connections_principal_slot"),
+        CheckConstraint("slot IN ('actor', 'judge', 'asr')", name="ck_model_connections_slot"),
+        CheckConstraint(
+            "protocol IN ('chat_completions', 'audio_transcriptions')",
+            name="ck_model_connections_protocol",
+        ),
+        CheckConstraint("revision >= 1", name="ck_model_connections_revision"),
+    )
 
 
 class LoginSession(TimestampMixin, Base):
@@ -598,6 +611,12 @@ class TrainingSession(TimestampMixin, Base):
     report_ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deletion_reason: Mapped[str | None] = mapped_column(String(200))
+    controlled_mode: Mapped[bool] = mapped_column(
+        Boolean, server_default=false(), nullable=False
+    )
+    study_arm: Mapped[str | None] = mapped_column(String(24))
+    timepoint: Mapped[str | None] = mapped_column(String(16))
+    form_id: Mapped[str | None] = mapped_column(String(16))
 
     principal: Mapped[Principal] = relationship(back_populates="sessions")
     turns: Mapped[list[Turn]] = relationship(
@@ -606,6 +625,18 @@ class TrainingSession(TimestampMixin, Base):
 
     __table_args__ = (
         CheckConstraint("revision >= 1", name="ck_training_sessions_revision"),
+        CheckConstraint(
+            "study_arm IS NULL OR study_arm IN ('intervention', 'control', 'unspecified')",
+            name="ck_training_sessions_study_arm",
+        ),
+        CheckConstraint(
+            "timepoint IS NULL OR timepoint IN ('T0', 'T4', 'practice')",
+            name="ck_training_sessions_timepoint",
+        ),
+        CheckConstraint(
+            "form_id IS NULL OR form_id IN ('form_a', 'form_b')",
+            name="ck_training_sessions_form_id",
+        ),
         # (principal_id, created_at, id) 支持游标历史（§3）
         Index("ix_training_sessions_history", "principal_id", "created_at", "id"),
         Index("ix_training_sessions_state", "state", "created_at"),
@@ -800,7 +831,7 @@ class AssessmentSample(TimestampMixin, Base):
     slot: Mapped[str] = mapped_column(String(32), nullable=False)
     kind: Mapped[SampleKind] = mapped_column(_enum_type(SampleKind), nullable=False)
     judge_provider: Mapped[str] = mapped_column(String(32), nullable=False)
-    judge_model_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    judge_model_id: Mapped[str] = mapped_column(String(128), nullable=False)
     judge_temperature: Mapped[Decimal] = mapped_column(Numeric(3, 2), nullable=False)
     request_key: Mapped[str] = mapped_column(String(128), nullable=False)
     raw_output: Mapped[dict[str, Any] | None] = mapped_column(JsonB)
@@ -849,6 +880,7 @@ class Report(TimestampMixin, Base):
     overall_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
     comparison_key: Mapped[str | None] = mapped_column(String(128))
     coverage: Mapped[dict[str, Any]] = mapped_column(JsonB, server_default="{}")
+    auxiliary_metrics: Mapped[dict[str, Any] | None] = mapped_column(JsonB)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     snapshot: Mapped[AssessmentSnapshot] = relationship(back_populates="report")

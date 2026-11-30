@@ -23,12 +23,13 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 import re
 import sys
 from numbers import Integral, Real
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Any, Iterable, Sequence
 
 # ---------------------------------------------------------------------------
 # 基础统计
@@ -354,6 +355,605 @@ def coverage_and_abstention(
 
 
 # ---------------------------------------------------------------------------
+# 5. 纯标准库分布函数（不完全 Beta / F / Student-t，精度 < 1e-12）
+# ---------------------------------------------------------------------------
+
+
+def _validate_real_scalar(value: Any, name: str, *, positive: bool = False) -> float:
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise ValueError(f"{name} 必须为有限实数")
+    try:
+        number = float(value)
+    except (OverflowError, TypeError, ValueError):
+        raise ValueError(f"{name} 超出有限浮点范围") from None
+    if not math.isfinite(number):
+        raise ValueError(f"{name} 必须为有限实数")
+    if positive and number <= 0.0:
+        raise ValueError(f"{name} 必须大于 0")
+    return number
+
+
+def _validate_confidence(confidence: Any) -> float:
+    conf = _validate_real_scalar(confidence, "confidence")
+    if not (0.0 < conf < 1.0):
+        raise ValueError("confidence 必须在 (0, 1) 开区间内")
+    return conf
+
+
+def _betainc_cf(a: float, b: float, x: float) -> float:
+    """Modified Lentz continued fraction for regularized incomplete beta I_x(a, b)."""
+    maxit = 1000
+    eps = 3e-15
+    fpmin = 1e-300
+
+    qab = a + b
+    qap = a + 1.0
+    qam = a - 1.0
+    c = 1.0
+    d = 1.0 - qab * x / qap
+    if abs(d) < fpmin:
+        d = fpmin
+    d = 1.0 / d
+    h = d
+
+    for m in range(1, maxit + 1):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        if abs(d) < fpmin:
+            d = fpmin
+        c = 1.0 + aa / c
+        if abs(c) < fpmin:
+            c = fpmin
+        d = 1.0 / d
+        h *= d * c
+
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        if abs(d) < fpmin:
+            d = fpmin
+        c = 1.0 + aa / c
+        if abs(c) < fpmin:
+            c = fpmin
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < eps:
+            break
+    return h
+
+
+def betainc(a: float, b: float, x: float) -> float:
+    """正则化不完全 Beta 函数 I_x(a, b)（纯标准库 Lentz 连分式 + 对称变换）。"""
+    a_val = _validate_real_scalar(a, "a", positive=True)
+    b_val = _validate_real_scalar(b, "b", positive=True)
+    x_val = _validate_real_scalar(x, "x")
+    if x_val <= 0.0:
+        return 0.0
+    if x_val >= 1.0:
+        return 1.0
+
+    if x_val > (a_val + 1.0) / (a_val + b_val + 2.0):
+        return 1.0 - betainc(b_val, a_val, 1.0 - x_val)
+
+    log_bt = (
+        math.lgamma(a_val + b_val)
+        - math.lgamma(a_val)
+        - math.lgamma(b_val)
+        + a_val * math.log(x_val)
+        + b_val * math.log1p(-x_val)
+    )
+    if log_bt < -745.0:
+        return 0.0
+    bt = math.exp(log_bt)
+    result = bt * _betainc_cf(a_val, b_val, x_val) / a_val
+    return min(1.0, max(0.0, result))
+
+
+def f_sf(f_val: float, d1: float, d2: float) -> float:
+    """F(d1, d2) 分布上尾生存函数 P(F >= f_val)。"""
+    f_num = _validate_real_scalar(f_val, "f_val")
+    df1 = _validate_real_scalar(d1, "d1", positive=True)
+    df2 = _validate_real_scalar(d2, "d2", positive=True)
+    if f_num <= 0.0:
+        return 1.0
+    a = 0.5 * df1
+    b = 0.5 * df2
+    ratio = df2 / df1
+    if f_num >= ratio:
+        inv = ratio / f_num
+        one_minus_x = inv / (1.0 + inv)
+        return betainc(b, a, one_minus_x)
+    scaled = (df1 / df2) * f_num
+    x = scaled / (1.0 + scaled)
+    if x <= (a + 1.0) / (a + b + 2.0):
+        return 1.0 - betainc(a, b, x)
+    one_minus_x = 1.0 / (1.0 + scaled)
+    return betainc(b, a, one_minus_x)
+
+
+def f_cdf(f_val: float, d1: float, d2: float) -> float:
+    """F(d1, d2) 分布累积函数 P(F <= f_val)。"""
+    f_num = _validate_real_scalar(f_val, "f_val")
+    df1 = _validate_real_scalar(d1, "d1", positive=True)
+    df2 = _validate_real_scalar(d2, "d2", positive=True)
+    if f_num <= 0.0:
+        return 0.0
+    if f_num > df2 / df1:
+        return 1.0 - f_sf(f_num, df1, df2)
+    scaled = (df1 / df2) * f_num
+    x = scaled / (1.0 + scaled)
+    return betainc(0.5 * df1, 0.5 * df2, x)
+
+
+def f_ppf(p: float, d1: float, d2: float) -> float:
+    """F(d1, d2) 分布分位点函数（有界区间二分，无溢出发散风险）。"""
+    prob = _validate_real_scalar(p, "p")
+    if not (0.0 < prob < 1.0):
+        raise ValueError("分位点 p 必须在 (0, 1) 开区间内")
+    df1 = _validate_real_scalar(d1, "d1", positive=True)
+    df2 = _validate_real_scalar(d2, "d2", positive=True)
+
+    if prob <= 0.5:
+        lo, hi = 0.0, 1.0
+        for _ in range(95):
+            mid = 0.5 * (lo + hi)
+            if mid == lo or mid == hi:
+                break
+            if betainc(0.5 * df1, 0.5 * df2, mid) < prob:
+                lo = mid
+            else:
+                hi = mid
+        x = 0.5 * (lo + hi)
+        if x >= 1.0:
+            raise ValueError("F 分位点超出有限浮点范围")
+        val = (df2 / df1) * (x / (1.0 - x))
+    else:
+        target = 1.0 - prob
+        lo, hi = 0.0, 1.0
+        for _ in range(95):
+            mid = 0.5 * (lo + hi)
+            if mid == lo or mid == hi:
+                break
+            if betainc(0.5 * df2, 0.5 * df1, mid) < target:
+                lo = mid
+            else:
+                hi = mid
+        u = 0.5 * (lo + hi)
+        if u <= 0.0:
+            raise ValueError("F 分位点超出有限浮点范围")
+        val = (df2 / df1) * ((1.0 - u) / u)
+    if not math.isfinite(val):
+        raise ValueError("F 分位点超出有限浮点范围")
+    return val
+
+
+def t_two_sided_p(t_val: float, df: float) -> float:
+    """Student-t(df) 分布双侧 p 值 P(|T| >= |t_val|)。"""
+    t_num = _validate_real_scalar(t_val, "t_val")
+    df_val = _validate_real_scalar(df, "df", positive=True)
+    if t_num == 0.0:
+        return 1.0
+    z = abs(t_num) / math.sqrt(df_val)
+    if z >= 1.0:
+        if z > 1e150:
+            return 0.0
+        inv_z2 = (1.0 / z) ** 2
+        u = inv_z2 / (1.0 + inv_z2)
+    else:
+        u = 1.0 / (1.0 + z * z)
+    return betainc(0.5 * df_val, 0.5, u)
+
+
+def t_cdf(t_val: float, df: float) -> float:
+    """Student-t(df) 分布累积函数 P(T <= t_val)。"""
+    t_num = _validate_real_scalar(t_val, "t_val")
+    df_val = _validate_real_scalar(df, "df", positive=True)
+    p_two = t_two_sided_p(t_num, df_val)
+    if t_num >= 0.0:
+        return 1.0 - 0.5 * p_two
+    return 0.5 * p_two
+
+
+def t_ppf(p: float, df: float) -> float:
+    """Student-t(df) 分布分位点函数。"""
+    prob = _validate_real_scalar(p, "p")
+    if not (0.0 < prob < 1.0):
+        raise ValueError("分位点 p 必须在 (0, 1) 开区间内")
+    df_val = _validate_real_scalar(df, "df", positive=True)
+    if prob == 0.5:
+        return 0.0
+    q = 2.0 * (1.0 - prob) if prob > 0.5 else 2.0 * prob
+    lo, hi = 0.0, 1.0
+    for _ in range(95):
+        mid = 0.5 * (lo + hi)
+        if mid == lo or mid == hi:
+            break
+        if betainc(0.5 * df_val, 0.5, mid) < q:
+            lo = mid
+        else:
+            hi = mid
+    u = 0.5 * (lo + hi)
+    if u <= 0.0:
+        raise ValueError("Student-t 分位点超出有限浮点范围")
+    mag = math.sqrt(df_val * ((1.0 - u) / u))
+    if not math.isfinite(mag):
+        raise ValueError("Student-t 分位点超出有限浮点范围")
+    return mag if prob > 0.5 else -mag
+
+
+# ---------------------------------------------------------------------------
+# 6. 置信区间、完整 ANCOVA 推断与 Holm-Bonferroni 校正
+# ---------------------------------------------------------------------------
+
+
+def cronbach_alpha_ci(
+    matrix: Sequence[Sequence[float]],
+    *,
+    confidence: float = 0.95,
+) -> dict[str, float]:
+    """Cronbach's α 及 Feldt (1965) 精确 F 分布置信区间。"""
+    conf = _validate_confidence(confidence)
+    validated = _measurement_matrix(matrix)
+    alpha = cronbach_alpha(validated)
+    n, k = len(validated), len(validated[0])
+    df1 = n - 1
+    df2 = (n - 1) * (k - 1)
+
+    if alpha == 1.0:
+        ci_low = 1.0
+        ci_high = 1.0
+    else:
+        gamma = 1.0 - conf
+        f_upper = f_ppf(1.0 - gamma / 2.0, df1, df2)
+        f_lower_inv = f_ppf(1.0 - gamma / 2.0, df2, df1)
+        one_minus_alpha = 1.0 - alpha
+        ci_low = _reliability_finite(1.0 - one_minus_alpha * f_upper)
+        ci_high = _reliability_finite(1.0 - one_minus_alpha / f_lower_inv)
+
+    return {
+        "alpha": alpha,
+        "ci_low": ci_low,
+        "ci_high": ci_high,
+        "confidence": conf,
+        "n": float(n),
+        "k": float(k),
+        "df1": float(df1),
+        "df2": float(df2),
+    }
+
+
+def icc_a1_ci(
+    targets: Sequence[Sequence[float]],
+    *,
+    confidence: float = 0.95,
+) -> dict[str, float]:
+    """ICC(A,1) 及 McGraw & Wong (1996) Table 7 Satterthwaite F 置信区间。"""
+    conf = _validate_confidence(confidence)
+    res = icc_a1(targets)
+    rho = res["icc_a1"]
+    ms_r = res["ms_rows"]
+    ms_c = res["ms_cols"]
+    ms_e = res["ms_error"]
+    n = int(res["n"])
+    k = int(res["k"])
+
+    if ms_e == 0.0 and ms_c == 0.0:
+        return {
+            **res,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "confidence": conf,
+            "df_num": float(n - 1),
+            "df_den": float((n - 1) * (k - 1)),
+        }
+
+    if ms_r <= 0.0:
+        raise ValueError("目标间均方为 0，ICC(A,1) 置信区间无定义")
+
+    if rho >= 1.0:
+        return {
+            **res,
+            "ci_low": 1.0,
+            "ci_high": 1.0,
+            "confidence": conf,
+            "df_num": float(n - 1),
+            "df_den": float((n - 1) * (k - 1)),
+        }
+
+    one_minus_rho = 1.0 - rho
+    if one_minus_rho <= 0.0:
+        raise ValueError("ICC(A,1) Satterthwaite 自由度无定义")
+
+    a = (k * rho) / (n * one_minus_rho)
+    b = 1.0 + (k * rho * (n - 1)) / (n * one_minus_rho)
+    num_v = (a * ms_c + b * ms_e) ** 2
+    den_v = ((a * ms_c) ** 2) / (k - 1) + ((b * ms_e) ** 2) / ((n - 1) * (k - 1))
+    if not math.isfinite(num_v) or not math.isfinite(den_v) or den_v <= 0.0:
+        raise ValueError("ICC(A,1) Satterthwaite 自由度无定义")
+    v = num_v / den_v
+    if not math.isfinite(v) or v <= 0.0:
+        raise ValueError("ICC(A,1) Satterthwaite 自由度无定义")
+
+    gamma = 1.0 - conf
+    f_star_low = f_ppf(1.0 - gamma / 2.0, n - 1, v)
+    f_star_high = f_ppf(1.0 - gamma / 2.0, v, n - 1)
+    tail = k * ms_c + (k * n - k - n) * ms_e
+    denom_low = n * ms_r + f_star_low * tail
+    denom_high = n * f_star_high * ms_r + tail
+    if denom_low == 0.0 or denom_high == 0.0:
+        raise ValueError("ICC(A,1) 置信区间分母为 0")
+
+    ci_low = (n * (ms_r - f_star_low * ms_e)) / denom_low
+    ci_high = (n * (f_star_high * ms_r - ms_e)) / denom_high
+    if not math.isfinite(ci_low) or not math.isfinite(ci_high):
+        raise ValueError("ICC(A,1) 置信区间超出有限浮点范围")
+
+    return {
+        **res,
+        "ci_low": ci_low,
+        "ci_high": ci_high,
+        "confidence": conf,
+        "df_num": float(n - 1),
+        "df_den": float(v),
+    }
+
+
+def ancova_analysis(
+    pre: Sequence[float],
+    post: Sequence[float],
+    group: Sequence[int],
+    *,
+    covariates: Sequence[Sequence[float]] | None = None,
+    strata: Sequence[Sequence[str | int]] | None = None,
+    confidence: float = 0.95,
+) -> dict[str, float | str | int]:
+    """完整 ANCOVA 推断统计（修正 Gram-Schmidt QR + 精确双侧 t/F p 值 + 95% CI）。"""
+    conf = _validate_confidence(confidence)
+    text_types = (str, bytes, bytearray)
+    for values in (pre, post, group):
+        if not isinstance(values, Sequence) or isinstance(values, text_types):
+            raise ValueError("ANCOVA 输入必须为三个数值序列")
+    if not (len(pre) == len(post) == len(group)):
+        raise ValueError("三个序列必须等长")
+    n = len(pre)
+    if n < 4:
+        raise ValueError("ANCOVA 至少需要 4 个观测")
+    if any(isinstance(value, bool) or not isinstance(value, Integral) for value in group):
+        raise ValueError("分组标签必须为非布尔整数")
+    labels = sorted(set(group))
+    if len(labels) != 2:
+        raise ValueError("主比较预设两组；多组用预注册的次要比较与 Holm 校正")
+
+    measurements = _measurement_matrix(list(zip(pre, post)))
+    pre_vals = [row[0] for row in measurements]
+    post_vals = [row[1] for row in measurements]
+    group_ind = [1.0 if label == labels[1] else 0.0 for label in group]
+    n_treat = sum(1 for val in group_ind if val == 1.0)
+    n_ctrl = n - n_treat
+
+    extra_cols: list[list[float]] = []
+    if covariates is not None:
+        if not isinstance(covariates, Sequence) or isinstance(covariates, text_types):
+            raise ValueError("covariates 必须为数值序列的序列")
+        for cov in covariates:
+            if not isinstance(cov, Sequence) or isinstance(cov, text_types) or len(cov) != n:
+                raise ValueError("每个协变量必须与输入序列等长")
+            cov_col: list[float] = []
+            for item in cov:
+                cov_col.append(_validate_real_scalar(item, "协变量"))
+            origin_cov = cov_col[0]
+            shifted_cov = [val - origin_cov for val in cov_col]
+            if not all(math.isfinite(val) for val in shifted_cov):
+                raise ValueError("协变量中间计算超出有限浮点范围")
+            extra_cols.append(shifted_cov)
+
+    if strata is not None:
+        if not isinstance(strata, Sequence) or isinstance(strata, text_types):
+            raise ValueError("strata 必须为分层序列的序列")
+        for stratum in strata:
+            if not isinstance(stratum, Sequence) or isinstance(stratum, text_types) or len(stratum) != n:
+                raise ValueError("每个分层变量必须与输入序列等长")
+            normalized: list[str | int] = []
+            for item in stratum:
+                if isinstance(item, bool) or not isinstance(item, (str, Integral)):
+                    raise ValueError("分层标签必须为非空字符串或非布尔整数")
+                if isinstance(item, str) and not item.strip():
+                    raise ValueError("分层标签不能为空字符串")
+                normalized.append(item)
+            levels = sorted(set(normalized), key=lambda x: (0, str(x)) if isinstance(x, str) else (1, int(x)))
+            if len(levels) < 2:
+                raise ValueError("分层变量至少需要 2 个不同水平")
+            for level in levels[1:]:
+                extra_cols.append([1.0 if val == level else 0.0 for val in normalized])
+
+    k = 3 + len(extra_cols)
+    df_res = n - k
+    if df_res < 1:
+        raise ValueError("ANCOVA 自由度不足（观测数必须大于参数个数）")
+
+    # 平移原始量级，计算总体前测 SD（ddof=1）
+    pre_origin = pre_vals[0]
+    outcome_origin = post_vals[0]
+    pre_shifted = [val - pre_origin for val in pre_vals]
+    post_shifted = [val - outcome_origin for val in post_vals]
+    if not all(math.isfinite(val) for val in pre_shifted + post_shifted):
+        raise ValueError("ANCOVA 中间计算超出有限浮点范围")
+
+    pre_mean_shift = math.fsum(val / n for val in pre_shifted)
+    pre_centered = [val - pre_mean_shift for val in pre_shifted]
+    pre_sd = math.hypot(*(val / math.sqrt(n - 1) for val in pre_centered))
+    if not math.isfinite(pre_sd) or pre_sd == 0.0:
+        raise ValueError("前测标准差为 0，效应量无定义")
+
+    # 构造列矩阵 cols[j][row]，j=0 截距, j=1 pre, j=2 group, j>=3 extra
+    cols: list[list[float]] = [
+        [1.0] * n,
+        pre_shifted,
+        group_ind,
+        *extra_cols,
+    ]
+    col_scales: list[float] = []
+    scaled_cols: list[list[float]] = []
+    for col in cols:
+        scale = math.hypot(*col)
+        if not math.isfinite(scale) or scale == 0.0:
+            raise ValueError("设计矩阵存在零范数列或不可识别设计")
+        col_scales.append(scale)
+        scaled_cols.append([val / scale for val in col])
+
+    # 两次重正交 Modified Gram-Schmidt QR（X_scaled = Q @ R_s）
+    q_cols: list[list[float]] = [[0.0] * n for _ in range(k)]
+    r_mat: list[list[float]] = [[0.0] * k for _ in range(k)]
+    for j in range(k):
+        v = list(scaled_cols[j])
+        for _pass in range(2):
+            for i in range(j):
+                dot = math.fsum(q_cols[i][row] * v[row] for row in range(n))
+                r_mat[i][j] += dot
+                v = [v[row] - dot * q_cols[i][row] for row in range(n)]
+        r_jj = math.hypot(*v)
+        if not math.isfinite(r_jj) or r_jj <= 1e-11:
+            raise ValueError("设计矩阵秩亏或存在共线，ANCOVA 不可识别")
+        r_mat[j][j] = r_jj
+        q_cols[j] = [val / r_jj for val in v]
+
+    # 对 y 进行尺度归一化后再做投影与残差，防止 y 极小/极大时平方下溢或溢出
+    y_mean_shift = math.fsum(val / n for val in post_shifted)
+    y_centered = [val - y_mean_shift for val in post_shifted]
+    y_scale = max((abs(val) for val in y_centered), default=0.0)
+    if y_scale == 0.0:
+        raise ValueError("残差方差为 0，ANCOVA 推断统计无定义")
+    y_unit = [val / y_scale for val in post_shifted]
+    y_cent_unit = [val / y_scale for val in y_centered]
+    sst_unit = math.fsum(val * val for val in y_cent_unit)
+
+    qty_unit = [math.fsum(q_cols[j][row] * y_unit[row] for row in range(n)) for j in range(k)]
+    beta_s_unit = [0.0] * k
+    for i in range(k - 1, -1, -1):
+        rhs = qty_unit[i] - math.fsum(r_mat[i][j] * beta_s_unit[j] for j in range(i + 1, k))
+        beta_s_unit[i] = rhs / r_mat[i][i]
+
+    resid_unit = [
+        y_unit[row] - math.fsum(scaled_cols[j][row] * beta_s_unit[j] for j in range(k))
+        for row in range(n)
+    ]
+    sse_unit = math.fsum(e * e for e in resid_unit)
+    if not math.isfinite(sse_unit) or sse_unit <= 1e-26 * sst_unit:
+        raise ValueError("残差方差为 0，ANCOVA 推断统计无定义")
+
+    # 还原系数
+    beta = [(beta_s_unit[j] * y_scale) / col_scales[j] for j in range(k)]
+    slope = beta[1]
+    group_effect = beta[2]
+
+    # 求 R_s^{-1} 第 2 行（对应 group_ind 系数）
+    r_inv_row2 = [0.0] * k
+    for col_idx in range(2, k):
+        # 解 R_s @ x = e_{col_idx} 的第 2..col_idx 分量
+        sol = [0.0] * (col_idx + 1)
+        sol[col_idx] = 1.0 / r_mat[col_idx][col_idx]
+        for i in range(col_idx - 1, 1, -1):
+            rhs = -math.fsum(r_mat[i][m] * sol[m] for m in range(i + 1, col_idx + 1))
+            sol[i] = rhs / r_mat[i][i]
+        r_inv_row2[col_idx] = sol[2]
+
+    r_inv_norm = math.hypot(*(r_inv_row2[m] for m in range(2, k)))
+    mse_unit = sse_unit / df_res
+    residual_sd = math.sqrt(mse_unit) * y_scale
+    se_group = (math.sqrt(mse_unit) * r_inv_norm * y_scale) / col_scales[2]
+    if not math.isfinite(se_group) or se_group <= 0.0:
+        raise ValueError("分组效应标准误无定义或超出有限浮点范围")
+
+    t_stat = group_effect / se_group
+    p_value = t_two_sided_p(t_stat, df_res)
+    t_crit = t_ppf(1.0 - (1.0 - conf) / 2.0, df_res)
+    ci_low_effect = group_effect - t_crit * se_group
+    ci_high_effect = group_effect + t_crit * se_group
+
+    d = group_effect / pre_sd
+    if group_effect != 0.0 and d == 0.0:
+        raise ValueError("ANCOVA 非零效应量下溢为零，超出有限浮点范围")
+    ci_low_d = ci_low_effect / pre_sd
+    ci_high_d = ci_high_effect / pre_sd
+
+    adj0 = outcome_origin + y_mean_shift - (n_treat / n) * group_effect
+    adj1 = outcome_origin + y_mean_shift + (n_ctrl / n) * group_effect
+
+    values_to_check = (
+        d, ci_low_d, ci_high_d, group_effect, se_group,
+        ci_low_effect, ci_high_effect, t_stat, p_value,
+        slope, pre_sd, residual_sd, adj0, adj1,
+    )
+    if not all(math.isfinite(val) for val in values_to_check):
+        raise ValueError("ANCOVA 中间计算超出有限浮点范围")
+
+    return {
+        "d": d,
+        "ci_low_d": ci_low_d,
+        "ci_high_d": ci_high_d,
+        "group_effect": group_effect,
+        "se_group_effect": se_group,
+        "ci_low_effect": ci_low_effect,
+        "ci_high_effect": ci_high_effect,
+        "t_stat": t_stat,
+        "p_value": p_value,
+        "df": int(df_res),
+        "n": int(n),
+        "k": int(k),
+        "slope": slope,
+        "pooled_pre_sd": pre_sd,
+        "residual_sd": residual_sd,
+        "adjusted_group_means": f"{adj0:.4f}/{adj1:.4f}",
+        "confidence": conf,
+    }
+
+
+def holm_bonferroni(
+    p_values: Sequence[float],
+    *,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """Holm-Bonferroni 逐步向下多重比较校正。"""
+    alpha_val = _validate_real_scalar(alpha, "alpha")
+    if not (0.0 < alpha_val < 1.0):
+        raise ValueError("alpha 必须在 (0, 1) 开区间内")
+    if not isinstance(p_values, Sequence) or isinstance(p_values, (str, bytes, bytearray)):
+        raise ValueError("p_values 必须为非空数值序列")
+    m = len(p_values)
+    if m < 1:
+        raise ValueError("p_values 至少需要 1 个 p 值")
+
+    raw: list[float] = []
+    for p_val in p_values:
+        num = _validate_real_scalar(p_val, "p_value")
+        if not (0.0 <= num <= 1.0):
+            raise ValueError("p 值必须位于 [0, 1] 区间内")
+        raw.append(num)
+
+    indexed = sorted(enumerate(raw), key=lambda pair: pair[1])
+    adjusted = [0.0] * m
+    running_max = 0.0
+    for rank, (orig_idx, p_val) in enumerate(indexed):
+        candidate = min(1.0, (m - rank) * p_val)
+        running_max = max(running_max, candidate)
+        adjusted[orig_idx] = running_max
+
+    rejected = [adj_p < alpha_val for adj_p in adjusted]
+    return {
+        "raw_p_values": raw,
+        "adjusted_p_values": adjusted,
+        "rejected": rejected,
+        "alpha": alpha_val,
+        "m": m,
+    }
+
+
+holm_adjust = holm_bonferroni
+holm_correct = holm_bonferroni
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -426,17 +1026,67 @@ def _measurement_columns(option: str | None) -> list[str]:
     return columns
 
 
+def _optional_columns(option: str | None) -> list[str]:
+    if option is None:
+        return []
+    columns = [name.strip() for name in option.split(",")]
+    if not columns or not all(columns) or len(set(columns)) != len(columns):
+        raise _InputError("可选协变量或分层列不允许空列名或重复列")
+    return columns
+
+
+def _parse_unit_interval(option: str | None, default: float, label: str) -> float:
+    if option is None:
+        return default
+    try:
+        val = float(option.strip())
+    except (ValueError, OverflowError):
+        raise _InputError(f"{label} 参数须为 (0, 1) 区间内的有限浮点数") from None
+    if not math.isfinite(val) or not (0.0 < val < 1.0):
+        raise _InputError(f"{label} 参数须为 (0, 1) 区间内的有限浮点数")
+    return val
+
+
+def _parse_p_value_list(option: str | None) -> list[float]:
+    if option is None or not option.strip():
+        raise _InputError("需要通过 --p-values 提供至少一个以逗号分隔的 p 值")
+    parts = [part.strip() for part in option.split(",")]
+    if not parts or any(not part for part in parts):
+        raise _InputError("p 值列表不能包含空项")
+    parsed: list[float] = []
+    for part in parts:
+        try:
+            val = float(part)
+        except (ValueError, OverflowError):
+            raise _InputError("p 值必须为 [0, 1] 区间内的有限浮点数") from None
+        if not math.isfinite(val) or not (0.0 <= val <= 1.0):
+            raise _InputError("p 值必须为 [0, 1] 区间内的有限浮点数")
+        parsed.append(val)
+    return parsed
+
+
 def _self_test() -> int:
     # α：完全一致的条目 α=1；构造一个已知答案的小样本
     perfect = [[3.0, 3.0, 3.0], [4.0, 4.0, 4.0], [5.0, 5.0, 5.0]]
     assert abs(cronbach_alpha(perfect) - 1.0) < 1e-9
+    alpha_ci_perf = cronbach_alpha_ci(perfect)
+    assert alpha_ci_perf["ci_low"] == 1.0 and alpha_ci_perf["ci_high"] == 1.0
+
     mixed = [[1.0, 2.0, 3.0], [2.0, 3.0, 4.0], [3.0, 4.0, 5.0], [4.0, 5.0, 6.0]]
     assert 0.0 <= cronbach_alpha(mixed) <= 1.0
+    realistic = [[1.0, 2.0, 1.5], [2.0, 2.5, 3.0], [4.0, 3.5, 4.5], [5.0, 5.5, 5.0]]
+    alpha_ci_real = cronbach_alpha_ci(realistic)
+    assert alpha_ci_real["ci_low"] < alpha_ci_real["alpha"] < alpha_ci_real["ci_high"]
 
     # ICC：两个评分者完全一致 → 1
     identical = [[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]]
     result = icc_a1(identical)
     assert abs(result["icc_a1"] - 1.0) < 1e-9, result
+    icc_ci_perf = icc_a1_ci(identical)
+    assert icc_ci_perf["ci_low"] == 1.0 and icc_ci_perf["ci_high"] == 1.0
+    icc_noisy = [[1.0, 1.2], [2.0, 2.5], [3.1, 2.9], [4.2, 4.0], [5.0, 4.7]]
+    icc_ci_noisy = icc_a1_ci(icc_noisy)
+    assert icc_ci_noisy["ci_low"] < icc_ci_noisy["icc_a1"] < icc_ci_noisy["ci_high"]
 
     # 效应量：两组前后测完全平行 → d ≈ 0（组效应为 0）
     pre = [1.0, 2.0, 3.0, 4.0]
@@ -457,6 +1107,21 @@ def _self_test() -> int:
     assert abs(lifted["group_effect"] - 2.0) < 1e-9, lifted
     assert lifted["d"] > 0, lifted
 
+    # 完整 ANCOVA 推断与特殊函数自检
+    assert abs(t_two_sided_p(1.0, 1.0) - 0.5) < 1e-12
+    assert abs(f_cdf(1.0, 2.0, 2.0) - 0.5) < 1e-12
+    anc_full = ancova_analysis(
+        [1.0, 2.0, 4.0, 2.0, 3.0, 5.0],
+        [5.2, 6.8, 11.1, 10.1, 11.9, 16.0],
+        [0, 0, 0, 1, 1, 1],
+    )
+    assert anc_full["p_value"] < 0.05 and anc_full["ci_low_d"] > 0.0
+
+    # Holm-Bonferroni 校正
+    holm = holm_bonferroni([0.005, 0.02, 0.04, 0.50])
+    assert holm["adjusted_p_values"] == [0.02, 0.06, 0.08, 0.50]
+    assert holm["rejected"] == [True, False, False, False]
+
     stats = coverage_and_abstention(
         bound=11, observed=9, required=6, required_observed=6, rejected=1, sampled=22,
     )
@@ -464,15 +1129,19 @@ def _self_test() -> int:
     assert stats["required_coverage_ratio"] == 1.0
     assert abs(stats["rejection_rate"] - 1 / 22) < 1e-12
 
-    print("research/metrics.py 自检通过：α / ICC(A,1) / 简化 ANCOVA d / 覆盖率与拒收率；仅验证内嵌算式")
+    print("research/metrics.py 自检通过：α(+CI) / ICC(A,1)(+CI) / ANCOVA(p,d,CI) / Holm / 覆盖率与拒收率")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = _ArgumentParser(
-        prog="metrics.py", description="研究指标计算桩（无数据文件）", allow_abbrev=False,
+        prog="metrics.py", description="研究指标计算工具（纯标准库，无数据文件）", allow_abbrev=False,
     )
-    parser.add_argument("command", nargs="?", choices=("alpha", "icc", "ancova"))
+    parser.add_argument(
+        "command",
+        nargs="?",
+        choices=("alpha", "icc", "ancova", "alpha-ci", "icc-ci", "ancova-full", "holm"),
+    )
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--csv")
     parser.add_argument("--items")
@@ -481,9 +1150,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pre")
     parser.add_argument("--post")
     parser.add_argument("--group")
+    parser.add_argument("--covariates")
+    parser.add_argument("--strata")
+    parser.add_argument("--confidence")
+    parser.add_argument("--p-values")
+    parser.add_argument("--alpha")
     args = parser.parse_args(argv)
 
-    options = ("items", "target", "raters", "pre", "post", "group")
+    options = (
+        "items", "target", "raters", "pre", "post", "group",
+        "covariates", "strata", "confidence", "p_values", "alpha",
+    )
     has_options = any(getattr(args, name) is not None for name in ("csv", *options))
     if args.self_test or args.command is None:
         if args.command is not None or has_options:
@@ -491,37 +1168,98 @@ def main(argv: list[str] | None = None) -> int:
         return _self_test()
 
     try:
-        if not args.csv or not args.csv.strip():
-            raise _InputError("需要 --csv 指定已去标识的测量表")
-        allowed = {"alpha": {"items"}, "icc": {"raters", "target"},
-                   "ancova": {"pre", "post", "group"}}[args.command]
+        allowed_map = {
+            "alpha": {"items"},
+            "alpha-ci": {"items", "confidence"},
+            "icc": {"raters", "target"},
+            "icc-ci": {"raters", "target", "confidence"},
+            "ancova": {"pre", "post", "group"},
+            "ancova-full": {"pre", "post", "group", "covariates", "strata", "confidence"},
+            "holm": {"p_values", "alpha"},
+        }
+        allowed = allowed_map[args.command]
         if any(getattr(args, name) is not None for name in options if name not in allowed):
             raise _InputError("存在不适用于当前分析命令的选项；请使用 --help")
-        if args.command == "ancova":
-            columns = [(getattr(args, name) or "").strip() for name in ("pre", "post", "group")]
-            if not all(columns) or len(set(columns)) != 3:
-                raise _InputError("ANCOVA 需要互不相同且非空的前测、后测和分组列")
-        else:
-            columns = _measurement_columns(args.items if args.command == "alpha" else args.raters)
-        rows = _read_csv(args.csv, columns)
 
-        if args.command == "alpha":
-            matrix = _floats(rows, columns)
-            value = cronbach_alpha(matrix)
-            if not math.isfinite(value):
-                raise ValueError("非有限计算结果")
-            output = f"alpha={value:.4f} k={len(columns)} n={len(matrix)}"
-        elif args.command == "icc":
-            result = icc_a1(_floats(rows, columns))
-            if not all(math.isfinite(value) for value in result.values()):
-                raise ValueError("非有限计算结果")
-            output = f"icc_a1={result['icc_a1']:.4f} n={int(result['n'])} k={int(result['k'])}"
+        if args.command == "holm":
+            if args.csv is not None:
+                raise _InputError("存在不适用于当前分析命令的选项；请使用 --help")
+            p_vals = _parse_p_value_list(args.p_values)
+            alpha_val = _parse_unit_interval(args.alpha, 0.05, "alpha")
+            res = holm_bonferroni(p_vals, alpha=alpha_val)
+            output = json.dumps(res, ensure_ascii=False, allow_nan=False)
         else:
-            matrix = _floats(rows, columns[:2])
-            result = anova_effect_size(
-                [row[0] for row in matrix], [row[1] for row in matrix], _groups(rows, columns[2]),
-            )
-            output = f"d={result['d']:.4f} pooled_pre_sd={result['pooled_pre_sd']:.4f}"
+            if not args.csv or not args.csv.strip():
+                raise _InputError("需要 --csv 指定已去标识的测量表")
+            if args.command in ("ancova", "ancova-full"):
+                base_cols = [(getattr(args, name) or "").strip() for name in ("pre", "post", "group")]
+                if not all(base_cols) or len(set(base_cols)) != 3:
+                    raise _InputError("ANCOVA 需要互不相同且非空的前测、后测和分组列")
+                cov_cols = _optional_columns(args.covariates) if args.command == "ancova-full" else []
+                strata_cols = _optional_columns(args.strata) if args.command == "ancova-full" else []
+                all_cols = base_cols + cov_cols + strata_cols
+                if len(set(all_cols)) != len(all_cols):
+                    raise _InputError("ANCOVA 协变量与分层列不能与主列重复")
+                columns = all_cols
+            else:
+                columns = _measurement_columns(
+                    args.items if args.command in ("alpha", "alpha-ci") else args.raters
+                )
+            rows = _read_csv(args.csv, columns)
+
+            if args.command == "alpha":
+                matrix = _floats(rows, columns)
+                value = cronbach_alpha(matrix)
+                if not math.isfinite(value):
+                    raise ValueError("非有限计算结果")
+                output = f"alpha={value:.4f} k={len(columns)} n={len(matrix)}"
+            elif args.command == "alpha-ci":
+                conf = _parse_unit_interval(args.confidence, 0.95, "confidence")
+                res = cronbach_alpha_ci(_floats(rows, columns), confidence=conf)
+                output = (
+                    f"alpha={res['alpha']:.4f} ci_low={res['ci_low']:.4f} "
+                    f"ci_high={res['ci_high']:.4f} k={int(res['k'])} n={int(res['n'])}"
+                )
+            elif args.command == "icc":
+                result = icc_a1(_floats(rows, columns))
+                if not all(math.isfinite(value) for value in result.values()):
+                    raise ValueError("非有限计算结果")
+                output = f"icc_a1={result['icc_a1']:.4f} n={int(result['n'])} k={int(result['k'])}"
+            elif args.command == "icc-ci":
+                conf = _parse_unit_interval(args.confidence, 0.95, "confidence")
+                res = icc_a1_ci(_floats(rows, columns), confidence=conf)
+                output = (
+                    f"icc_a1={res['icc_a1']:.4f} ci_low={res['ci_low']:.4f} "
+                    f"ci_high={res['ci_high']:.4f} n={int(res['n'])} k={int(res['k'])}"
+                )
+            elif args.command == "ancova":
+                matrix = _floats(rows, columns[:2])
+                result = anova_effect_size(
+                    [row[0] for row in matrix], [row[1] for row in matrix], _groups(rows, columns[2]),
+                )
+                output = f"d={result['d']:.4f} pooled_pre_sd={result['pooled_pre_sd']:.4f}"
+            else:
+                conf = _parse_unit_interval(args.confidence, 0.95, "confidence")
+                matrix = _floats(rows, columns[:2])
+                cov_data = None
+                if cov_cols:
+                    cov_mat = _floats(rows, cov_cols)
+                    cov_data = [[row[j] for row in cov_mat] for j in range(len(cov_cols))]
+                strata_data = None
+                if strata_cols:
+                    strata_data = [[row[col].strip() for row in rows] for col in strata_cols]
+                res = ancova_analysis(
+                    [row[0] for row in matrix],
+                    [row[1] for row in matrix],
+                    _groups(rows, columns[2]),
+                    covariates=cov_data,
+                    strata=strata_data,
+                    confidence=conf,
+                )
+                output = (
+                    f"d={res['d']:.4f} ci_low_d={res['ci_low_d']:.4f} ci_high_d={res['ci_high_d']:.4f} "
+                    f"p={res['p_value']:.6g} t={res['t_stat']:.4f} df={int(res['df'])}"
+                )
     except _InputError as error:
         print(f"错误：{error}", file=sys.stderr)
         return 2

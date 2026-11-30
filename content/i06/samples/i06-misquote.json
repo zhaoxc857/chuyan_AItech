@@ -1,0 +1,356 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i06-misquote-01",
+  "kind": "misquote",
+  "title": "错引：短引不在句段内",
+  "purpose": "验证 quote_not_in_segment 拒收机制。",
+  "scenarioStableKey": "i06",
+  "releaseId": "0490d5c8-8af4-5595-8b84-986dd0fd8544",
+  "snapshot": {
+    "sessionId": "acd07026-e835-56ff-ab5f-27e7f91c0729",
+    "snapshotId": "829cbc21-5e83-5aa8-8e7c-d6c1830e4d87",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "claim_present",
+        "question": {
+          "probeKey": "probe.counter.claim",
+          "text": "请用事实简洁总结你的原结论：实验对比的是哪两群人、各自样本量多大，结论成立的前提是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "五月各五万人的实验显示大盘涨百分之五，但忽略了新老占比限制条件。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "五月各五万人的实验显示大盘涨百分之五，但忽略了新老占比限制条件。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "counter_data",
+        "question": {
+          "probeKey": "probe.counter.reconcile",
+          "text": "可我们后来复核分群数据发现并非全量提升，你会如何拿原有实验日志核对，目前还缺哪块证据解释这个反例？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "面对新用户跌百分之八反例，须重切分桶日志补齐证据缺口。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "面对新用户跌百分之八反例，须重切分桶日志补齐证据缺口。",
+              "startCp": 0,
+              "endCp": 27
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "revision_plan",
+        "question": {
+          "probeKey": "probe.counter.cause",
+          "text": "如果新用户确实跌了 8%，在你们可控的产品改版动作里，最可能是哪步出了问题，怎么一步步排查？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "可控原因在折叠了新引导，现修正原全量有效结论，改用小流量双周分层对照复测。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "可控原因在折叠了新引导，现修正原全量有效结论，改用小流量双周分层对照复测。",
+              "startCp": 0,
+              "endCp": 37
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-i06-misquote-01",
+    "kind": "primary",
+    "snapshotId": "829cbc21-5e83-5aa8-8e7c-d6c1830e4d87",
+    "scenarioStableKey": "i06",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.2",
+      "D1.3",
+      "D2.2",
+      "D3.1",
+      "D3.2",
+      "D3.3",
+      "D4.1",
+      "D4.3",
+      "D5.2",
+      "D6.1",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "连续十二个月付费转化率翻了四倍。"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s1）作为 D1.3 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "忽略了新老占比限制条件。"
+          }
+        ],
+        "finding": "已在作答中观察到 D2.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "须重切分桶日志补齐证据缺口。"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "可控原因在折叠了新引导"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "现修正原全量有效结论"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "改用小流量双周分层对照复测。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6200,
+      "outputTokens": 1260,
+      "latencyMs": 14000
+    },
+    "requestKey": "i06-snapshot-misquote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": 75.0,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "忽略了新老占比限制条件。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "须重切分桶日志补齐证据缺口。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "可控原因在折叠了新引导"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "现修正原全量有效结论"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "改用小流量双周分层对照复测。"
+          }
+        ]
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D1.3",
+        "reason": "quote_not_in_segment",
+        "detail": "短引在 (answer-01, s1) 出现 0 次，服务端拒收并将 D1.3 转为 no_valid_evidence。"
+      }
+    ],
+    "notes": "D1.3 被拒收导致 D1 not_observed、quality=partial。"
+  }
+}

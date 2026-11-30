@@ -1,0 +1,379 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i02-good-01",
+  "kind": "good",
+  "title": "高质量：直面可控盲区、步骤扎实、闭环可验证",
+  "purpose": "覆盖全部 12 项绑定指标并拿到高分。",
+  "scenarioStableKey": "i02",
+  "releaseId": "35637cd1-bf40-55d6-804a-192ca50ce0b7",
+  "snapshot": {
+    "sessionId": "d1bec6ae-fba7-58b0-b0a3-6ae48fada9f2",
+    "snapshotId": "066d81b5-9510-58d0-bae2-302fc6925113",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "incident_recap",
+        "question": {
+          "probeKey": "probe.delay.summary",
+          "text": "当时具体延误了几天，原定交付目标是什么，这中间的因果链是怎么一步步把节点拖晚的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "那次报表导出需求原定周四上线，结果延误了一天半到周六才发。直接因果链是我低估了分页导出加权限脱敏的联调耗时，前期没留缓冲导致一处字段类型错配卡住测试。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "那次报表导出需求原定周四上线，结果延误了一天半到周六才发。",
+              "startCp": 0,
+              "endCp": 29
+            },
+            {
+              "segmentId": "s2",
+              "text": "直接因果链是我低估了分页导出加权限脱敏的联调耗时，前期没留缓冲导致一处字段类型错配卡住测试。",
+              "startCp": 29,
+              "endCp": 75
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "incident_recap",
+        "question": {
+          "probeKey": "probe.delay.expectation",
+          "text": "团队当时对那个节点的验收标准到底是什么？你事后复盘觉得自己理解的「完成」和团队真正要求的验收差在哪？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "我起初以为接口跑通就算完成，其实正式验收要求十万行导出不超时且脱敏日志全部过安全扫描。这半天差距就出在只顾功能跑通，漏了安全与性能自测门槛。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我起初以为接口跑通就算完成，其实正式验收要求十万行导出不超时且脱敏日志全部过安全扫描。",
+              "startCp": 0,
+              "endCp": 43
+            },
+            {
+              "segmentId": "s2",
+              "text": "这半天差距就出在只顾功能跑通，漏了安全与性能自测门槛。",
+              "startCp": 43,
+              "endCp": 70
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "root_cause",
+        "question": {
+          "probeKey": "probe.delay.cause",
+          "text": "我听说类似场景里上下游接口晚了半天很常见，但我更想听你自己可控的失误环节和当时估算上的判断盲区是什么。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "上游晚半天只是导火索，核心可控失误在我自己：我没有在周二前先用 Mock 数据把脱敏规则跑通，盲区在于误以为历史字段格式和文档完全一致。如果我提前一天先拉样本核对，那半天延迟根本不会卡死主干。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "上游晚半天只是导火索，核心可控失误在我自己：我没有在周二前先用 Mock 数据把脱敏规则跑通，盲区在于误以为历史字段格式和文档完全一致。",
+              "startCp": 0,
+              "endCp": 68
+            },
+            {
+              "segmentId": "s2",
+              "text": "如果我提前一天先拉样本核对，那半天延迟根本不会卡死主干。",
+              "startCp": 68,
+              "endCp": 96
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "fix_steps",
+        "question": {
+          "probeKey": "probe.delay.steps",
+          "text": "发现肯定来不及的那一刻，你按什么先后顺序做了哪些补救动作？每一步跟既定事实对得上吗？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "周三下午一确认赶不上，我先向项目经理同步延期一天半的事实并申请切割低优字段，随后在周四先交付核心十列导出让测试开工，周五补齐剩余脱敏规则并完成全量回归。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "周三下午一确认赶不上，我先向项目经理同步延期一天半的事实并申请切割低优字段，",
+              "startCp": 0,
+              "endCp": 38
+            },
+            {
+              "segmentId": "s2",
+              "text": "随后在周四先交付核心十列导出让测试开工，周五补齐剩余脱敏规则并完成全量回归。",
+              "startCp": 38,
+              "endCp": 76
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "fix_steps",
+        "question": {
+          "probeKey": "probe.delay.adapt",
+          "text": "如果当时经理指出你只怪上游会掩盖真正风险，你怎么调整复盘结论，并和团队就责任边界达成一致？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "我完全同意不能拿上游半天当挡箭牌，复盘会上我会主动把自己的估算盲区列为第一条主因，同时和上游约定好只按共同确认的接口契约对账，各自承担自己环节的准备责任。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我完全同意不能拿上游半天当挡箭牌，复盘会上我会主动把自己的估算盲区列为第一条主因，",
+              "startCp": 0,
+              "endCp": 41
+            },
+            {
+              "segmentId": "s2",
+              "text": "同时和上游约定好只按共同确认的接口契约对账，各自承担自己环节的准备责任。",
+              "startCp": 41,
+              "endCp": 77
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "fix_steps",
+        "question": {
+          "probeKey": "probe.delay.risk",
+          "text": "在下次类似联调任务中，哪些信号一出现就代表进度已经踩中风险阈值了？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "往后只要满足「开发过半仍未拿到真实样本」或「单点联调阻塞超过四小时」任一条件，就判定进入红线风险。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "往后只要满足「开发过半仍未拿到真实样本」或「单点联调阻塞超过四小时」任一条件，就判定进入红线风险。",
+              "startCp": 0,
+              "endCp": 49
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "prevention_verify",
+        "question": {
+          "probeKey": "probe.delay.verify",
+          "text": "不要只说「下次会早点沟通」，具体改了什么流程或检查点，怎么验证这个机制真的防住了同类延期？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "后续我把「提测前四十八小时完成 Mock 契约核对与十万行压测」写进个人检查清单，阻塞超四小时立刻在群里升级。后面连续三个迭代用是否按清单打勾及零临期返工来验证，目前均准点上线。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "后续我把「提测前四十八小时完成 Mock 契约核对与十万行压测」写进个人检查清单，阻塞超四小时立刻在群里升级。",
+              "startCp": 0,
+              "endCp": 55
+            },
+            {
+              "segmentId": "s2",
+              "text": "后面连续三个迭代用是否按清单打勾及零临期返工来验证，目前均准点上线。",
+              "startCp": 55,
+              "endCp": 89
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 98.8,
+    "overallScoreDisplay": "98.8",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 87.5,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 12,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "直接因果链是我低估了分页导出加权限脱敏的联调耗时，前期没留缓冲导致一处字段类型错配卡住测试。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s2",
+            "quote": "这半天差距就出在只顾功能跑通，漏了安全与性能自测门槛。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "那次报表导出需求原定周四上线，结果延误了一天半到周六才发。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我起初以为接口跑通就算完成，其实正式验收要求十万行导出不超时且脱敏日志全部过安全扫描。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "周三下午一确认赶不上，我先向项目经理同步延期一天半的事实并申请切割低优字段，"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "盲区在于误以为历史字段格式和文档完全一致。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "核心可控失误在我自己：我没有在周二前先用 Mock 数据把脱敏规则跑通"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "随后在周四先交付核心十列导出让测试开工，周五补齐剩余脱敏规则并完成全量回归。"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "我完全同意不能拿上游半天当挡箭牌，复盘会上我会主动把自己的估算盲区列为第一条主因，"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s2",
+            "quote": "同时和上游约定好只按共同确认的接口契约对账，各自承担自己环节的准备责任。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "往后只要满足「开发过半仍未拿到真实样本」或「单点联调阻塞超过四小时」任一条件，就判定进入红线风险。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s2",
+            "quote": "后面连续三个迭代用是否按清单打勾及零临期返工来验证，目前均准点上线。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整复盘覆盖全部 12 项指标并给出可验证预防闭环。"
+  }
+}

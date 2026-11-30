@@ -33,26 +33,30 @@ from career_sim.providers.openai_compatible import (
     normalize_base_url,
 )
 from career_sim.usecases.byok import (
+    DEFAULT_PROTOCOL_BY_SLOT,
     INTERRUPTED_TEST_MESSAGE,
     TEST_RETRY_SECONDS,
+    VALID_SLOTS,
     clean_retired,
     connection_for,
     connection_payload,
     connection_test_status,
     delete_connection,
+    settings_payload,
     storage_error,
 )
 
-router = APIRouter(prefix="/me/model-connection", tags=["byok"])
+router = APIRouter(prefix="/me", tags=["byok"])
 
 
 class ConnectionUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    protocol: Literal["chat_completions"] = "chat_completions"
+    protocol: Literal["chat_completions", "audio_transcriptions"] | None = None
     baseUrl: str = Field(min_length=1, max_length=512)
     modelId: str = Field(min_length=1, max_length=128)
     apiKey: SecretStr | None = Field(default=None, repr=False)
+    copyKeyFromSlot: Literal["actor", "judge", "asr"] | None = None
     revision: int = Field(ge=0)
 
 
@@ -86,6 +90,11 @@ def local_account(
     return principal
 
 
+def _allow_local(request: Request) -> bool:
+    settings = getattr(request.app.state, "settings", None)
+    return bool(settings is not None and settings.is_local and settings.allow_local_provider_urls)
+
+
 def get_store(request: Request):
     store = getattr(request.app.state, "credential_store", None)
     if store is None:
@@ -97,7 +106,7 @@ def get_store(request: Request):
 def get_tester(request: Request):
     tester = getattr(request.app.state, "connection_tester", None)
     if tester is None:
-        tester = OpenAIConnectionTester()
+        tester = OpenAIConnectionTester(allow_local=_allow_local(request))
         request.app.state.connection_tester = tester
     return tester
 
@@ -107,48 +116,77 @@ def _require_storage(store) -> None:
         raise storage_error()
 
 
-@router.get("", operation_id="getModelConnection")
-def get_connection(
-    _principal=Depends(local_account),
-    factory=Depends(get_session_factory),
-    store=Depends(get_store),
-) -> JSONResponse:
+def _validate_slot(slot: str) -> str:
+    if slot not in VALID_SLOTS:
+        raise ApiError(E.VALIDATION_FAILED, f"不支持的模型槽位: {slot}")
+    return slot
+
+
+def _resolve_protocol(slot: str, protocol: str | None) -> str:
+    expected = DEFAULT_PROTOCOL_BY_SLOT[slot]
+    if protocol is None:
+        return expected
+    if protocol != expected:
+        raise ApiError(E.VALIDATION_FAILED, f"槽位 {slot} 只支持 {expected} 协议。")
+    return protocol
+
+
+def _get_settings_response(factory, principal_id, store) -> JSONResponse:
     with factory() as session:
-        row = connection_for(session, _principal.principal_id)
-        payload = {
-            "storageAvailable": bool(store.available),
-            "connection": connection_payload(row, store) if row else None,
-        }
+        payload = settings_payload(session, principal_id, store)
     return JSONResponse(content=payload)
 
 
-@router.put("", operation_id="putModelConnection")
-def put_connection(
+def _put_slot_connection(
+    *,
+    slot: str,
     body: ConnectionUpdate,
-    _principal=Depends(local_account),
-    ctx=Depends(write_context),
-    store=Depends(get_store),
+    request: Request,
+    ctx,
+    store,
 ) -> JSONResponse:
     if ctx.replay is not None:
         return ctx.replay
     _require_storage(store)
-    row = connection_for(ctx.session, ctx.principal.principal_id)
+    slot = _validate_slot(slot)
+    protocol = _resolve_protocol(slot, body.protocol)
+    row = connection_for(ctx.session, ctx.principal.principal_id, slot=slot)
     if body.revision != (row.revision if row else 0):
         raise ApiError(E.STALE_REVISION, "模型配置已变化，请重新读取后保存。")
+    allow_local = _allow_local(request)
     try:
-        base_url = normalize_base_url(body.baseUrl)
+        base_url = normalize_base_url(body.baseUrl, allow_local=allow_local)
     except (ValueError, ProviderTestError):
         raise ApiError(E.VALIDATION_FAILED, "请填写公网 HTTPS API 基址，不含凭据、查询串或 /chat/completions。") from None
     model_id = body.modelId.strip()
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}", model_id):
-        raise ApiError(E.VALIDATION_FAILED, "模型标识只能包含字母、数字及 . _ : / -。")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,127}", model_id):
+        raise ApiError(E.VALIDATION_FAILED, "模型标识只能包含字母、数字及 . _ : / @ + -。")
     secret = body.apiKey.get_secret_value() if body.apiKey is not None else None
+    if secret is not None and body.copyKeyFromSlot is not None:
+        raise ApiError(E.VALIDATION_FAILED, "不能同时指定 apiKey 与 copyKeyFromSlot。")
     if secret is not None and (not 8 <= len(secret) <= 2048 or any(ord(c) < 33 or ord(c) > 126 for c in secret)):
         raise ApiError(E.VALIDATION_FAILED, "Key 长度应为 8–2048，且不得含空白或控制字符。")
-    if row is not None and row.base_url != base_url and secret is None:
+    if body.copyKeyFromSlot is not None:
+        source_slot = _validate_slot(body.copyKeyFromSlot)
+        if source_slot == slot:
+            raise ApiError(E.VALIDATION_FAILED, "copyKeyFromSlot 不能指向当前槽位。")
+        source_row = connection_for(ctx.session, ctx.principal.principal_id, slot=source_slot)
+        if source_row is None:
+            raise ApiError(E.VALIDATION_FAILED, f"源槽位 {source_slot} 尚未保存配置，无法复制 Key。")
+        if source_row.base_url != base_url:
+            raise ApiError(E.VALIDATION_FAILED, "仅同服务地址的槽位之间允许复用 Key；更换服务地址必须重新输入 Key。")
+        try:
+            copied = store.read(source_row.credential_ref)
+        except CredentialError:
+            raise storage_error() from None
+        if copied is None:
+            raise ApiError(E.VALIDATION_FAILED, "源槽位系统凭据已不存在，请重新输入 Key。")
+        secret = copied
+    elif row is not None and row.base_url != base_url and secret is None:
         raise ApiError(E.VALIDATION_FAILED, "更换服务地址必须重新输入 Key，不会把旧凭据发送到新地址。")
-    if row is None and secret is None:
+    elif row is None and secret is None:
         raise ApiError(E.VALIDATION_FAILED, "首次保存需要输入你自己的 API Key。")
+
     staged_ref = None
     try:
         if secret is not None:
@@ -159,6 +197,8 @@ def put_connection(
         if row is None:
             row = ModelConnection(
                 principal_id=ctx.principal.principal_id,
+                slot=slot,
+                protocol=protocol,
                 base_url=base_url,
                 model_id=model_id,
                 credential_ref=staged_ref,
@@ -171,6 +211,7 @@ def put_connection(
             if staged_ref:
                 row.retired_refs = [*row.retired_refs, row.credential_ref]
                 row.credential_ref = staged_ref
+            row.protocol = protocol
             row.base_url = base_url
             row.model_id = model_id
             row.revision += 1
@@ -199,36 +240,38 @@ def put_connection(
     return response
 
 
-@router.delete("", operation_id="deleteModelConnection", status_code=204)
-def delete_model_connection(
+def _delete_slot_connection(
+    *,
+    slot: str,
     request: Request,
-    _principal=Depends(local_account),
-    ctx=Depends(write_context),
-    store=Depends(get_store),
+    ctx,
+    store,
 ) -> Response:
     if ctx.replay is not None:
         return ctx.replay
-    row = connection_for(ctx.session, ctx.principal.principal_id)
+    slot = _validate_slot(slot)
+    row = connection_for(ctx.session, ctx.principal.principal_id, slot=slot)
     require_if_match(request, row.revision if row else 0)
-    delete_connection(ctx.session, ctx.principal.principal_id, store)
+    delete_connection(ctx.session, ctx.principal.principal_id, store, slot=slot)
     response = Response(status_code=204)
     ctx.remember(response)
     return response
 
 
-@router.post("/test", operation_id="testModelConnection")
-def test_connection(
+def _test_slot_connection(
+    *,
+    slot: str,
     body: ConnectionTest,
-    _principal=Depends(local_account),
-    ctx=Depends(write_context),
-    store=Depends(get_store),
-    tester=Depends(get_tester),
-    factory=Depends(get_session_factory),
+    ctx,
+    store,
+    tester,
+    factory,
 ) -> JSONResponse:
+    slot = _validate_slot(slot)
     if ctx.replay is not None:
         if ctx.record.response_status != 202 or ctx.record.response_body.get("status") != "testing":
             return ctx.replay
-        current = connection_for(ctx.session, ctx.principal.principal_id)
+        current = connection_for(ctx.session, ctx.principal.principal_id, slot=slot)
         if current is None or current.revision != body.revision or current.test_attempt != str(ctx.record.id):
             result = {
                 "status": "superseded", "message": "配置或测试批次已变化，旧请求不会重新调用模型。",
@@ -245,7 +288,7 @@ def test_connection(
         ctx.remember(response)
         return response
     _require_storage(store)
-    row = connection_for(ctx.session, ctx.principal.principal_id)
+    row = connection_for(ctx.session, ctx.principal.principal_id, slot=slot)
     if row is None or row.revision != body.revision:
         raise ApiError(E.STALE_REVISION, "模型配置已变化，请保存并重新确认测试。")
     now = utcnow()
@@ -266,7 +309,7 @@ def test_connection(
     row.test_status = "testing"
     row.tested_at = None
     config_id, attempt = row.id, row.test_attempt
-    base_url, model_id = row.base_url, row.model_id
+    base_url, model_id, protocol = row.base_url, row.model_id, row.protocol
     receipt_id = ctx.record.id
     principal_id, token = ctx.principal.principal_id, ctx.principal.token
     ctx.remember(JSONResponse(status_code=202, content={
@@ -275,7 +318,12 @@ def test_connection(
     }))
     # 提交已受理回执并释放数据库锁，再进行有界外部 I/O。
     try:
-        result = tester.test(base_url=base_url, model_id=model_id, api_key=secret)
+        if protocol == "audio_transcriptions":
+            result = tester.test(
+                base_url=base_url, model_id=model_id, api_key=secret, protocol=protocol
+            )
+        else:
+            result = tester.test(base_url=base_url, model_id=model_id, api_key=secret)
     except ProviderTestError as error:
         result = {"status": error.code, "message": error.message, "modelId": model_id}
     finally:
@@ -302,3 +350,94 @@ def test_connection(
         receipt.response_body = result
         session.commit()
     return JSONResponse(content=result)
+
+
+@router.get("/model-connection", operation_id="getModelConnection")
+def get_connection(
+    _principal=Depends(local_account),
+    factory=Depends(get_session_factory),
+    store=Depends(get_store),
+) -> JSONResponse:
+    return _get_settings_response(factory, _principal.principal_id, store)
+
+
+@router.put("/model-connection", operation_id="putModelConnection")
+def put_connection(
+    body: ConnectionUpdate,
+    request: Request,
+    _principal=Depends(local_account),
+    ctx=Depends(write_context),
+    store=Depends(get_store),
+) -> JSONResponse:
+    return _put_slot_connection(slot="actor", body=body, request=request, ctx=ctx, store=store)
+
+
+@router.delete("/model-connection", operation_id="deleteModelConnection", status_code=204)
+def delete_model_connection(
+    request: Request,
+    _principal=Depends(local_account),
+    ctx=Depends(write_context),
+    store=Depends(get_store),
+) -> Response:
+    return _delete_slot_connection(slot="actor", request=request, ctx=ctx, store=store)
+
+
+@router.post("/model-connection/test", operation_id="testModelConnection")
+def test_connection(
+    body: ConnectionTest,
+    _principal=Depends(local_account),
+    ctx=Depends(write_context),
+    store=Depends(get_store),
+    tester=Depends(get_tester),
+    factory=Depends(get_session_factory),
+) -> JSONResponse:
+    return _test_slot_connection(
+        slot="actor", body=body, ctx=ctx, store=store, tester=tester, factory=factory
+    )
+
+
+@router.get("/model-connections", operation_id="getModelConnections")
+def get_connections(
+    _principal=Depends(local_account),
+    factory=Depends(get_session_factory),
+    store=Depends(get_store),
+) -> JSONResponse:
+    return _get_settings_response(factory, _principal.principal_id, store)
+
+
+@router.put("/model-connections/{slot}", operation_id="putModelConnectionSlot")
+def put_connection_slot(
+    slot: str,
+    body: ConnectionUpdate,
+    request: Request,
+    _principal=Depends(local_account),
+    ctx=Depends(write_context),
+    store=Depends(get_store),
+) -> JSONResponse:
+    return _put_slot_connection(slot=slot, body=body, request=request, ctx=ctx, store=store)
+
+
+@router.delete("/model-connections/{slot}", operation_id="deleteModelConnectionSlot", status_code=204)
+def delete_connection_slot(
+    slot: str,
+    request: Request,
+    _principal=Depends(local_account),
+    ctx=Depends(write_context),
+    store=Depends(get_store),
+) -> Response:
+    return _delete_slot_connection(slot=slot, request=request, ctx=ctx, store=store)
+
+
+@router.post("/model-connections/{slot}/test", operation_id="testModelConnectionSlot")
+def test_connection_slot(
+    slot: str,
+    body: ConnectionTest,
+    _principal=Depends(local_account),
+    ctx=Depends(write_context),
+    store=Depends(get_store),
+    tester=Depends(get_tester),
+    factory=Depends(get_session_factory),
+) -> JSONResponse:
+    return _test_slot_connection(
+        slot=slot, body=body, ctx=ctx, store=store, tester=tester, factory=factory
+    )

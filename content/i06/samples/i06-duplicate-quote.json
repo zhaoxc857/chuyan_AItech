@@ -1,0 +1,362 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i06-duplicate-quote-01",
+  "kind": "duplicate_quote",
+  "title": "重复短句：短引在句段内出现两次",
+  "purpose": "验证 quote_not_unique 拒收机制。",
+  "scenarioStableKey": "i06",
+  "releaseId": "0490d5c8-8af4-5595-8b84-986dd0fd8544",
+  "snapshot": {
+    "sessionId": "692fdc94-f84b-5ea5-a2c8-924d8e46b33b",
+    "snapshotId": "f128089d-4fed-5a25-be20-b8360edda799",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "claim_present",
+        "question": {
+          "probeKey": "probe.counter.claim",
+          "text": "请用事实简洁总结你的原结论：实验对比的是哪两群人、各自样本量多大，结论成立的前提是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "五月实验各五万人整体留存涨百分之五。当时忽略了新老分布限制，也没查渠道分布限制。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "五月实验各五万人整体留存涨百分之五。",
+              "startCp": 0,
+              "endCp": 18
+            },
+            {
+              "segmentId": "s2",
+              "text": "当时忽略了新老分布限制，也没查渠道分布限制。",
+              "startCp": 18,
+              "endCp": 40
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "counter_data",
+        "question": {
+          "probeKey": "probe.counter.reconcile",
+          "text": "可我们后来复核分群数据发现并非全量提升，你会如何拿原有实验日志核对，目前还缺哪块证据解释这个反例？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "面对新用户下降百分之八，要调取原始埋点日志补上新用户独立分桶证据。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "面对新用户下降百分之八，要调取原始埋点日志补上新用户独立分桶证据。",
+              "startCp": 0,
+              "endCp": 33
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "revision_plan",
+        "question": {
+          "probeKey": "probe.counter.cause",
+          "text": "如果新用户确实跌了 8%，在你们可控的产品改版动作里，最可能是哪步出了问题，怎么一步步排查？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "可控根因是折叠新手引导，我修正原结论为仅老用户有效，并设小流量分层对照复测。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "可控根因是折叠新手引导，我修正原结论为仅老用户有效，并设小流量分层对照复测。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-i06-duplicate-quote-01",
+    "kind": "primary",
+    "snapshotId": "f128089d-4fed-5a25-be20-b8360edda799",
+    "scenarioStableKey": "i06",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.2",
+      "D1.3",
+      "D2.2",
+      "D3.1",
+      "D3.2",
+      "D3.3",
+      "D4.1",
+      "D4.3",
+      "D5.2",
+      "D6.1",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "五月实验各五万人整体留存涨百分之五。"
+          }
+        ],
+        "finding": "已在作答中观察到 D1.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "分布限制"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s2）作为 D2.2 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "要调取原始埋点日志补上新用户独立分桶证据。"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "可控根因是折叠新手引导"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我修正原结论为仅老用户有效"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "并设小流量分层对照复测。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6250,
+      "outputTokens": 1280,
+      "latencyMs": 14000
+    },
+    "requestKey": "i06-snapshot-duplicate-quote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": null,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "五月实验各五万人整体留存涨百分之五。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "要调取原始埋点日志补上新用户独立分桶证据。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "可控根因是折叠新手引导"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我修正原结论为仅老用户有效"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "并设小流量分层对照复测。"
+          }
+        ]
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D2.2",
+        "reason": "quote_not_unique",
+        "detail": "短引「分布限制」在 (answer-01, s2) 中出现 2 次，无法唯一定位。"
+      }
+    ],
+    "notes": "D2.2 因重复短引被拒收，D2 not_observed、quality=partial。"
+  }
+}

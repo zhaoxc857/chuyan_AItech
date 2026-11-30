@@ -16,6 +16,7 @@ import hashlib
 from collections.abc import Iterable
 from typing import Any
 
+from career_sim.enums import TurnFailureCode
 from career_sim.providers.base import (
     ActorReply,
     ActorRequest,
@@ -161,7 +162,7 @@ class MockActorProvider:
         faults: Iterable[FaultSpec | str] | None = None,
         replies: dict[str, str] | None = None,
         probes: dict[str, str] | None = None,
-        generic_reply: str = _GENERIC_REPLY,
+        generic_reply: str | None = None,
         generic_probe: str = _GENERIC_PROBE,
         hidden_text: str = "",
     ) -> None:
@@ -176,7 +177,8 @@ class MockActorProvider:
         self._probes = dict(_DEFAULT_ACTOR_PROBES)
         if probes:
             self._probes.update(probes)
-        self._generic_reply = generic_reply
+        self._has_custom_generic_reply = generic_reply is not None
+        self._generic_reply = generic_reply if generic_reply is not None else _GENERIC_REPLY
         self._generic_probe = generic_probe
         self._hidden_text = hidden_text
         self.calls: list[ActorRequest] = []
@@ -194,7 +196,28 @@ class MockActorProvider:
                 request.phase_code, len(request.confirmed_answers), request.prewritten_text
             )
         else:
-            step_reply, step_probe = self._generic_reply, self._generic_probe
+            if request.probe_candidates:
+                idx = max(0, len(request.confirmed_answers) - 1) % len(request.probe_candidates)
+                step_probe = request.probe_candidates[idx]
+            else:
+                step_probe = self._generic_probe
+
+            if self._has_custom_generic_reply:
+                step_reply = self._generic_reply
+            else:
+                prewritten = normalize_text(request.prewritten_text or "").strip()
+                phase_label = normalize_text(request.phase_name or request.phase_code).strip()
+                if prewritten:
+                    step_reply = f"{prewritten} 请结合当前「{phase_label}」阶段补充具体依据与安排。"
+                elif request.phase_name or request.phase_objective:
+                    role_prefix = f"作为{normalize_text(request.role_name)}，" if request.role_name else ""
+                    objective = (
+                        normalize_text(request.phase_objective).strip()
+                        or "请说明关键事实、边界条件与后续安排。"
+                    )
+                    step_reply = f"{role_prefix}围绕「{phase_label}」：{objective}"
+                else:
+                    step_reply = self._generic_reply
         reply_text = self._custom_replies.get(request.phase_code, step_reply)
         probe_key = self._custom_probes.get(request.phase_code, step_probe)
         if probe_key not in request.probe_candidates and request.probe_candidates:
@@ -505,6 +528,7 @@ class MockAsrProvider:
                 raise ProviderTimeout(
                     "mock asr 超时",
                     detail=fault.detail or f"timeoutMs={request.timeout_ms}",
+                    failure_code=TurnFailureCode.ASR_TIMEOUT,
                 )
             if fault.kind == ASR_UNRECOGNIZED:
                 from career_sim.providers.base import AsrUnrecognized

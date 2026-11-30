@@ -7,32 +7,42 @@
  * 错误分支已全部移除。
  */
 import type {
+  ConfirmSource,
   ConsentPurpose,
   ConsentResponse,
   MeResponse,
   ProgressResponse,
   Report,
+  StudyArm,
+  StudyFormId,
+  StudyTimepoint,
   TurnAccepted,
   TurnDetail,
 } from "@/types/models";
 import type { MockPrincipal, MockSession } from "./db";
-import { NOTICE_VERSION, TEXT_MAX_CODEPOINTS } from "@/constants";
+import { AUDIO_MAX_BYTES, AUDIO_MAX_SECONDS, NOTICE_VERSION, TEXT_MAX_CODEPOINTS } from "@/constants";
 import {
   MAX_COMPLETED_TURNS,
   RELEASE_ID,
   SCENARIO_KEY,
   abandonSession,
+  attachVoiceAudio,
+  buildMockResearchReceipt,
   canSubmit,
   computeAllowedActions,
+  confirmVoiceTurn,
   consentSummary,
   createPrincipal,
   createSession,
   createTurn,
+  createVoiceTurn,
   csrfForSession,
   deleteSession,
+  discardVoiceTurn,
   getState,
   hasScriptFallback,
   isCsrfValid,
+  isPiiOrCallerIdentity,
   issueToken,
   nowIso,
   pendingTurnOf,
@@ -75,12 +85,27 @@ export interface MockRequest {
 /* ---------------- 幂等 ---------------- */
 
 function bodyHash(body: unknown): string {
-  const stable = JSON.stringify(body, (_key, value) => {
+  let normalized: unknown = body;
+  if (typeof FormData !== "undefined" && body instanceof FormData) {
+    normalized = Array.from(body.entries())
+      .map(([key, value]) => [
+        key,
+        typeof Blob !== "undefined" && value instanceof Blob
+          ? {
+              name: typeof File !== "undefined" && value instanceof File ? value.name : "blob",
+              size: value.size,
+              type: value.type,
+            }
+          : String(value),
+      ])
+      .sort(([a], [b]) => String(a).localeCompare(String(b)));
+  }
+  const stable = JSON.stringify(normalized, (_key, value) => {
     if (value && typeof value === "object" && !Array.isArray(value)) {
-      return Object.fromEntries(Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
+      return Object.fromEntries(Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)));
     }
-    return value
-  })
+    return value;
+  });
   let hash = 0;
   for (let i = 0; i < stable.length; i += 1) {
     hash = (hash * 31 + stable.charCodeAt(i)) | 0;
@@ -509,18 +534,30 @@ route("POST", "/sessions", (req) => {
   if (modality !== "text" && modality !== "voice") {
     throw new MockHttpError(422, "VALIDATION_FAILED", "不支持的输入方式。", [{ field: "modality", issue: "只能是 text 或 voice" }]);
   }
-  if (modality !== "text") {
-    throw new MockHttpError(422, "VALIDATION_FAILED", "P0 文字纵切暂未开放语音入口，请使用文字作答。", [
-      { field: "modality", issue: "voice 尚未开放" },
-    ]);
+  if (body.controlledMode !== undefined && typeof body.controlledMode !== "boolean") {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "受控施测开关格式无效。", [{ field: "controlledMode", issue: "invalid" }]);
   }
-  const consent = consentSummary(principal);
+  const studyArm = parseOptionalStudyArm(body.studyArm);
+  const timepoint = parseOptionalTimepoint(body.timepoint);
+  const formId = parseOptionalFormId(body.formId);
+  const consent = consentSummary(principal, modality);
   if ((consent?.missingPurposes.length ?? 0) > 0) {
-    throw new MockHttpError(403, "CONSENT_REQUIRED", "正式评分练习需要训练告知与文本外发同意；你也可以使用固定脚本演示。");
+    throw new MockHttpError(
+      403,
+      "CONSENT_REQUIRED",
+      modality === "voice"
+        ? "语音练习需要训练告知、文本外发与语音识别外发同意。"
+        : "正式评分练习需要训练告知与文本外发同意；你也可以使用固定脚本演示。",
+    );
   }
   const replay = checkIdempotency(req);
   if (replay) return replay;
-  const session = createSession(principal.id, "text");
+  const session = createSession(principal.id, modality, {
+    controlledMode: Boolean(body.controlledMode),
+    studyArm,
+    timepoint,
+    formId,
+  });
   const response = { status: 201, body: toSessionDetail(session, principal.kind) };
   rememberIdempotency(req, 201, response.body);
   return response;
@@ -568,15 +605,8 @@ route("POST", "/sessions/:sessionId/turns", (req, params) => {
   ifMatchRevision(req, session);
   const body = (req.body ?? {}) as Record<string, unknown>;
   const modality = body.modality;
-  const text = typeof body.text === "string" ? body.text : "";
-  if (modality !== "text") {
-    throw new MockHttpError(422, "VALIDATION_FAILED", "P0 文字纵切仅支持 modality=text。", [{ field: "modality", issue: "只能是 text" }]);
-  }
-  const codepoints = Array.from(text).length;
-  if (codepoints < 1 || codepoints > TEXT_MAX_CODEPOINTS) {
-    throw new MockHttpError(422, "TEXT_TOO_LONG", "文字作答需为 1–1,500 码点。", [
-      { field: "text", issue: `${codepoints} 码点，超出 1–1,500 范围` },
-    ]);
+  if (modality !== "text" && modality !== "voice") {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "不支持的轮次模式。", [{ field: "modality", issue: "只能是 text 或 voice" }]);
   }
   if (session.state !== "OPEN") {
     throw new MockHttpError(409, "SESSION_NOT_OPEN", "会话已不在开放状态。");
@@ -590,9 +620,99 @@ route("POST", "/sessions/:sessionId/turns", (req, params) => {
   if (!computeAllowedActions(session).includes("create_turn")) {
     throw new MockHttpError(409, "SESSION_NOT_OPEN", "当前阶段不接受新轮次。");
   }
+
+  if (modality === "voice") {
+    if (!principal.consents.voice_asr_egress?.granted) {
+      throw new MockHttpError(403, "CONSENT_REQUIRED", "语音作答需要授予语音识别外发同意。");
+    }
+    const replay = checkIdempotency(req);
+    if (replay) return replay;
+    const turn = createVoiceTurn(session);
+    const response = {
+      status: 202,
+      body: {
+        id: turn.turnId,
+        state: turn.state,
+        turnId: turn.turnId,
+        sessionId: session.sessionId,
+        ordinal: turn.ordinal,
+        modality: turn.modality,
+        revision: session.revision,
+        statusUrl: `/api/v1/sessions/${session.sessionId}/turns/${turn.turnId}`,
+        uploadUrl: `/api/v1/sessions/${session.sessionId}/turns/${turn.turnId}/audio`,
+      } satisfies TurnAccepted,
+    };
+    rememberIdempotency(req, 202, response.body);
+    return response;
+  }
+
+  const text = typeof body.text === "string" ? body.text : "";
+  const codepoints = Array.from(text).length;
+  if (codepoints < 1 || codepoints > TEXT_MAX_CODEPOINTS) {
+    throw new MockHttpError(422, "TEXT_TOO_LONG", "文字作答需为 1–1,500 码点。", [
+      { field: "text", issue: `${codepoints} 码点，超出 1–1,500 范围` },
+    ]);
+  }
   const replay = checkIdempotency(req);
   if (replay) return replay;
   const turn = createTurn(session, text);
+  const response = {
+    status: 202,
+    body: {
+      id: turn.turnId,
+      state: turn.state,
+      turnId: turn.turnId,
+      sessionId: session.sessionId,
+      ordinal: turn.ordinal,
+      modality: turn.modality,
+      revision: session.revision,
+      statusUrl: `/api/v1/sessions/${session.sessionId}/turns/${turn.turnId}`,
+    } satisfies TurnAccepted,
+  };
+  rememberIdempotency(req, 202, response.body);
+  return response;
+});
+
+route("POST", "/sessions/:sessionId/turns/:turnId/audio", (req, params) => {
+  requireCsrf(req);
+  const principal = requireAuth(req);
+  const session = ownSession(principal, params.sessionId);
+  ifMatchRevision(req, session);
+  const turn = session.turns.find((t) => t.turnId === params.turnId);
+  if (!turn) {
+    throw new MockHttpError(404, "RESOURCE_NOT_FOUND", "未找到对应资源。");
+  }
+  if (turn.modality !== "voice" || turn.state !== "ASR_PENDING") {
+    throw new MockHttpError(409, "TURN_NOT_CONFIRMABLE", "该轮次当前不接受音频上传。");
+  }
+  if (!principal.consents.voice_asr_egress?.granted) {
+    throw new MockHttpError(403, "CONSENT_REQUIRED", "上传语音需要语音识别外发同意。");
+  }
+  const replay = checkIdempotency(req);
+  if (replay) return replay;
+  if (typeof FormData === "undefined" || !(req.body instanceof FormData)) {
+    throw new MockHttpError(415, "UNSUPPORTED_MEDIA_TYPE", "请使用 multipart/form-data 上传音频。");
+  }
+  const file = req.body.get("file");
+  if (typeof Blob === "undefined" || !(file instanceof Blob) || file.size === 0) {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "请附上非空音频文件。");
+  }
+  if (file.size > AUDIO_MAX_BYTES) {
+    throw new MockHttpError(413, "AUDIO_TOO_LARGE", "音频超过 8 MiB 上限。");
+  }
+  const mime = (file.type || "").split(";")[0].trim().toLowerCase();
+  const filename = typeof File !== "undefined" && file instanceof File ? file.name.toLowerCase() : "";
+  const allowedMimes = new Set(["audio/wav", "audio/x-wav", "audio/webm", "audio/ogg", "audio/mp4", "audio/x-m4a", "audio/mpeg", "audio/mp3"]);
+  const allowedExts = [".wav", ".webm", ".ogg", ".m4a", ".mp4", ".mp3"];
+  if (!allowedMimes.has(mime) && !allowedExts.some((ext) => filename.endsWith(ext))) {
+    throw new MockHttpError(415, "AUDIO_FORMAT_UNSUPPORTED", "音频格式不受支持。");
+  }
+  const rawDuration = req.body.get("durationMs");
+  const parsedDuration = rawDuration !== null ? Number(rawDuration) : undefined;
+  if (parsedDuration !== undefined && Number.isFinite(parsedDuration) && parsedDuration > AUDIO_MAX_SECONDS * 1000) {
+    throw new MockHttpError(422, "AUDIO_TOO_LONG", "录音超过 120 秒上限。");
+  }
+  attachVoiceAudio(session, turn, parsedDuration);
   const response = {
     status: 202,
     body: {
@@ -629,10 +749,40 @@ route("PUT", "/sessions/:sessionId/turns/:turnId/confirm", (req, params) => {
   if (!turn) {
     throw new MockHttpError(404, "RESOURCE_NOT_FOUND", "未找到对应资源。");
   }
-  if (turn.state !== "TRANSCRIPT_REVIEW" && turn.state !== "FAILED") {
-    throw new MockHttpError(409, "TURN_NOT_CONFIRMABLE", "该轮次已不能确认。");
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const source = body.source as ConfirmSource | undefined;
+  const text = typeof body.text === "string" ? body.text : "";
+  if (source !== "corrected_asr" && source !== "typed_recovery") {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "无效的确认来源。");
   }
-  throw new MockHttpError(409, "TURN_NOT_CONFIRMABLE", "P0 文字链路无需转写确认。");
+  if (source === "corrected_asr" && turn.state !== "TRANSCRIPT_REVIEW") {
+    throw new MockHttpError(409, "TURN_NOT_CONFIRMABLE", "该轮次已不能确认转写。");
+  }
+  if (source === "typed_recovery" && turn.state !== "FAILED") {
+    throw new MockHttpError(409, "TURN_NOT_CONFIRMABLE", "仅失败轮次可使用文字补救。");
+  }
+  const codepoints = Array.from(text).length;
+  if (codepoints < 1 || codepoints > TEXT_MAX_CODEPOINTS) {
+    throw new MockHttpError(422, "TEXT_TOO_LONG", "文字作答需为 1–1,500 码点。");
+  }
+  const replay = checkIdempotency(req);
+  if (replay) return replay;
+  confirmVoiceTurn(session, turn, text, source);
+  const response = {
+    status: 202,
+    body: {
+      id: turn.turnId,
+      state: turn.state,
+      turnId: turn.turnId,
+      sessionId: session.sessionId,
+      ordinal: turn.ordinal,
+      modality: turn.modality,
+      revision: session.revision,
+      statusUrl: `/api/v1/sessions/${session.sessionId}/turns/${turn.turnId}`,
+    } satisfies TurnAccepted,
+  };
+  rememberIdempotency(req, 202, response.body);
+  return response;
 });
 
 route("POST", "/sessions/:sessionId/turns/:turnId/discard", (req, params) => {
@@ -647,6 +797,10 @@ route("POST", "/sessions/:sessionId/turns/:turnId/discard", (req, params) => {
   if (turn.state !== "TRANSCRIPT_REVIEW" && turn.state !== "FAILED") {
     throw new MockHttpError(409, "TURN_NOT_DISCARDABLE", "该轮次已不能放弃。");
   }
+  const replay = checkIdempotency(req);
+  if (replay) return replay;
+  discardVoiceTurn(session, turn);
+  rememberIdempotency(req, 204, null);
   return { status: 204 };
 });
 
@@ -757,6 +911,170 @@ route("GET", "/sessions/:sessionId/report/export", (req, params) => {
       },
     },
   };
+});
+
+/* ----- research receipts ----- */
+
+const ALLOWED_ARMS = new Set<StudyArm>(["intervention", "control", "unspecified"]);
+const ALLOWED_TIMEPOINTS = new Set<StudyTimepoint>(["T0", "T4", "practice"]);
+const ALLOWED_FORMS = new Set<StudyFormId>(["form_a", "form_b"]);
+
+function parseOptionalStudyArm(raw: unknown): StudyArm | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw !== "string" || !ALLOWED_ARMS.has(raw as StudyArm)) {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "studyArm 取值不合法。", [{ field: "studyArm", issue: "invalid" }]);
+  }
+  return raw as StudyArm;
+}
+
+function parseOptionalTimepoint(raw: unknown): StudyTimepoint | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw !== "string" || !ALLOWED_TIMEPOINTS.has(raw as StudyTimepoint)) {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "timepoint 取值不合法。", [{ field: "timepoint", issue: "invalid" }]);
+  }
+  return raw as StudyTimepoint;
+}
+
+function parseOptionalFormId(raw: unknown): StudyFormId | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw !== "string" || !ALLOWED_FORMS.has(raw as StudyFormId)) {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "formId 取值不合法。", [{ field: "formId", issue: "invalid" }]);
+  }
+  return raw as StudyFormId;
+}
+
+function validateStudyPseudonym(principal: MockPrincipal, raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "string") {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "studyPseudonym 必须为字符串。", [{ field: "studyPseudonym", issue: "invalid" }]);
+  }
+  const cleaned = raw.trim();
+  if (cleaned.length < 1 || cleaned.length > 64) {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "studyPseudonym 必须为 1–64 个字符。", [{ field: "studyPseudonym", issue: "invalid" }]);
+  }
+  if (isPiiOrCallerIdentity(principal, cleaned)) {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "studyPseudonym 不能包含账号标识或直接个人隐私信息。", [
+      { field: "studyPseudonym", issue: "pii_forbidden" },
+    ]);
+  }
+  return cleaned;
+}
+
+function resolveBatchField<T extends string>(
+  fieldName: string,
+  override: T | null,
+  sessionValues: Array<T | null | undefined>,
+  defaultValue: T,
+): T;
+function resolveBatchField<T extends string>(
+  fieldName: string,
+  override: T | null,
+  sessionValues: Array<T | null | undefined>,
+  defaultValue: null,
+): T | null;
+function resolveBatchField<T extends string>(
+  fieldName: string,
+  override: T | null,
+  sessionValues: Array<T | null | undefined>,
+  defaultValue: T | null,
+): T | null {
+  if (override !== null) return override;
+  const distinct = new Set(sessionValues.filter((v): v is T => v !== undefined && v !== null));
+  if (distinct.size > 1) {
+    throw new MockHttpError(
+      422,
+      "VALIDATION_FAILED",
+      `批次内会话的 ${fieldName} 不一致，请显式指定 ${fieldName}。`,
+      [{ field: fieldName, issue: "conflicting_values" }],
+    );
+  }
+  return distinct.values().next().value ?? defaultValue;
+}
+
+route("GET", "/sessions/:sessionId/research-receipt", (req, params) => {
+  const principal = requireAuth(req);
+  const session = ownSession(principal, params.sessionId);
+  reportOrThrow(session);
+  const rawPseudonym = req.query.get("studyPseudonym");
+  const studyPseudonym = rawPseudonym !== null ? validateStudyPseudonym(principal, rawPseudonym) : null;
+  const studyArm = resolveBatchField(
+    "studyArm",
+    parseOptionalStudyArm(req.query.get("studyArm")),
+    [session.studyArm],
+    "unspecified",
+  );
+  const timepoint = resolveBatchField(
+    "timepoint",
+    parseOptionalTimepoint(req.query.get("timepoint")),
+    [session.timepoint],
+    "practice",
+  );
+  const formId = resolveBatchField(
+    "formId",
+    parseOptionalFormId(req.query.get("formId")),
+    [session.formId],
+    null,
+  );
+  return {
+    status: 200,
+    body: buildMockResearchReceipt(principal, [session], { studyPseudonym, studyArm, timepoint, formId }),
+  };
+});
+
+route("POST", "/research-receipts", (req) => {
+  requireCsrf(req);
+  const principal = requireAuth(req);
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const sessionIdsRaw = body.sessionIds;
+  if (
+    !Array.isArray(sessionIdsRaw) ||
+    sessionIdsRaw.length < 1 ||
+    sessionIdsRaw.length > 20 ||
+    sessionIdsRaw.some((id) => typeof id !== "string" || !id.trim())
+  ) {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "sessionIds 必须包含 1–20 个有效会话 ID。", [
+      { field: "sessionIds", issue: "invalid" },
+    ]);
+  }
+  const sessions = sessionIdsRaw.map((sid) => ownSession(principal, sid));
+  if (new Set(sessions.map((s) => s.sessionId)).size !== sessions.length) {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "sessionIds 不能包含重复会话。", [
+      { field: "sessionIds", issue: "duplicate" },
+    ]);
+  }
+  for (const s of sessions) {
+    reportOrThrow(s);
+  }
+  const replay = checkIdempotency(req);
+  if (replay) return replay;
+
+  const studyPseudonym = validateStudyPseudonym(principal, body.studyPseudonym);
+  const studyArm = resolveBatchField(
+    "studyArm",
+    parseOptionalStudyArm(body.studyArm),
+    sessions.map((s) => s.studyArm),
+    "unspecified",
+  );
+  const timepoint = resolveBatchField(
+    "timepoint",
+    parseOptionalTimepoint(body.timepoint),
+    sessions.map((s) => s.timepoint),
+    "practice",
+  );
+  const formId = resolveBatchField(
+    "formId",
+    parseOptionalFormId(body.formId),
+    sessions.map((s) => s.formId),
+    null,
+  );
+  const receipt = buildMockResearchReceipt(principal, sessions, {
+    studyPseudonym,
+    studyArm,
+    timepoint,
+    formId,
+  });
+  rememberIdempotency(req, 200, receipt);
+  return { status: 200, body: receipt };
 });
 
 /* ----- growth ----- */

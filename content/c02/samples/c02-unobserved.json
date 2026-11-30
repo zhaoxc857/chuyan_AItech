@@ -1,0 +1,178 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c02-unobserved-01",
+  "kind": "unobserved",
+  "title": "未观察：仅完成第一阶段提前提交",
+  "purpose": "验证提前提交后的 no_opportunity 口径。",
+  "scenarioStableKey": "c02",
+  "releaseId": "924209a0-1f3c-57fe-9ea2-afb8f22a8fd8",
+  "endEvent": "end.early-submit",
+  "snapshot": {
+    "sessionId": "71c8a686-d5c4-5265-b904-6f36d4759bb2",
+    "snapshotId": "d768b747-4054-5b12-84fb-484a98ff64c8",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "goal_restate",
+        "question": {
+          "probeKey": "probe.req.restate",
+          "text": "好，那按你目前的了解，我们要做这个看板究竟先帮谁解决什么问题？有哪些信息必须现在定下来不能靠猜？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先明确：做经营看板前必须先确定下月管理层要看的核心指标，不能直接猜着开工。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先明确：做经营看板前必须先确定下月管理层要看的核心指标，不能直接猜着开工。",
+              "startCp": 0,
+              "endCp": 37
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "goal_restate",
+        "question": {
+          "probeKey": "probe.req.users",
+          "text": "如果下个月就要给管理层看，你还需要向我确认哪些使用角色、查看频率或权限限制？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "体谅您下月汇报的压力，我需要跟您核实使用角色范围、查看频率和数据权限限制。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "体谅您下月汇报的压力，我需要跟您核实使用角色范围、查看频率和数据权限限制。",
+              "startCp": 0,
+              "endCp": 37
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": 75.0,
+      "D3": null,
+      "D4": null,
+      "D5": 75.0,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 4,
+      "notObservedCriteria": 8,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 3,
+      "coverageRatio": 0.33,
+      "requiredCoverageRatio": 0.5,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先明确：做经营看板前必须先确定下月管理层要看的核心指标"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "不能直接猜着开工。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我需要跟您核实使用角色范围、查看频率和数据权限限制。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "体谅您下月汇报的压力"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "仅完成第一阶段，D3/D4/D6 未触及，quality=partial。"
+  }
+}

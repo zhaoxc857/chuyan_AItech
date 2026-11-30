@@ -23,6 +23,7 @@ from career_sim.content.minischema import (
     jsonschema_validate,
 )
 from career_sim.content.pack import PackError, ReleasePack, digest_of, load_pack
+from career_sim.content_path import default_content_dir
 from career_sim.contracts_path import default_contracts_dir
 
 SCHEMA_DIR_NAME = "schemas"
@@ -174,13 +175,51 @@ def default_fixture_path(contracts: Contracts) -> Path:
     return contracts.fixtures_dir / DEFAULT_FIXTURE
 
 
+def load_catalog_pack_paths(catalog_path: Path) -> list[Path]:
+    """解析 content/catalog.json 并返回所有 status=='published' 的发布包路径。"""
+    resolved = Path(catalog_path).expanduser().resolve()
+    try:
+        raw = json.loads(resolved.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise PackError(f"无法读取 catalog.json: {resolved}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise PackError(f"catalog.json 不是合法 JSON: {resolved}: {exc}") from exc
+    if not isinstance(raw, dict) or not isinstance(raw.get("packs"), list):
+        raise PackError(f"catalog.json 必须包含 packs 数组: {resolved}")
+
+    paths: list[Path] = []
+    for index, entry in enumerate(raw["packs"]):
+        if not isinstance(entry, dict):
+            raise PackError(f"catalog.json packs[{index}] 必须是对象: {resolved}")
+        status = str(entry.get("status", "published"))
+        if status != "published":
+            continue
+        rel = entry.get("path")
+        if not isinstance(rel, str) or not rel.strip():
+            raise PackError(f"catalog.json packs[{index}].path 必须是非空字符串: {resolved}")
+        candidate = (resolved.parent / rel).resolve()
+        if not candidate.is_file():
+            fallback = (resolved.parent.parent / rel).resolve()
+            if fallback.is_file():
+                candidate = fallback
+            else:
+                raise PackError(f"catalog 引用的发布包不存在: {candidate}")
+        paths.append(candidate)
+
+    if not paths:
+        raise PackError(f"catalog 中没有已发布(status=published)的发布包: {resolved}")
+    return paths
+
+
 __all__ = [
     "Contracts",
     "DEFAULT_FIXTURE",
     "PLACEHOLDER_DIGEST_PREFIX",
     "RELEASE_PACK_SCHEMA",
     "ValidationReport",
+    "default_content_dir",
     "default_fixture_path",
+    "load_catalog_pack_paths",
     "load_contracts",
     "load_and_validate_pack",
     "validate_fixture",

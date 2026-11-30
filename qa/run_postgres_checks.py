@@ -245,6 +245,11 @@ def main(argv: list[str] | None = None) -> int:
                 # 仅旧模式保留原有 ASCII 复制行为，目的地仍是本次运行目录。
                 copied = runtime / "postgres"
                 shutil.copytree(binaries.parent, copied)
+                # 可执行文件与 DLL 不可继承 Low IL，否则在受限令牌下触发 0xC0000142。
+                subprocess.run(
+                    ["icacls", str(copied), "/setintegritylevel", "(OI)(CI)M", "/T", "/Q"],
+                    check=True, stdout=subprocess.DEVNULL, env=env, cwd=ROOT, timeout=20,
+                )
                 binaries = copied / "bin"
         for relative in ("data", "logs", "tmp", "cache", "home/config", "home/local", "home/data", "home/state", "home/run", "home/python"):
             confined(runtime / relative, runtime, "运行子目录").mkdir(parents=True, exist_ok=True)
@@ -259,9 +264,12 @@ def main(argv: list[str] | None = None) -> int:
         phase = "PostgreSQL 启动"
         # pg_ctl 失败/超时不等于服务器没启动；必须在调用前建立清理责任。
         startup_attempted = True
+        pg_opts = f"-h 127.0.0.1 -p {port} -F"
+        if not WINDOWS:
+            pg_opts += " -c unix_socket_directories=''"
         subprocess.run(
             [str(binaries / f"pg_ctl{suffix}"), "-D", str(data), "-l", str(runtime / "logs/postgres.log"),
-             "-o", f"-h 127.0.0.1 -p {port} -F -c unix_socket_directories=''", "-w", "-t", str(START_WAIT), "start"],
+             "-o", pg_opts, "-w", "-t", str(START_WAIT), "start"],
             check=True, env=env, cwd=ROOT, timeout=START_WAIT + 5,
         )
         phase = "后端测试"

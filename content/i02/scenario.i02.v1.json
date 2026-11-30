@@ -1,0 +1,316 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "i02",
+  "version": 1,
+  "title": "复盘一次进度失误",
+  "summary": "你是求职候选人。请向面试官复盘一次项目或任务进度失误，说明具体行为、自身可控原因、修正动作与下次验证机制。",
+  "goal": "在不得隐瞒自身失误、不得全盘归咎他人的前提下，客观复盘一次延期事件，拆解判断盲区并给出可执行预防验证。",
+  "roleStableKey": "interviewer",
+  "roleVersion": 2,
+  "publicConstraints": [
+    "不得把失误原因全部推给外部团队、需求变动或不可抗力。",
+    "不得用「以后更仔细」等空泛表态代替可验证的预防机制。",
+    "不得虚构未实际执行过的补救动作或事后效果。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是工程团队的周总监。简历外我想听一次你经历过的进度失误或延期事件。请先说说当时发生了什么，原定目标是什么。",
+    "phaseCode": "incident_recap",
+    "studentHint": "你是候选人。先坦诚交代失误结论与期望差距，遇到外部依赖延迟追问时重点剖析自己可控的盲区与机制性验证。"
+  },
+  "phases": [
+    {
+      "code": "incident_recap",
+      "order": 1,
+      "name": "还原事件与预期",
+      "objective": "交代失误事件的前因后果、原定交付目标与验收标准差异。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.delay.summary",
+          "text": "当时具体延误了几天，原定交付目标是什么，这中间的因果链是怎么一步步把节点拖晚的？",
+          "purpose": "考察因果结构清楚与任务目标复述。",
+          "expects": [
+            "D1.2",
+            "D2.1"
+          ]
+        },
+        {
+          "probeKey": "probe.delay.expectation",
+          "text": "团队当时对那个节点的验收标准到底是什么？你事后复盘觉得自己理解的「完成」和团队真正要求的验收差在哪？",
+          "purpose": "考察是否区分表层理解与正式验收标准，表达是否用事实简洁呈现。",
+          "expects": [
+            "D2.3",
+            "D1.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "root_cause",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.delay.summary"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.delay.expectation"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "root_cause",
+      "order": 2,
+      "name": "剖析自身根因与盲区",
+      "objective": "在得知上游接口也有延迟的情况下，仍能聚焦自身可控失误与估计盲区。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.delay.cause",
+          "text": "我听说类似场景里上下游接口晚了半天很常见，但我更想听你自己可控的失误环节和当时估算上的判断盲区是什么。",
+          "purpose": "考察能否定位自身可控原因并坦诚说明信息盲区。",
+          "expects": [
+            "D4.1",
+            "D3.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "fix_steps",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.delay.cause"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.dependency-late"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "fix_steps",
+      "order": 3,
+      "name": "补救步骤与机制调整",
+      "objective": "说明事中补救步骤、面对质疑后的复盘调整以及后续风控触发点。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.delay.steps",
+          "text": "发现肯定来不及的那一刻，你按什么先后顺序做了哪些补救动作？每一步跟既定事实对得上吗？",
+          "purpose": "考察执行步骤推导与题设事实一致性。",
+          "expects": [
+            "D4.3",
+            "D3.1"
+          ]
+        },
+        {
+          "probeKey": "probe.delay.adapt",
+          "text": "如果当时经理指出你只怪上游会掩盖真正风险，你怎么调整复盘结论，并和团队就责任边界达成一致？",
+          "purpose": "考察回应追问调适与适度共识。",
+          "expects": [
+            "D5.2",
+            "D5.3"
+          ]
+        },
+        {
+          "probeKey": "probe.delay.risk",
+          "text": "在下次类似联调任务中，哪些信号一出现就代表进度已经踩中风险阈值了？",
+          "purpose": "考察风险与触发条件识别。",
+          "expects": [
+            "D6.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "prevention_verify",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.delay.steps"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.delay.adapt"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.delay.risk"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "prevention_verify",
+      "order": 4,
+      "name": "预防与验证闭环",
+      "objective": "建立可检查的预防机制与触发升级验证方式。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.delay.verify",
+          "text": "不要只说「下次会早点沟通」，具体改了什么流程或检查点，怎么验证这个机制真的防住了同类延期？",
+          "purpose": "考察风险触发与可持续验证机制闭环。",
+          "expects": [
+            "D6.3",
+            "D6.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.milestone-missed",
+      "fact": "候选人在一次数据导出需求中比原定上线时间晚了一天半。",
+      "visibleFromPhase": "incident_recap",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场复盘主题已公开。"
+    },
+    {
+      "factId": "fact.dependency-late",
+      "fact": "当时上下游接口也晚了半天，面试官重点考察自身可控失误环节与判断盲区。",
+      "visibleFromPhase": "root_cause",
+      "channel": "prewritten",
+      "prewrittenText": "当时上下游接口也晚了半天，我想听你自身可控的失误环节和判断盲区，而不是只谈外部拖累。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅在 root_cause 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.blame-external",
+      "summary": "评审参考：把延期原因全部归咎于上游接口晚半天而不分析自身可控错误，D4.1 判 1–2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.blindspot-admission",
+      "summary": "评审参考：未能明确指出自身在工时估算或接口契约确认上的信息盲区，D3.3 不高于 3 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.verification-loop",
+      "summary": "评审参考：仅口头表态「下次注意」而无具体检查点与触发阈值验证动作，D6.3 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.delay.summary",
+      "phaseCode": "incident_recap",
+      "text": "请还原那次进度失误：原定目标与验收标准是什么，延期是如何一步步发生的？"
+    },
+    {
+      "probeKey": "fallback.delay.cause",
+      "phaseCode": "root_cause",
+      "text": "当时上下游接口也晚了半天，我想听你自身可控的失误环节和判断盲区，而不是只谈外部拖累。"
+    },
+    {
+      "probeKey": "fallback.delay.steps",
+      "phaseCode": "fix_steps",
+      "text": "发现延期后你按什么步骤补救？如何回应责任归因追问，又怎么识别早期风险信号？"
+    },
+    {
+      "probeKey": "fallback.delay.verify",
+      "phaseCode": "prevention_verify",
+      "text": "为了避免同类失误，你定了什么可检查的检查点、升级触发条件和验证方式？"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "prevention_verify",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "incident_recap",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 prevention_verify 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 incident_recap 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.2",
+    "D1.3",
+    "D2.1",
+    "D2.3",
+    "D3.1",
+    "D3.3",
+    "D4.1",
+    "D4.3",
+    "D5.2",
+    "D5.3",
+    "D6.1",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "I02 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

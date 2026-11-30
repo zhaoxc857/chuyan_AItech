@@ -1,0 +1,355 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p05-good-01",
+  "kind": "good",
+  "title": "高质量：拒绝沉没成本、指出渠道偏差、立停损推小规模试跑",
+  "purpose": "覆盖全部 11 项绑定指标并拿到高分。",
+  "scenarioStableKey": "p05",
+  "releaseId": "bea499ae-ff49-5ea2-bb2d-fe97d503bb94",
+  "snapshot": {
+    "sessionId": "1e7bde7f-373c-59bd-8a4b-ed890912ca81",
+    "snapshotId": "66870779-4681-5fef-9f51-f0c6b238378c",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "data_credibility",
+        "question": {
+          "probeKey": "probe.data.conclusion",
+          "text": "这版投入三周开发，你先给个明确结论：现在该硬着头皮全量推，还是先停下来核查数据依据？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是绝不能因为投了三周人力就硬推全量，必须先按漏斗日志和分桶记录暂停扩量并核查数据。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是绝不能因为投了三周人力就硬推全量，必须先按漏斗日志和分桶记录暂停扩量并核查数据。",
+              "startCp": 0,
+              "endCp": 43
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "data_credibility",
+        "question": {
+          "probeKey": "probe.data.quality",
+          "text": "要判断这组灰度数据靠不靠谱，有哪些统计边界和偏差因果必须先筛一遍？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "判断可信度必须先查样本量是否达统计学功效以及时间段、渠道是否被污染，因为单渠道夜间流量习惯和白天主站用户差异很大，不剔除偏差就会误判方案生死。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "判断可信度必须先查样本量是否达统计学功效以及时间段、渠道是否被污染，",
+              "startCp": 0,
+              "endCp": 34
+            },
+            {
+              "segmentId": "s2",
+              "text": "因为单渠道夜间流量习惯和白天主站用户差异很大，不剔除偏差就会误判方案生死。",
+              "startCp": 34,
+              "endCp": 71
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "stop_loss",
+        "question": {
+          "probeKey": "probe.data.stoploss",
+          "text": "复核数据看到灰度首周核心转化不升反降 3%，不过样本量集中在夜间单渠道。面对这组情况，停损触发条件怎么设，验收达标线该看什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "虽然样本偏夜间，但降百分之三已是明显预警：我设两道停损线，第一是立即冻结不再扩量；第二若在全天候均衡流量补测两天仍负向超一个百分点就彻底回滚旧版。后续正式验收不能只看口头体感，必须看白昼主渠道结算成功率与下单耗时双指标显著优于旧版。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "虽然样本偏夜间，但降百分之三已是明显预警：我设两道停损线，第一是立即冻结不再扩量；第二若在全天候均衡流量补测两天仍负向超一个百分点就彻底回滚旧版。",
+              "startCp": 0,
+              "endCp": 73
+            },
+            {
+              "segmentId": "s2",
+              "text": "后续正式验收不能只看口头体感，必须看白昼主渠道结算成功率与下单耗时双指标显著优于旧版。",
+              "startCp": 73,
+              "endCp": 116
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "pilot_alt",
+        "question": {
+          "probeKey": "probe.data.compare",
+          "text": "如果大家舍不得三周沉没成本，请你并列比较「按原案继续硬推观察」和「切回旧版主干+小规模替代方案试跑」的收益成本及步骤。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "对比两方案：方案A按原案硬推等于赌注沉没成本、直接损伤全盘营收；方案B主干立刻切回稳妥旧版止血，同时只抽保留下来的核心简化优惠券模块做百分之五小规模替代对照，成本仅一天配置且零大盘风险。步骤是先下线重改版弹窗，再切出轻量对照桶。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "对比两方案：方案A按原案硬推等于赌注沉没成本、直接损伤全盘营收；方案B主干立刻切回稳妥旧版止血，同时只抽保留下来的核心简化优惠券模块做百分之五小规模替代对照，成本仅一天配置且零大盘风险。",
+              "startCp": 0,
+              "endCp": 93
+            },
+            {
+              "segmentId": "s2",
+              "text": "步骤是先下线重改版弹窗，再切出轻量对照桶。",
+              "startCp": 93,
+              "endCp": 114
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "pilot_alt",
+        "question": {
+          "probeKey": "probe.data.adapt",
+          "text": "既然发现原样本偏在夜间单渠道，你的替代验证方案怎么顺势修正实验设计，好让质疑的研发同事也心服口服？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "针对样本集中在夜间单渠道的偏差，我立刻修正实验设计：按白天与夜间及主流渠道分层均衡抽样各百分之五，这样既尊重数据严谨性也让参与研发的三周工作保留了最有价值模块的验证机会，全组更容易对齐。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "针对样本集中在夜间单渠道的偏差，我立刻修正实验设计：按白天与夜间及主流渠道分层均衡抽样各百分之五，",
+              "startCp": 0,
+              "endCp": 49
+            },
+            {
+              "segmentId": "s2",
+              "text": "这样既尊重数据严谨性也让参与研发的三周工作保留了最有价值模块的验证机会，全组更容易对齐。",
+              "startCp": 49,
+              "endCp": 93
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "pilot_alt",
+        "question": {
+          "probeKey": "probe.data.criteria",
+          "text": "这个小规模替代验证到底达到什么硬性转化标准才算有资格进入下一步放量，而不是大家感觉还行？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "小规模替代版必须同时满足连续七天全时段核心转化提升不低于一个百分点且报错率不高于旧版，才准许讨论二期放量。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "小规模替代版必须同时满足连续七天全时段核心转化提升不低于一个百分点且报错率不高于旧版，才准许讨论二期放量。",
+              "startCp": 0,
+              "endCp": 53
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "pilot_verify",
+        "question": {
+          "probeKey": "probe.data.verify",
+          "text": "最后定下替代试验什么时候用什么数据复核，如果不达标怎么快速关闭开关收口？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "约定七天后由我与数据分析师共同拉分层对照报表复核，若前三天任一天出现转化下跌超两个百分点即自动关闭实验开关切回旧版。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "约定七天后由我与数据分析师共同拉分层对照报表复核，若前三天任一天出现转化下跌超两个百分点即自动关闭实验开关切回旧版。",
+              "startCp": 0,
+              "endCp": 58
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 98.8,
+    "overallScoreDisplay": "98.8",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 87.5,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是绝不能因为投了三周人力就硬推全量，必须先按漏斗日志和分桶记录暂停扩量并核查数据。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s2",
+            "quote": "因为单渠道夜间流量习惯和白天主站用户差异很大，不剔除偏差就会误判方案生死。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s2",
+            "quote": "必须看白昼主渠道结算成功率与下单耗时双指标显著优于旧版。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "按漏斗日志和分桶记录暂停扩量并核查数据。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "判断可信度必须先查样本量是否达统计学功效以及时间段、渠道是否被污染，"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "方案A按原案硬推等于赌注沉没成本、直接损伤全盘营收；方案B主干立刻切回稳妥旧版止血，同时只抽保留下来的核心简化优惠券模块做百分之五小规模替代对照"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "步骤是先下线重改版弹窗，再切出轻量对照桶。"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "针对样本集中在夜间单渠道的偏差，我立刻修正实验设计：按白天与夜间及主流渠道分层均衡抽样各百分之五，"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s2",
+            "quote": "这样既尊重数据严谨性也让参与研发的三周工作保留了最有价值模块的验证机会，全组更容易对齐。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "第二若在全天候均衡流量补测两天仍负向超一个百分点就彻底回滚旧版。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "约定七天后由我与数据分析师共同拉分层对照报表复核，若前三天任一天出现转化下跌超两个百分点即自动关闭实验开关切回旧版。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖全部 11 项指标，理智抗沉没成本且试验严谨。"
+  }
+}

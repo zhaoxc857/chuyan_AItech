@@ -24,8 +24,14 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from career_sim.content.loader import Contracts, load_and_validate_pack, load_contracts
+from career_sim.content.loader import (
+    Contracts,
+    load_and_validate_pack,
+    load_catalog_pack_paths,
+    load_contracts,
+)
 from career_sim.content.pack import PackError, ReleasePack
+from career_sim.content_path import default_content_dir, require_content_dir
 from career_sim.domain.models import (
     PromptVersion,
     Release,
@@ -286,24 +292,72 @@ def _parse_datetime(value: str):
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="career_sim.content.seed",
-        description="从 contracts fixtures 载入发布包并落库（幂等，可重复执行）。",
+        description="从 content/catalog.json 或 contracts fixtures 载入发布包并落库（幂等，可重复执行）。",
     )
     source = parser.add_mutually_exclusive_group()
     source.add_argument(
         "--pack",
-        help="发布包 JSON 路径；默认使用 contracts/fixtures/c01-release-pack.json",
+        help="发布包 JSON 路径（支持内嵌 content 或分部 parts 清单）",
     )
     source.add_argument(
-        "--default", action="store_true", help="载入 contracts fixtures 中的 C01 发布包（默认行为）"
+        "--default",
+        action="store_true",
+        help="自动探测 content/catalog.json 载入全部已发布任务包；未发现时回退到 contracts/fixtures/c01-release-pack.json",
+    )
+    source.add_argument(
+        "--all",
+        action="store_true",
+        help="从 content/catalog.json 载入全部已发布任务包（未找到目录时报错退出）",
+    )
+    source.add_argument(
+        "--catalog",
+        nargs="?",
+        const="__auto__",
+        default=None,
+        help="catalog.json 路径或所在目录；省略值时自动探测 content/catalog.json",
     )
     parser.add_argument("--check", action="store_true", help="只校验发布包，不写库")
     parser.add_argument("--force", action="store_true", help="允许覆盖同键不同 id 的既有行")
     parser.add_argument("--contracts", help="contracts/ 目录（默认自动探测或 PLATFORM_CONTRACTS_DIR）")
+    parser.add_argument("--content", help="content/ 目录（默认自动探测或 PLATFORM_CONTENT_DIR）")
     parser.add_argument(
         "--database-url",
         help="覆盖 PLATFORM_DATABASE_URL（不写入库时可省略）",
     )
     return parser
+
+
+def _resolve_explicit_catalog(catalog_arg: str | None, content_arg: str | None) -> Path:
+    if catalog_arg is not None and catalog_arg != "__auto__":
+        candidate = Path(catalog_arg).expanduser()
+        if candidate.is_dir():
+            candidate = candidate / "catalog.json"
+        if not candidate.is_file():
+            raise PackError(f"找不到 catalog.json: {candidate}")
+        return candidate
+    if content_arg:
+        candidate = Path(content_arg).expanduser() / "catalog.json"
+        if not candidate.is_file():
+            raise PackError(f"在 --content 目录中找不到 catalog.json: {candidate}")
+        return candidate
+    return require_content_dir() / "catalog.json"
+
+
+def _resolve_pack_paths(args: argparse.Namespace, contracts: Contracts) -> list[Path]:
+    if args.pack:
+        return [Path(args.pack).expanduser()]
+    if args.all or args.catalog is not None:
+        catalog_path = _resolve_explicit_catalog(args.catalog, args.content)
+        return load_catalog_pack_paths(catalog_path)
+    if args.content:
+        candidate = Path(args.content).expanduser() / "catalog.json"
+        if not candidate.is_file():
+            raise PackError(f"在 --content 目录中找不到 catalog.json: {candidate}")
+        return load_catalog_pack_paths(candidate)
+    content_dir = default_content_dir()
+    if content_dir is not None:
+        return load_catalog_pack_paths(content_dir / "catalog.json")
+    return [contracts.fixtures_dir / "c01-release-pack.json"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -323,36 +377,46 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[seed] 契约目录载入失败: {exc}", file=sys.stderr)
         return 2
 
-    pack_path = (
-        Path(args.pack).expanduser()
-        if args.pack
-        else contracts.fixtures_dir / "c01-release-pack.json"
-    )
     try:
-        pack, report = load_and_validate_pack(pack_path, contracts)
-    except PackError as exc:
-        print(f"[seed] 发布包载入失败: {exc}", file=sys.stderr)
+        pack_paths = _resolve_pack_paths(args, contracts)
+    except (PackError, RuntimeError) as exc:
+        print(f"[seed] 发布目录解析失败: {exc}", file=sys.stderr)
         return 2
 
-    for warning in report.warnings:
-        print(f"[seed] 警告: {warning}")
-    if not report.ok:
-        print(f"[seed] 发布包校验未通过（{len(report.errors)} 项）:", file=sys.stderr)
-        for item in report.errors:
-            print(f"  - {item}", file=sys.stderr)
-        return 1
-    print(f"[seed] 校验通过: {pack.stable_key} v{pack.scenario_version} ({pack.title})")
-    print(
-        f"[seed] 供应商: provider={pack.provider_profile.get('profileId')} "
-        f"status={pack.provider_status} actor={pack.actor_config.get('modelId')} "
-        f"judge={pack.judge_config.get('modelId')}"
-    )
-    print(f"[seed] 绑定指标: {', '.join(pack.bound_criteria)}")
-    if report.used_jsonschema:
+    validated: list[ReleasePack] = []
+    used_jsonschema = False
+    for pack_path in pack_paths:
+        try:
+            pack, report = load_and_validate_pack(pack_path, contracts)
+        except PackError as exc:
+            print(f"[seed] 发布包载入失败: {exc}", file=sys.stderr)
+            return 2
+
+        for warning in report.warnings:
+            print(f"[seed] 警告: {warning}")
+        if not report.ok:
+            print(
+                f"[seed] 发布包校验未通过（{pack_path}，{len(report.errors)} 项）:",
+                file=sys.stderr,
+            )
+            for item in report.errors:
+                print(f"  - {item}", file=sys.stderr)
+            return 1
+        print(f"[seed] 校验通过: {pack.stable_key} v{pack.scenario_version} ({pack.title})")
+        print(
+            f"[seed] 供应商: provider={pack.provider_profile.get('profileId')} "
+            f"status={pack.provider_status} actor={pack.actor_config.get('modelId')} "
+            f"judge={pack.judge_config.get('modelId')}"
+        )
+        print(f"[seed] 绑定指标: {', '.join(pack.bound_criteria)}")
+        if report.used_jsonschema:
+            used_jsonschema = True
+        validated.append(pack)
+    if used_jsonschema:
         print("[seed] 已用 jsonschema 交叉校验")
 
     if args.check:
-        print("[seed] --check：不写库")
+        print(f"[seed] --check：共校验 {len(validated)} 个发布包，不写库")
         return 0
 
     from career_sim.db import make_engine, make_session_factory
@@ -360,8 +424,10 @@ def main(argv: list[str] | None = None) -> int:
     engine = make_engine(settings.database_url)
     factory = make_session_factory(engine)
     with factory() as session:
+        results: list[SeedResult] = []
         try:
-            result = seed_release_pack(session, pack, contracts, force=args.force)
+            for pack in validated:
+                results.append(seed_release_pack(session, pack, contracts, force=args.force))
             session.commit()
         except PackError as exc:
             session.rollback()
@@ -371,11 +437,12 @@ def main(argv: list[str] | None = None) -> int:
             session.rollback()
             print(f"[seed] 落库异常: {type(exc).__name__}: {exc}", file=sys.stderr)
             return 1
-        print(f"[seed] 落库完成: {result.summary()}")
-        for label in result.created:
-            print(f"  + {label}")
-        for label in result.existing:
-            print(f"  = {label}（已存在，跳过）")
+        for result in results:
+            print(f"[seed] 落库完成: {result.summary()}")
+            for label in result.created:
+                print(f"  + {label}")
+            for label in result.existing:
+                print(f"  = {label}（已存在，跳过）")
     engine.dispose()
     return 0
 

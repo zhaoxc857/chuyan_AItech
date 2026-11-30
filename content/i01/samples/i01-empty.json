@@ -1,0 +1,149 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i01-empty-01",
+  "kind": "empty",
+  "title": "空答：两轮几乎无有效信息",
+  "purpose": "验证空答 0 分不伪造分数（quality=insufficient）。",
+  "scenarioStableKey": "i01",
+  "releaseId": "8e41610a-98a9-52ef-bcec-3c255ff82b67",
+  "snapshot": {
+    "sessionId": "ab3e7153-ffd9-52f3-b5d3-b85d06c58885",
+    "snapshotId": "76195cda-620b-5b5c-b625-24e64cbed922",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "scope_clarify",
+        "question": {
+          "probeKey": "probe.intern.summary",
+          "text": "请先用一句话给结论：这段实习你解决了什么问题，你个人独立承担了哪一块，团队其他人分别负责什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "嗯，做过一点。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "嗯，做过一点。",
+              "startCp": 0,
+              "endCp": 7
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "scope_clarify",
+        "question": {
+          "probeKey": "probe.intern.criteria",
+          "text": "你刚才提到优化了跑批效率，请问业务方当初的硬性达标标准是什么？哪些只是口头期待，哪些算正式验收通过？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "记不太清了。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "记不太清了。",
+              "startCp": 0,
+              "endCp": 6
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "insufficient",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": null,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 0,
+      "notObservedCriteria": 12,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 0,
+      "coverageRatio": 0.0,
+      "requiredCoverageRatio": 0.0,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "第一阶段两问均无有效内容，全部 12 项未观察。"
+  }
+}

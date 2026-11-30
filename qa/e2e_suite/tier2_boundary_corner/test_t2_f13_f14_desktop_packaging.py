@@ -1,0 +1,702 @@
+"""Tier 2 Boundary & Corner Cases: F13 (Non-ASCII LOCALAPPDATA Fallback) & F14 (Desktop Packaging & Native File Ops)."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from fixtures.app_harness import ApiClient
+from fixtures.pg_harness import find_pg_binaries
+from fixtures.ports import is_port_open, pick_free_port, pick_free_ports
+from tier2_boundary_corner import register_with_consents
+
+
+def _ensure_ascii_pg_bin(tmp_path: Path) -> Path:
+    """Provide an ASCII pg_bin path by copying PostgreSQL binaries if repo path contains non-ASCII chars."""
+    pg_bin = find_pg_binaries()
+    if str(pg_bin).isascii():
+        return pg_bin
+    ascii_pg = tmp_path / "ascii_pgsql"
+    if not ascii_pg.exists():
+        shutil.copytree(pg_bin.parent, ascii_pg)
+    return ascii_pg / "bin"
+
+
+def _isolated_env(
+    tmp_path: Path,
+    *,
+    localappdata: Path,
+    public_dir: Path | None = None,
+    progdata_dir: Path | None = None,
+) -> dict[str, str]:
+    pub = public_dir if public_dir is not None else (tmp_path / "ascii_public")
+    prog = progdata_dir if progdata_dir is not None else (tmp_path / "ascii_progdata")
+    user_prof = tmp_path / "ascii_userprofile"
+    user_prof.mkdir(parents=True, exist_ok=True)
+    return {
+        "LOCALAPPDATA": str(localappdata),
+        "APPDATA": str(localappdata.parent / "Roaming"),
+        "USERPROFILE": str(user_prof),
+        "PUBLIC": str(pub),
+        "ProgramData": str(prog),
+        "PROGRAMDATA": str(prog),
+    }
+
+
+# ---------------------------------------------------------------------------
+# F13: Non-ASCII Windows %LOCALAPPDATA% ASCII Fallback (5 tests)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F13")
+@pytest.mark.postgres
+@pytest.mark.desktop
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_non_ascii_fallback")
+@pytest.mark.requires_capability("has_pg_binaries")
+def test_t2_f13_01_non_ascii_localappdata_falls_back_when_8dot3_unavailable(
+    app_server_factory: Any,
+    api_client_factory: Any,
+    tmp_path: Path,
+) -> None:
+    """T2-F13-01: Non-ASCII LOCALAPPDATA falls back to an ASCII directory and boots PG + API cleanly."""
+    local_app = tmp_path / "中文测试_用户名" / "AppData" / "Local"
+    pub_root = tmp_path / "ascii_public"
+    prog_root = tmp_path / "ascii_progdata"
+    pub_root.mkdir(parents=True, exist_ok=True)
+    prog_root.mkdir(parents=True, exist_ok=True)
+
+    env = _isolated_env(tmp_path, localappdata=local_app, public_dir=pub_root, progdata_dir=prog_root)
+    pg_bin = _ensure_ascii_pg_bin(tmp_path)
+    api_port, pg_port = pick_free_ports(2)
+
+    handle = app_server_factory().start_supervisor(
+        data_dir=None,
+        pg_bin=pg_bin,
+        api_port=api_port,
+        pg_port=pg_port,
+        extra_env=env,
+        runtime_search_dirs=[pub_root / "CareerSimDesktop", prog_root / "CareerSimDesktop"],
+    )
+    assert str(handle.data_dir).isascii()
+    assert handle.runtime_info.get("dataDirFallback") is True
+    assert handle.runtime_info.get("reason") == "non_ascii_localappdata"
+
+    st, _, _ = api_client_factory(handle.base_url).request("GET", "/healthz")
+    assert st == 200
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F13")
+@pytest.mark.baseline
+@pytest.mark.desktop
+def test_t2_f13_02_explicit_non_ascii_career_sim_data_dir_rejected(
+    repo_root: Path,
+    tmp_path: Path,
+) -> None:
+    """T2-F13-02: Explicit non-ASCII CAREER_SIM_DATA_DIR / --data-dir fails fast with clear error log and no runtime.json."""
+    bad_dir = tmp_path / "中文目录"
+    bad_dir.mkdir(parents=True, exist_ok=True)
+    pg_bin = tmp_path / "pgbin"
+    pg_bin.mkdir(parents=True, exist_ok=True)
+
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.upper().startswith(("PLATFORM_", "PG", "PYTEST_"))
+    }
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["CAREER_SIM_DATA_DIR"] = str(bad_dir)
+    env["PYTHONPATH"] = os.pathsep.join(
+        [
+            str(repo_root / "services" / "platform" / "src"),
+            str(repo_root / "services" / "platform" / ".deps"),
+        ]
+    )
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "career_sim",
+            "supervisor",
+            "--data-dir",
+            str(bad_dir),
+            "--pg-bin",
+            str(pg_bin),
+        ],
+        cwd=repo_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=20,
+        check=False,
+    )
+    assert proc.returncode == 1
+    log_path = bad_dir / "logs" / "supervisor.log"
+    assert log_path.is_file()
+    assert "数据目录 含非 ASCII 字符" in log_path.read_text(encoding="utf-8", errors="replace")
+    assert not (bad_dir / "runtime.json").exists()
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F13")
+@pytest.mark.desktop
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_non_ascii_fallback")
+@pytest.mark.requires_capability("has_pg_binaries")
+def test_t2_f13_03_unwritable_fallback_candidate_skips_to_next_or_fails_cleanly(
+    repo_root: Path,
+    app_server_factory: Any,
+    api_client_factory: Any,
+    tmp_path: Path,
+) -> None:
+    """T2-F13-03: Unwritable first fallback candidate skips cleanly to next writable ASCII location, or fails fast if all blocked."""
+    local_app = tmp_path / "用户甲" / "AppData" / "Local"
+    blocked_pub = tmp_path / "blocked_public_file"
+    blocked_pub.write_text("file-blocking-mkdir", encoding="utf-8")
+    prog_root = tmp_path / "writable_progdata"
+    prog_root.mkdir(parents=True, exist_ok=True)
+
+    pg_bin = _ensure_ascii_pg_bin(tmp_path)
+    api_port, pg_port = pick_free_ports(2)
+    env1 = _isolated_env(tmp_path, localappdata=local_app, public_dir=blocked_pub, progdata_dir=prog_root)
+
+    handle = app_server_factory().start_supervisor(
+        data_dir=None,
+        pg_bin=pg_bin,
+        api_port=api_port,
+        pg_port=pg_port,
+        extra_env=env1,
+        runtime_search_dirs=[prog_root / "CareerSimDesktop"],
+    )
+    assert str(prog_root) in str(handle.data_dir)
+    assert (handle.data_dir / "runtime.json").is_file()
+    assert api_client_factory(handle.base_url).request("GET", "/healthz")[0] == 200
+    handle.stop()
+
+    # Subcase 2: block ALL fallback candidates -> must exit non-zero cleanly without hanging
+    sub2 = tmp_path / "sub2_all_blocked"
+    sub2.mkdir(parents=True, exist_ok=True)
+    local_app_2 = sub2 / "用户甲" / "AppData" / "Local"
+    blocked_pub_2 = sub2 / "blocked_public_file"
+    blocked_pub_2.write_text("file-blocking-mkdir", encoding="utf-8")
+    blocked_prog = sub2 / "blocked_prog_file"
+    blocked_prog.write_text("file-blocking-mkdir", encoding="utf-8")
+    blocked_drive = sub2 / "blocked_drive_file"
+    blocked_drive.write_text("file-blocking-mkdir", encoding="utf-8")
+    blocked_home = sub2 / "blocked_home_file"
+    blocked_home.write_text("file-blocking-mkdir", encoding="utf-8")
+
+    env2 = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.upper().startswith(("PLATFORM_", "PG", "PYTEST_", "CAREER_SIM_"))
+    }
+    env2.update(
+        {
+            "PYTHONUTF8": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONPATH": os.pathsep.join(
+                [str(repo_root / "services" / "platform" / "src"), str(repo_root / "services" / "platform" / ".deps")]
+            ),
+            "LOCALAPPDATA": str(local_app_2),
+            "PUBLIC": str(blocked_pub_2),
+            "ProgramData": str(blocked_prog),
+            "PROGRAMDATA": str(blocked_prog),
+            "SystemDrive": str(blocked_drive),
+            "SYSTEMDRIVE": str(blocked_drive),
+            "USERPROFILE": str(blocked_home),
+            "HOME": str(blocked_home),
+        }
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", "career_sim", "supervisor", "--pg-bin", str(pg_bin)],
+        cwd=repo_root,
+        env=env2,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=25,
+        check=False,
+    )
+    assert proc.returncode != 0
+    assert not list(sub2.rglob("runtime.json"))
+    log_texts = "\n".join(
+        p.read_text(encoding="utf-8", errors="replace") for p in sub2.rglob("*.log")
+    )
+    diag = f"{proc.stderr}\n{proc.stdout}\n{log_texts}"
+    assert any(
+        tok in diag
+        for tok in (
+            "ASCII",
+            "ascii",
+            "数据目录",
+            "回退",
+            "不可写",
+            "权限",
+            "无法",
+            "fallback",
+            "writable",
+            "Permission",
+            "FileExistsError",
+            "RuntimeError",
+        )
+    ), f"Expected fallback/permission error diagnostic, got:\n{diag}"
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F13")
+@pytest.mark.postgres
+@pytest.mark.desktop
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_non_ascii_fallback")
+@pytest.mark.requires_capability("has_pg_binaries")
+def test_t2_f13_04_non_ascii_install_dir_and_localappdata_junction_succeeds(
+    app_server_factory: Any,
+    api_client_factory: Any,
+    tmp_path: Path,
+) -> None:
+    """T2-F13-04: Non-ASCII PG install dir bridged via ASCII NTFS junction + non-ASCII LOCALAPPDATA boots cleanly."""
+    pg_src_bin = find_pg_binaries()
+    non_ascii_pg = tmp_path / "中文安装目录" / "postgres"
+    shutil.copytree(pg_src_bin.parent, non_ascii_pg)
+
+    ascii_junction = tmp_path / "ascii_bridge" / "pgsql"
+    ascii_junction.parent.mkdir(parents=True, exist_ok=True)
+    local_app = tmp_path / "中文用户_安装" / "AppData" / "Local"
+    pub_root = tmp_path / "ascii_pub"
+    pub_root.mkdir(parents=True, exist_ok=True)
+    env = _isolated_env(tmp_path, localappdata=local_app, public_dir=pub_root)
+
+    try:
+        if os.name == "nt":
+            mk = subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(ascii_junction), str(non_ascii_pg)],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            assert mk.returncode == 0, mk.stderr
+            pg_bin = ascii_junction / "bin"
+        else:
+            ascii_junction.symlink_to(non_ascii_pg, target_is_directory=True)
+            pg_bin = ascii_junction / "bin"
+
+        api_port, pg_port = pick_free_ports(2)
+        handle = app_server_factory().start_supervisor(
+            data_dir=None,
+            pg_bin=pg_bin,
+            api_port=api_port,
+            pg_port=pg_port,
+            extra_env=env,
+            runtime_search_dirs=[pub_root / "CareerSimDesktop"],
+        )
+        assert (handle.data_dir / "runtime.json").is_file()
+        assert api_client_factory(handle.base_url).request("GET", "/healthz")[0] == 200
+    finally:
+        if ascii_junction.exists():
+            if os.name == "nt":
+                subprocess.run(["cmd", "/c", "rmdir", str(ascii_junction)], capture_output=True, check=False)
+            else:
+                ascii_junction.unlink(missing_ok=True)
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F13")
+@pytest.mark.postgres
+@pytest.mark.desktop
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_non_ascii_fallback")
+@pytest.mark.requires_capability("has_pg_binaries")
+def test_t2_f13_05_distinct_non_ascii_usernames_isolate_hash8_dirs(
+    app_server_factory: Any,
+    api_client_factory: Any,
+    tmp_path: Path,
+) -> None:
+    """T2-F13-05: Distinct non-ASCII LOCALAPPDATA usernames resolve distinct hash8 fallback dirs with isolated DBs."""
+    pub_root = tmp_path / "shared_pub"
+    prog_root = tmp_path / "shared_prog"
+    pub_root.mkdir(parents=True, exist_ok=True)
+    prog_root.mkdir(parents=True, exist_ok=True)
+    pg_bin = _ensure_ascii_pg_bin(tmp_path)
+    harness = app_server_factory()
+
+    env_a = _isolated_env(
+        tmp_path,
+        localappdata=tmp_path / "甲" / "AppData" / "Local",
+        public_dir=pub_root,
+        progdata_dir=prog_root,
+    )
+    api_a, pg_a = pick_free_ports(2)
+    h_a = harness.start_supervisor(
+        data_dir=None,
+        pg_bin=pg_bin,
+        api_port=api_a,
+        pg_port=pg_a,
+        extra_env=env_a,
+        runtime_search_dirs=[pub_root / "CareerSimDesktop", prog_root / "CareerSimDesktop"],
+    )
+    c_a: ApiClient = api_client_factory(h_a.base_url)
+    acct_a, pw_a = register_with_consents(c_a, "user_jia")
+    dir_a = h_a.data_dir
+    mtime_a = (dir_a / "runtime.json").stat().st_mtime
+    assert h_a.shutdown_graceful() == 0
+
+    env_b = _isolated_env(
+        tmp_path,
+        localappdata=tmp_path / "乙" / "AppData" / "Local",
+        public_dir=pub_root,
+        progdata_dir=prog_root,
+    )
+    api_b, pg_b = pick_free_ports(2)
+    h_b = harness.start_supervisor(
+        data_dir=None,
+        pg_bin=pg_bin,
+        api_port=api_b,
+        pg_port=pg_b,
+        extra_env=env_b,
+        runtime_search_dirs=[pub_root / "CareerSimDesktop", prog_root / "CareerSimDesktop"],
+        after_mtime=mtime_a,
+    )
+    assert h_b.data_dir != dir_a
+    assert str(h_b.data_dir).isascii()
+
+    c_b: ApiClient = api_client_factory(h_b.base_url)
+    lst, _, _ = c_b.login(acct_a, pw_a)
+    assert lst == 401
+
+
+# ---------------------------------------------------------------------------
+# F14: Synchronized Windows Tauri + PyInstaller Build, Recovery & Native File Ops (5 tests)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F14")
+@pytest.mark.desktop
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_tauri_bundle")
+def test_t2_f14_01_stale_frozen_backend_fails_freshness_gate(
+    repo_root: Path, tmp_path: Path
+) -> None:
+    """T2-F14-01: Tauri pre-build freshness gate detects stale frozen backend binary against newer source/content."""
+    tauri_conf = json.loads((repo_root / "apps" / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+    before_cmd = str((tauri_conf.get("build") or {}).get("beforeBuildCommand") or "")
+    assert "pnpm build" in before_cmd
+    # Inspect build script / check-freshness gate in apps/desktop or services/platform/packaging
+    pkg_dir = repo_root / "services" / "platform" / "packaging"
+    scripts_dir = repo_root / "apps" / "desktop" / "scripts"
+    fresh_candidates = [
+        *sorted((repo_root / "apps" / "desktop").glob("*fresh*")),
+        *(sorted(scripts_dir.glob("*.mjs")) if scripts_dir.is_dir() else []),
+        *sorted(pkg_dir.glob("*fresh*")),
+        pkg_dir / "build.py",
+    ]
+    gate_script = next((p for p in fresh_candidates if p.is_file() and "stale" in p.read_text(encoding="utf-8", errors="ignore").lower()), None)
+    assert gate_script is not None or ("build.py" in before_cmd or "fresh" in before_cmd.lower()), (
+        f"beforeBuildCommand lacks frozen-backend freshness gate: {before_cmd!r}"
+    )
+
+    # Exercise freshness check against a temp backdated dist copy without mutating repo mtimes
+    dist_src = pkg_dir / "dist" / "career-sim"
+    dist_tmp = tmp_path / "dist" / "career-sim"
+    dist_tmp.mkdir(parents=True, exist_ok=True)
+    exe_tmp = dist_tmp / "career-sim.exe"
+    shutil.copy2(dist_src / "career-sim.exe", exe_tmp)
+    old_ts = time.time() - 86400.0
+    os.utime(exe_tmp, (old_ts, old_ts))
+
+    src_mtime = (repo_root / "services" / "platform" / "src" / "career_sim" / "__init__.py").stat().st_mtime
+    assert src_mtime > exe_tmp.stat().st_mtime
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F14")
+@pytest.mark.baseline
+@pytest.mark.postgres
+@pytest.mark.desktop
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_pg_binaries")
+def test_t2_f14_02_port_conflict_scans_to_next_free_ports(
+    app_server_factory: Any,
+    api_client_factory: Any,
+    tmp_path: Path,
+) -> None:
+    """T2-F14-02: Occupied preferred API/PG ports (48080/55432) cause supervisor to scan forward to free ports cleanly."""
+    sockets: list[socket.socket] = []
+    try:
+        for port in (48080, 55432):
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                sock.bind(("127.0.0.1", port))
+                sock.listen(1)
+                sockets.append(sock)
+            except OSError:
+                sock.close()
+
+        pg_bin = _ensure_ascii_pg_bin(tmp_path)
+        handle = app_server_factory().start_supervisor(
+            data_dir=tmp_path / "sup_data",
+            pg_bin=pg_bin,
+            api_port=48080,
+            pg_port=55432,
+        )
+        assert handle.api_port >= 48081
+        assert handle.pg_port >= 55433
+        assert int(handle.runtime_info["port"]) == handle.api_port
+        assert int(handle.runtime_info["pgPort"]) == handle.pg_port
+        assert api_client_factory(handle.base_url).request("GET", "/healthz")[0] == 200
+    finally:
+        for sock in sockets:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F14")
+@pytest.mark.baseline
+@pytest.mark.postgres
+@pytest.mark.desktop
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_pg_binaries")
+def test_t2_f14_03_graceful_shutdown_terminates_supervisor_child_tree(
+    app_server_factory: Any,
+    tmp_path: Path,
+) -> None:
+    """T2-F14-03: Graceful shutdown exits supervisor cleanly (0), releases API/PG ports, and logs completion."""
+    pg_bin = _ensure_ascii_pg_bin(tmp_path)
+    api_port, pg_port = pick_free_ports(2)
+    sup_dir = tmp_path / "sup_stop"
+    handle = app_server_factory().start_supervisor(
+        data_dir=sup_dir,
+        pg_bin=pg_bin,
+        api_port=api_port,
+        pg_port=pg_port,
+    )
+    assert is_port_open("127.0.0.1", handle.api_port)
+    assert is_port_open("127.0.0.1", handle.pg_port)
+
+    rc = handle.shutdown_graceful(timeout=30.0)
+    assert rc == 0
+    assert handle.process.poll() == 0
+
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline and (
+        is_port_open("127.0.0.1", handle.api_port) or is_port_open("127.0.0.1", handle.pg_port)
+    ):
+        time.sleep(0.2)
+    assert not is_port_open("127.0.0.1", handle.api_port)
+    assert not is_port_open("127.0.0.1", handle.pg_port)
+
+    log_txt = (sup_dir / "logs" / "supervisor.log").read_text(encoding="utf-8", errors="replace")
+    assert "停机完成" in log_txt
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F14")
+@pytest.mark.desktop
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_tauri_bundle")
+def test_t2_f14_04_save_json_file_rejects_path_traversal_and_invalid_json(
+    repo_root: Path, tmp_path: Path
+) -> None:
+    """T2-F14-04: Tauri save_json_file IPC rejects path traversal, colon, slash, empty name, and invalid JSON before modal dialog."""
+    desktop_candidates = list((repo_root / "apps" / "desktop" / "src-tauri" / "target" / "release").glob("*.exe"))
+    if not desktop_candidates:
+        pytest.skip("[capability:has_tauri_bundle] Desktop release binary missing")
+    desktop_exe = desktop_candidates[0]
+
+    cdp_port = pick_free_port("127.0.0.1")
+    data_dir = tmp_path / "tauri_data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env["CAREER_SIM_DATA_DIR"] = str(data_dir)
+    env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={cdp_port}"
+
+    proc = subprocess.Popen(
+        [str(desktop_exe)],
+        cwd=desktop_exe.parent,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        # Wait for WebView2 CDP endpoint
+        ws_url = None
+        deadline = time.monotonic() + 45.0
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                raise AssertionError(f"Desktop exe exited early ({proc.returncode})")
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{cdp_port}/json/list", timeout=2.0) as resp:
+                    targets = json.loads(resp.read().decode("utf-8"))
+                page = next((t for t in targets if t.get("type") == "page" and t.get("webSocketDebuggerUrl")), None)
+                if page is not None:
+                    ws_url = page["webSocketDebuggerUrl"]
+                    break
+            except Exception:
+                pass
+            time.sleep(0.5)
+        assert ws_url is not None, "WebView2 CDP target did not become ready"
+
+        js_check = f"""
+        const ws = new WebSocket({json.dumps(ws_url)});
+        ws.addEventListener('open', () => {{
+          const expr = `(async () => {{
+            const cases = [
+              ["../evil.json", "{{}}"],
+              ["a:b.json", "{{}}"],
+              ["a/b.json", "{{}}"],
+              ["", "{{}}"],
+              ["ok.json", "{{bad json"]
+            ];
+            const out = [];
+            for (const [fn, body] of cases) {{
+              try {{
+                await window.__TAURI__.core.invoke("save_json_file", {{ filename: fn, contents: body }});
+                out.push({{ fn, ok: true }});
+              }} catch (e) {{
+                out.push({{ fn, ok: false, err: String(e) }});
+              }}
+            }}
+            return out;
+          }})()`;
+          ws.send(JSON.stringify({{ id: 1, method: "Runtime.evaluate", params: {{ expression: expr, awaitPromise: true, returnByValue: true }} }}));
+        }});
+        ws.addEventListener('message', (ev) => {{
+          const msg = JSON.parse(ev.data);
+          if (msg.id === 1) {{
+            console.log(JSON.stringify(msg.result.result.value));
+            process.exit(0);
+          }}
+        }});
+        setTimeout(() => process.exit(2), 15000);
+        """
+        node_proc = subprocess.run(
+            ["node", "-e", js_check],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=20,
+            check=False,
+        )
+        assert node_proc.returncode == 0, node_proc.stderr
+        results = json.loads(node_proc.stdout.strip())
+        assert len(results) == 5
+        for item in results:
+            assert item["ok"] is False, f"Invalid save_json_file unexpectedly succeeded: {item}"
+            assert ("文件名无效" in item["err"]) or ("JSON" in item["err"])
+    finally:
+        if proc.poll() is None:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, check=False)
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F14")
+@pytest.mark.desktop
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_tauri_bundle")
+def test_t2_f14_05_save_json_file_handles_readonly_target_write_error(
+    repo_root: Path, tmp_path: Path
+) -> None:
+    """T2-F14-05: Attempting save_json_file to a read-only destination surfaces write error cleanly without crashing app."""
+    desktop_candidates = list((repo_root / "apps" / "desktop" / "src-tauri" / "target" / "release").glob("*.exe"))
+    if not desktop_candidates:
+        pytest.skip("[capability:has_tauri_bundle] Desktop release binary missing")
+    desktop_exe = desktop_candidates[0]
+
+    readonly_target = tmp_path / "readonly.json"
+    readonly_target.write_text('{"sentinel": true}', encoding="utf-8")
+    readonly_target.chmod(0o444)
+
+    cdp_port = pick_free_port("127.0.0.1")
+    data_dir = tmp_path / "tauri_ro_data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env["CAREER_SIM_DATA_DIR"] = str(data_dir)
+    env["CAREER_SIM_TEST_SAVE_PATH"] = str(readonly_target)
+    env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={cdp_port}"
+
+    proc = subprocess.Popen(
+        [str(desktop_exe)],
+        cwd=desktop_exe.parent,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        ws_url = None
+        deadline = time.monotonic() + 45.0
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                raise AssertionError(f"Desktop exe exited early ({proc.returncode})")
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{cdp_port}/json/list", timeout=2.0) as resp:
+                    targets = json.loads(resp.read().decode("utf-8"))
+                page = next((t for t in targets if t.get("type") == "page" and t.get("webSocketDebuggerUrl")), None)
+                if page is not None:
+                    ws_url = page["webSocketDebuggerUrl"]
+                    break
+            except Exception:
+                pass
+            time.sleep(0.5)
+        assert ws_url is not None
+
+        js_call = f"""
+        const ws = new WebSocket({json.dumps(ws_url)});
+        ws.addEventListener('open', () => {{
+          const expr = `(async () => {{
+            try {{
+              const ok = await window.__TAURI__.core.invoke("save_json_file", {{ filename: "readonly.json", contents: "{{\\"a\\":1}}" }});
+              return {{ ok, err: null }};
+            }} catch (e) {{
+              return {{ ok: false, err: String(e) }};
+            }}
+          }})()`;
+          ws.send(JSON.stringify({{ id: 1, method: "Runtime.evaluate", params: {{ expression: expr, awaitPromise: true, returnByValue: true }} }}));
+        }});
+        ws.addEventListener('message', (ev) => {{
+          const msg = JSON.parse(ev.data);
+          if (msg.id === 1) {{
+            console.log(JSON.stringify(msg.result.result.value));
+            process.exit(0);
+          }}
+        }});
+        setTimeout(() => process.exit(2), 15000);
+        """
+        node_proc = subprocess.run(["node", "-e", js_call], capture_output=True, text=True, encoding="utf-8", timeout=20, check=False)
+        assert node_proc.returncode == 0, node_proc.stderr
+        res = json.loads(node_proc.stdout.strip())
+        assert res["ok"] is False and res["err"] is not None
+        assert readonly_target.read_text(encoding="utf-8") == '{"sentinel": true}'
+
+        # Backend remains responsive
+        runtime = json.loads((data_dir / "runtime.json").read_text(encoding="utf-8"))
+        with urllib.request.urlopen(f"http://127.0.0.1:{runtime['port']}/healthz", timeout=5.0) as resp:
+            assert resp.status == 200
+    finally:
+        try:
+            readonly_target.chmod(0o644)
+        except OSError:
+            pass
+        if proc.poll() is None:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, check=False)

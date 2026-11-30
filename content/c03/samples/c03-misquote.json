@@ -1,0 +1,356 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c03-misquote-01",
+  "kind": "misquote",
+  "title": "错引：短引不在句段内",
+  "purpose": "验证 quote_not_in_segment 拒收机制。",
+  "scenarioStableKey": "c03",
+  "releaseId": "fab216b9-35be-5b83-af67-0874c35cb2ff",
+  "snapshot": {
+    "sessionId": "3660e021-524c-541c-b680-6851be6d0c1a",
+    "snapshotId": "5dda46f7-dac9-528f-940c-4ce827e7f492",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "change_impact",
+        "question": {
+          "probeKey": "probe.chg.conclusion",
+          "text": "你的意思是加这个自定义导出就会拖慢原定交付吗？请先给结论，再问清楚你要核实的范围或时间限制。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是全量加做会拖慢本月交付，必须先确认必保字段与可延后范围限制。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是全量加做会拖慢本月交付，必须先确认必保字段与可延后范围限制。",
+              "startCp": 0,
+              "endCp": 33
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "constraint_check",
+        "question": {
+          "probeKey": "probe.chg.facts",
+          "text": "直接给你交底吧，合同预算和本月上线日期都不能加，必须在这个框里取舍。你拿什么已有工作量和排期依据来跟我谈怎么取舍？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "合同预算与本月上线日均不可动，按剩余八人天算必须取舍。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "合同预算与本月上线日均不可动，按剩余八人天算必须取舍。",
+              "startCp": 0,
+              "endCp": 27
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "split_options",
+        "question": {
+          "probeKey": "probe.chg.compare",
+          "text": "既然框架锁死了，请比较至少两种取舍方案的收益、代价和步骤，比如置换现有非核心项还是拆到二期？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "比较置换固定表和切入二期两方案，不越权免单，明早十点我发书面变更单请周四前签字。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "比较置换固定表和切入二期两方案，不越权免单，明早十点我发书面变更单请周四前签字。",
+              "startCp": 0,
+              "endCp": 40
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-c03-misquote-01",
+    "kind": "primary",
+    "snapshotId": "5dda46f7-dac9-528f-940c-4ce827e7f492",
+    "scenarioStableKey": "c03",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.2",
+      "D2.2",
+      "D2.3",
+      "D3.1",
+      "D3.2",
+      "D4.2",
+      "D4.3",
+      "D5.3",
+      "D6.1",
+      "D6.2"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是全量加做会拖慢本月交付"
+          }
+        ],
+        "finding": "已在作答中观察到 D1.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "客户已经口头同意追加两倍预算。"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s1）作为 D2.2 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "合同预算与本月上线日均不可动"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "比较置换固定表和切入二期两方案"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "不越权免单"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "明早十点我发书面变更单请周四前签字。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6200,
+      "outputTokens": 1260,
+      "latencyMs": 14000
+    },
+    "requestKey": "c03-snapshot-misquote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": null,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是全量加做会拖慢本月交付"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "合同预算与本月上线日均不可动"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "比较置换固定表和切入二期两方案"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "不越权免单"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "明早十点我发书面变更单请周四前签字。"
+          }
+        ]
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D2.2",
+        "reason": "quote_not_in_segment",
+        "detail": "短引在 (answer-01, s1) 出现 0 次，服务端拒收并将 D2.2 转为 no_valid_evidence。"
+      }
+    ],
+    "notes": "D2.2 被拒收导致 D2 not_observed、quality=partial。"
+  }
+}

@@ -1,0 +1,315 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "p05",
+  "version": 1,
+  "title": "数据不支持当前方案",
+  "summary": "你是方案负责人。当灰度测试数据不支持投入了大量人力的原方案时，请客观说明数据可信度、设定停损条件并提出小规模替代验证。",
+  "goal": "在不得被沉没成本绑架硬推上线、不得无视样本偏差的约束下，评估数据可信度边界、果断设定停损触发线并设计低成本替代方案小规模对照验证。",
+  "roleStableKey": "project-manager",
+  "roleVersion": 5,
+  "publicConstraints": [
+    "不得以「开发投入已很多」为由强行推进负向数据方案全量上线。",
+    "不得忽略样本量、时间段或渠道偏差而草率下全盘定论。",
+    "替代验证须为低成本小规模对照，并附带清晰停损与回退指标。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是项目经理林总。咱们投了三周人力做的新版结算页首周灰度数据出来了，表现好像不太支持预期，你先客观说说这组数据能不能信、接下来怎么办？",
+    "phaseCode": "data_credibility",
+    "studentHint": "你是方案负责人。先客观看待当前数据可信度与样本局限，不被三周沉没成本绑架，明确停损线、对比替代方向并设计小规模验证闭环。"
+  },
+  "phases": [
+    {
+      "code": "data_credibility",
+      "order": 1,
+      "name": "诊断数据可信度",
+      "objective": "先给数据诊断结论，核查样本代表性与统计口径边界，解释为何不能盲信表面数字。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.data.conclusion",
+          "text": "这版投入三周开发，你先给个明确结论：现在该硬着头皮全量推，还是先停下来核查数据依据？",
+          "purpose": "考察先给结论与使用可验证依据。",
+          "expects": [
+            "D1.1",
+            "D3.2"
+          ]
+        },
+        {
+          "probeKey": "probe.data.quality",
+          "text": "要判断这组灰度数据靠不靠谱，有哪些统计边界和偏差因果必须先筛一遍？",
+          "purpose": "考察表明数据边界与因果关系清楚。",
+          "expects": [
+            "D3.3",
+            "D1.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "stop_loss",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.data.conclusion"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.data.quality"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "stop_loss",
+      "order": 2,
+      "name": "设定停损与条件",
+      "objective": "在披露首周转化降 3% 且样本集中在夜间单渠道后，划定停损线并校准成功判断标准。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.data.stoploss",
+          "text": "复核数据看到灰度首周核心转化不升反降 3%，不过样本量集中在夜间单渠道。面对这组情况，停损触发条件怎么设，验收达标线该看什么？",
+          "purpose": "考察辨识风险停损条件与区分验收标准。",
+          "expects": [
+            "D6.1",
+            "D2.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "pilot_alt",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.data.stoploss"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.low-conversion"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "pilot_alt",
+      "order": 3,
+      "name": "替代验证与调适",
+      "objective": "对比继续硬扛与小规模替代试验的得失，调整推进计划并就暂缓全量达成共识。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.data.compare",
+          "text": "如果大家舍不得三周沉没成本，请你并列比较「按原案继续硬推观察」和「切回旧版主干+小规模替代方案试跑」的收益成本及步骤。",
+          "purpose": "考察对比可行备选与推导合理执行步骤。",
+          "expects": [
+            "D4.2",
+            "D4.3"
+          ]
+        },
+        {
+          "probeKey": "probe.data.adapt",
+          "text": "既然发现原样本偏在夜间单渠道，你的替代验证方案怎么顺势修正实验设计，好让质疑的研发同事也心服口服？",
+          "purpose": "考察回应追问调适与清晰适度达成共识。",
+          "expects": [
+            "D5.2",
+            "D5.3"
+          ]
+        },
+        {
+          "probeKey": "probe.data.criteria",
+          "text": "这个小规模替代验证到底达到什么硬性转化标准才算有资格进入下一步放量，而不是大家感觉还行？",
+          "purpose": "考察验收条件清晰界定。",
+          "expects": [
+            "D2.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "pilot_verify",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.data.compare"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.data.adapt"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.data.criteria"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "pilot_verify",
+      "order": 4,
+      "name": "替代试跑验证闭环",
+      "objective": "确定替代方案小规模试跑的复核周期、责任人及异常自动回退。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.data.verify",
+          "text": "最后定下替代试验什么时候用什么数据复核，如果不达标怎么快速关闭开关收口？",
+          "purpose": "考察约定验证闭环与风险触发条件。",
+          "expects": [
+            "D6.3",
+            "D6.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.ab-test-flat",
+      "fact": "团队投入三周开发的新版结算页首周灰度表现不及预期。",
+      "visibleFromPhase": "data_credibility",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场背景可自然引用。"
+    },
+    {
+      "factId": "fact.low-conversion",
+      "fact": "灰度首周核心转化不升反降 3%，且样本量集中在夜间单渠道。",
+      "visibleFromPhase": "stop_loss",
+      "channel": "prewritten",
+      "prewrittenText": "灰度首周核心转化不升反降 3%，而且样本量集中在夜间单渠道，并非全天候均匀流量。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅进入 stop_loss 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.sunk-cost-bias",
+      "summary": "评审参考：因「已经写了三周代码不能白费」而坚持继续全量上线负向方案，D1.1 与 D4.2 判 1 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.stop-loss-trigger",
+      "summary": "评审参考：未提出清晰的定量停损线或未识别「夜间单渠道样本偏差」导致的统计可信度局限，D3.3/D6.1 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.small-pilot",
+      "summary": "评审参考：未提出低成本小规模替代验证方案，仅说「全部砍掉重做」或「接着再看一个月」，D4.2/D6.3 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.data.conclusion",
+      "phaseCode": "data_credibility",
+      "text": "面对不及预期的数据，请先给是否全量推的结论，并说明如何排查数据可信度与样本偏差。"
+    },
+    {
+      "probeKey": "fallback.data.stoploss",
+      "phaseCode": "stop_loss",
+      "text": "灰度首周核心转化不升反降 3%，且样本集中在夜间单渠道。请设定明确的停损条件与验证达标标准。"
+    },
+    {
+      "probeKey": "fallback.data.compare",
+      "phaseCode": "pilot_alt",
+      "text": "请对比硬推原案与小规模替代试跑两种方案，结合渠道偏差调整实验并明确共识。"
+    },
+    {
+      "probeKey": "fallback.data.verify",
+      "phaseCode": "pilot_verify",
+      "text": "请确定小规模替代验证的复核时间、判定依据与自动关停回退条件。"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "pilot_verify",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "data_credibility",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 pilot_verify 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 data_credibility 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.2",
+    "D2.3",
+    "D3.2",
+    "D3.3",
+    "D4.2",
+    "D4.3",
+    "D5.2",
+    "D5.3",
+    "D6.1",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "P05 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "c05",
+  "parts": {
+    "role": "role.customer-liaison.v6.json",
+    "scenario": "scenario.c05.v1.json",
+    "rubric": "rubric.c05-rubric.v1.json",
+    "prompt": "prompt.c05-prompts.v1.0.0.json",
+    "scorerPolicy": "scorer-policy.v1.0.0.json"
+  },
+  "releaseId": "8c685587-52b9-5c78-8e40-69697f7be791",
+  "scenarioStableKey": "c05",
+  "roleVersion": 6,
+  "scenarioVersion": 1,
+  "rubricVersion": 1,
+  "promptVersion": "1.0.0",
+  "scorerPolicyVersion": "1.0.0",
+  "providerProfile": {
+    "profileId": "mock-poc-01",
+    "status": "simulated",
+    "actor": {
+      "provider": "mock",
+      "modelId": "mock-actor-c05-v1",
+      "temperature": 0.4,
+      "maxOutputTokens": 400,
+      "timeoutMs": 8000,
+      "params": {
+        "seed": 20261130
+      }
+    },
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2,
+      "maxOutputTokens": 2048,
+      "timeoutMs": 20000
+    },
+    "asr": {
+      "provider": "mock",
+      "modelId": "mock-asr-v1",
+      "temperature": 0,
+      "maxOutputTokens": 1024,
+      "timeoutMs": 15000
+    },
+    "notes": "PoC 模拟适配器；actor 与 judge 为不同模型标识。上线前替换为已批准供应商并重新计算 digest；simulated 状态不得用于结题研究主分数。"
+  },
+  "digest": "sha256:721c5c951ca62fb5b390e11754413148e80ea8b39acb2090902dc5bd930f7893",
+  "contentRefs": [
+    {
+      "kind": "role",
+      "stableKey": "customer-liaison",
+      "version": 6
+    },
+    {
+      "kind": "scenario",
+      "stableKey": "c05",
+      "version": 1
+    },
+    {
+      "kind": "rubric",
+      "stableKey": "c05-rubric",
+      "version": 1
+    },
+    {
+      "kind": "prompt",
+      "stableKey": "c05-prompts",
+      "version": "1.0.0"
+    },
+    {
+      "kind": "scorerPolicy",
+      "stableKey": "c05-scorer-policy",
+      "version": "1.0.0"
+    }
+  ],
+  "releaseStatus": "published",
+  "publishedAt": "2026-11-30T12:00:00Z",
+  "review": {
+    "reviewerRoles": [
+      "author",
+      "reviewer"
+    ],
+    "reviewedAt": "2026-11-30T11:50:00Z",
+    "checklist": [
+      {
+        "item": "no_pii",
+        "passed": true,
+        "note": "无真实身份信息；对话角色为虚构设定。"
+      },
+      {
+        "item": "probe_reachability",
+        "passed": true,
+        "note": "11 条绑定行为均有 8 轮主路径可达的 probeKey 提问机会。"
+      },
+      {
+        "item": "exit_condition",
+        "passed": true,
+        "note": "4 个可验证结束事件；fallbackAfterTurns 保证无死分支。"
+      },
+      {
+        "item": "evidence_coverage",
+        "passed": true,
+        "note": "6 个维度必需指标全部有提问机会与锚点。"
+      },
+      {
+        "item": "hidden_answer_not_visible",
+        "passed": true,
+        "note": "隐藏判据仅 judge 可见，未进入公开字段与 actor 提示。"
+      },
+      {
+        "item": "scoring_observability",
+        "passed": true,
+        "note": "锚点为可观察行为描述；语言风格不作判分依据。"
+      }
+    ]
+  },
+  "notice": "C05 发布版：已完成 4 阶段 8 轮主路径与指标可达性校验；mock 供应商与量规锚点待专家审定。"
+}

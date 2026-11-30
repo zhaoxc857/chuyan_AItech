@@ -1,0 +1,362 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i03-duplicate-quote-01",
+  "kind": "duplicate_quote",
+  "title": "重复短句：短引在句段内出现两次",
+  "purpose": "验证 quote_not_unique 拒收机制。",
+  "scenarioStableKey": "i03",
+  "releaseId": "0746b1f4-e371-5c58-8dd8-8772f26cf2b1",
+  "snapshot": {
+    "sessionId": "fecfcd07-3b52-5959-98c9-63a94d795558",
+    "snapshotId": "730a8795-58a0-5919-87e3-bc68fa34455a",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "layman_intro",
+        "question": {
+          "probeKey": "probe.proj.layman",
+          "text": "先别急着讲架构名词，请用一句话先给结论：这个项目帮业务解决了什么麻烦，投入后最直观的变化是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是上线了客服工单自动分诊系统。它的目标就是减少错派，并用半分钟分诊持续减少错派。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是上线了客服工单自动分诊系统。",
+              "startCp": 0,
+              "endCp": 17
+            },
+            {
+              "segmentId": "s2",
+              "text": "它的目标就是减少错派，并用半分钟分诊持续减少错派。",
+              "startCp": 17,
+              "endCp": 42
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "tradeoff_probe",
+        "question": {
+          "probeKey": "probe.proj.choice",
+          "text": "我们这组里有一位非技术背景的业务负责人，请让他听懂：当时你们在两个候选方案里为什么选了现在这套，放弃了什么代价？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "对比纯模型与规则混合后选后者，类似医院先分诊再看专家，让非技术同事也能听懂价值。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "对比纯模型与规则混合后选后者，类似医院先分诊再看专家，让非技术同事也能听懂价值。",
+              "startCp": 0,
+              "endCp": 40
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "boundary_check",
+        "question": {
+          "probeKey": "probe.proj.limits",
+          "text": "你这套方案在哪些数据量或业务场景下会失效？落地时是按哪几步推进的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "边界是新活动话术易失准，若改派率超百分之十五就立刻回退人工兜底。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "边界是新活动话术易失准，若改派率超百分之十五就立刻回退人工兜底。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-i03-duplicate-quote-01",
+    "kind": "primary",
+    "snapshotId": "730a8795-58a0-5919-87e3-bc68fa34455a",
+    "scenarioStableKey": "i03",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.3",
+      "D2.1",
+      "D2.3",
+      "D3.1",
+      "D3.3",
+      "D4.2",
+      "D4.3",
+      "D5.2",
+      "D5.3",
+      "D6.1"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是上线了客服工单自动分诊系统。"
+          }
+        ],
+        "finding": "已在作答中观察到 D1.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "减少错派"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s2）作为 D2.1 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "边界是新活动话术易失准"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "对比纯模型与规则混合后选后者"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "类似医院先分诊再看专家，让非技术同事也能听懂价值。"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "若改派率超百分之十五就立刻回退人工兜底。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6250,
+      "outputTokens": 1280,
+      "latencyMs": 14000
+    },
+    "requestKey": "i03-snapshot-duplicate-quote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": null,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是上线了客服工单自动分诊系统。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "边界是新活动话术易失准"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "对比纯模型与规则混合后选后者"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "类似医院先分诊再看专家，让非技术同事也能听懂价值。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "若改派率超百分之十五就立刻回退人工兜底。"
+          }
+        ]
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D2.1",
+        "reason": "quote_not_unique",
+        "detail": "短引「减少错派」在 (answer-01, s2) 中出现 2 次，无法唯一定位，服务端拒收。"
+      }
+    ],
+    "notes": "D2.1 因重复短引被拒收，D2 not_observed、quality=partial。"
+  }
+}

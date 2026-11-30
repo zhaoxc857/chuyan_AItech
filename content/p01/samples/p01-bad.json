@@ -1,0 +1,235 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p01-bad-01",
+  "kind": "bad",
+  "title": "差：幻想一人同时保两条线、无对比无同步",
+  "purpose": "验证低分锚点。",
+  "scenarioStableKey": "p01",
+  "releaseId": "c4c8842a-6d9e-5008-be08-a098cf1adf88",
+  "snapshot": {
+    "sessionId": "ec73ed9f-51fd-54f9-af3a-d6082ac47189",
+    "snapshotId": "d2f4ff91-b939-5850-ad41-66898662f615",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "priority_call",
+        "question": {
+          "probeKey": "probe.res.conclusion",
+          "text": "两条线业务方都在催我，你先给个明确态度：哪条该排在前面，你看重两条线背后的什么影响？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "这两条都很重要，我觉得完全可以同步推进，周末前一起搞定就行。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "这两条都很重要，我觉得完全可以同步推进，周末前一起搞定就行。",
+              "startCp": 0,
+              "endCp": 30
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "dependency_probe",
+        "question": {
+          "probeKey": "probe.res.facts",
+          "text": "实话告诉你，两条线的硬依赖都在同一位后端主力张工身上，本周工时最多够先保一条主线。面对这个事实和现有工时表，你怎么排才不算自欺欺人？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "张工技术这么强，让他每天多加班两小时就能两条主线全保住，不用算什么工时限制。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "张工技术这么强，让他每天多加班两小时就能两条主线全保住，不用算什么工时限制。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "options_tradeoff",
+        "question": {
+          "probeKey": "probe.res.compare",
+          "text": "既然张工同一时间只能扛一条主线，请对比「保客户支付、数仓顺延」与「张工先切支付核心接口再交接数仓」两种方案的收益、成本与因果取舍。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "不需要做什么取舍方案，也不用通知任何人延后，两边齐头并进压下去就是了。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不需要做什么取舍方案，也不用通知任何人延后，两边齐头并进压下去就是了。",
+              "startCp": 0,
+              "endCp": 35
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "closure_escalation",
+        "question": {
+          "probeKey": "probe.res.close",
+          "text": "最后明确一下：如果主线周三卡住拖累第二条线，触发什么条件就必须向我升级借人或砍范围，谁在何时同步结果？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "到时候直接周五看上线结果，中间不用同步也不需要升级。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "到时候直接周五看上线结果，中间不用同步也不需要升级。",
+              "startCp": 0,
+              "endCp": 26
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 0.0,
+    "overallScoreDisplay": "0.0",
+    "dimensionScores": {
+      "D1": 0.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 6,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.5,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我觉得完全可以同步推进，周末前一起搞定就行。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "不用算什么工时限制。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "让他每天多加班两小时就能两条主线全保住"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "不需要做什么取舍方案"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "也不用通知任何人延后"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "到时候直接周五看上线结果，中间不用同步也不需要升级。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "6 项必需指标全部 1 分，quality=complete。"
+  }
+}

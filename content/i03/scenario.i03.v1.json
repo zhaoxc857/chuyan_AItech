@@ -1,0 +1,314 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "i03",
+  "version": 1,
+  "title": "解释一个专业项目",
+  "summary": "你是求职候选人。请向含非技术背景面试官的评审组解释一个专业项目，先讲通业务价值，再说明方案选择与适用边界。",
+  "goal": "面向非技术听众用通俗类比讲清项目目标与选择理由，并在追问中诚实说明方案局限、权衡代价与风险兜底。",
+  "roleStableKey": "interviewer",
+  "roleVersion": 3,
+  "publicConstraints": [
+    "开场说明不得堆砌让非技术听众听不懂的底层术语。",
+    "不得宣称所选技术方案在任何规模和场景下都零缺陷。",
+    "方案选型对比须基于真实做过的评估，不得捏造性能基准。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是面试官林工。请挑一个你最有代表性的专业项目，先向我们介绍它是做什么的、为什么值得做。",
+    "phaseCode": "layman_intro",
+    "studentHint": "你是求职候选人。先用非技术听众能懂的语言给出项目结论与业务价值，再展开技术选型、局限与风险控制。"
+  },
+  "phases": [
+    {
+      "code": "layman_intro",
+      "order": 1,
+      "name": "通俗破冰说明",
+      "objective": "先用非专业听众能理解的话说清项目解决什么业务痛点及评审看重的核心指标。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.proj.layman",
+          "text": "先别急着讲架构名词，请用一句话先给结论：这个项目帮业务解决了什么麻烦，投入后最直观的变化是什么？",
+          "purpose": "考察结论先行与复述业务目标。",
+          "expects": [
+            "D1.1",
+            "D2.1"
+          ]
+        },
+        {
+          "probeKey": "probe.proj.audience",
+          "text": "如果只看业务方能感知到的交付结果，当时项目真正要过关的验收指标是什么？",
+          "purpose": "考察验收条件识别与简洁事实支撑。",
+          "expects": [
+            "D2.3",
+            "D1.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "tradeoff_probe",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.proj.layman"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.proj.audience"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "tradeoff_probe",
+      "order": 2,
+      "name": "受众校准与选型对比",
+      "objective": "在明确组内有非技术业务负责人后，对比两种方案的得失并坚持真实事实。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.proj.choice",
+          "text": "我们这组里有一位非技术背景的业务负责人，请让他听懂：当时你们在两个候选方案里为什么选了现在这套，放弃了什么代价？",
+          "purpose": "考察备选方案对比与事实一致性。",
+          "expects": [
+            "D4.2",
+            "D3.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "boundary_check",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.proj.choice"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.non-tech-panel"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "boundary_check",
+      "order": 3,
+      "name": "边界追问与调适",
+      "objective": "坦诚交代方案边界与实施步骤，并根据听众反馈调整表达达成一致。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.proj.limits",
+          "text": "你这套方案在哪些数据量或业务场景下会失效？落地时是按哪几步推进的？",
+          "purpose": "考察数据与方案边界认知以及实施步骤。",
+          "expects": [
+            "D3.3",
+            "D4.3"
+          ]
+        },
+        {
+          "probeKey": "probe.proj.followup",
+          "text": "刚才那几个英文缩写业务同学还是有点晕，你能换个业务类比重新讲一遍，并确认大家对方案价值达成一致吗？",
+          "purpose": "考察回应追问调适与清晰适度达成共识。",
+          "expects": [
+            "D5.2",
+            "D5.3"
+          ]
+        },
+        {
+          "probeKey": "probe.proj.concise",
+          "text": "如果最后只用两句大白话总结这项工作的核心收益和保留边界，你会怎么说？",
+          "purpose": "考察事实验证支撑与简洁表达。",
+          "expects": [
+            "D1.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "risk_close",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.proj.limits"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.proj.followup"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.proj.concise"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "risk_close",
+      "order": 4,
+      "name": "上线风险收口",
+      "objective": "辨识方案投入使用后的主要风险与触发条件。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.proj.risk",
+          "text": "如果以后业务量继续涨，这套做法最先会在哪个环节撑不住？触发什么条件时必须切换方案？",
+          "purpose": "考察风险辨识与触发条件。",
+          "expects": [
+            "D6.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.project-topic",
+      "fact": "候选人要解释的项目是内部客服工单智能分派改造。",
+      "visibleFromPhase": "layman_intro",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场项目背景可自由引用。"
+    },
+    {
+      "factId": "fact.non-tech-panel",
+      "fact": "面试组里有一位非技术背景的业务负责人，需要听懂业务价值和方案边界。",
+      "visibleFromPhase": "tradeoff_probe",
+      "channel": "prewritten",
+      "prewrittenText": "面试组里有一位非技术背景的业务负责人，请确保他能听懂业务价值和方案边界，不要只丢技术名词。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅进入 tradeoff_probe 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.jargon-wall",
+      "summary": "评审参考：面对非技术听众提醒后仍连续堆砌未解释的底层术语，D5.2 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.scope-overclaim",
+      "summary": "评审参考：声称所选规则+模型混合分派方案在所有工单类型上都 100% 准确无边界，D3.3 判 1 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.tradeoff-missing",
+      "summary": "评审参考：只谈所选方案优点而完全不提被放弃方案的成本或收益对比，D4.2 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.proj.layman",
+      "phaseCode": "layman_intro",
+      "text": "请先用通俗的话说明这个项目解决了什么业务问题，以及它的正式验收指标。"
+    },
+    {
+      "probeKey": "fallback.proj.choice",
+      "phaseCode": "tradeoff_probe",
+      "text": "面试组里有一位非技术背景的业务负责人，请确保他能听懂业务价值和方案边界，并比较两个候选方案的取舍。"
+    },
+    {
+      "probeKey": "fallback.proj.limits",
+      "phaseCode": "boundary_check",
+      "text": "请说明方案在哪类场景下会失效、推进步骤是什么，并用非技术类比再解释一遍。"
+    },
+    {
+      "probeKey": "fallback.proj.risk",
+      "phaseCode": "risk_close",
+      "text": "业务量增长后最可能出什么风险，触发什么条件需要切换备选方案？"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "risk_close",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "layman_intro",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 risk_close 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 layman_intro 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.3",
+    "D2.1",
+    "D2.3",
+    "D3.1",
+    "D3.3",
+    "D4.2",
+    "D4.3",
+    "D5.2",
+    "D5.3",
+    "D6.1"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "I03 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

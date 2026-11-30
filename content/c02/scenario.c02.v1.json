@@ -1,0 +1,316 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "c02",
+  "version": 1,
+  "title": "接收模糊需求",
+  "summary": "你是交付方项目对接人。面对客户提出的一句模糊看板需求，请主动确认使用对象、使用条件、成功标准与验收方式。",
+  "goal": "在不得直接拍板需求范围、不得未经核实瞎承诺工期的前提下，引导客户明确目标受众、数据口径、成功标准与书面验收确认方式。",
+  "roleStableKey": "customer-liaison",
+  "roleVersion": 3,
+  "publicConstraints": [
+    "未确认使用对象、口径与验收标准前，不得直接承诺具体上线排期。",
+    "不得擅自替客户内部各部门选定唯一指标口径。",
+    "需求确认结果须形成可核对的书面清单并由客户方确认。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是甲方周经理。我们想在后台新加一个经营数据看板，下个月给管理层看，大概能一目了然看到业务趋势就行，你们看着安排吧。",
+    "phaseCode": "goal_restate",
+    "studentHint": "你是交付方对接人。不要急着给设计方案或排期，先复述目标并主动确认谁用、怎么算达标，再识别部门口径差异与确认闭环。"
+  },
+  "phases": [
+    {
+      "code": "goal_restate",
+      "order": 1,
+      "name": "复述目标与对象",
+      "objective": "先给出澄清结论，复述客户诉求并主动确认主要使用对象与限制条件。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.req.restate",
+          "text": "好，那按你目前的了解，我们要做这个看板究竟先帮谁解决什么问题？有哪些信息必须现在定下来不能靠猜？",
+          "purpose": "考察复述任务目标与结论先行。",
+          "expects": [
+            "D2.1",
+            "D1.1"
+          ]
+        },
+        {
+          "probeKey": "probe.req.users",
+          "text": "如果下个月就要给管理层看，你还需要向我确认哪些使用角色、查看频率或权限限制？",
+          "purpose": "考察主动确认关键限制与理解对方视角。",
+          "expects": [
+            "D2.2",
+            "D5.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "criteria_probe",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.req.restate"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.req.users"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "criteria_probe",
+      "order": 2,
+      "name": "追问验收与口径",
+      "objective": "在披露销售部与运营部口径不一致后，追问正式验收标准并遵循已有事实。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.req.acceptance",
+          "text": "其实这事有点麻烦，我们内部不同部门要求并不一样。你们拿什么区分口头想要的「一目了然」和正式签字的验收标准？",
+          "purpose": "考察表层诉求与验收条件区分及事实一致性。",
+          "expects": [
+            "D2.3",
+            "D3.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "scope_align",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.req.acceptance"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.two-departments"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "scope_align",
+      "order": 3,
+      "name": "对齐口径与步骤",
+      "objective": "定位需求模糊的可控根因、给出澄清推进步骤并标明待确认边界。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.req.cause",
+          "text": "销售和运营口径撞车时，哪些是你们交付方能先梳理推进的，哪些需要我这边内部拍板？请说重点别绕弯。",
+          "purpose": "考察可控原因定位与简洁事实表达。",
+          "expects": [
+            "D4.1",
+            "D1.3"
+          ]
+        },
+        {
+          "probeKey": "probe.req.steps",
+          "text": "在正式动工画图写代码前，你们打算按什么顺序把这份模糊需求盘清，做到哪一步才算边界清楚？",
+          "purpose": "考察合理执行步骤与知识边界说明。",
+          "expects": [
+            "D4.3",
+            "D3.3"
+          ]
+        },
+        {
+          "probeKey": "probe.req.boundary",
+          "text": "目前还有哪些条件是你们还不掌握、必须等我们确认后才能估算工期的？",
+          "purpose": "考察明确数据与需求边界。",
+          "expects": [
+            "D3.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "confirm_plan",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.req.cause"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.req.steps"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.req.boundary"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "confirm_plan",
+      "order": 4,
+      "name": "书面确认闭环",
+      "objective": "明确谁在何时输出需求确认清单，并约定客户方审阅与签字方式。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.req.confirm",
+          "text": "最后约定一下：谁在什么时间发给我确认材料，怎么验算这些口径对不对，我什么时候反馈给你？",
+          "purpose": "考察明确行动者时间与验证沟通闭环。",
+          "expects": [
+            "D6.2",
+            "D6.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.vague-dashboard",
+      "fact": "客户想在下个月新加一个给管理层看的经营数据看板。",
+      "visibleFromPhase": "goal_restate",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场背景可自然引用。"
+    },
+    {
+      "factId": "fact.two-departments",
+      "fact": "实际上销售部和运营部对同一指标的口径要求并不一样。",
+      "visibleFromPhase": "criteria_probe",
+      "channel": "prewritten",
+      "prewrittenText": "实话实说，其实销售部和运营部对同一批核心指标的口径要求并不一样，还没统一过。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅进入 criteria_probe 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.premature-solution",
+      "summary": "评审参考：未问清使用对象与口径分歧就直接承诺下月按期交付并开始画页面，D2.2 判 1 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.acceptance-distinction",
+      "summary": "评审参考：未能区分「管理层一目了然」与具体的指标口径、刷新频率及验收签字条件，D2.3 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.written-confirmation",
+      "summary": "评审参考：仅口头答应「回去做一版看看」而未约定需求口径书面确认人、时间与验证方式，D6.2 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.req.restate",
+      "phaseCode": "goal_restate",
+      "text": "在给方案之前，请先复述您理解的看板目标，并确认使用对象、查看条件和权限限制。"
+    },
+    {
+      "probeKey": "fallback.req.acceptance",
+      "phaseCode": "criteria_probe",
+      "text": "其实销售部和运营部对同一批核心指标的口径要求并不一样。请说明如何界定正式验收标准并保持事实一致。"
+    },
+    {
+      "probeKey": "fallback.req.steps",
+      "phaseCode": "scope_align",
+      "text": "面对口径不一致，你们可控的梳理步骤是什么？还有哪些未知条件须等我确认后才能定排期？"
+    },
+    {
+      "probeKey": "fallback.req.confirm",
+      "phaseCode": "confirm_plan",
+      "text": "请确认由谁、在何时输出书面口径与验收清单，以及我方什么时候验收确认。"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "confirm_plan",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "goal_restate",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 confirm_plan 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 goal_restate 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.3",
+    "D2.1",
+    "D2.2",
+    "D2.3",
+    "D3.1",
+    "D3.3",
+    "D4.1",
+    "D4.3",
+    "D5.1",
+    "D6.2",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "C02 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

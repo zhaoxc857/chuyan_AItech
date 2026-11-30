@@ -1,0 +1,173 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c05-unobserved-01",
+  "kind": "unobserved",
+  "title": "未观察：仅完成第一阶段提前提交",
+  "purpose": "验证提前提交后的 no_opportunity 口径。",
+  "scenarioStableKey": "c05",
+  "releaseId": "8c685587-52b9-5c78-8e40-69697f7be791",
+  "endEvent": "end.early-submit",
+  "snapshot": {
+    "sessionId": "6a546e8e-10d5-5560-94c1-f552c98b958b",
+    "snapshotId": "8977a8b2-dc78-571e-beda-5bec59e0170b",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "plain_conclusion",
+        "question": {
+          "probeKey": "probe.tech.plain",
+          "text": "请别讲算法名词，先直接回答我：到底有没有「既最快上线、又准又不出错」的做法？你想帮我解决什么核心业务目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是没有又最快又省钱还百分百零出错的做法，我们要帮您保住下月活动转化与预算平衡。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是没有又最快又省钱还百分百零出错的做法，我们要帮您保住下月活动转化与预算平衡。",
+              "startCp": 0,
+              "endCp": 41
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "plain_conclusion",
+        "question": {
+          "probeKey": "probe.tech.need",
+          "text": "如果我想要「推荐得准」，在业务验收上到底算多准才合格？把口头期待变成业务硬标准怎么定？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "硬性验收得看两项指标：核心品匹配不低于八成五，禁忌品零误推。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "硬性验收得看两项指标：核心品匹配不低于八成五，禁忌品零误推。",
+              "startCp": 0,
+              "endCp": 30
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": 75.0,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 4,
+      "notObservedCriteria": 7,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 2,
+      "coverageRatio": 0.36,
+      "requiredCoverageRatio": 0.33,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是没有又最快又省钱还百分百零出错的做法"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "核心品匹配不低于八成五，禁忌品零误推。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我们要帮您保住下月活动转化与预算平衡。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "硬性验收得看两项指标：核心品匹配不低于八成五，禁忌品零误推。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "仅完成第一阶段，D3–D6 未触及，quality=partial。"
+  }
+}

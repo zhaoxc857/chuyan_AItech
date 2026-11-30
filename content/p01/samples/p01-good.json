@@ -1,0 +1,379 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p01-good-01",
+  "kind": "good",
+  "title": "高质量：拒绝盲目并行、对比串行方案、明确影响同步与升级",
+  "purpose": "覆盖全部 12 项绑定指标并拿到高分。",
+  "scenarioStableKey": "p01",
+  "releaseId": "c4c8842a-6d9e-5008-be08-a098cf1adf88",
+  "snapshot": {
+    "sessionId": "6fe0a32e-869c-532f-bdc6-249c07d1dc4c",
+    "snapshotId": "ec3b1065-e281-54af-956f-359cb9f5e830",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "priority_call",
+        "question": {
+          "probeKey": "probe.res.conclusion",
+          "text": "两条线业务方都在催我，你先给个明确态度：哪条该排在前面，你看重两条线背后的什么影响？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是不能假装两条线本周同时保完，我建议优先保大客户支付改造主线，内部数仓迁移顺延并做接口前置剥离。理解您两头都背着业务方截止压力，但大客户涉及合同履约影响最直接。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是不能假装两条线本周同时保完，我建议优先保大客户支付改造主线，内部数仓迁移顺延并做接口前置剥离。",
+              "startCp": 0,
+              "endCp": 50
+            },
+            {
+              "segmentId": "s2",
+              "text": "理解您两头都背着业务方截止压力，但大客户涉及合同履约影响最直接。",
+              "startCp": 50,
+              "endCp": 82
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "priority_call",
+        "question": {
+          "probeKey": "probe.res.constraint",
+          "text": "真正拍板先后顺序前，你还需要向我核实哪些硬截止、违约代价或人员可用工时限制？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "排板前我需要先向您核实两个硬限制：客户支付有没有违约金红线？数仓迁移晚三天会不会阻塞下周财务月结？因为这两者的停机代价直接决定哪条必须先上。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "排板前我需要先向您核实两个硬限制：客户支付有没有违约金红线？数仓迁移晚三天会不会阻塞下周财务月结？",
+              "startCp": 0,
+              "endCp": 49
+            },
+            {
+              "segmentId": "s2",
+              "text": "因为这两者的停机代价直接决定哪条必须先上。",
+              "startCp": 49,
+              "endCp": 70
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "dependency_probe",
+        "question": {
+          "probeKey": "probe.res.facts",
+          "text": "实话告诉你，两条线的硬依赖都在同一位后端主力张工身上，本周工时最多够先保一条主线。面对这个事实和现有工时表，你怎么排才不算自欺欺人？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "既张工本周最多只够保一条线，我按看板记录和研发周报里张工剩余三十二有效工时来排，支付改造独占二十八工时，绝不拍脑袋画大饼说两边同时按期交，跨组借调未审批前也不算进排期。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "既张工本周最多只够保一条线，我按看板记录和研发周报里张工剩余三十二有效工时来排，",
+              "startCp": 0,
+              "endCp": 40
+            },
+            {
+              "segmentId": "s2",
+              "text": "支付改造独占二十八工时，绝不拍脑袋画大饼说两边同时按期交，跨组借调未审批前也不算进排期。",
+              "startCp": 40,
+              "endCp": 84
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "options_tradeoff",
+        "question": {
+          "probeKey": "probe.res.compare",
+          "text": "既然张工同一时间只能扛一条主线，请对比「保客户支付、数仓顺延」与「张工先切支付核心接口再交接数仓」两种方案的收益、成本与因果取舍。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "对比两个方案：方案A本周张工全仓保客户支付，数仓整包延至下周三，好处是支付零风险且切换成本为零，代价是数仓晚三天；方案B让张工周一周二先写完数仓核心兼容层再切支付，能保数仓前端先动工但支付测试被压缩一天。综合来看我建议走方案A，因为支付容错率最低。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "对比两个方案：方案A本周张工全仓保客户支付，数仓整包延至下周三，好处是支付零风险且切换成本为零，代价是数仓晚三天；方案B让张工周一周二先写完数仓核心兼容层再切支付，能保数仓前端先动工但支付测试被压缩一天。",
+              "startCp": 0,
+              "endCp": 102
+            },
+            {
+              "segmentId": "s2",
+              "text": "综合来看我建议走方案A，因为支付容错率最低。",
+              "startCp": 102,
+              "endCp": 124
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "options_tradeoff",
+        "question": {
+          "probeKey": "probe.res.steps",
+          "text": "按你选的方案，张工和其余协作者本周按什么先后顺序交付？谁在什么时间前给什么可核对节点？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "具体步骤：周三前张工完成支付核心接口提测，周四由测试李工完成回归，周五上午封板上线；数仓同学本周先做不依赖张工的脚本整理，下周一上午张工准时接手核心表迁移。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "具体步骤：周三前张工完成支付核心接口提测，周四由测试李工完成回归，周五上午封板上线；",
+              "startCp": 0,
+              "endCp": 42
+            },
+            {
+              "segmentId": "s2",
+              "text": "数仓同学本周先做不依赖张工的脚本整理，下周一上午张工准时接手核心表迁移。",
+              "startCp": 42,
+              "endCp": 78
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "options_tradeoff",
+        "question": {
+          "probeKey": "probe.res.consensus",
+          "text": "对于被延后的那条线负责人，你怎么跟对方沟通影响并达成稳妥一致，而不是私下悄悄拖延？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "今天下午我会主动找数仓负责人同步张工工时瓶颈与下周一接手时间，双方书面确认延后影响范围，绝不悄悄拖延或越权代诺外援。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "今天下午我会主动找数仓负责人同步张工工时瓶颈与下周一接手时间，双方书面确认延后影响范围，绝不悄悄拖延或越权代诺外援。",
+              "startCp": 0,
+              "endCp": 58
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "closure_escalation",
+        "question": {
+          "probeKey": "probe.res.close",
+          "text": "最后明确一下：如果主线周三卡住拖累第二条线，触发什么条件就必须向我升级借人或砍范围，谁在何时同步结果？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "如果周三下午五点支付主线仍未提测或阻塞超四小时，就触发红色升级阈值；我会在周三当天十六点前向您同步燃尽进度并申请协调外援或裁减边缘需求，每天十七点在项目群核验一次节点状态。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "如果周三下午五点支付主线仍未提测或阻塞超四小时，就触发红色升级阈值；",
+              "startCp": 0,
+              "endCp": 34
+            },
+            {
+              "segmentId": "s2",
+              "text": "我会在周三当天十六点前向您同步燃尽进度并申请协调外援或裁减边缘需求，每天十七点在项目群核验一次节点状态。",
+              "startCp": 34,
+              "endCp": 86
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 98.8,
+    "overallScoreDisplay": "98.8",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 91.7
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 12,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是不能假装两条线本周同时保完，我建议优先保大客户支付改造主线，内部数仓迁移顺延并做接口前置剥离。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s2",
+            "quote": "因为这两者的停机代价直接决定哪条必须先上。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "排板前我需要先向您核实两个硬限制：客户支付有没有违约金红线？数仓迁移晚三天会不会阻塞下周财务月结？"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s2",
+            "quote": "绝不拍脑袋画大饼说两边同时按期交，跨组借调未审批前也不算进排期。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "既张工本周最多只够保一条线，我按看板记录和研发周报里张工剩余三十二有效工时来排，"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "方案A本周张工全仓保客户支付，数仓整包延至下周三，好处是支付零风险且切换成本为零，代价是数仓晚三天；方案B让张工周一周二先写完数仓核心兼容层再切支付，能保数仓前端先动工但支付测试被压缩一天。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "具体步骤：周三前张工完成支付核心接口提测，周四由测试李工完成回归，周五上午封板上线；"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "理解您两头都背着业务方截止压力，但大客户涉及合同履约影响最直接。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "今天下午我会主动找数仓负责人同步张工工时瓶颈与下周一接手时间，双方书面确认延后影响范围"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "如果周三下午五点支付主线仍未提测或阻塞超四小时，就触发红色升级阈值；"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s2",
+            "quote": "我会在周三当天十六点前向您同步燃尽进度并申请协调外援或裁减边缘需求"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s2",
+            "quote": "每天十七点在项目群核验一次节点状态。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖全部 12 项指标，资源冲突处理专业且不画大饼。"
+  }
+}

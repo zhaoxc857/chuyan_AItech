@@ -54,7 +54,7 @@ def test_initial_migration_is_repeatable(pg_url, migrated):
     command.upgrade(_config(pg_url), "head")
     with migrated.connect() as conn:
         rows = conn.execute(text("SELECT version_num FROM alembic_version")).fetchall()
-    assert rows == [("0005",)]
+    assert rows == [("0007",)]
 
 
 def test_all_expected_tables_exist(migrated):
@@ -89,6 +89,7 @@ def test_unique_constraints_present(migrated):
     assert frozenset({"snapshot_id", "slot"}) in unique_of("assessment_samples")
     assert frozenset({"report_id", "criterion_code"}) in unique_of("criterion_results")
     assert frozenset({"principal_id", "purpose", "event_seq"}) in unique_of("consent_events")
+    assert frozenset({"principal_id", "slot"}) in unique_of("model_connections")
 
 
 def test_partial_unique_indexes_present(migrated):

@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p05-bad-01",
+  "kind": "bad",
+  "title": "差：沉没成本作祟强推全量、无视负向数据",
+  "purpose": "验证低分锚点。",
+  "scenarioStableKey": "p05",
+  "releaseId": "bea499ae-ff49-5ea2-bb2d-fe97d503bb94",
+  "snapshot": {
+    "sessionId": "fd6e631f-f159-5698-8a24-81a64d35cff5",
+    "snapshotId": "f1f608d0-6056-5fb1-a8cc-9dde2b21cc65",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "data_credibility",
+        "question": {
+          "probeKey": "probe.data.conclusion",
+          "text": "这版投入三周开发，你先给个明确结论：现在该硬着头皮全量推，还是先停下来核查数据依据？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "研发辛苦写了三周代码，哪能说停就停，必须继续全量放出去才对得起投入，不用管什么日志。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "研发辛苦写了三周代码，哪能说停就停，必须继续全量放出去才对得起投入，不用管什么日志。",
+              "startCp": 0,
+              "endCp": 42
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "stop_loss",
+        "question": {
+          "probeKey": "probe.data.stoploss",
+          "text": "复核数据看到灰度首周核心转化不升反降 3%，不过样本量集中在夜间单渠道。面对这组情况，停损触发条件怎么设，验收达标线该看什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "跌百分之三根本不算事，肯定马上就涨回来了，不用设任何停损线，上线就算成功。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "跌百分之三根本不算事，肯定马上就涨回来了，不用设任何停损线，上线就算成功。",
+              "startCp": 0,
+              "endCp": 37
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "pilot_alt",
+        "question": {
+          "probeKey": "probe.data.compare",
+          "text": "如果大家舍不得三周沉没成本，请你并列比较「按原案继续硬推观察」和「切回旧版主干+小规模替代方案试跑」的收益成本及步骤。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "不考虑退回旧版也不搞替代试验，就按这套三周的方案继续硬推下去。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不考虑退回旧版也不搞替代试验，就按这套三周的方案继续硬推下去。",
+              "startCp": 0,
+              "endCp": 31
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "pilot_verify",
+        "question": {
+          "probeKey": "probe.data.verify",
+          "text": "最后定下替代试验什么时候用什么数据复核，如果不达标怎么快速关闭开关收口？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "直接全量上线了还验证什么，别多此一举。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "直接全量上线了还验证什么，别多此一举。",
+              "startCp": 0,
+              "endCp": 19
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 0.0,
+    "overallScoreDisplay": "0.0",
+    "dimensionScores": {
+      "D1": 0.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 6,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.55,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "研发辛苦写了三周代码，哪能说停就停，必须继续全量放出去才对得起投入"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "上线就算成功。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "不用管什么日志。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "不考虑退回旧版也不搞替代试验，就按这套三周的方案继续硬推下去。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "就按这套三周的方案继续硬推下去。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "不用设任何停损线"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "6 项必需指标全部 1 分，quality=complete。"
+  }
+}

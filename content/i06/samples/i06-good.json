@@ -1,0 +1,355 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i06-good-01",
+  "kind": "good",
+  "title": "高质量：坦诚修正结论、精准定位证据缺口与复测设计",
+  "purpose": "覆盖全部 11 项绑定指标并拿到高分。",
+  "scenarioStableKey": "i06",
+  "releaseId": "0490d5c8-8af4-5595-8b84-986dd0fd8544",
+  "snapshot": {
+    "sessionId": "da0af073-4444-5692-930d-baebafaca595",
+    "snapshotId": "c686a7d5-1bc7-5df8-bbfe-5525482f519a",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "claim_present",
+        "question": {
+          "probeKey": "probe.counter.claim",
+          "text": "请用事实简洁总结你的原结论：实验对比的是哪两群人、各自样本量多大，结论成立的前提是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "原结论基于五月双周灰度日志，实验组和对照组各五万人，大盘次日留存是均值涨了百分之五，但当时前提是把新老用户混在一起算总盘均值。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "原结论基于五月双周灰度日志，实验组和对照组各五万人，大盘次日留存是均值涨了百分之五，",
+              "startCp": 0,
+              "endCp": 42
+            },
+            {
+              "segmentId": "s2",
+              "text": "但当时前提是把新老用户混在一起算总盘均值。",
+              "startCp": 42,
+              "endCp": 63
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "claim_present",
+        "question": {
+          "probeKey": "probe.counter.baseline",
+          "text": "当时放量前你有没有确认过分群限制条件，比如新老用户占比或投放渠道是否均匀？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "现在回看我在放量前确实漏核实了一项关键限制：当时老用户占了八成，把新用户的分布波动掩盖掉了。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "现在回看我在放量前确实漏核实了一项关键限制：当时老用户占了八成，把新用户的分布波动掩盖掉了。",
+              "startCp": 0,
+              "endCp": 46
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "counter_data",
+        "question": {
+          "probeKey": "probe.counter.reconcile",
+          "text": "可我们后来复核分群数据发现并非全量提升，你会如何拿原有实验日志核对，目前还缺哪块证据解释这个反例？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "看到新用户跌百分之八这个反例，我会先调取埋点表按注册天数和投放渠道重切日志，当前证据明显不足在于原实验缺少新用户独立分层桶，没法直接证明是改版还是同期买量渠道变差所致。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "看到新用户跌百分之八这个反例，我会先调取埋点表按注册天数和投放渠道重切日志，",
+              "startCp": 0,
+              "endCp": 38
+            },
+            {
+              "segmentId": "s2",
+              "text": "当前证据明显不足在于原实验缺少新用户独立分层桶，没法直接证明是改版还是同期买量渠道变差所致。",
+              "startCp": 38,
+              "endCp": 84
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "revision_plan",
+        "question": {
+          "probeKey": "probe.counter.cause",
+          "text": "如果新用户确实跌了 8%，在你们可控的产品改版动作里，最可能是哪步出了问题，怎么一步步排查？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "在我可控的改版内容里，最可能伤到新用户的是把新手引导入口折叠进了二级页，导致首日找不到核心功能。我会先核对新用户首日引导点击率，再比对不同版本的跳出步数。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "在我可控的改版内容里，最可能伤到新用户的是把新手引导入口折叠进了二级页，导致首日找不到核心功能。",
+              "startCp": 0,
+              "endCp": 48
+            },
+            {
+              "segmentId": "s2",
+              "text": "我会先核对新用户首日引导点击率，再比对不同版本的跳出步数。",
+              "startCp": 48,
+              "endCp": 77
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "revision_plan",
+        "question": {
+          "probeKey": "probe.counter.adapt",
+          "text": "面对这个反例，你原先「改版全量有效」的结论应该怎么修正，免得误导下一步全量放量？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "所以我必须当场修正原结论：不能说改版全量有效，准确结论应是「对老用户有效、但对新用户存在负向风险，暂缓新用户全量放量」。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "所以我必须当场修正原结论：不能说改版全量有效，准确结论应是「对老用户有效、但对新用户存在负向风险，暂缓新用户全量放量」。",
+              "startCp": 0,
+              "endCp": 60
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "revision_plan",
+        "question": {
+          "probeKey": "probe.counter.limits",
+          "text": "在把排查结果真正跑出来之前，有哪些归因还只能标为待验证假设，不能直接写进定论？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "在日志重切结果出来之前，「新手引导折叠导致流失」只是合理待验证假设，绝不直接当成最终定论。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "在日志重切结果出来之前，「新手引导折叠导致流失」只是合理待验证假设，绝不直接当成最终定论。",
+              "startCp": 0,
+              "endCp": 45
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "verify_design",
+        "question": {
+          "probeKey": "probe.counter.verify",
+          "text": "下一步你怎么设计分组对照复测来验证新结论，设定什么验证周期和回滚风险阈值？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "下一步只取新用户按渠道分层做百分之五小流量双周对照复测，把首日引导保留版和折叠版对比；若新用户留存连续三天低于对照组三个百分点就立刻自动回退旧引导。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "下一步只取新用户按渠道分层做百分之五小流量双周对照复测，把首日引导保留版和折叠版对比；",
+              "startCp": 0,
+              "endCp": 43
+            },
+            {
+              "segmentId": "s2",
+              "text": "若新用户留存连续三天低于对照组三个百分点就立刻自动回退旧引导。",
+              "startCp": 43,
+              "endCp": 74
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "当时老用户占了八成，把新用户的分布波动掩盖掉了。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "原结论基于五月双周灰度日志，实验组和对照组各五万人，大盘次日留存是均值涨了百分之五，"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "现在回看我在放量前确实漏核实了一项关键限制："
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "但当时前提是把新老用户混在一起算总盘均值。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "看到新用户跌百分之八这个反例，我会先调取埋点表按注册天数和投放渠道重切日志，"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "在日志重切结果出来之前，「新手引导折叠导致流失」只是合理待验证假设，绝不直接当成最终定论。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "在我可控的改版内容里，最可能伤到新用户的是把新手引导入口折叠进了二级页，导致首日找不到核心功能。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "我会先核对新用户首日引导点击率，再比对不同版本的跳出步数。"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "准确结论应是「对老用户有效、但对新用户存在负向风险，暂缓新用户全量放量」。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s2",
+            "quote": "若新用户留存连续三天低于对照组三个百分点就立刻自动回退旧引导。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "下一步只取新用户按渠道分层做百分之五小流量双周对照复测，把首日引导保留版和折叠版对比；"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖全部 11 项指标，对反例回应迅速且实验设计严谨。"
+  }
+}

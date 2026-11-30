@@ -3,13 +3,18 @@
   "$id": "byok.schema.json",
   "title": "用户自备 Key：本机账号配置与主动连接测试",
   "$defs": {
+    "Slot": {
+      "type": "string",
+      "enum": ["actor", "judge", "asr"]
+    },
     "Connection": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "protocol", "baseUrl", "modelId", "revision", "hasKey", "testStatus", "testedAt", "cleanupPending"],
+      "required": ["id", "slot", "protocol", "baseUrl", "modelId", "revision", "hasKey", "testStatus", "testedAt", "cleanupPending"],
       "properties": {
         "id": { "type": "string", "format": "uuid" },
-        "protocol": { "type": "string", "enum": ["chat_completions"] },
+        "slot": { "$ref": "#/$defs/Slot" },
+        "protocol": { "type": "string", "enum": ["chat_completions", "audio_transcriptions"] },
         "baseUrl": { "type": "string", "maxLength": 512 },
         "modelId": { "type": "string", "maxLength": 128 },
         "revision": { "type": "integer", "minimum": 1 },
@@ -22,9 +27,19 @@
     "Settings": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["storageAvailable", "connection"],
+      "required": ["storageAvailable", "slots"],
       "properties": {
         "storageAvailable": { "type": "boolean" },
+        "slots": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["actor", "judge", "asr"],
+          "properties": {
+            "actor": { "oneOf": [{ "$ref": "#/$defs/Connection" }, { "type": "null" }] },
+            "judge": { "oneOf": [{ "$ref": "#/$defs/Connection" }, { "type": "null" }] },
+            "asr": { "oneOf": [{ "$ref": "#/$defs/Connection" }, { "type": "null" }] }
+          }
+        },
         "connection": { "oneOf": [{ "$ref": "#/$defs/Connection" }, { "type": "null" }] }
       }
     },
@@ -33,10 +48,11 @@
       "additionalProperties": false,
       "required": ["baseUrl", "modelId", "revision"],
       "properties": {
-        "protocol": { "type": "string", "enum": ["chat_completions"], "default": "chat_completions" },
+        "protocol": { "type": "string", "enum": ["chat_completions", "audio_transcriptions"], "default": "chat_completions" },
         "baseUrl": { "type": "string", "minLength": 1, "maxLength": 512 },
         "modelId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "apiKey": { "type": "string", "minLength": 8, "maxLength": 2048, "writeOnly": true, "description": "仅写入系统凭据库，不回传；省略表示保留同地址的既有 Key。" },
+        "copyKeyFromSlot": { "$ref": "#/$defs/Slot" },
         "revision": { "type": "integer", "minimum": 0, "description": "首次创建为 0；修改时带已读取的 revision。" }
       }
     },

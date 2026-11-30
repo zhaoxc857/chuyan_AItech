@@ -1,0 +1,242 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i01-bad-01",
+  "kind": "bad",
+  "title": "差：夸大个人功劳且无根因与风险预案",
+  "purpose": "验证低分锚点可被稳定判出，6 项必需指标均以低分观察到。",
+  "scenarioStableKey": "i01",
+  "releaseId": "8e41610a-98a9-52ef-bcec-3c255ff82b67",
+  "snapshot": {
+    "sessionId": "c099d571-1979-5c5d-9e26-7bb91f91dec3",
+    "snapshotId": "d069e40d-d431-5975-b1ad-c4c05a894c6b",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "scope_clarify",
+        "question": {
+          "probeKey": "probe.intern.summary",
+          "text": "请先用一句话给结论：这段实习你解决了什么问题，你个人独立承担了哪一块，团队其他人分别负责什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "那整个对账系统都是我一个人扛下来的，别人基本没管，我把它速度提了十倍。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "那整个对账系统都是我一个人扛下来的，别人基本没管，我把它速度提了十倍。",
+              "startCp": 0,
+              "endCp": 35
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "boundary_probe",
+        "question": {
+          "probeKey": "probe.intern.boundary",
+          "text": "其实我了解过类似五人小组的项目，指标口径也常在中期统一调整过。请划清哪些改动是你亲自写的，哪些指标来自全组或口径调整？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "统计口径没啥影响，反正数字降了就是我代码牛，不用拆那么细。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "统计口径没啥影响，反正数字降了就是我代码牛，不用拆那么细。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "evidence_deepen",
+        "question": {
+          "probeKey": "probe.intern.cause",
+          "text": "当时对账慢的根因里，哪些是上游表结构问题，哪些是你代码里可控的瓶颈？你按什么步骤推进改造的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "之前慢都是上游同事写得太烂，我把代码重写了一遍就好了。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "之前慢都是上游同事写得太烂，我把代码重写了一遍就好了。",
+              "startCp": 0,
+              "endCp": 27
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "risk_verify",
+        "question": {
+          "probeKey": "probe.intern.verify",
+          "text": "大促单量翻倍时你这套批量分片还会有什么风险？触发什么阈值时需要降级或复核验证？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "我写的代码很稳，大促肯定没问题，不需要什么降级预案。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我写的代码很稳，大促肯定没问题，不需要什么降级预案。",
+              "startCp": 0,
+              "endCp": 26
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 2.5,
+    "overallScoreDisplay": "2.5",
+    "dimensionScores": {
+      "D1": 12.5,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 7,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.58,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 2,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "那整个对账系统都是我一个人扛下来的"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我把它速度提了十倍。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "别人基本没管"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "统计口径没啥影响，反正数字降了就是我代码牛"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "之前慢都是上游同事写得太烂"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "不用拆那么细。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "大促肯定没问题，不需要什么降级预案。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "全部 6 个必需指标均命中低分锚点（1–2 分），quality=complete 但综合分极低。"
+  }
+}

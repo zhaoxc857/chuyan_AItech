@@ -80,6 +80,9 @@ test("真实 Chrome / React：报告导出显式操作、异常恢复与实际 J
       retention: { profileDays: 180, guestHours: 24, noticeVersion: "1.0.0" },
       deletion: { requested: false, state: null, requestedAt: null },
     });
+    if (url.pathname === "/api/v1/me/progress") return fulfill(requestId, {
+      baseline: null, series: [], incomparable: [], recommendations: [], notice: "",
+    });
     if (url.pathname === reportPath) return fulfill(requestId, report);
     if (url.pathname === sessionPath) return fulfill(requestId, session);
     const turn = turns.find((item) => url.pathname === item.statusUrl);

@@ -1,11 +1,13 @@
-"""报告路由：GET /sessions/{id}/report、GET /sessions/{id}/report/export。
+"""报告路由：GET /sessions/{id}/report、/report/export、/research-receipt。
 
-对应 contracts/openapi/v1.json 的 reports(2) 操作。
+对应 contracts/openapi/v1.json 的 reports(3) 操作。
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 
 from career_sim.api.deps import (
@@ -17,9 +19,9 @@ from career_sim.clock import utcnow
 from career_sim.domain.models import TrainingSession
 from career_sim.errors import ApiError, FieldIssue
 from career_sim.errors import ErrorCode as E
-from career_sim.usecases import evaluation, training
+from career_sim.usecases import evaluation, research, training
 
-router = APIRouter(prefix="/sessions/{sessionId}/report", tags=["reports"])
+router = APIRouter(prefix="/sessions/{sessionId}", tags=["reports"])
 
 
 def _owned(session, principal: PrincipalContext, session_id: str) -> TrainingSession:
@@ -55,7 +57,7 @@ def _not_ready(training: TrainingSession) -> ApiError:
     )
 
 
-@router.get("", operation_id="getSessionReport")
+@router.get("/report", operation_id="getSessionReport")
 def get_report(
     sessionId: str,
     principal: PrincipalContext = Depends(current_principal),
@@ -71,7 +73,7 @@ def get_report(
     return JSONResponse(status_code=200, content=payload)
 
 
-@router.get("/export", operation_id="getSessionReportExport")
+@router.get("/report/export", operation_id="getSessionReportExport")
 def get_report_export(
     sessionId: str,
     principal: PrincipalContext = Depends(current_principal),
@@ -84,6 +86,33 @@ def get_report_export(
         if report is None or report.status != "published":
             raise _not_ready(training_session)
         payload = evaluation.export_payload(session, report, now=utcnow())
+    return JSONResponse(status_code=200, content=payload)
+
+
+@router.get("/research-receipt", operation_id="getSessionResearchReceipt")
+def get_research_receipt(
+    sessionId: str,
+    studyPseudonym: str | None = Query(default=None, min_length=1, max_length=64),
+    studyArm: Literal["intervention", "control", "unspecified"] | None = Query(
+        default=None
+    ),
+    timepoint: Literal["T0", "T4", "practice"] | None = Query(default=None),
+    formId: Literal["form_a", "form_b"] | None = Query(default=None),
+    principal: PrincipalContext = Depends(current_principal),
+    factory=Depends(get_session_factory),
+) -> JSONResponse:
+    """导出单会话脱敏研究回执包（research-receipt.v1）。"""
+    with factory() as session:
+        payload = research.build_research_receipt(
+            session,
+            principal_id=principal.principal_id,
+            session_ids=[sessionId],
+            study_pseudonym=studyPseudonym,
+            study_arm=studyArm,
+            timepoint=timepoint,
+            form_id=formId,
+            now=utcnow(),
+        )
     return JSONResponse(status_code=200, content=payload)
 
 

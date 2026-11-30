@@ -256,6 +256,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/{sessionId}/turns/{turnId}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 上传录音文件并入队 ASR
+         * @description `202`。向已初始化的语音轮次上传录音文件（≤8 MiB、≤120 秒），入队 ASR 转写任务。
+         */
+        post: operations["postSessionTurnAudio"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessions/{sessionId}/turns/{turnId}": {
         parameters: {
             query?: never;
@@ -416,6 +436,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/{sessionId}/research-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 导出单会话脱敏研究回执
+         * @description 按 research-receipt.v1 导出单个已发布报告会话的脱敏研究回执包（含 RFC 8785 JCS SHA-256 摘要，不含直接 PII 或内部标识）。
+         */
+        get: operations["getSessionResearchReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/model-connection": {
         parameters: {
             query?: never;
@@ -425,7 +465,7 @@ export interface paths {
         };
         /**
          * 读取本账号 BYOK 配置（不返回 Key）
-         * @description 仅本机同源正式账号；模型配置尚未接入训练。
+         * @description 仅本机同源正式账号；支持 actor / judge / asr 多槽位配置与凭据管理。
          */
         get: operations["getModelConnection"];
         /**
@@ -461,6 +501,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/model-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取本账号多槽位 BYOK 配置（不返回 Key）
+         * @description 返回 actor / judge / asr 三个独立槽位的连接元数据。
+         */
+        get: operations["getModelConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/model-connections/{slot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 保存指定槽位 BYOK 配置与系统凭据
+         * @description 保存不会调用模型；支持同地址跨槽位 copyKeyFromSlot，更换服务地址必须重新输入或显式复制匹配新地址的 Key。
+         */
+        put: operations["putModelConnectionSlot"];
+        post?: never;
+        /** 删除指定槽位模型配置与凭据 */
+        delete: operations["deleteModelConnectionSlot"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/model-connections/{slot}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 用户确认费用后验证指定槽位连接
+         * @description chat_completions 槽位发送合成短文本；audio_transcriptions 槽位发送极短静音合成音频。
+         */
+        post: operations["testModelConnectionSlot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/progress": {
         parameters: {
             query?: never;
@@ -481,10 +582,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/research-receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 批量导出脱敏研究回执包
+         * @description 按 research-receipt.v1 将同一主体的多个已发布会话打包导出为单个含 JCS SHA-256 摘要的脱敏研究回执包。
+         */
+        post: operations["postResearchReceipts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ByokSlot: components["schemas"]["Slot"];
+        /**
+         * 声学辅助指标
+         * @description 语速、停顿、填充词等辅助特征；独立展示，不混入 6 维主分。
+         */
+        AcousticMetrics: {
+            speechRateCharsPerMin: number;
+            pauseCount: number;
+            totalPauseSec: number;
+            meanPauseSec: number;
+            fillerWordCount: number;
+            fillerRate: number;
+            effectiveSpeechSec: number;
+            sampleCount?: number;
+            notice?: string;
+        };
         ModelConnection: components["schemas"]["Connection"];
         ModelConnectionSettings: components["schemas"]["Settings"];
         ModelConnectionUpdate: components["schemas"]["Update"];
@@ -731,6 +868,14 @@ export interface components {
             /** Format: uuid */
             releaseId: string;
             modality: components["schemas"]["Modality"];
+            /** @default false */
+            controlledMode: boolean;
+            /** @enum {string|null} */
+            studyArm?: "intervention" | "control" | "unspecified" | null;
+            /** @enum {string|null} */
+            timepoint?: "T0" | "T4" | "practice" | null;
+            /** @enum {string|null} */
+            formId?: "form_a" | "form_b" | null;
         };
         /** 会话列表 */
         SessionPage: {
@@ -772,7 +917,7 @@ export interface components {
             opening: {
                 roleText: string;
                 phaseCode: string;
-                studentHint: string;
+                studentHint?: string | null;
             };
             allowedActions: components["schemas"]["AllowedAction"][];
             progress: {
@@ -817,6 +962,13 @@ export interface components {
                 statusUrl: string;
                 reportUrl?: string;
             };
+            controlledMode?: boolean;
+            /** @enum {string|null} */
+            studyArm?: "intervention" | "control" | "unspecified" | null;
+            /** @enum {string|null} */
+            timepoint?: "T0" | "T4" | "practice" | null;
+            /** @enum {string|null} */
+            formId?: "form_a" | "form_b" | null;
         };
         /** 轮次摘要 */
         TurnSummary: {
@@ -852,12 +1004,23 @@ export interface components {
             modality: "text";
             text: string;
         };
+        /** 初始化语音轮次 */
+        TurnCreateVoiceInitRequest: {
+            /** @constant */
+            modality: "voice";
+        };
         /** 创建录音轮次 */
         TurnCreateVoiceForm: {
             /** @constant */
             modality: "voice";
             /** Format: binary */
             audio: string;
+            durationMs?: number;
+        };
+        /** 上传轮次录音 */
+        TurnAudioUploadForm: {
+            /** Format: binary */
+            file: string;
             durationMs?: number;
         };
         /** 确认/恢复请求 */
@@ -878,6 +1041,7 @@ export interface components {
             modality: components["schemas"]["Modality"];
             revision?: number;
             statusUrl: string;
+            uploadUrl?: string;
         };
         /** 轮次详情 */
         TurnDetail: {
@@ -904,6 +1068,7 @@ export interface components {
                 /** @constant */
                 editable: true;
                 quality?: components["schemas"]["Quality"];
+                acoustic?: components["schemas"]["AcousticMetrics"];
                 /** Format: date-time */
                 expiresAt: string;
             } | null;
@@ -982,6 +1147,9 @@ export interface components {
             generatedAt: string;
             /** @constant */
             notice: "本报告仅描述本次任务中的可观察行为，不推断人格、潜力、健康状态或岗位录用概率。";
+            auxiliaryMetrics?: {
+                acoustic?: components["schemas"]["AcousticMetrics"];
+            };
             export?: {
                 /** @constant */
                 deidentified: true;
@@ -1137,13 +1305,131 @@ export interface components {
             schemaVersion?: "1.0.0";
             nextCursor?: string | null;
         };
+        /** 批量导出脱敏研究回执请求 */
+        ResearchReceiptBatchRequest: {
+            sessionIds: string[];
+            studyPseudonym?: string | null;
+            /** @enum {string|null} */
+            studyArm?: "intervention" | "control" | "unspecified" | null;
+            /** @enum {string|null} */
+            timepoint?: "T0" | "T4" | "practice" | null;
+            /** @enum {string|null} */
+            formId?: "form_a" | "form_b" | null;
+        };
+        ResearchReceipt: components["schemas"]["research-receipt.schema"];
+        /** 脱敏研究回执指标条目 */
+        ResearchReceiptCriterion: {
+            code: string;
+            /** @enum {string} */
+            status: "observed" | "not_observed" | "not_applicable";
+            level: number | null;
+            weight: number;
+            evidenceQuotes: string[] | null;
+        } & unknown;
+        /** 脱敏研究回执对话轮次 */
+        ResearchReceiptTurn: {
+            turnIndex: number;
+            rolePrompt: string;
+            userConfirmedText: string;
+        };
+        /** 脱敏研究回执会话条目 */
+        ResearchReceiptSession: {
+            sessionDigest: string;
+            scenarioStableKey: string;
+            taskCode: string;
+            releaseVersion: number | null;
+            roleStableKey: string;
+            /** Format: date-time */
+            completedAt: string;
+            providerProfileId: string | null;
+            /** @enum {string} */
+            quality: "complete" | "partial" | "insufficient";
+            overallScore: number | null;
+            dimensions: {
+                [key: string]: number | null;
+            };
+            criteria: components["schemas"]["ResearchReceiptCriterion"][];
+            auxiliaryAcoustic?: {
+                [key: string]: number | null;
+            } | null;
+            transcriptTurns?: components["schemas"]["ResearchReceiptTurn"][];
+        } & unknown;
+        /**
+         * 脱敏研究回执包（research-receipt.v1）
+         * @description 受控施测与离线实证研究专用脱敏回执包；携带 RFC 8785 JCS SHA-256 完整性摘要，不含直接 PII 或内部数据库标识。
+         */
+        "research-receipt.schema": {
+            /** @constant */
+            schemaVersion: "research-receipt.v1";
+            /** Format: date-time */
+            exportedAt: string;
+            integrity: {
+                /** @constant */
+                algorithm: "sha256-jcs";
+                payloadDigest: string;
+            };
+            payload: {
+                packageId: string;
+                studyPseudonym: string;
+                /** @enum {string} */
+                studyArm: "intervention" | "control" | "unspecified";
+                /** @enum {string} */
+                timepoint: "T0" | "T4" | "practice";
+                /** @enum {string|null} */
+                formId: "form_a" | "form_b" | null;
+                controlledMode: boolean;
+                sessions: components["schemas"]["ResearchReceiptSession"][];
+            };
+            $defs: {
+                /** 脱敏研究回执会话条目 */
+                ResearchReceiptSession: {
+                    sessionDigest: string;
+                    scenarioStableKey: string;
+                    taskCode: string;
+                    releaseVersion: number | null;
+                    roleStableKey: string;
+                    /** Format: date-time */
+                    completedAt: string;
+                    providerProfileId: string | null;
+                    /** @enum {string} */
+                    quality: "complete" | "partial" | "insufficient";
+                    overallScore: number | null;
+                    dimensions: {
+                        [key: string]: number | null;
+                    };
+                    criteria: components["schemas"]["ResearchReceiptCriterion"][];
+                    auxiliaryAcoustic?: {
+                        [key: string]: number | null;
+                    } | null;
+                    transcriptTurns?: components["schemas"]["ResearchReceiptTurn"][];
+                } & unknown;
+                /** 脱敏研究回执指标条目 */
+                ResearchReceiptCriterion: {
+                    code: string;
+                    /** @enum {string} */
+                    status: "observed" | "not_observed" | "not_applicable";
+                    level: number | null;
+                    weight: number;
+                    evidenceQuotes: string[] | null;
+                } & unknown;
+                /** 脱敏研究回执对话轮次 */
+                ResearchReceiptTurn: {
+                    turnIndex: number;
+                    rolePrompt: string;
+                    userConfirmedText: string;
+                };
+            };
+        };
+        /** @enum {string} */
+        Slot: "actor" | "judge" | "asr";
         /** @enum {string} */
         Status: "untested" | "testing" | "interrupted" | "connected" | "auth_failed" | "rate_limited" | "timeout" | "network_error" | "provider_error" | "unsupported" | "invalid_response" | "refused" | "incomplete" | "unsafe_endpoint" | "superseded";
         Connection: {
             /** Format: uuid */
             id: string;
+            slot: components["schemas"]["Slot"];
             /** @enum {string} */
-            protocol: "chat_completions";
+            protocol: "chat_completions" | "audio_transcriptions";
             baseUrl: string;
             modelId: string;
             revision: number;
@@ -1155,18 +1441,24 @@ export interface components {
         };
         Settings: {
             storageAvailable: boolean;
-            connection: components["schemas"]["Connection"] | null;
+            slots: {
+                actor: components["schemas"]["Connection"] | null;
+                judge: components["schemas"]["Connection"] | null;
+                asr: components["schemas"]["Connection"] | null;
+            };
+            connection?: components["schemas"]["Connection"] | null;
         };
         Update: {
             /**
              * @default chat_completions
              * @enum {string}
              */
-            protocol: "chat_completions";
+            protocol: "chat_completions" | "audio_transcriptions";
             baseUrl: string;
             modelId: string;
             /** @description 仅写入系统凭据库，不回传；省略表示保留同地址的既有 Key。 */
             apiKey?: string;
+            copyKeyFromSlot?: components["schemas"]["Slot"];
             /** @description 首次创建为 0；修改时带已读取的 revision。 */
             revision: number;
         };
@@ -1306,6 +1598,8 @@ export interface components {
         ScenarioId: string;
         /** @description 同意事项。 */
         Purpose: components["schemas"]["ConsentPurpose"];
+        /** @description BYOK 模型槽位（actor / judge / asr）。 */
+        ByokSlot: components["schemas"]["Slot"];
         /** @description 游标；为空表示第一页。 */
         Cursor: string;
         /** @description 每页数量，默认 20，最大 100。 */
@@ -1714,12 +2008,57 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TurnCreateTextRequest"];
+                "application/json": components["schemas"]["TurnCreateTextRequest"] | components["schemas"]["TurnCreateVoiceInitRequest"];
                 "multipart/form-data": components["schemas"]["TurnCreateVoiceForm"];
             };
         };
         responses: {
             /** @description 轮次已登记并排队 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnAccepted"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["UnprocessableEntity"];
+            428: components["responses"]["PreconditionRequired"];
+        };
+    };
+    postSessionTurnAudio: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description 基于会话 `revision` 的乐观锁；同键重放优先于旧版本检查，新请求版本不符 `412 STALE_REVISION`，缺头 `428`。 */
+                "If-Match": components["parameters"]["IfMatch"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                /** @description 会话 UUID；非所有者返回 `404`。 */
+                sessionId: components["parameters"]["SessionId"];
+                /** @description 轮次 UUID。 */
+                turnId: components["parameters"]["TurnId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["TurnAudioUploadForm"];
+            };
+        };
+        responses: {
+            /** @description 录音已接收并入队 ASR */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -2000,6 +2339,42 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    getSessionResearchReceipt: {
+        parameters: {
+            query?: {
+                /** @description 可选研究化名标识；省略时优先取研究入组记录或主体摘要化名。 */
+                studyPseudonym?: string;
+                /** @description 可选研究分组覆盖（intervention / control / unspecified）。 */
+                studyArm?: "intervention" | "control" | "unspecified";
+                /** @description 可选测量时间点覆盖（T0 / T4 / practice）。 */
+                timepoint?: "T0" | "T4" | "practice";
+                /** @description 可选等值卷标识覆盖（form_a / form_b）。 */
+                formId?: "form_a" | "form_b";
+            };
+            header?: never;
+            path: {
+                /** @description 会话 UUID；非所有者返回 `404`。 */
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 脱敏研究回执包（research-receipt.v1） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["research-receipt.schema"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     getModelConnection: {
         parameters: {
             query?: never;
@@ -2134,6 +2509,152 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    getModelConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 安全存储状态与各槽位配置 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putModelConnectionSlot: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                /** @description BYOK 模型槽位（actor / judge / asr）。 */
+                slot: components["parameters"]["ByokSlot"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Update"];
+            };
+        };
+        responses: {
+            /** @description 已保存，不包含密钥或凭据引用 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deleteModelConnectionSlot: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+                /** @description 基于会话 `revision` 的乐观锁；同键重放优先于旧版本检查，新请求版本不符 `412 STALE_REVISION`，缺头 `428`。 */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description BYOK 模型槽位（actor / judge / asr）。 */
+                slot: components["parameters"]["ByokSlot"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已清除该槽位配置及系统凭据 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            428: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    testModelConnectionSlot: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                /** @description BYOK 模型槽位（actor / judge / asr）。 */
+                slot: components["parameters"]["ByokSlot"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestRequest"];
+            };
+        };
+        responses: {
+            /** @description 测试已结束或配置失效 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResult"];
+                };
+            };
+            /** @description 同键测试已受理，不重复调用 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     getMeProgress: {
         parameters: {
             query?: {
@@ -2158,6 +2679,40 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    postResearchReceipts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResearchReceiptBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description 脱敏研究回执包（research-receipt.v1） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["research-receipt.schema"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
 }

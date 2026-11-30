@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "research-receipt.schema.json",
+  "title": "脱敏研究回执包（research-receipt.v1）",
+  "description": "受控施测与离线实证研究专用脱敏回执包；携带 RFC 8785 JCS SHA-256 完整性摘要，不含直接 PII 或内部数据库标识。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "exportedAt", "integrity", "payload"],
+  "properties": {
+    "schemaVersion": { "const": "research-receipt.v1" },
+    "exportedAt": { "type": "string", "format": "date-time" },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "payloadDigest"],
+      "properties": {
+        "algorithm": { "const": "sha256-jcs" },
+        "payloadDigest": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "packageId",
+        "studyPseudonym",
+        "studyArm",
+        "timepoint",
+        "formId",
+        "controlledMode",
+        "sessions"
+      ],
+      "properties": {
+        "packageId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "studyPseudonym": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "studyArm": {
+          "type": "string",
+          "enum": ["intervention", "control", "unspecified"]
+        },
+        "timepoint": {
+          "type": "string",
+          "enum": ["T0", "T4", "practice"]
+        },
+        "formId": {
+          "type": ["string", "null"],
+          "enum": ["form_a", "form_b", null]
+        },
+        "controlledMode": { "type": "boolean" },
+        "sessions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/ResearchReceiptSession" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ResearchReceiptSession": {
+      "title": "脱敏研究回执会话条目",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sessionDigest",
+        "scenarioStableKey",
+        "taskCode",
+        "releaseVersion",
+        "roleStableKey",
+        "completedAt",
+        "providerProfileId",
+        "quality",
+        "overallScore",
+        "dimensions",
+        "criteria"
+      ],
+      "properties": {
+        "sessionDigest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "scenarioStableKey": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+        "taskCode": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "releaseVersion": { "type": ["integer", "null"], "minimum": 1 },
+        "roleStableKey": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "providerProfileId": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 },
+        "quality": { "type": "string", "enum": ["complete", "partial", "insufficient"] },
+        "overallScore": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "dimensions": {
+          "type": "object",
+          "minProperties": 1,
+          "patternProperties": {
+            "^D[1-8]$": { "type": ["number", "null"], "minimum": 0, "maximum": 100 }
+          },
+          "additionalProperties": false
+        },
+        "criteria": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ResearchReceiptCriterion" }
+        },
+        "auxiliaryAcoustic": {
+          "type": ["object", "null"],
+          "additionalProperties": { "type": ["number", "null"], "minimum": 0 }
+        },
+        "transcriptTurns": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ResearchReceiptTurn" }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["quality"],
+            "properties": { "quality": { "const": "complete" } }
+          },
+          "then": {
+            "properties": {
+              "overallScore": { "type": "number", "minimum": 0, "maximum": 100 }
+            }
+          }
+        }
+      ]
+    },
+    "ResearchReceiptCriterion": {
+      "title": "脱敏研究回执指标条目",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "status", "level", "weight", "evidenceQuotes"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^D[1-8]\\.[1-9]$" },
+        "status": {
+          "type": "string",
+          "enum": ["observed", "not_observed", "not_applicable"]
+        },
+        "level": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
+        "weight": { "type": "number", "exclusiveMinimum": 0 },
+        "evidenceQuotes": {
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["status"],
+            "properties": { "status": { "const": "observed" } }
+          },
+          "then": {
+            "properties": {
+              "level": { "type": "integer", "minimum": 1, "maximum": 5 }
+            }
+          },
+          "else": {
+            "properties": {
+              "level": { "const": null }
+            }
+          }
+        }
+      ]
+    },
+    "ResearchReceiptTurn": {
+      "title": "脱敏研究回执对话轮次",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["turnIndex", "rolePrompt", "userConfirmedText"],
+      "properties": {
+        "turnIndex": { "type": "integer", "minimum": 1 },
+        "rolePrompt": { "type": "string" },
+        "userConfirmedText": { "type": "string" }
+      }
+    }
+  }
+}

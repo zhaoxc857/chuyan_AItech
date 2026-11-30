@@ -1,0 +1,173 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c04-unobserved-01",
+  "kind": "unobserved",
+  "title": "未观察：仅完成第一阶段提前提交",
+  "purpose": "验证提前提交后的 no_opportunity 口径。",
+  "scenarioStableKey": "c04",
+  "releaseId": "e2cb6816-defb-591e-a5a4-b3efa36fa02b",
+  "endEvent": "end.early-submit",
+  "snapshot": {
+    "sessionId": "de7c9fbe-b70c-51ef-9fda-a64119ce8072",
+    "snapshotId": "ffa42233-d335-5307-8e58-f7f310d93278",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "empathy_separate",
+        "question": {
+          "probeKey": "probe.fb.ack",
+          "text": "我这边客服已经急得不行了。你先说说你怎么看这个反馈，打算先帮我们解决什么目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "非常理解一线客服下午高峰期系统卡顿耽误接单，我们的共同目标是尽快定位卡顿根因。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "非常理解一线客服下午高峰期系统卡顿耽误接单，我们的共同目标是尽快定位卡顿根因。",
+              "startCp": 0,
+              "endCp": 39
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "empathy_separate",
+        "question": {
+          "probeKey": "probe.fb.facts",
+          "text": "大家都在抱怨「经常卡」，在你们技术排查前，哪些算情绪体验，哪些算已经确定的客观事实？为什么必须分开？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "目前已确认客服有卡顿反映，但是哪一段阻塞尚待核实；必须先把情绪和客观报错分开才能精准排查。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "目前已确认客服有卡顿反映，但是哪一段阻塞尚待核实；必须先把情绪和客观报错分开才能精准排查。",
+              "startCp": 0,
+              "endCp": 45
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": null,
+      "D3": null,
+      "D4": null,
+      "D5": 75.0,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 4,
+      "notObservedCriteria": 7,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 2,
+      "coverageRatio": 0.36,
+      "requiredCoverageRatio": 0.33,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "必须先把情绪和客观报错分开才能精准排查。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我们的共同目标是尽快定位卡顿根因。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "目前已确认客服有卡顿反映，但是哪一段阻塞尚待核实；"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "非常理解一线客服下午高峰期系统卡顿耽误接单"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "仅完成第一阶段，D2.2/D4/D6 未触及，quality=partial。"
+  }
+}

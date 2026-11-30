@@ -1,0 +1,373 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p02-good-01",
+  "kind": "good",
+  "title": "高质量：红黄灯清楚、三分法严格、决策请求干脆",
+  "purpose": "覆盖全部 12 项绑定指标并拿到高分。",
+  "scenarioStableKey": "p02",
+  "releaseId": "a38e770c-8db5-52f2-95b3-88f48c2c8d00",
+  "snapshot": {
+    "sessionId": "5fb6f10b-e2b0-54b0-812e-bd2865201537",
+    "snapshotId": "de45a203-fa47-5a97-afe4-9970281ec67e",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "status_summary",
+        "question": {
+          "probeKey": "probe.rep.conclusion",
+          "text": "先给我一句总判断：这个里程碑目前绿灯还是黄灯红灯？你的汇报重点打算围绕我最关心的什么目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是本周里程碑目前亮黄灯，主功能可如期联调但存在一个卡口必须今天拍板。我重点围绕保下周教务演示这一核心目标汇报真实状态和需要的资源决策。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是本周里程碑目前亮黄灯，主功能可如期联调但存在一个卡口必须今天拍板。",
+              "startCp": 0,
+              "endCp": 36
+            },
+            {
+              "segmentId": "s2",
+              "text": "我重点围绕保下周教务演示这一核心目标汇报真实状态和需要的资源决策。",
+              "startCp": 36,
+              "endCp": 69
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "status_summary",
+        "question": {
+          "probeKey": "probe.rep.concise",
+          "text": "我两分钟后还要开下个会，请把关键进展数据浓缩在几句话内说清，并贴合我最需要掌握的风险点。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "知道您两分钟后要开下场会，浓缩成三条事实：十个主接口已过测试六个，三个代码完待回归，统一身份认证接口联调阻塞两天。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "知道您两分钟后要开下场会，浓缩成三条事实：十个主接口已过测试六个，三个代码完待回归，统一身份认证接口联调阻塞两天。",
+              "startCp": 0,
+              "endCp": 57
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "evidence_status",
+        "question": {
+          "probeKey": "probe.rep.verify",
+          "text": "我今天会上必须决定要不要追加联调人力或缩减非核心范围。请你把「已验证完成」「代码写完但待测」和「阻塞项」严格拆开，每类给一条可核查记录。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "严格按测试流水区分：已完成六项可查构建单 BUILD-204 全绿报告；待验证三项仅本地自测完、绝不报完成，测试单 QA-88 明天跑完；阻塞一项是单点登录回调报错，有网关错误码日志 LOG-502 可查。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "严格按测试流水区分：已完成六项可查构建单 BUILD-204 全绿报告；待验证三项仅本地自测完、绝不报完成，测试单 QA-88 明天跑完；",
+              "startCp": 0,
+              "endCp": 69
+            },
+            {
+              "segmentId": "s2",
+              "text": "阻塞一项是单点登录回调报错，有网关错误码日志 LOG-502 可查。",
+              "startCp": 69,
+              "endCp": 103
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "blocker_action",
+        "question": {
+          "probeKey": "probe.rep.cause",
+          "text": "卡住的外部身份认证联调里，哪些是你们自己可控的瓶颈，哪些还存在待核实的未知依赖边界？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "外部校园网网关配置我们改不了，但我方可控根因是本地缺少模拟证书工具导致联调只能排队等现场环境；对校方那边的证书审批耗时目前还属于未知边界，不能瞎猜天数。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "外部校园网网关配置我们改不了，但我方可控根因是本地缺少模拟证书工具导致联调只能排队等现场环境；",
+              "startCp": 0,
+              "endCp": 47
+            },
+            {
+              "segmentId": "s2",
+              "text": "对校方那边的证书审批耗时目前还属于未知边界，不能瞎猜天数。",
+              "startCp": 47,
+              "endCp": 76
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "blocker_action",
+        "question": {
+          "probeKey": "probe.rep.steps",
+          "text": "不论我批加人还是批缩范围，你接下来的推进步骤、责任人与节点时间怎么排？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "若加人或缩范围拍板后，第一步由我今晚搭本地模拟桩先跑通其余三项回归，第二步明天上午刘工专盯身份联调，周五下午三点前输出全量回归结果。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "若加人或缩范围拍板后，第一步由我今晚搭本地模拟桩先跑通其余三项回归，第二步明天上午刘工专盯身份联调，",
+              "startCp": 0,
+              "endCp": 50
+            },
+            {
+              "segmentId": "s2",
+              "text": "周五下午三点前输出全量回归结果。",
+              "startCp": 50,
+              "endCp": 66
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "blocker_action",
+        "question": {
+          "probeKey": "probe.rep.risk",
+          "text": "如果今天决策再拖下去，触及哪条时间线就会导致整周里程碑失守？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "如果今天下班前还不定下是抽人攻关还是暂缓非核心选课预览，明天测试窗口被挤满就会直接触发整周演示延期风险。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "如果今天下班前还不定下是抽人攻关还是暂缓非核心选课预览，明天测试窗口被挤满就会直接触发整周演示延期风险。",
+              "startCp": 0,
+              "endCp": 52
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "decision_ask",
+        "question": {
+          "probeKey": "probe.rep.ask",
+          "text": "最后用一句话明确你要我今天几点前拍什么板，我拍完之后你们何时用什么方式给我验证结果？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "请您今天下午四点前在两选项里拍一个：要么协调资深研发支援一天半，要么批准将非核心报表模块延至下期以保核心上线；明天十七点我按 QA 全量通过率汇报验证闭环，卡住四小时即二次升级。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "请您今天下午四点前在两选项里拍一个：要么协调资深研发支援一天半，要么批准将非核心报表模块延至下期以保核心上线；",
+              "startCp": 0,
+              "endCp": 55
+            },
+            {
+              "segmentId": "s2",
+              "text": "明天十七点我按 QA 全量通过率汇报验证闭环，卡住四小时即二次升级。",
+              "startCp": 55,
+              "endCp": 89
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 12,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是本周里程碑目前亮黄灯，主功能可如期联调但存在一个卡口必须今天拍板。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "十个主接口已过测试六个，三个代码完待回归，统一身份认证接口联调阻塞两天。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "我重点围绕保下周教务演示这一核心目标汇报真实状态和需要的资源决策。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "待验证三项仅本地自测完、绝不报完成"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "已完成六项可查构建单 BUILD-204 全绿报告；"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "对校方那边的证书审批耗时目前还属于未知边界，不能瞎猜天数。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "但我方可控根因是本地缺少模拟证书工具导致联调只能排队等现场环境；"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "第一步由我今晚搭本地模拟桩先跑通其余三项回归，第二步明天上午刘工专盯身份联调，"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "知道您两分钟后要开下场会，浓缩成三条事实："
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "明天测试窗口被挤满就会直接触发整周演示延期风险。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "请您今天下午四点前在两选项里拍一个：要么协调资深研发支援一天半，要么批准将非核心报表模块延至下期以保核心上线；"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s2",
+            "quote": "明天十七点我按 QA 全量通过率汇报验证闭环，卡住四小时即二次升级。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖全部 12 项指标，汇报干练且证据确凿。"
+  }
+}

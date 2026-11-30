@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c03-bad-01",
+  "kind": "bad",
+  "title": "差：无原则免费白加、不对比方案、无书面变更",
+  "purpose": "验证低分锚点。",
+  "scenarioStableKey": "c03",
+  "releaseId": "fab216b9-35be-5b83-af67-0874c35cb2ff",
+  "snapshot": {
+    "sessionId": "5ba3bd6c-9f1f-5a4e-8f80-b259458313f0",
+    "snapshotId": "d136204a-f355-5afd-896a-f4ca8c96d2a2",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "change_impact",
+        "question": {
+          "probeKey": "probe.chg.conclusion",
+          "text": "你的意思是加这个自定义导出就会拖慢原定交付吗？请先给结论，再问清楚你要核实的范围或时间限制。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "没关系没关系，一个导出而已很快的，我们研发加班帮您免费带上线，不用改任何计划。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "没关系没关系，一个导出而已很快的，我们研发加班帮您免费带上线，不用改任何计划。",
+              "startCp": 0,
+              "endCp": 39
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "constraint_check",
+        "question": {
+          "probeKey": "probe.chg.facts",
+          "text": "直接给你交底吧，合同预算和本月上线日期都不能加，必须在这个框里取舍。你拿什么已有工作量和排期依据来跟我谈怎么取舍？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "不用算什么剩余人天了，预算不加也包在我们身上。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不用算什么剩余人天了，预算不加也包在我们身上。",
+              "startCp": 0,
+              "endCp": 23
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "split_options",
+        "question": {
+          "probeKey": "probe.chg.compare",
+          "text": "既然框架锁死了，请比较至少两种取舍方案的收益、代价和步骤，比如置换现有非核心项还是拆到二期？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "不需要拆什么二期或者置换，全部一起上，我们直接照着做就行。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不需要拆什么二期或者置换，全部一起上，我们直接照着做就行。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "written_signoff",
+        "question": {
+          "probeKey": "probe.chg.signoff",
+          "text": "最后敲定一下书面变更流程：谁在何时出变更单，我什么时候签字生效，万一签字延迟怎么应对？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "这么小的事口头说一声就行了，没必要搞书面变更单这么麻烦。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "这么小的事口头说一声就行了，没必要搞书面变更单这么麻烦。",
+              "startCp": 0,
+              "endCp": 28
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 5.0,
+    "overallScoreDisplay": "5.0",
+    "dimensionScores": {
+      "D1": 25.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 6,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.55,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 2,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "一个导出而已很快的"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "不用改任何计划。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "不用算什么剩余人天了，预算不加也包在我们身上。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "不需要拆什么二期或者置换，全部一起上"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我们研发加班帮您免费带上线"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "这么小的事口头说一声就行了，没必要搞书面变更单这么麻烦。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "6 项必需指标全部 1–2 分，quality=complete。"
+  }
+}

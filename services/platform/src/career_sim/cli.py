@@ -3,7 +3,7 @@
 ``python -m career_sim.cli bootstrap``（桌面端由 ``desktop.supervisor`` 在进程内调用）:
 
 1. ``alembic upgrade head`` —— 初始迁移，**可重复执行**（已在 head 时为 no-op）；
-2. 从 contracts fixtures 载入 C01 发布包（幂等）。
+2. 从 ``content/catalog.json`` 载入全部已发布任务包（未发现 ``content/`` 时回退到 contracts fixtures 的 C01 发布包，幂等）。
 """
 
 from __future__ import annotations

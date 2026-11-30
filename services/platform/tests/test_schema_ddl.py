@@ -68,6 +68,7 @@ def test_postgres_ddl_has_required_unique_constraints(pg_ddl):
         "CONSTRAINT uq_releases_key_version UNIQUE (stable_key, version)",
         "CONSTRAINT uq_study_slots UNIQUE (enrollment_id, timepoint_code, slot_type)",
         "CONSTRAINT uq_utterances_session_key UNIQUE (session_id, utterance_key)",
+        "CONSTRAINT uq_model_connections_principal_slot UNIQUE (principal_id, slot)",
     ):
         assert fragment in pg_ddl, f"缺少约束: {fragment}"
 
@@ -108,6 +109,12 @@ def test_postgres_ddl_has_check_constraints(pg_ddl):
         "AND expected_main_turns <= 8)",
         "CONSTRAINT ck_reports_overall_score CHECK (overall_score IS NULL "
         "OR (overall_score >= 0 AND overall_score <= 100))",
+        "CONSTRAINT ck_training_sessions_study_arm CHECK (study_arm IS NULL "
+        "OR study_arm IN ('intervention', 'control', 'unspecified'))",
+        "CONSTRAINT ck_training_sessions_timepoint CHECK (timepoint IS NULL "
+        "OR timepoint IN ('T0', 'T4', 'practice'))",
+        "CONSTRAINT ck_training_sessions_form_id CHECK (form_id IS NULL "
+        "OR form_id IN ('form_a', 'form_b'))",
     ):
         assert fragment in pg_ddl, f"缺少 CHECK: {fragment}"
 

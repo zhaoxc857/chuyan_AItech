@@ -1,0 +1,235 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p02-bad-01",
+  "kind": "bad",
+  "title": "差：报喜不报忧、把未测算已完成、毫无决策请求",
+  "purpose": "验证低分锚点。",
+  "scenarioStableKey": "p02",
+  "releaseId": "a38e770c-8db5-52f2-95b3-88f48c2c8d00",
+  "snapshot": {
+    "sessionId": "1374d377-bdc6-54df-a972-e0ff80a0108e",
+    "snapshotId": "378a9794-021c-5fbd-885d-2b32e27818bd",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "status_summary",
+        "question": {
+          "probeKey": "probe.rep.conclusion",
+          "text": "先给我一句总判断：这个里程碑目前绿灯还是黄灯红灯？你的汇报重点打算围绕我最关心的什么目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "高经理您先听我从周一早上开始讲，那天我们开了一上午会讨论表结构，然后周二又……反正问题不大。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "高经理您先听我从周一早上开始讲，那天我们开了一上午会讨论表结构，然后周二又……反正问题不大。",
+              "startCp": 0,
+              "endCp": 46
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "evidence_status",
+        "question": {
+          "probeKey": "probe.rep.verify",
+          "text": "我今天会上必须决定要不要追加联调人力或缩减非核心范围。请你把「已验证完成」「代码写完但待测」和「阻塞项」严格拆开，每类给一条可核查记录。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "十个模块我们研发都敲完代码了，所以我按百分之百已完成来报，不用看什么测试单，跑一遍肯定没问题。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "十个模块我们研发都敲完代码了，所以我按百分之百已完成来报，不用看什么测试单，跑一遍肯定没问题。",
+              "startCp": 0,
+              "endCp": 47
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "blocker_action",
+        "question": {
+          "probeKey": "probe.rep.cause",
+          "text": "卡住的外部身份认证联调里，哪些是你们自己可控的瓶颈，哪些还存在待核实的未知依赖边界？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "外头对接的校方太磨蹭了，我们一点办法没有，只能在这干等。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "外头对接的校方太磨蹭了，我们一点办法没有，只能在这干等。",
+              "startCp": 0,
+              "endCp": 28
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "decision_ask",
+        "question": {
+          "probeKey": "probe.rep.ask",
+          "text": "最后用一句话明确你要我今天几点前拍什么板，我拍完之后你们何时用什么方式给我验证结果？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "暂时没啥需要您拍板的，等我们全搞定了再找您。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "暂时没啥需要您拍板的，等我们全搞定了再找您。",
+              "startCp": 0,
+              "endCp": 22
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 0.0,
+    "overallScoreDisplay": "0.0",
+    "dimensionScores": {
+      "D1": 0.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 6,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.5,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "高经理您先听我从周一早上开始讲，那天我们开了一上午会讨论表结构"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "反正问题不大。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "不用看什么测试单，跑一遍肯定没问题。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "外头对接的校方太磨蹭了，我们一点办法没有，只能在这干等。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "那天我们开了一上午会讨论表结构"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "暂时没啥需要您拍板的，等我们全搞定了再找您。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "6 项必需指标全部 1 分，quality=complete。"
+  }
+}

@@ -1,0 +1,361 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c03-good-01",
+  "kind": "good",
+  "title": "高质量：坚守边界、方案置换对比清晰、推动书面 CR 签字",
+  "purpose": "覆盖全部 11 项绑定指标并拿到高分。",
+  "scenarioStableKey": "c03",
+  "releaseId": "fab216b9-35be-5b83-af67-0874c35cb2ff",
+  "snapshot": {
+    "sessionId": "d0ed1f5f-a364-5b62-ba50-f8f7db5cd774",
+    "snapshotId": "14c39935-4829-51ef-b8b6-4e73ce3362ec",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "change_impact",
+        "question": {
+          "probeKey": "probe.chg.conclusion",
+          "text": "你的意思是加这个自定义导出就会拖慢原定交付吗？请先给结论，再问清楚你要核实的范围或时间限制。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是在现有资源下直接全量加做自定义导出会挤占测试窗口，导致本月上线延期。评估前我先向您确认：新需求里有哪些必须本月随审的底线字段，以及哪些既有功能允许往后顺延？",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是在现有资源下直接全量加做自定义导出会挤占测试窗口，导致本月上线延期。",
+              "startCp": 0,
+              "endCp": 37
+            },
+            {
+              "segmentId": "s2",
+              "text": "评估前我先向您确认：新需求里有哪些必须本月随审的底线字段，以及哪些既有功能允许往后顺延？",
+              "startCp": 37,
+              "endCp": 81
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "change_impact",
+        "question": {
+          "probeKey": "probe.chg.criteria",
+          "text": "这个自定义导出里，哪些是合规审计上必须有的功能，哪些其实只是业务方顺嘴提的加分项？为什么这样分界？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "审计必需项是「按月导出固定合规流水表」，而前端自由拖拽列排序属于体验加分项；因为前者的缺失过不了审计，而自由排序会额外吃掉四天前后端联调。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "审计必需项是「按月导出固定合规流水表」，而前端自由拖拽列排序属于体验加分项；",
+              "startCp": 0,
+              "endCp": 38
+            },
+            {
+              "segmentId": "s2",
+              "text": "因为前者的缺失过不了审计，而自由排序会额外吃掉四天前后端联调。",
+              "startCp": 38,
+              "endCp": 69
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "constraint_check",
+        "question": {
+          "probeKey": "probe.chg.facts",
+          "text": "直接给你交底吧，合同预算和本月上线日期都不能加，必须在这个框里取舍。你拿什么已有工作量和排期依据来跟我谈怎么取舍？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "明白预算和本月上线日锁死。按项目计划表和基线估工单记录，本月剩余开发加回归共剩八人天，原计划已占满七人天，硬塞完整自定义导出需要六人天，这组排期账目双方都可对照周报核验。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "明白预算和本月上线日锁死。按项目计划表和基线估工单记录，本月剩余开发加回归共剩八人天，",
+              "startCp": 0,
+              "endCp": 43
+            },
+            {
+              "segmentId": "s2",
+              "text": "原计划已占满七人天，硬塞完整自定义导出需要六人天，这组排期账目双方都可对照周报核验。",
+              "startCp": 43,
+              "endCp": 85
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "split_options",
+        "question": {
+          "probeKey": "probe.chg.compare",
+          "text": "既然框架锁死了，请比较至少两种取舍方案的收益、代价和步骤，比如置换现有非核心项还是拆到二期？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "框内给你两个方案：方案A在本月用「固定六列合规导出模板」置换掉原计划里的非核心图表美化，成本零追加、保本月上线；方案B把全量自定义导出单列二期单独签补充协议，本月按原范围零风险交付。如果选A，步骤是先冻结替换清单，再做模板开发，最后预留三天完整回归。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "框内给你两个方案：方案A在本月用「固定六列合规导出模板」置换掉原计划里的非核心图表美化，成本零追加、保本月上线；方案B把全量自定义导出单列二期单独签补充协议，本月按原范围零风险交付。",
+              "startCp": 0,
+              "endCp": 91
+            },
+            {
+              "segmentId": "s2",
+              "text": "如果选A，步骤是先冻结替换清单，再做模板开发，最后预留三天完整回归。",
+              "startCp": 91,
+              "endCp": 125
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "split_options",
+        "question": {
+          "probeKey": "probe.chg.consensus",
+          "text": "如果在合规和排期之间还有点分歧，你怎么跟我对齐当前阶段共识，同时不越权乱承诺？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "那我们先就「本月只保核心合规导出模板、拖拽自定义放二期」达成一致；涉及二期报价的部分我无权私自免单，需交由我司商务按正式流程评估。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "那我们先就「本月只保核心合规导出模板、拖拽自定义放二期」达成一致；涉及二期报价的部分我无权私自免单，需交由我司商务按正式流程评估。",
+              "startCp": 0,
+              "endCp": 65
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "split_options",
+        "question": {
+          "probeKey": "probe.chg.risk",
+          "text": "如果硬往本月版里塞进一部分导出字段，最大的上线风险是什么，什么时候必须喊停？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "若选择方案A，最大风险是置换清单超过两天未定稿挤占回归测试时间，只要周三前未完成范围置换签字就必须触发锁死原范围。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "若选择方案A，最大风险是置换清单超过两天未定稿挤占回归测试时间，只要周三前未完成范围置换签字就必须触发锁死原范围。",
+              "startCp": 0,
+              "endCp": 57
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "written_signoff",
+        "question": {
+          "probeKey": "probe.chg.signoff",
+          "text": "最后敲定一下书面变更流程：谁在何时出变更单，我什么时候签字生效，万一签字延迟怎么应对？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "我明天下午四点前发出《范围置换书面变更单》，请您后天中午十二点前书面签字确认；若逾期未签字，为保本月上线红线，系统按原合同范围自动冻结施工。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我明天下午四点前发出《范围置换书面变更单》，请您后天中午十二点前书面签字确认；",
+              "startCp": 0,
+              "endCp": 39
+            },
+            {
+              "segmentId": "s2",
+              "text": "若逾期未签字，为保本月上线红线，系统按原合同范围自动冻结施工。",
+              "startCp": 39,
+              "endCp": 70
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是在现有资源下直接全量加做自定义导出会挤占测试窗口，导致本月上线延期。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s2",
+            "quote": "因为前者的缺失过不了审计，而自由排序会额外吃掉四天前后端联调。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "评估前我先向您确认：新需求里有哪些必须本月随审的底线字段，以及哪些既有功能允许往后顺延？"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "审计必需项是「按月导出固定合规流水表」，而前端自由拖拽列排序属于体验加分项；"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "明白预算和本月上线日锁死。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s2",
+            "quote": "原计划已占满七人天，硬塞完整自定义导出需要六人天，这组排期账目双方都可对照周报核验。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "方案A在本月用「固定六列合规导出模板」置换掉原计划里的非核心图表美化，成本零追加、保本月上线；方案B把全量自定义导出单列二期单独签补充协议，本月按原范围零风险交付。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "如果选A，步骤是先冻结替换清单，再做模板开发，最后预留三天完整回归。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "那我们先就「本月只保核心合规导出模板、拖拽自定义放二期」达成一致；涉及二期报价的部分我无权私自免单，需交由我司商务按正式流程评估。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "只要周三前未完成范围置换签字就必须触发锁死原范围。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "我明天下午四点前发出《范围置换书面变更单》，请您后天中午十二点前书面签字确认；"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖全部 11 项指标，置换逻辑严谨且书面闭环明确。"
+  }
+}

@@ -1,0 +1,355 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i04-good-01",
+  "kind": "good",
+  "title": "高质量：双向共情、数据裁决、分步共识与复盘闭环",
+  "purpose": "覆盖全部 11 项绑定指标并拿到高分。",
+  "scenarioStableKey": "i04",
+  "releaseId": "db822dc3-333b-56ff-8b02-164d57e6790e",
+  "snapshot": {
+    "sessionId": "5dac114e-db91-504e-a7ab-865d2b16f971",
+    "snapshotId": "2568aa61-4aa8-5dad-bc2a-37edf2d05bd0",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "conflict_context",
+        "question": {
+          "probeKey": "probe.conflict.goals",
+          "text": "先别急着评判谁对谁错，请客观还原另一方的核心目标和顾虑是什么，你当时又是为了保什么目标才跟他产生冲突的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "当时另一位资深研发坚持用同步重试，他核心是保三天内稳妥上线、不想引入消息队列增加运维故障点；我主张切异步队列，则是想保高峰期回调不拖垮主库连接池，两个目标其实都对。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "当时另一位资深研发坚持用同步重试，他核心是保三天内稳妥上线、不想引入消息队列增加运维故障点；",
+              "startCp": 0,
+              "endCp": 46
+            },
+            {
+              "segmentId": "s2",
+              "text": "我主张切异步队列，则是想保高峰期回调不拖垮主库连接池，两个目标其实都对。",
+              "startCp": 46,
+              "endCp": 82
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "conflict_context",
+        "question": {
+          "probeKey": "probe.conflict.core",
+          "text": "表面上看是技术路线之争，背后大家真正都要达标的上线验收条件到底是什么？为什么两种做法会撞在一起？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "撞在一起的原因在于共同的验收底线是三天后活动上线零掉单且接口响应小于五百毫秒，同步模式虽快却扛不住峰值，异步模式扛得住却缺三天开发测试时间。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "撞在一起的原因在于共同的验收底线是三天后活动上线零掉单且接口响应小于五百毫秒，",
+              "startCp": 0,
+              "endCp": 39
+            },
+            {
+              "segmentId": "s2",
+              "text": "同步模式虽快却扛不住峰值，异步模式扛得住却缺三天开发测试时间。",
+              "startCp": 39,
+              "endCp": 70
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "decision_basis",
+        "question": {
+          "probeKey": "probe.conflict.criteria",
+          "text": "如果上线窗口只剩三天且各有利弊，你们当时是用什么客观事实和可核对指标来判断先走哪一条，而不是靠谁嗓门大？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "我们没有空吵，而是共同拿过去半年大促峰值 QPS 日志和压测基准来对比，明确区分了已知连接池上限四百与尚待验证的异步消费耗时，不靠主观猜测拍板。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我们没有空吵，而是共同拿过去半年大促峰值 QPS 日志和压测基准来对比，",
+              "startCp": 0,
+              "endCp": 36
+            },
+            {
+              "segmentId": "s2",
+              "text": "明确区分了已知连接池上限四百与尚待验证的异步消费耗时，不靠主观猜测拍板。",
+              "startCp": 36,
+              "endCp": 72
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "resolution_path",
+        "question": {
+          "probeKey": "probe.conflict.options",
+          "text": "除了非此即彼，你们当时有没有把两个方案拆成可控的折中组合？收益、成本和适用条件各怎么比？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "我定位到可控点在于先隔离非核心通知，于是拆出折中方案：核心支付先保同步加限流，营销回调改异步。这比全同步多花一天但稳住主库，比全异步省两天来得及赶窗口。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我定位到可控点在于先隔离非核心通知，于是拆出折中方案：核心支付先保同步加限流，营销回调改异步。",
+              "startCp": 0,
+              "endCp": 47
+            },
+            {
+              "segmentId": "s2",
+              "text": "这比全同步多花一天但稳住主库，比全异步省两天来得及赶窗口。",
+              "startCp": 47,
+              "endCp": 76
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "resolution_path",
+        "question": {
+          "probeKey": "probe.conflict.consensus",
+          "text": "最后是怎么让反对的一方也点头配合的？哪些分歧当时保留了、没有强求立刻一致？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "对他的稳定顾虑我主动加了开关降级，这样他同意折中方案；同时把全链路异步重构明确保留到活动后二期再议，不强求当天一步到位。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "对他的稳定顾虑我主动加了开关降级，这样他同意折中方案；同时把全链路异步重构明确保留到活动后二期再议，不强求当天一步到位。",
+              "startCp": 0,
+              "endCp": 60
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "resolution_path",
+        "question": {
+          "probeKey": "probe.conflict.facts",
+          "text": "为了证明当时这个决定不是拍脑袋，上线期间你们重点盯了哪条可核对指标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "活动期间我们紧盯支付成功页延迟分布和死信队列积压条数这两项监控曲线。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "活动期间我们紧盯支付成功页延迟分布和死信队列积压条数这两项监控曲线。",
+              "startCp": 0,
+              "endCp": 34
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "retro_verify",
+        "question": {
+          "probeKey": "probe.conflict.retro",
+          "text": "上线后你们是怎么复盘这次分歧的？有没有固化出下次遇到类似争议时的验证或升级约定？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "活动后我们拉通复盘并沉淀了一条约定：以后架构分歧超过两小时未决，必须先用两小时最小压测数据说话，并在两周后回看监控验证效果。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "活动后我们拉通复盘并沉淀了一条约定：以后架构分歧超过两小时未决，必须先用两小时最小压测数据说话，并在两周后回看监控验证效果。",
+              "startCp": 0,
+              "endCp": 62
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 97.5,
+    "overallScoreDisplay": "97.5",
+    "dimensionScores": {
+      "D1": 87.5,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s2",
+            "quote": "同步模式虽快却扛不住峰值，异步模式扛得住却缺三天开发测试时间。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "对他的稳定顾虑我主动加了开关降级，这样他同意折中方案；"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "我主张切异步队列，则是想保高峰期回调不拖垮主库连接池，两个目标其实都对。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "撞在一起的原因在于共同的验收底线是三天后活动上线零掉单且接口响应小于五百毫秒，"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s2",
+            "quote": "明确区分了已知连接池上限四百与尚待验证的异步消费耗时，不靠主观猜测拍板。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "活动期间我们紧盯支付成功页延迟分布和死信队列积压条数这两项监控曲线。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "我定位到可控点在于先隔离非核心通知，于是拆出折中方案：核心支付先保同步加限流，营销回调改异步。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "这比全同步多花一天但稳住主库，比全异步省两天来得及赶窗口。"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "当时另一位资深研发坚持用同步重试，他核心是保三天内稳妥上线、不想引入消息队列增加运维故障点；"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "同时把全链路异步重构明确保留到活动后二期再议，不强求当天一步到位。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "以后架构分歧超过两小时未决，必须先用两小时最小压测数据说话，并在两周后回看监控验证效果。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖全部 11 项指标，客观共情且有数据判据与复盘机制。"
+  }
+}

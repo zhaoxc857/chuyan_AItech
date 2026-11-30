@@ -1,0 +1,223 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p04-medium-01",
+  "kind": "medium",
+  "title": "中等：愿意结对帮扶但缺乏可验证打卡与升级节奏（D6.3 缺失）",
+  "purpose": "4 轮完整，D6.3 缺失导致 D6 not_observed、quality=partial。",
+  "scenarioStableKey": "p04",
+  "releaseId": "b4d9f42b-a9fe-552a-bf4d-66153fee7eea",
+  "snapshot": {
+    "sessionId": "8cf71f11-d333-5e76-a272-0b933494c26b",
+    "snapshotId": "b0217c93-4497-5e9a-8bba-cce922b3fdb2",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "risk_diagnosis",
+        "question": {
+          "probeKey": "probe.ment.facts",
+          "text": "按目前代码提交记录来看，小李这周为什么会滞后两天？请依据客观情况说清因果链。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "小李因为不熟悉旧接口文档才拖慢了两天，我理解他刚来压力大不敢开口，也先确认一下周五是不是卡死。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "小李因为不熟悉旧接口文档才拖慢了两天，我理解他刚来压力大不敢开口，也先确认一下周五是不是卡死。",
+              "startCp": 0,
+              "endCp": 47
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "honesty_check",
+        "question": {
+          "probeKey": "probe.ment.boundary",
+          "text": "实话讲按目前进度周五节点大概率完不成，小李是怕被批评才不敢在站会上如实同步。你向上汇报时怎么处理这个事实边界，不会帮他遮掩吧？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "按目前状态周五肯定悬，我不会帮他虚报完成，会如实向项目说明大概会延一点。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "按目前状态周五肯定悬，我不会帮他虚报完成，会如实向项目说明大概会延一点。",
+              "startCp": 0,
+              "endCp": 36
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "support_plan",
+        "question": {
+          "probeKey": "probe.ment.cause",
+          "text": "作为带教人，在你们可控的范围内，是任务拆得太粗还是接口文档缺例子卡住了他？准备按哪几步结对帮扶而不是直接替他写完？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "我先给他补充一份接口示例带他跑一遍，拆小任务让他自己写，不替他包办。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我先给他补充一份接口示例带他跑一遍，拆小任务让他自己写，不替他包办。",
+              "startCp": 0,
+              "endCp": 34
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "cadence_set",
+        "question": {
+          "probeKey": "probe.ment.cadence",
+          "text": "最后定一下：这几天你和小李每天什么时候对一次进展、怎么验真完成，以及什么时候向我同步结果或触发升级？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "之后我会多关心着点他，有问题让他随时来找我就行。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "之后我会多关心着点他，有问题让他随时来找我就行。",
+              "startCp": 0,
+              "endCp": 24
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": 50.0,
+      "D4": 50.0,
+      "D5": 50.0,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "小李因为不熟悉旧接口文档才拖慢了两天"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先确认一下周五是不是卡死。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我不会帮他虚报完成"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我先给他补充一份接口示例带他跑一遍"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我理解他刚来压力大不敢开口"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "第 4 轮只有「多关心」「随时找我」，未设固定沟通频次与验收方式，D6.3 判 no_valid_evidence。"
+  }
+}

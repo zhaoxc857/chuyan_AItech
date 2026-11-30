@@ -1,0 +1,256 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i02-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "同义事实正确：用等价表述完成复盘",
+  "purpose": "验证措辞变化不影响客观高分。",
+  "scenarioStableKey": "i02",
+  "releaseId": "35637cd1-bf40-55d6-804a-192ca50ce0b7",
+  "snapshot": {
+    "sessionId": "21f62925-833a-521c-859f-0a517894a803",
+    "snapshotId": "53d5715f-6632-5747-b1fe-46bb8a511901",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "incident_recap",
+        "question": {
+          "probeKey": "probe.delay.summary",
+          "text": "当时具体延误了几天，原定交付目标是什么，这中间的因果链是怎么一步步把节点拖晚的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "原本计划周四推到线上，结果推迟了三十六小时，核心原因是我没把格式校验工作量算进去。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "原本计划周四推到线上，结果推迟了三十六小时，核心原因是我没把格式校验工作量算进去。",
+              "startCp": 0,
+              "endCp": 41
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "root_cause",
+        "question": {
+          "probeKey": "probe.delay.cause",
+          "text": "我听说类似场景里上下游接口晚了半天很常见，但我更想听你自己可控的失误环节和当时估算上的判断盲区是什么。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "虽然依赖接口迟了半日，但真正致命的是我自身疏忽：没先搭假数据桩自测，盲目相信旧文档没有核实盲区。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "虽然依赖接口迟了半日，但真正致命的是我自身疏忽：没先搭假数据桩自测，盲目相信旧文档没有核实盲区。",
+              "startCp": 0,
+              "endCp": 48
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "fix_steps",
+        "question": {
+          "probeKey": "probe.delay.steps",
+          "text": "发现肯定来不及的那一刻，你按什么先后顺序做了哪些补救动作？每一步跟既定事实对得上吗？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "察觉超期后我立刻报备风险，按先保主干导出、再补全脱敏规则两步交付，也认可自己必须担主要估算责任。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "察觉超期后我立刻报备风险，按先保主干导出、再补全脱敏规则两步交付，也认可自己必须担主要估算责任。",
+              "startCp": 0,
+              "endCp": 48
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "prevention_verify",
+        "question": {
+          "probeKey": "probe.delay.verify",
+          "text": "不要只说「下次会早点沟通」，具体改了什么流程或检查点，怎么验证这个机制真的防住了同类延期？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "现在每项需求都在测试前两天强行核对假数据契约，卡住四小时即向上级上报，用连续三个版本准点交付做验证。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "现在每项需求都在测试前两天强行核对假数据契约，卡住四小时即向上级上报，用连续三个版本准点交付做验证。",
+              "startCp": 0,
+              "endCp": 50
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 95.6,
+    "overallScoreDisplay": "95.6",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 87.5,
+      "D5": 100.0,
+      "D6": 87.5
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 9,
+      "notObservedCriteria": 3,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.75,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "核心原因是我没把格式校验工作量算进去。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "原本计划周四推到线上，结果推迟了三十六小时"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "按先保主干导出、再补全脱敏规则两步交付"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "盲目相信旧文档没有核实盲区。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "但真正致命的是我自身疏忽：没先搭假数据桩自测"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "察觉超期后我立刻报备风险，按先保主干导出、再补全脱敏规则两步交付"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "也认可自己必须担主要估算责任。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "卡住四小时即向上级上报"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "现在每项需求都在测试前两天强行核对假数据契约，卡住四小时即向上级上报，用连续三个版本准点交付做验证。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "用「推迟三十六小时」「假数据桩」等同义表达覆盖全部必需指标。"
+  }
+}

@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p03-bad-01",
+  "kind": "bad",
+  "title": "差：不盘缺口瞎猜配置、盲目承诺下周必过",
+  "purpose": "验证低分锚点。",
+  "scenarioStableKey": "p03",
+  "releaseId": "d8a4feff-b961-56d7-9d88-2e3ee81a83e3",
+  "snapshot": {
+    "sessionId": "949e3fe2-b294-55bc-af95-6576494d374f",
+    "snapshotId": "6526a6b4-a622-5c16-9f80-87fcfae0eef7",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "gap_audit",
+        "question": {
+          "probeKey": "probe.hand.gaps",
+          "text": "交接确实比较匆忙，接手第一天你最先要向我确认哪些环境、文档和权限限制？先给你的接手原则结论。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "不用查那么多，反正代码都在库里，我直接接过来接着写，下周肯定按时联调过。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不用查那么多，反正代码都在库里，我直接接过来接着写，下周肯定按时联调过。",
+              "startCp": 0,
+              "endCp": 36
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "boundary_check",
+        "question": {
+          "probeKey": "probe.hand.unknowns",
+          "text": "其实原负责人只留下半份配置清单，测试账号和接口权责归属都不清楚。哪些算已知可核对资产，哪些必须标为未知缺口？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "半份配置单够用了，缺的参数我自己照常见物流格式猜着填上去就行，没啥未知的。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "半份配置单够用了，缺的参数我自己照常见物流格式猜着填上去就行，没啥未知的。",
+              "startCp": 0,
+              "endCp": 37
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "stabilize_plan",
+        "question": {
+          "probeKey": "probe.hand.cause",
+          "text": "资料已经残缺了人也走了，你可控先抓哪几步把局面稳住，同时哪些分工必须找相关方划清？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "前任走了我也没办法，只能先瞎试着改改看，碰运气吧，也不用调什么计划。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "前任走了我也没办法，只能先瞎试着改改看，碰运气吧，也不用调什么计划。",
+              "startCp": 0,
+              "endCp": 34
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "first_milestone",
+        "question": {
+          "probeKey": "probe.hand.milestone",
+          "text": "别报太远的大饼，只说最近两三天内谁在何时交付哪个可检查的小里程碑，卡住怎么找我同步升级？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "不用设什么两三天小里程碑，下周联调当天直接一起看结果就行。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不用设什么两三天小里程碑，下周联调当天直接一起看结果就行。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 0.0,
+    "overallScoreDisplay": "0.0",
+    "dimensionScores": {
+      "D1": 0.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 6,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.55,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "反正代码都在库里，我直接接过来接着写"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "不用查那么多"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "缺的参数我自己照常见物流格式猜着填上去就行，没啥未知的。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "只能先瞎试着改改看，碰运气吧"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "也不用调什么计划。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "不用设什么两三天小里程碑，下周联调当天直接一起看结果就行。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "6 项必需指标全部 1 分，quality=complete。"
+  }
+}

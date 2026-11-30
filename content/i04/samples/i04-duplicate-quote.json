@@ -1,0 +1,362 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i04-duplicate-quote-01",
+  "kind": "duplicate_quote",
+  "title": "重复短句：短引在句段内出现两次",
+  "purpose": "验证 quote_not_unique 拒收机制。",
+  "scenarioStableKey": "i04",
+  "releaseId": "db822dc3-333b-56ff-8b02-164d57e6790e",
+  "snapshot": {
+    "sessionId": "86eddd2d-670b-537e-ac9f-f896cd62dcb3",
+    "snapshotId": "cb888d89-f2bc-5fe1-8e20-5f0612f2c312",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "conflict_context",
+        "question": {
+          "probeKey": "probe.conflict.goals",
+          "text": "先别急着评判谁对谁错，请客观还原另一方的核心目标和顾虑是什么，你当时又是为了保什么目标才跟他产生冲突的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "同事为了保上线安全不想加新组件，我为了防连接打爆想加异步队列。他的核心目标是稳妥，我的核心目标是抗峰，所以产生了方案冲突。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "同事为了保上线安全不想加新组件，我为了防连接打爆想加异步队列。",
+              "startCp": 0,
+              "endCp": 31
+            },
+            {
+              "segmentId": "s2",
+              "text": "他的核心目标是稳妥，我的核心目标是抗峰，所以产生了方案冲突。",
+              "startCp": 31,
+              "endCp": 61
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "decision_basis",
+        "question": {
+          "probeKey": "probe.conflict.criteria",
+          "text": "如果上线窗口只剩三天且各有利弊，你们当时是用什么客观事实和可核对指标来判断先走哪一条，而不是靠谁嗓门大？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "窗口只剩三天，我们用过往峰值日志核对事实，排除拍脑袋猜测。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "窗口只剩三天，我们用过往峰值日志核对事实，排除拍脑袋猜测。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "resolution_path",
+        "question": {
+          "probeKey": "probe.conflict.options",
+          "text": "除了非此即彼，你们当时有没有把两个方案拆成可控的折中组合？收益、成本和适用条件各怎么比？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "切出可控的营销异步折中线，活动两周后拿监控数据做复盘验证。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "切出可控的营销异步折中线，活动两周后拿监控数据做复盘验证。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-i04-duplicate-quote-01",
+    "kind": "primary",
+    "snapshotId": "cb888d89-f2bc-5fe1-8e20-5f0612f2c312",
+    "scenarioStableKey": "i04",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.2",
+      "D1.3",
+      "D2.1",
+      "D2.3",
+      "D3.1",
+      "D3.2",
+      "D4.1",
+      "D4.2",
+      "D5.1",
+      "D5.3",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "核心目标"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s2）作为 D1.2 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我为了防连接打爆想加异步队列。"
+          }
+        ],
+        "finding": "已在作答中观察到 D2.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我们用过往峰值日志核对事实"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "切出可控的营销异步折中线"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "同事为了保上线安全不想加新组件"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "活动两周后拿监控数据做复盘验证。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6250,
+      "outputTokens": 1280,
+      "latencyMs": 14000
+    },
+    "requestKey": "i04-snapshot-duplicate-quote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": 75.0,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我为了防连接打爆想加异步队列。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我们用过往峰值日志核对事实"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "切出可控的营销异步折中线"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "同事为了保上线安全不想加新组件"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "活动两周后拿监控数据做复盘验证。"
+          }
+        ]
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D1.2",
+        "reason": "quote_not_unique",
+        "detail": "短引「核心目标」在 (answer-01, s2) 中出现 2 次，无法唯一定位。"
+      }
+    ],
+    "notes": "D1.2 因重复短引被拒收，D1 为 null、quality=partial。"
+  }
+}

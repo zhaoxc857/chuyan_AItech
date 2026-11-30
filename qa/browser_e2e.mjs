@@ -469,8 +469,8 @@ async function main() {
         return id && id !== 'new' ? id : false
       })()`)
       assert(sessionId, '未取得 UI 本次创建的会话身份')
-      // --- 6 轮作答 + 刷新恢复 --------------------------------------
-      section('文字练习：6 轮作答，中途刷新恢复当前阶段')
+      // --- 6 轮作答 + 刷新恢复（C01-v4 上限 8 轮，支持提前提交） ----------
+      section('文字练习：6/8 轮作答，中途刷新恢复当前阶段')
       for (let round = 1; round <= 6; round += 1) {
         const composer = await waitFor(
           cdp,
@@ -489,7 +489,7 @@ async function main() {
         check(`第 ${round} 轮：提交本轮`, await evaluate(cdp, `(${clickByText.toString()})('提交本轮')`))
         const done = await waitFor(
           cdp,
-          `document.body.innerText.replace(/\\s+/g, ' ').includes('已完成轮次 ' + ${round} + '/6')`,
+          `document.body.innerText.replace(/\\s+/g, ' ').includes('已完成轮次 ' + ${round} + '/8')`,
           { timeout: 60000 }
         )
         check(`第 ${round} 轮：进入终态并刷新计数`, Boolean(done))
@@ -498,12 +498,12 @@ async function main() {
           // 刷新恢复：整页重载，阶段/进度必须来自服务端
           const before = await evaluate(
             cdp,
-            `document.body.innerText.replace(/\\s+/g, ' ').match(/已完成轮次 (\\d+)\\/6/)?.[1]`
+            `document.body.innerText.replace(/\\s+/g, ' ').match(/已完成轮次 (\\d+)\\/8/)?.[1]`
           )
           await goto(cdp, `${appUrl}${await evaluate(cdp, 'location.pathname + location.search')}`)
           const restored = await waitFor(
             cdp,
-            `document.body.innerText.replace(/\\s+/g, ' ').includes('已完成轮次 ' + ${round} + '/6')`,
+            `document.body.innerText.replace(/\\s+/g, ' ').includes('已完成轮次 ' + ${round} + '/8')`,
             { timeout: 25000 }
           )
           const phase = await evaluate(

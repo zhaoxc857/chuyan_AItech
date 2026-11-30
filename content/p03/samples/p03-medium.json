@@ -1,0 +1,223 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p03-medium-01",
+  "kind": "medium",
+  "title": "中等：能查缺口但未按新缺口调整策略（D5.2 缺失）",
+  "purpose": "4 轮完整，D5.2 缺失导致 D5 not_observed、quality=partial。",
+  "scenarioStableKey": "p03",
+  "releaseId": "d8a4feff-b961-56d7-9d88-2e3ee81a83e3",
+  "snapshot": {
+    "sessionId": "3dccff5e-9082-5ee4-ab11-08d5b44cb28c",
+    "snapshotId": "18c08d30-31dd-53b3-bb88-7a71413cc172",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "gap_audit",
+        "question": {
+          "probeKey": "probe.hand.gaps",
+          "text": "交接确实比较匆忙，接手第一天你最先要向我确认哪些环境、文档和权限限制？先给你的接手原则结论。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我先查一下代码仓库、权限和物流对接文档齐不齐，以免没头苍蝇一样乱改。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我先查一下代码仓库、权限和物流对接文档齐不齐，以免没头苍蝇一样乱改。",
+              "startCp": 0,
+              "endCp": 34
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "boundary_check",
+        "question": {
+          "probeKey": "probe.hand.unknowns",
+          "text": "其实原负责人只留下半份配置清单，测试账号和接口权责归属都不清楚。哪些算已知可核对资产，哪些必须标为未知缺口？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "只有半份配置单，缺账号和权责归属的话，那后面几项都算未知条件得先记下来。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "只有半份配置单，缺账号和权责归属的话，那后面几项都算未知条件得先记下来。",
+              "startCp": 0,
+              "endCp": 36
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "stabilize_plan",
+        "question": {
+          "probeKey": "probe.hand.cause",
+          "text": "资料已经残缺了人也走了，你可控先抓哪几步把局面稳住，同时哪些分工必须找相关方划清？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "我先看现有代码里能改的部分，别的先按原来的开发计划照常往下写吧，顺便等账号下来。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我先看现有代码里能改的部分，别的先按原来的开发计划照常往下写吧，顺便等账号下来。",
+              "startCp": 0,
+              "endCp": 40
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "first_milestone",
+        "question": {
+          "probeKey": "probe.hand.milestone",
+          "text": "别报太远的大饼，只说最近两三天内谁在何时交付哪个可检查的小里程碑，卡住怎么找我同步升级？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "后天下午四点前我先交一份缺口清单并把本地沙箱跑通给您验收。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "后天下午四点前我先交一份缺口清单并把本地沙箱跑通给您验收。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": 50.0,
+      "D4": 50.0,
+      "D5": null,
+      "D6": 50.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "以免没头苍蝇一样乱改。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我先查一下代码仓库、权限和物流对接文档齐不齐"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "缺账号和权责归属的话，那后面几项都算未知条件得先记下来。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我先看现有代码里能改的部分"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "后天下午四点前我先交一份缺口清单并把本地沙箱跑通给您验收。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "明知账号权责缺失仍说「按原来计划照常往下写」，未调适策略，D5.2 判 no_valid_evidence。"
+  }
+}

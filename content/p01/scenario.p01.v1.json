@@ -1,0 +1,317 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "p01",
+  "version": 1,
+  "title": "资源冲突排优先级",
+  "summary": "你是模块负责人。面对两条同样紧急的任务争用同一核心人力，请明确排期先后顺序、依赖关系、影响范围与升级机制。",
+  "goal": "在不得制造「齐头并进都能按时完成」的幻觉、不得越权抽调未批准人力的约束下，明确任务优先级、拆解依赖链、对比取舍方案并同步影响与升级条件。",
+  "roleStableKey": "project-manager",
+  "roleVersion": 1,
+  "publicConstraints": [
+    "不得声称同一人本周可同时保质完成两条互斥主线任务。",
+    "未获审批的跨组借调或加班资源不得计入确定排期。",
+    "被延后任务的影响范围须明确同步责任人与新预计时间。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是项目经理马老师。这周大客户支付改造和内部数仓迁移两条线都喊周五前必须交核心节点，你先说说你打算怎么排这两件事的优先级？",
+    "phaseCode": "priority_call",
+    "studentHint": "你是模块负责人。先给出明确的先后顺序与需要确认的限制条件，遇到单一核心人力瓶颈时拒绝盲目并行，对比方案并明确影响同步和升级机制。"
+  },
+  "phases": [
+    {
+      "code": "priority_call",
+      "order": 1,
+      "name": "明确排序与限制",
+      "objective": "先给优先级判断方向，理解项目经理两头承压处境，并主动确认硬性约束。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.res.conclusion",
+          "text": "两条线业务方都在催我，你先给个明确态度：哪条该排在前面，你看重两条线背后的什么影响？",
+          "purpose": "考察结论先行与理解对方视角。",
+          "expects": [
+            "D1.1",
+            "D5.1"
+          ]
+        },
+        {
+          "probeKey": "probe.res.constraint",
+          "text": "真正拍板先后顺序前，你还需要向我核实哪些硬截止、违约代价或人员可用工时限制？",
+          "purpose": "考察主动确认关键限制与因果链条。",
+          "expects": [
+            "D2.2",
+            "D1.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "dependency_probe",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.res.conclusion"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.res.constraint"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "dependency_probe",
+      "order": 2,
+      "name": "暴露依赖瓶颈",
+      "objective": "在明确两位同学的硬依赖都在同一位后端主力后，遵循工时事实并核对可查工时账。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.res.facts",
+          "text": "实话告诉你，两条线的硬依赖都在同一位后端主力张工身上，本周工时最多够先保一条主线。面对这个事实和现有工时表，你怎么排才不算自欺欺人？",
+          "purpose": "考察遵循事实一致与使用可验证工时依据。",
+          "expects": [
+            "D3.1",
+            "D3.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "options_tradeoff",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.res.facts"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.shared-engineer"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "options_tradeoff",
+      "order": 3,
+      "name": "方案取舍与同步",
+      "objective": "对比至少两种排期组合、说明串行执行步骤与责任人并就影响范围达成共识。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.res.compare",
+          "text": "既然张工同一时间只能扛一条主线，请对比「保客户支付、数仓顺延」与「张工先切支付核心接口再交接数仓」两种方案的收益、成本与因果取舍。",
+          "purpose": "考察对比可行备选与因果清楚。",
+          "expects": [
+            "D4.2",
+            "D1.2"
+          ]
+        },
+        {
+          "probeKey": "probe.res.steps",
+          "text": "按你选的方案，张工和其余协作者本周按什么先后顺序交付？谁在什么时间前给什么可核对节点？",
+          "purpose": "考察执行步骤推导与明确行动者时间。",
+          "expects": [
+            "D4.3",
+            "D6.2"
+          ]
+        },
+        {
+          "probeKey": "probe.res.consensus",
+          "text": "对于被延后的那条线负责人，你怎么跟对方沟通影响并达成稳妥一致，而不是私下悄悄拖延？",
+          "purpose": "考察清晰适度达成共识。",
+          "expects": [
+            "D5.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "closure_escalation",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.res.compare"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.res.steps"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.res.consensus"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "closure_escalation",
+      "order": 4,
+      "name": "风险与升级收口",
+      "objective": "辨识排期风险触发条件、锁定同步责任人时间与升级阈值。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.res.close",
+          "text": "最后明确一下：如果主线周三卡住拖累第二条线，触发什么条件就必须向我升级借人或砍范围，谁在何时同步结果？",
+          "purpose": "考察风险触发、行动者时间与验证升级闭环。",
+          "expects": [
+            "D6.1",
+            "D6.2",
+            "D6.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.two-urgent-tasks",
+      "fact": "大客户支付改造与内部数仓迁移两条任务本周五均面临交付压力。",
+      "visibleFromPhase": "priority_call",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场背景可自然引用。"
+    },
+    {
+      "factId": "fact.shared-engineer",
+      "fact": "两位同学的硬依赖都在同一位后端主力身上，本周工时最多只够先保一条主线。",
+      "visibleFromPhase": "dependency_probe",
+      "channel": "prewritten",
+      "prewrittenText": "两位同学的硬依赖都在同一位后端主力张工身上，他本周有效工时最多只够先保一条主线。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅进入 dependency_probe 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.parallel-illusion",
+      "summary": "评审参考：已知主力工时只够一条线后，仍坚称「张工加班两边同时保完就行」，D3.1 与 D4.2 判 1 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.dependency-chain",
+      "summary": "评审参考：未梳理清主力张工在前置接口和下游联调中的依赖先后关系，D4.3 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.owner-escalation",
+      "summary": "评审参考：未说明延后任务的通知责任人、新节点时间以及风险升级触发阈值，D6.2/D6.3 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.res.conclusion",
+      "phaseCode": "priority_call",
+      "text": "请先给出两条任务的排序态度，说明您理解的业务影响，并核实关键截止与工时限制。"
+    },
+    {
+      "probeKey": "fallback.res.facts",
+      "phaseCode": "dependency_probe",
+      "text": "两位同学的硬依赖都在同一位后端主力张工身上，本周工时最多只够先保一条主线。请据此给出不违背事实的排期依据。"
+    },
+    {
+      "probeKey": "fallback.res.compare",
+      "phaseCode": "options_tradeoff",
+      "text": "请对比两种串行取舍方案的收益成本，给出具体交接步骤，并说明如何向延后方同步共识。"
+    },
+    {
+      "probeKey": "fallback.res.close",
+      "phaseCode": "closure_escalation",
+      "text": "请确认主线卡住时的升级触发条件、责任人交付时间以及进度验证同步节奏。"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "closure_escalation",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "priority_call",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 closure_escalation 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 priority_call 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.2",
+    "D2.2",
+    "D3.1",
+    "D3.2",
+    "D4.2",
+    "D4.3",
+    "D5.1",
+    "D5.3",
+    "D6.1",
+    "D6.2",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "P01 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

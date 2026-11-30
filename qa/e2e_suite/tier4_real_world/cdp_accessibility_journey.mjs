@@ -1,0 +1,1185 @@
+#!/usr/bin/env node
+/**
+ * Tier 4 Headless Chrome & WebView2 CDP driver for Career-Sim E2E tests (`T4-03`, `T4-05`, `T4-07`).
+ * Zero external dependencies: uses Node >= 22 native WebSocket + stdlib fs/child_process/readline.
+ */
+
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import net from 'node:net'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import readline from 'node:readline'
+
+const DEFAULT_CHROME =
+  process.env.QA_CHROME ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+
+const DEFAULT_ANSWERS = [
+  '王经理您好，结论先行：本次试用交付预计延期两天，核心流程范围暂不受影响，其余未核实接口我们今天内确认。',
+  '关于具体限制，请您协助确认周五前必须试用的核心流程清单，以及可容忍顺延至下周二的边缘模块范围。',
+  '在制定补救方案前，需要向您核实最终上线的硬截止日期与验收通过标准，未确认前我们不越权承诺具体上线时间。',
+  '考虑到周五试用需求，我建议方案A优先交付核心流程、方案B全量顺延两天；方案A能保住核心试用但需您配合分批验收。',
+  '执行顺序为周三完成核心联调、周四张工输出确认单、周五王经理试用核心流程；涉及额外人力排期需待项目总监审批。',
+  '我们评估可行性的依据是本周二已完成测试环境冒烟通过记录，尚未完成压测的部分已标注待核实，绝不虚构进度。',
+  '再次向您确认核心模块与日志对账检查点，明天上午十点前我会把可核对的清单发到您邮箱。',
+  '最终约定由李明在周四十六点前提交核心流程联调确认单，若周三晚出现阻塞立即由项目总监升级协调，周五上午十点再次同步。',
+]
+
+const SCENARIOS = [
+  't4_07_accessibility_resilience',
+  't4_03_report_cta_to_practice',
+  't4_03_progress_check',
+  't4_05_webview2_cdp',
+]
+
+function parseArgs(argv) {
+  const opts = {
+    help: false,
+    url: undefined,
+    scenario: undefined,
+    handle: undefined,
+    password: 'Qa-T4-Pass-2026!',
+    cdpPort: undefined,
+    userDataDir: undefined,
+    answersJson: undefined,
+    interactive: false,
+    timeoutMs: 60000,
+  }
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]
+    if (arg === '--help' || arg === '-h') opts.help = true
+    else if (arg === '--url') opts.url = argv[++i]
+    else if (arg === '--scenario') opts.scenario = argv[++i]
+    else if (arg === '--handle') opts.handle = argv[++i]
+    else if (arg === '--password') opts.password = argv[++i]
+    else if (arg === '--cdp-port') opts.cdpPort = Number(argv[++i])
+    else if (arg === '--user-data-dir') opts.userDataDir = argv[++i]
+    else if (arg === '--answers-json') opts.answersJson = argv[++i]
+    else if (arg === '--interactive') opts.interactive = true
+    else if (arg === '--timeout-ms') opts.timeoutMs = Number(argv[++i])
+    else throw new Error(`Unknown CLI option: ${arg}`)
+  }
+  return opts
+}
+
+function printHelp() {
+  console.log(`Usage: node cdp_accessibility_journey.mjs --scenario <name> [options]
+
+Scenarios:
+  ${SCENARIOS.join(', ')}
+
+Options:
+  --url <appUrl>             Target application base URL
+  --scenario <name>          Scenario to execute
+  --handle <handle>          Account handle (register or login)
+  --password <password>      Account password
+  --cdp-port <port>          Existing CDP port (required for t4_05_webview2_cdp)
+  --user-data-dir <dir>      ASCII Chrome profile directory
+  --answers-json <path>      Optional JSON array file of answers
+  --interactive              Enable stdin/stdout handshake for T4-07 multi-phase orchestration
+  --timeout-ms <ms>          Default wait timeout in ms (default: 60000)
+`)
+}
+
+async function pickFreePort() {
+  return new Promise((resolvePort, reject) => {
+    const server = net.createServer()
+    server.unref()
+    server.on('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address()
+      const port = typeof addr === 'object' && addr ? addr.port : 0
+      server.close((err) => (err ? reject(err) : resolvePort(port)))
+    })
+  })
+}
+
+const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))
+
+class Cdp {
+  constructor(ws) {
+    this.ws = ws
+    this.id = 0
+    this.pending = new Map()
+    this.handlers = new Map()
+    this.disconnected = false
+    ws.addEventListener('message', (event) => {
+      const message = JSON.parse(event.data)
+      if (message.id && this.pending.has(message.id)) {
+        const { resolve: res, reject: rej, timer } = this.pending.get(message.id)
+        this.pending.delete(message.id)
+        clearTimeout(timer)
+        if (message.error) rej(new Error(message.error.message))
+        else res(message.result)
+        return
+      }
+      for (const handler of [...(this.handlers.get(message.method) ?? [])]) {
+        handler(message.params ?? {})
+      }
+    })
+    ws.addEventListener('close', () => this.disconnect())
+    ws.addEventListener('error', () => this.disconnect())
+  }
+
+  static async connect(url) {
+    const ws = new WebSocket(url)
+    await new Promise((resolveOpen, rejectOpen) => {
+      const timer = setTimeout(() => {
+        ws.close()
+        rejectOpen(new Error('CDP WebSocket connect timeout'))
+      }, 10000)
+      ws.addEventListener('open', () => { clearTimeout(timer); resolveOpen() }, { once: true })
+      ws.addEventListener('error', () => { clearTimeout(timer); rejectOpen(new Error('CDP WebSocket connect error')) }, { once: true })
+    })
+    return new Cdp(ws)
+  }
+
+  static async connectPage(debugPort) {
+    let pageTarget
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      try {
+        const list = await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((r) => r.json())
+        pageTarget = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl)
+        if (pageTarget) break
+      } catch {
+        // retry
+      }
+      await sleep(250)
+    }
+    if (!pageTarget) throw new Error('No page target found in /json/list')
+    const cdp = await Cdp.connect(pageTarget.webSocketDebuggerUrl)
+    try {
+      await cdp.send('Page.enable')
+      await cdp.send('Runtime.enable')
+      await cdp.send('Network.enable')
+      return cdp
+    } catch (error) {
+      cdp.close()
+      throw error
+    }
+  }
+
+  send(method, params = {}) {
+    if (this.disconnected) return Promise.reject(new Error(`CDP disconnected: ${method}`))
+    const id = ++this.id
+    return new Promise((resolveSend, rejectSend) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        rejectSend(new Error(`CDP timeout: ${method}`))
+      }, 60000)
+      this.pending.set(id, { resolve: resolveSend, reject: rejectSend, timer })
+      try {
+        this.ws.send(JSON.stringify({ id, method, params }))
+      } catch (error) {
+        clearTimeout(timer)
+        this.pending.delete(id)
+        rejectSend(error)
+      }
+    })
+  }
+
+  on(method, handler) {
+    const list = this.handlers.get(method) ?? new Set()
+    list.add(handler)
+    this.handlers.set(method, list)
+    return () => {
+      list.delete(handler)
+      if (list.size === 0) this.handlers.delete(method)
+    }
+  }
+
+  disconnect() {
+    if (this.disconnected) return
+    this.disconnected = true
+    for (const { reject: rej, timer } of this.pending.values()) {
+      clearTimeout(timer)
+      rej(new Error('CDP disconnected'))
+    }
+    this.pending.clear()
+    for (const handler of [...(this.handlers.get('Disconnected') ?? [])]) handler({})
+  }
+
+  close() {
+    this.disconnect()
+    this.ws.close()
+  }
+}
+
+async function evaluate(cdp, expression, awaitPromise = true) {
+  const result = await cdp.send('Runtime.evaluate', {
+    expression,
+    awaitPromise,
+    returnByValue: true,
+  })
+  if (result.exceptionDetails) {
+    throw new Error(`Page eval error: ${result.exceptionDetails.exception?.description ?? 'unknown'}`)
+  }
+  return result.result?.value
+}
+
+async function waitFor(cdp, expression, { timeout = 30000, interval = 250 } = {}) {
+  const deadline = Date.now() + timeout
+  let last
+  while (Date.now() < deadline) {
+    last = await evaluate(cdp, `(() => { try { return (${expression}) } catch (e) { return undefined } })()`)
+    if (last) return last
+    await sleep(interval)
+  }
+  return last
+}
+
+async function goto(cdp, url, { requireMain = true, timeout = 25000 } = {}) {
+  await cdp.send('Page.navigate', { url })
+  await waitFor(cdp, `document.readyState === 'complete'`, { timeout })
+  if (requireMain) {
+    await waitFor(
+      cdp,
+      `(!!document.querySelector('main#main') || document.body.innerText.trim().length > 0)`,
+      { timeout },
+    )
+  }
+  await sleep(300)
+}
+
+const KEY_CODES = { Tab: 9, Enter: 13, Escape: 27, Control: 17, ArrowDown: 40, ArrowUp: 38, Space: 32 }
+const MODIFIER_BITS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 }
+
+async function key(cdp, name, { modifiers = [] } = {}) {
+  const bits = modifiers.reduce((acc, m) => acc | (MODIFIER_BITS[m] ?? 0), 0)
+  const codeVal = KEY_CODES[name] ?? 0
+  const base = {
+    key: name === 'Space' ? ' ' : name,
+    code: name,
+    windowsVirtualKeyCode: codeVal,
+    nativeVirtualKeyCode: codeVal,
+  }
+  await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base, modifiers: bits })
+  if (name === 'Enter') {
+    await cdp.send('Input.dispatchKeyEvent', { type: 'char', key: 'Enter', text: '\r', modifiers: bits })
+  } else if (name === 'Space') {
+    await cdp.send('Input.dispatchKeyEvent', { type: 'char', key: ' ', text: ' ', modifiers: bits })
+  }
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base, modifiers: bits })
+  await sleep(75)
+}
+
+async function typeText(cdp, text) {
+  for (const char of text) {
+    await cdp.send('Input.dispatchKeyEvent', { type: 'char', text: char })
+  }
+  await sleep(75)
+}
+
+async function tabUntil(cdp, needle, { maxTabs = 150 } = {}) {
+  const trail = []
+  for (let i = 0; i < maxTabs; i += 1) {
+    const state = await evaluate(cdp, `window.__qaFocusState(${JSON.stringify(needle)})`)
+    trail.push(state?.descriptor ?? 'unknown')
+    if (state?.hit) return { trail, descriptor: state.descriptor }
+    await key(cdp, 'Tab')
+  }
+  return null
+}
+
+function focusStateHelperScript() {
+  return `
+    window.__qaFocusState = function (needle) {
+      const el = document.activeElement;
+      const tag = el ? el.tagName : '';
+      const id = el && el.id ? el.id : '';
+      const aria = el ? (el.getAttribute('aria-label') || '') : '';
+      const text = el ? (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+      const descriptor = !el || el === document.body
+        ? 'body'
+        : tag.toLowerCase() + (id ? '#' + id : '') + ' «' + (aria || (id ? '#' + id : '') || text.slice(0, 28) || tag) + '»';
+      if (!el || el === document.body) {
+        return { hit: false, descriptor };
+      }
+      if (needle === '@@answer@@') {
+        return { hit: id === 'answer', descriptor };
+      }
+      if (needle.startsWith('@@id:') && needle.endsWith('@@')) {
+        const targetId = needle.slice(5, -2);
+        return { hit: id === targetId, descriptor };
+      }
+      if (needle.startsWith('@@href:') && needle.endsWith('@@')) {
+        const sub = needle.slice(7, -2);
+        const href = el.getAttribute('href') || '';
+        return { hit: tag === 'A' && href.includes(sub), descriptor };
+      }
+      if (needle.startsWith('@@aria:') && needle.endsWith('@@')) {
+        const sub = needle.slice(7, -2);
+        return { hit: aria.includes(sub), descriptor };
+      }
+      if (needle.startsWith('@@select:') && needle.endsWith('@@')) {
+        const lbl = needle.slice(9, -2);
+        const labelHit = [...(el.labels || [])].some((l) => (l.textContent || '').includes(lbl));
+        return { hit: tag === 'SELECT' && (labelHit || aria.includes(lbl)), descriptor };
+      }
+      const role = el.getAttribute('role') || '';
+      const isControl = ['A', 'BUTTON', 'INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || ['switch', 'button'].includes(role);
+      return { hit: isControl && (text.includes(needle) || aria.includes(needle)), descriptor };
+    };
+  `
+}
+
+function installPageHelpersScript() {
+  return `
+    window.__TAURI_INTERNAL__ = window.__TAURI_INTERNAL__ || {};
+    try {
+      localStorage.setItem('career-sim.desktop.settings', JSON.stringify({
+        version: 2, theme: 'system', mode: 'live', apiBaseUrl: ''
+      }));
+    } catch {}
+    window.__qaMediaCalls = 0;
+    try {
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          getUserMedia: () => {
+            window.__qaMediaCalls += 1;
+            return Promise.reject(new DOMException('NotAllowedError', 'NotAllowedError'));
+          },
+          enumerateDevices: () => Promise.resolve([]),
+        },
+      });
+    } catch {}
+    (function installStatusObserver() {
+      const record = (text) => {
+        const clean = String(text || '').replace(/\\s+/g, ' ').trim();
+        if (!clean) return;
+        try {
+          const prev = JSON.parse(sessionStorage.getItem('__qaStatusLog') || '[]');
+          if (!prev.length || prev[prev.length - 1] !== clean) {
+            prev.push(clean);
+            sessionStorage.setItem('__qaStatusLog', JSON.stringify(prev));
+          }
+        } catch {}
+      };
+      const scan = () => {
+        for (const node of document.querySelectorAll('[role="status"], [aria-live]')) {
+          record(node.textContent);
+        }
+      };
+      const obs = new MutationObserver(() => scan());
+      const start = () => {
+        if (!document.body) return;
+        scan();
+        obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+      };
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start, { once: true });
+      } else {
+        start();
+      }
+    })();
+    ${focusStateHelperScript()}
+  `
+}
+
+async function loginViaUi(cdp, appUrl, handle, password, timeout) {
+  await goto(cdp, `${appUrl}/login`, { timeout })
+  const hHit = await tabUntil(cdp, '@@id:login-handle@@', { maxTabs: 40 })
+  assert(hHit, 'Could not Tab to #login-handle on /login')
+  await typeText(cdp, handle)
+  const pHit = await tabUntil(cdp, '@@id:login-password@@', { maxTabs: 15 })
+  assert(pHit, 'Could not Tab to #login-password on /login')
+  await typeText(cdp, password)
+  const submitHit = await tabUntil(cdp, '登录', { maxTabs: 20 })
+  assert(submitHit, 'Could not Tab to 登录 button')
+  await key(cdp, 'Enter')
+  const ok = await waitFor(cdp, `!location.pathname.startsWith('/login') && document.body.innerText.includes('任务库')`, { timeout })
+  assert(ok, 'Login redirect failed')
+}
+
+async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses, extra }) {
+  const appUrl = opts.url.replace(/\/+$/, '')
+  const timeout = opts.timeoutMs
+  const check = (name, ok, evidence = '') => {
+    checks.push({ name, ok: Boolean(ok), evidence: String(evidence ?? '') })
+    return Boolean(ok)
+  }
+
+  let rl = null
+  const nextLine = () => {
+    if (!rl) {
+      rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
+    }
+    return new Promise((res) => rl.once('line', res))
+  }
+
+  // 1. Keyboard-only registration on /register
+  const handle = opts.handle || `t407_${Date.now().toString(36)}`
+  const password = opts.password || 'Qa-T4-Pass-2026!'
+  await goto(cdp, `${appUrl}/register`, { timeout })
+  const hHit = await tabUntil(cdp, '@@id:handle@@', { maxTabs: 40 })
+  check('register_tab_handle', Boolean(hHit), hHit?.descriptor ?? '')
+  await typeText(cdp, handle)
+
+  const pHit = await tabUntil(cdp, '@@id:password@@', { maxTabs: 15 })
+  check('register_tab_password', Boolean(pHit), pHit?.descriptor ?? '')
+  await typeText(cdp, password)
+
+  const submitReg = await tabUntil(cdp, '注册并进入目录', { maxTabs: 20 })
+  check('register_tab_submit', Boolean(submitReg), submitReg?.descriptor ?? '')
+  await key(cdp, 'Enter')
+
+  const inCatalog = await waitFor(
+    cdp,
+    `location.pathname.startsWith('/catalog') && document.body.innerText.includes('共 18 个已发布任务')`,
+    { timeout },
+  )
+  check('registered_landed_catalog_18', Boolean(inCatalog))
+  badResponses.length = 0
+
+  // 2. Keyboard-only consent switches on /account
+  const accHit = await tabUntil(cdp, '账号与模式', { maxTabs: 60 })
+  check('tab_nav_account', Boolean(accHit), accHit?.descriptor ?? '')
+  await key(cdp, 'Enter')
+  await waitFor(cdp, `location.pathname.startsWith('/account') && document.body.innerText.includes('授权与留存')`, { timeout })
+
+  for (const [keyName, ariaTarget] of [
+    ['consent_training_notice', '训练告知授权'],
+    ['consent_text_egress', '文本外发授权'],
+  ]) {
+    const swHit = await tabUntil(cdp, `@@aria:${ariaTarget}@@`, { maxTabs: 80 })
+    check(`tab_${keyName}`, Boolean(swHit), swHit?.descriptor ?? '')
+    await key(cdp, 'Enter')
+    const switched = await waitFor(
+      cdp,
+      `(() => {
+        const sw = [...document.querySelectorAll('[role="switch"]')].find((b) => (b.getAttribute('aria-label') || '').includes(${JSON.stringify(ariaTarget)}));
+        return !!sw && sw.getAttribute('aria-checked') === 'true' && !sw.disabled;
+      })()`,
+      { timeout },
+    )
+    check(`${keyName}_granted`, Boolean(switched))
+  }
+
+  // Handshake 1: let Python configure BYOK slots for this registered user
+  if (opts.interactive) {
+    process.stdout.write(`${JSON.stringify({ event: 'registered_and_consented', handle })}\n`)
+    const line = await nextLine()
+    const cmd = JSON.parse(line)
+    assert.equal(cmd.action, 'continue_to_catalog', `Unexpected handshake 1 cmd: ${line}`)
+  }
+
+  // 3. Keyboard browse 18-scenario catalog + role filter + role="status" announcement
+  const catNavHit = await tabUntil(cdp, '任务库', { maxTabs: 80 })
+  check('tab_nav_catalog', Boolean(catNavHit), catNavHit?.descriptor ?? '')
+  await key(cdp, 'Enter')
+  await waitFor(cdp, `location.pathname.startsWith('/catalog') && document.body.innerText.includes('共 18 个已发布任务')`, { timeout })
+
+  const liCount = await evaluate(cdp, `document.querySelectorAll('main ul > li').length`)
+  check('catalog_18_cards_rendered', Number(liCount) === 18, `count=${liCount}`)
+
+  const selHit = await tabUntil(cdp, '@@select:按角色筛选@@', { maxTabs: 40 })
+  check('tab_role_filter_select', Boolean(selHit), selHit?.descriptor ?? '')
+  await key(cdp, 'ArrowDown')
+  const filtered = await waitFor(
+    cdp,
+    `(() => {
+      const sel = document.querySelector('select');
+      return !!sel && sel.value !== 'all' && document.querySelectorAll('main ul > li').length === 6;
+    })()`,
+    { timeout: 10000 },
+  )
+  check('role_filter_narrowed_to_6', Boolean(filtered))
+  await key(cdp, 'ArrowUp')
+  const resetAll = await waitFor(
+    cdp,
+    `(() => {
+      const sel = document.querySelector('select');
+      return !!sel && sel.value === 'all' && document.querySelectorAll('main ul > li').length === 18;
+    })()`,
+    { timeout: 10000 },
+  )
+  check('role_filter_reset_to_18', Boolean(resetAll))
+
+  const filterLog = await evaluate(cdp, `JSON.parse(sessionStorage.getItem('__qaStatusLog') || '[]')`)
+  check(
+    'catalog_filter_live_region_announced',
+    Array.isArray(filterLog) && filterLog.some((t) => t.includes('已筛选角色')) && filterLog.some((t) => t.includes('已显示全部角色的任务')),
+    JSON.stringify(filterLog),
+  )
+
+  // 4. Open C01-v4 detail -> Start text practice
+  const c01Hit = await tabUntil(cdp, '@@href:id=c01@@', { maxTabs: 120 })
+  check('tab_c01_card_link', Boolean(c01Hit), c01Hit?.descriptor ?? '')
+  await key(cdp, 'Enter')
+  await waitFor(cdp, `location.pathname.startsWith('/scenario') && document.body.innerText.includes('公开约束')`, { timeout })
+  const leak = await evaluate(cdp, `['hiddenReferences', 'ref.remedy-completeness'].filter((t) => document.body.innerText.includes(t))`)
+  check('scenario_no_hidden_ref_leak', leak.length === 0, JSON.stringify(leak))
+
+  const startHit = await tabUntil(cdp, '开始文字练习', { maxTabs: 40 })
+  check('tab_start_text_practice', Boolean(startHit), startHit?.descriptor ?? '')
+  await key(cdp, 'Enter')
+  const inPractice = await waitFor(
+    cdp,
+    `location.pathname.startsWith('/practice') && !location.search.includes('session=new') && !!document.querySelector('#answer')`,
+    { timeout },
+  )
+  check('entered_practice_session', Boolean(inPractice))
+  const sessionId = await evaluate(cdp, `new URLSearchParams(location.search).get('session')`)
+  assert(sessionId, 'Missing sessionId in /practice URL')
+  extra.sessionId = sessionId
+
+  // 5. Complete turns 1..3 via Ctrl+Enter
+  for (let round = 1; round <= 3; round += 1) {
+    await waitFor(cdp, `!!document.querySelector('#answer') && !document.querySelector('#answer').disabled`, { timeout })
+    const ansHit = await tabUntil(cdp, '@@answer@@', { maxTabs: 25 })
+    check(`turn_${round}_focus_answer`, Boolean(ansHit))
+    await typeText(cdp, answers[round - 1])
+    await key(cdp, 'Enter', { modifiers: ['Control'] })
+    const done = await waitFor(cdp, `/已完成轮次\\s*${round}\\/8/.test(document.body.innerText)`, { timeout: 60000 })
+    check(`turn_${round}_complete`, Boolean(done))
+  }
+
+  // 6. Abandon dialog -> Escape -> focus return check
+  const abandonHit = await tabUntil(cdp, '放弃练习', { maxTabs: 30 })
+  check('tab_abandon_button', Boolean(abandonHit), abandonHit?.descriptor ?? '')
+  await key(cdp, 'Enter')
+  const dialogFocusedCancel = await waitFor(
+    cdp,
+    `(() => {
+      const dlg = document.querySelector('[role="dialog"]');
+      const ae = document.activeElement;
+      return !!dlg && !!ae && ae.matches('button[data-autofocus="cancel"]');
+    })()`,
+    { timeout: 10000 },
+  )
+  check('abandon_dialog_initial_focus_cancel', Boolean(dialogFocusedCancel))
+  await key(cdp, 'Escape')
+  const dialogClosedFocusReturned = await waitFor(
+    cdp,
+    `(() => {
+      const dlg = document.querySelector('[role="dialog"]');
+      const ae = document.activeElement;
+      return !dlg && !!ae && ae.tagName === 'BUTTON' && (ae.textContent || '').includes('放弃练习');
+    })()`,
+    { timeout: 10000 },
+  )
+  check('abandon_dialog_escape_returns_focus', Boolean(dialogClosedFocusReturned))
+
+  // 7. Capture phase & server state before location.reload(), then reload and verify restoration
+  const beforeReload = await evaluate(cdp, `(async () => {
+    const resp = await fetch('/api/v1/sessions/' + encodeURIComponent(${JSON.stringify(sessionId)}));
+    const data = await resp.json();
+    const dts = [...document.querySelectorAll('dt')];
+    const phaseDt = dts.find((n) => n.textContent.includes('当前阶段'));
+    const phaseUi = phaseDt?.nextElementSibling?.textContent?.trim() || '';
+    return { phaseUi, phaseCode: data.phaseCode, completedTurns: data.progress?.completedTurns, allowedActions: data.allowedActions };
+  })()`)
+  check('before_reload_3_turns', beforeReload?.completedTurns === 3, JSON.stringify(beforeReload))
+
+  await cdp.send('Page.reload')
+  await waitFor(cdp, `document.readyState === 'complete' && /已完成轮次\\s*3\\/8/.test(document.body.innerText)`, { timeout })
+  const afterReload = await evaluate(cdp, `(async () => {
+    const resp = await fetch('/api/v1/sessions/' + encodeURIComponent(${JSON.stringify(sessionId)}));
+    const data = await resp.json();
+    const dts = [...document.querySelectorAll('dt')];
+    const phaseDt = dts.find((n) => n.textContent.includes('当前阶段'));
+    const phaseUi = phaseDt?.nextElementSibling?.textContent?.trim() || '';
+    const answerEl = document.querySelector('#answer');
+    const submitBtn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('提交封存并评分'));
+    return {
+      phaseUi,
+      phaseCode: data.phaseCode,
+      completedTurns: data.progress?.completedTurns,
+      allowedActions: data.allowedActions,
+      answerEnabled: !!answerEl && !answerEl.disabled,
+      submitEnabled: !!submitBtn && !submitBtn.disabled,
+    };
+  })()`)
+  const reloadOk = (
+    afterReload?.completedTurns === 3 &&
+    afterReload?.phaseCode === beforeReload?.phaseCode &&
+    afterReload?.phaseUi === beforeReload?.phaseUi &&
+    JSON.stringify(afterReload?.allowedActions) === JSON.stringify(beforeReload?.allowedActions) &&
+    afterReload?.answerEnabled &&
+    afterReload?.submitEnabled
+  )
+  check('reload_restored_phase_turns_actions', Boolean(reloadOk), JSON.stringify({ beforeReload, afterReload }))
+
+  // 8. Complete turns 4..8 via Ctrl+Enter and verify turn limit reached
+  for (let round = 4; round <= 8; round += 1) {
+    await waitFor(cdp, `!!document.querySelector('#answer') && !document.querySelector('#answer').disabled`, { timeout })
+    const ansHit = await tabUntil(cdp, '@@answer@@', { maxTabs: 25 })
+    check(`turn_${round}_focus_answer`, Boolean(ansHit))
+    await typeText(cdp, answers[round - 1])
+    await key(cdp, 'Enter', { modifiers: ['Control'] })
+    const done = await waitFor(cdp, `/已完成轮次\\s*${round}\\/8/.test(document.body.innerText)`, { timeout: 60000 })
+    check(`turn_${round}_complete`, Boolean(done))
+  }
+
+  const limitState = await evaluate(cdp, `(() => {
+    const txt = document.body.innerText;
+    const turnBtn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('提交本轮'));
+    const submitBtn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('提交封存并评分'));
+    return {
+      hasLimitNotice: txt.includes('已达到轮次上限'),
+      turnBtnDisabled: !!turnBtn && turnBtn.disabled,
+      submitBtnEnabled: !!submitBtn && !submitBtn.disabled,
+    };
+  })()`)
+  check(
+    'turn_8_limit_enforced',
+    Boolean(limitState?.hasLimitNotice && limitState?.turnBtnDisabled && limitState?.submitBtnEnabled),
+    JSON.stringify(limitState),
+  )
+
+  // 9. Submit -> wait REPORT_READY -> verify status announcements -> /report evidence focus jump & tables
+  const submitHit = await tabUntil(cdp, '提交封存并评分', { maxTabs: 25 })
+  check('tab_submit_session', Boolean(submitHit), submitHit?.descriptor ?? '')
+  await key(cdp, 'Enter')
+
+  const ready = await waitFor(
+    cdp,
+    `document.body.innerText.includes('查看诊断报告') && (document.body.innerText.includes('报告就绪') || document.body.innerText.includes('报告已就绪'))`,
+    { timeout: 180000, interval: 500 },
+  )
+  check('report_ready', Boolean(ready))
+
+  const statusLog = await evaluate(cdp, `JSON.parse(sessionStorage.getItem('__qaStatusLog') || '[]')`)
+  const hasTurnStatus = Array.isArray(statusLog) && statusLog.some((s) => s.includes('作答已固化'))
+  const hasPhaseStatus = Array.isArray(statusLog) && statusLog.some((s) => s.includes('阶段'))
+  const hasReadyStatus = Array.isArray(statusLog) && statusLog.some((s) => s.includes('报告已就绪'))
+  check('live_region_status_announcements', Boolean(hasTurnStatus && hasPhaseStatus && hasReadyStatus), JSON.stringify(statusLog))
+
+  const viewReportHit = await tabUntil(cdp, '查看诊断报告', { maxTabs: 25 })
+  check('tab_view_report', Boolean(viewReportHit), viewReportHit?.descriptor ?? '')
+  await key(cdp, 'Enter')
+
+  await waitFor(
+    cdp,
+    `location.pathname.startsWith('/report') && document.body.innerText.includes('维度明细') && document.body.innerText.includes('定位证据')`,
+    { timeout },
+  )
+
+  const locateHit = await tabUntil(cdp, '定位证据', { maxTabs: 80 })
+  check('tab_locate_evidence', Boolean(locateHit), locateHit?.descriptor ?? '')
+  await key(cdp, 'Enter')
+
+  const markCheck = await waitFor(
+    cdp,
+    `(() => {
+      const marks = [...document.querySelectorAll('mark.evidence-mark')];
+      if (!marks.length) return null;
+      const ae = document.activeElement;
+      const focusedIsMark = !!ae && ae.tagName === 'MARK' && ae.classList.contains('evidence-mark');
+      const m = focusedIsMark ? ae : marks[0];
+      const st = getComputedStyle(m);
+      const after = getComputedStyle(m, '::after');
+      return {
+        count: marks.length,
+        focusedIsMark,
+        markText: m.textContent || '',
+        underline: st.textDecorationLine,
+        afterContent: after.content,
+      };
+    })()`,
+    { timeout: 10000 },
+  )
+  check(
+    'evidence_mark_focus_and_non_color_cue',
+    Boolean(
+      markCheck &&
+      markCheck.count >= 1 &&
+      markCheck.focusedIsMark &&
+      String(markCheck.underline).includes('underline') &&
+      String(markCheck.afterContent).includes('证据')
+    ),
+    JSON.stringify(markCheck),
+  )
+
+  // Verify [startCp, endCp) code-point slice parity against API report + session turns -> utterance.segments
+  const spanMatch = await evaluate(cdp, `(async () => {
+    const sid = ${JSON.stringify(sessionId)};
+    const rResp = await fetch('/api/v1/sessions/' + encodeURIComponent(sid) + '/report');
+    const report = rResp.ok ? await rResp.json() : {};
+    const sResp = await fetch('/api/v1/sessions/' + encodeURIComponent(sid));
+    const session = sResp.ok ? await sResp.json() : {};
+
+    const referenced = new Set(
+      (report.criteria || []).flatMap((c) => (c.evidence || []).map((ev) => ev.utteranceId)),
+    );
+    const turnIds = [...new Set(
+      (session.recentTurns || [])
+        .filter((t) => referenced.size === 0 || (t.studentAnswer && referenced.has(t.studentAnswer.utteranceId)))
+        .map((t) => t.turnId),
+    )];
+
+    const turns = await Promise.all(
+      turnIds.map(async (turnId) => {
+        const tResp = await fetch(
+          '/api/v1/sessions/' + encodeURIComponent(sid) + '/turns/' + encodeURIComponent(turnId),
+        );
+        return { ok: tResp.ok, status: tResp.status, data: tResp.ok ? await tResp.json() : null };
+      }),
+    );
+    const turnsOk = turns.length > 0 && turns.every((t) => t.ok && Array.isArray(t.data?.utterances));
+    const uttItems = turns.flatMap((t) => t.data?.utterances || []);
+    const byId = new Map(uttItems.map((u) => [u.utteranceId, u]));
+    const marks = [...document.querySelectorAll('mark.evidence-mark')].map((m) => m.textContent || '');
+    const expectedSpans = [];
+    for (const c of (report.criteria || [])) {
+      for (const ev of (c.evidence || [])) {
+        const utt = byId.get(ev.utteranceId);
+        const seg = (utt?.segments || []).find((s) => s.segmentId === ev.segmentId);
+        const segText = seg?.text || '';
+        const span = (
+          seg &&
+          Number.isInteger(ev.startCp) &&
+          Number.isInteger(ev.endCp)
+        ) ? Array.from(segText).slice(ev.startCp, ev.endCp).join('') : '';
+        expectedSpans.push({
+          code: c.code,
+          utteranceId: ev.utteranceId,
+          segmentId: ev.segmentId,
+          quote: ev.quote,
+          span,
+        });
+      }
+    }
+    const firstMark = marks[0] || '';
+    const matched = (
+      rResp.ok &&
+      sResp.ok &&
+      turnsOk &&
+      firstMark.length > 0 &&
+      expectedSpans.some((e) => e.span === firstMark && e.quote === firstMark)
+    );
+    return {
+      rStatus: rResp.status,
+      sStatus: sResp.status,
+      turnsOk,
+      turnCount: turnIds.length,
+      matched,
+      firstMark,
+      sampleSpan: expectedSpans[0] || null,
+    };
+  })()`)
+  check('evidence_codepoint_span_match', Boolean(spanMatch?.matched), JSON.stringify(spanMatch))
+
+  // Verify Radar <figure role="img"> + Radar equivalent table + Criterion table
+  const reportTables = await evaluate(cdp, `(() => {
+    const fig = document.querySelector('figure');
+    const roleImg = fig?.querySelector('[role="img"]');
+    const ariaLabel = roleImg?.getAttribute('aria-label') || '';
+    const radarTable = [...document.querySelectorAll('table')].find((t) => /雷达图等价数据/.test(t.querySelector('caption')?.textContent || ''));
+    const critTable = [...document.querySelectorAll('table')].find((t) => /维度明细等价数据表/.test(t.querySelector('caption')?.textContent || ''));
+    return {
+      hasRoleImg: Boolean(roleImg && ariaLabel.length > 0),
+      radarRows: radarTable ? radarTable.querySelectorAll('tbody tr').length : 0,
+      critRows: critTable ? critTable.querySelectorAll('tbody tr').length : 0,
+    };
+  })()`)
+  check(
+    'report_radar_and_equivalent_tables',
+    Boolean(reportTables?.hasRoleImg && reportTables?.radarRows === 6 && reportTables?.critRows >= 1),
+    JSON.stringify(reportTables),
+  )
+
+  // Handshake 2: let Python complete 2nd c01 session so /progress has 2 comparable points
+  if (opts.interactive) {
+    process.stdout.write(`${JSON.stringify({ event: 'report_verified', sessionId, handle })}\n`)
+    const line = await nextLine()
+    const cmd = JSON.parse(line)
+    assert.equal(cmd.action, 'continue_to_progress', `Unexpected handshake 2 cmd: ${line}`)
+  }
+
+  // 10. Keyboard-navigate to /progress and verify trend + dimension equivalent tables
+  const progHit = await tabUntil(cdp, '成长曲线', { maxTabs: 120 })
+  check('tab_nav_progress', Boolean(progHit), progHit?.descriptor ?? '')
+  await key(cdp, 'Enter')
+
+  const progLoaded = await waitFor(
+    cdp,
+    `location.pathname.startsWith('/progress') && [...document.querySelectorAll('table')].some((t) => /趋势图等价数据/.test(t.querySelector('caption')?.textContent || ''))`,
+    { timeout },
+  )
+  check('progress_page_loaded', Boolean(progLoaded))
+
+  const progTables = await evaluate(cdp, `(() => {
+    const trendTbl = [...document.querySelectorAll('table')].find((t) => /趋势图等价数据/.test(t.querySelector('caption')?.textContent || ''));
+    const dimTbl = [...document.querySelectorAll('table')].find((t) => /维度等价数据表/.test(t.querySelector('caption')?.textContent || ''));
+    return {
+      trendRows: trendTbl ? trendTbl.querySelectorAll('tbody tr').length : 0,
+      dimRows: dimTbl ? dimTbl.querySelectorAll('tbody tr').length : 0,
+      dimCols: dimTbl ? dimTbl.querySelectorAll('thead th').length : 0,
+    };
+  })()`)
+  check(
+    'progress_equivalent_tables_2_points',
+    Boolean(progTables?.trendRows >= 2 && progTables?.dimRows === 6 && progTables?.dimCols >= 3),
+    JSON.stringify(progTables),
+  )
+
+  const mediaCalls = await evaluate(cdp, `window.__qaMediaCalls ?? 0`)
+  check('zero_getUserMedia_calls', Number(mediaCalls) === 0, `calls=${mediaCalls}`)
+  const errCount = consoleErrors.filter((line) => !/favicon/i.test(line)).length
+  check('zero_console_errors', errCount === 0, JSON.stringify(consoleErrors))
+  const apiFailures = badResponses.filter((line) => /\/api\/v1/.test(line))
+  check('zero_api_failures', apiFailures.length === 0, JSON.stringify(apiFailures))
+
+  rl?.close()
+}
+
+async function runT403ReportCta(opts, { cdp, checks, consoleErrors, badResponses, extra }) {
+  const targetUrl = opts.url
+  const baseOrigin = new URL(targetUrl).origin
+  const timeout = opts.timeoutMs
+  const check = (name, ok, evidence = '') => {
+    checks.push({ name, ok: Boolean(ok), evidence: String(evidence ?? '') })
+    return Boolean(ok)
+  }
+
+  if (opts.handle) {
+    await loginViaUi(cdp, baseOrigin, opts.handle, opts.password, timeout)
+    badResponses.length = 0
+  }
+
+  await goto(cdp, targetUrl, { timeout })
+  await waitFor(cdp, `location.pathname.startsWith('/report') && document.body.innerText.includes('维度明细')`, { timeout })
+  const placeholderPresent = await evaluate(cdp, `document.body.innerText.includes('专项训练尚未开放')`)
+  check('placeholder_button_removed', !placeholderPresent)
+
+  const clicked = await evaluate(cdp, `(() => {
+    const candidates = [...document.querySelectorAll('a, button')];
+    const target = candidates.find((el) => /专项|复练|去练习/.test(el.textContent || '') && !el.disabled && el.offsetParent !== null);
+    if (!target) return null;
+    const text = (target.textContent || '').trim();
+    target.click();
+    return text;
+  })()`)
+  check('clicked_targeted_practice_cta', Boolean(clicked), String(clicked ?? ''))
+
+  const navScenario = await waitFor(
+    cdp,
+    `location.pathname.startsWith('/scenario') || location.pathname.startsWith('/practice')`,
+    { timeout },
+  )
+  check('navigated_to_targeted_page', Boolean(navScenario))
+
+  const curPath = await evaluate(cdp, `location.pathname`)
+  if (String(curPath).startsWith('/scenario')) {
+    await waitFor(cdp, `document.body.innerText.includes('开始文字练习')`, { timeout })
+    const targetKey = await evaluate(cdp, `new URLSearchParams(location.search).get('id')`)
+    extra.targetKey = targetKey
+    await evaluate(cdp, `(() => {
+      const btn = [...document.querySelectorAll('button, a')].find((b) => (b.textContent || '').includes('开始文字练习') && !b.disabled);
+      if (btn) btn.click();
+    })()`)
+    const inPractice = await waitFor(
+      cdp,
+      `location.pathname.startsWith('/practice') && !location.search.includes('session=new')`,
+      { timeout },
+    )
+    check('started_targeted_practice_session', Boolean(inPractice))
+  }
+
+  extra.targetSessionId = await evaluate(cdp, `new URLSearchParams(location.search).get('session')`)
+  check('target_session_id_created', Boolean(extra.targetSessionId), String(extra.targetSessionId ?? ''))
+  check('zero_console_errors', consoleErrors.filter((l) => !/favicon/i.test(l)).length === 0, JSON.stringify(consoleErrors))
+  check('zero_api_failures', badResponses.filter((l) => /\/api\/v1/.test(l)).length === 0, JSON.stringify(badResponses))
+}
+
+async function runT403ProgressCheck(opts, { cdp, checks, consoleErrors, badResponses, extra }) {
+  const targetUrl = opts.url
+  const baseOrigin = new URL(targetUrl).origin
+  const timeout = opts.timeoutMs
+  const check = (name, ok, evidence = '') => {
+    checks.push({ name, ok: Boolean(ok), evidence: String(evidence ?? '') })
+    return Boolean(ok)
+  }
+
+  if (opts.handle) {
+    await loginViaUi(cdp, baseOrigin, opts.handle, opts.password, timeout)
+    badResponses.length = 0
+  }
+
+  await goto(cdp, targetUrl, { timeout })
+  const loaded = await waitFor(
+    cdp,
+    `location.pathname.startsWith('/progress') && [...document.querySelectorAll('table')].some((t) => /趋势图等价数据/.test(t.querySelector('caption')?.textContent || ''))`,
+    { timeout },
+  )
+  check('progress_loaded', Boolean(loaded))
+
+  const summary = await evaluate(cdp, `(() => {
+    const trendTbl = [...document.querySelectorAll('table')].find((t) => /趋势图等价数据/.test(t.querySelector('caption')?.textContent || ''));
+    const dimTbl = [...document.querySelectorAll('table')].find((t) => /维度等价数据表/.test(t.querySelector('caption')?.textContent || ''));
+    const dimRows = dimTbl ? [...dimTbl.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('th, td')].map((c) => c.textContent.trim())) : [];
+    const hasIncomparable = document.body.innerText.includes('不可比');
+    return {
+      trendRows: trendTbl ? trendTbl.querySelectorAll('tbody tr').length : 0,
+      dimRows,
+      hasIncomparable,
+    };
+  })()`)
+  extra.progressSummary = summary
+  check(
+    'progress_trend_and_incomparable_verified',
+    Boolean(summary?.trendRows >= 2 && summary?.dimRows?.length === 6 && summary?.hasIncomparable),
+    JSON.stringify(summary),
+  )
+  check('zero_console_errors', consoleErrors.filter((l) => !/favicon/i.test(l)).length === 0, JSON.stringify(consoleErrors))
+  check('zero_api_failures', badResponses.filter((l) => /\/api\/v1/.test(l)).length === 0, JSON.stringify(badResponses))
+}
+
+async function runT405WebView2(opts, { checks }) {
+  assert(opts.cdpPort, '--cdp-port is required for t4_05_webview2_cdp')
+  const check = (name, ok, evidence = '') => {
+    checks.push({ name, ok: Boolean(ok), evidence: String(evidence ?? '') })
+    return Boolean(ok)
+  }
+
+  const cdp = await Cdp.connectPage(opts.cdpPort)
+  try {
+    const runtime = await waitFor(cdp, `window.__CAREER_SIM_RUNTIME__`, { timeout: opts.timeoutMs })
+    check(
+      'webview_runtime_fallback_injected',
+      Boolean(
+        runtime &&
+        runtime.dataDirFallback === true &&
+        runtime.reason === 'non_ascii_localappdata' &&
+        typeof runtime.resolvedDataDir === 'string' &&
+        runtime.resolvedDataDir.length > 0 &&
+        /^[\x00-\x7F]+$/.test(runtime.resolvedDataDir),
+      ),
+      JSON.stringify(runtime),
+    )
+
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: focusStateHelperScript(),
+    })
+    await evaluate(cdp, focusStateHelperScript())
+
+    const currentUrl = await evaluate(cdp, `location.href`)
+    const baseOrigin = new URL(currentUrl).origin
+    if (opts.handle) {
+      await loginViaUi(cdp, baseOrigin, opts.handle, opts.password, opts.timeoutMs)
+    } else {
+      const regHandle = `t405wv_${Date.now().toString(36)}`
+      const regPassword = opts.password || 'Qa-T4-Pass-2026!'
+      await goto(cdp, `${baseOrigin}/register`, { timeout: opts.timeoutMs })
+      const hHit = await tabUntil(cdp, '@@id:handle@@', { maxTabs: 40 })
+      assert(hHit, 'Could not Tab to #handle on /register')
+      await typeText(cdp, regHandle)
+      const pHit = await tabUntil(cdp, '@@id:password@@', { maxTabs: 15 })
+      assert(pHit, 'Could not Tab to #password on /register')
+      await typeText(cdp, regPassword)
+      const subHit = await tabUntil(cdp, '注册并进入目录', { maxTabs: 20 })
+      assert(subHit, 'Could not Tab to 注册并进入目录 button')
+      await key(cdp, 'Enter')
+      const regOk = await waitFor(
+        cdp,
+        `location.pathname.startsWith('/catalog') && document.body.innerText.includes('任务库')`,
+        { timeout: opts.timeoutMs },
+      )
+      assert(regOk, 'WebView2 registration redirect to /catalog failed')
+    }
+
+    await goto(cdp, `${baseOrigin}/account`, { timeout: opts.timeoutMs })
+    const accountReady = await waitFor(
+      cdp,
+      `location.pathname.startsWith('/account') && !document.body.innerText.includes('正在读取登录状态')`,
+      { timeout: opts.timeoutMs },
+    )
+    const accountPath = await evaluate(cdp, `location.pathname`)
+    check(
+      'account_page_authenticated',
+      Boolean(accountReady && String(accountPath).startsWith('/account')),
+      String(accountPath),
+    )
+
+    const noticeVisible = await waitFor(
+      cdp,
+      `location.pathname.startsWith('/account') && (document.body.innerText.includes('ASCII') || document.body.innerText.includes('回退') || document.body.innerText.includes('数据目录'))`,
+      { timeout: opts.timeoutMs },
+    )
+    check('account_fallback_notice_visible', Boolean(noticeVisible))
+
+    const saveGuards = await evaluate(cdp, `(async () => {
+      const inv = window.__TAURI__?.core?.invoke;
+      if (!inv) return { hasInvoke: false };
+      let badPathErr = '';
+      let badJsonErr = '';
+      try {
+        await inv('save_json_file', { filename: '../evil.json', contents: '{}' });
+      } catch (e) {
+        badPathErr = String(e);
+      }
+      try {
+        await inv('save_json_file', { filename: 'ok.json', contents: '{bad json' });
+      } catch (e) {
+        badJsonErr = String(e);
+      }
+      return { hasInvoke: true, badPathErr, badJsonErr };
+    })()`)
+    check(
+      'tauri_save_json_file_guards_reject',
+      Boolean(saveGuards?.hasInvoke && saveGuards?.badPathErr && saveGuards?.badJsonErr),
+      JSON.stringify(saveGuards),
+    )
+  } finally {
+    cdp.close()
+  }
+}
+
+async function main() {
+  let opts
+  try {
+    opts = parseArgs(process.argv.slice(2))
+  } catch (err) {
+    console.error(JSON.stringify({ ok: false, error: err.message }))
+    process.exitCode = 2
+    return
+  }
+
+  if (opts.help) {
+    printHelp()
+    process.exitCode = 0
+    return
+  }
+
+  if (!opts.scenario || !SCENARIOS.includes(opts.scenario)) {
+    console.error(JSON.stringify({ ok: false, error: 'Valid --scenario required (use --help)' }))
+    process.exitCode = 2
+    return
+  }
+
+  const checks = []
+  const consoleErrors = []
+  const badResponses = []
+  const extra = {}
+
+  if (opts.scenario === 't4_05_webview2_cdp') {
+    try {
+      await runT405WebView2(opts, { checks })
+      const ok = checks.length > 0 && checks.every((c) => c.ok)
+      console.log(JSON.stringify({ ok, scenario: opts.scenario, checks, extra }, null, 2))
+      process.exitCode = ok ? 0 : 1
+    } catch (err) {
+      console.log(JSON.stringify({ ok: false, scenario: opts.scenario, error: err?.message ?? String(err), checks }))
+      process.exitCode = 1
+    }
+    return
+  }
+
+  assert(opts.url, '--url is required')
+  const answers = opts.answersJson
+    ? JSON.parse(readFileSync(resolve(opts.answersJson), 'utf-8'))
+    : DEFAULT_ANSWERS
+
+  const createdUserDataDir = !opts.userDataDir
+  const userDataDir = opts.userDataDir ? resolve(opts.userDataDir) : mkdtempSync(join(tmpdir(), 'cs-e2e-t4-chrome-'))
+  mkdirSync(userDataDir, { recursive: true })
+
+  const cdpPort = opts.cdpPort ?? await pickFreePort()
+  const chrome = spawn(
+    DEFAULT_CHROME,
+    [
+      '--headless=new',
+      `--remote-debugging-port=${cdpPort}`,
+      `--user-data-dir=${userDataDir}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-gpu',
+      '--disable-extensions',
+      '--no-sandbox',
+      'about:blank',
+    ],
+    { stdio: 'ignore' },
+  )
+
+  let cdp
+  let browserCdp
+  let chromeErr
+  chrome.on('error', (err) => { chromeErr = err })
+
+  try {
+    let versionJson
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      if (chromeErr) throw chromeErr
+      try {
+        const res = await fetch(`http://127.0.0.1:${cdpPort}/json/version`)
+        if (res.ok) {
+          versionJson = await res.json()
+          break
+        }
+      } catch {
+        // retry
+      }
+      await sleep(250)
+    }
+    if (!versionJson) throw new Error('Chrome CDP /json/version did not respond')
+
+    browserCdp = await Cdp.connect(versionJson.webSocketDebuggerUrl)
+    cdp = await Cdp.connectPage(cdpPort)
+
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: installPageHelpersScript(),
+    })
+
+    cdp.on('Runtime.consoleAPICalled', (params) => {
+      if (params.type === 'error') {
+        consoleErrors.push((params.args ?? []).map((a) => a.value ?? a.description).join(' '))
+      }
+    })
+    cdp.on('Runtime.exceptionThrown', (params) => {
+      consoleErrors.push(params.exceptionDetails?.exception?.description ?? 'uncaught exception')
+    })
+    cdp.on('Network.responseReceived', (params) => {
+      if (params.response.status >= 400) {
+        badResponses.push(`${params.response.status} ${params.response.url}`)
+      }
+    })
+
+    if (opts.scenario === 't4_07_accessibility_resilience') {
+      await runT407(opts, { cdp, answers, checks, consoleErrors, badResponses, extra })
+    } else if (opts.scenario === 't4_03_report_cta_to_practice') {
+      await runT403ReportCta(opts, { cdp, checks, consoleErrors, badResponses, extra })
+    } else if (opts.scenario === 't4_03_progress_check') {
+      await runT403ProgressCheck(opts, { cdp, checks, consoleErrors, badResponses, extra })
+    }
+
+    const apiFailures = badResponses.filter((line) => /\/api\/v1/.test(line))
+    const ok = checks.length > 0 && checks.every((c) => c.ok)
+    console.log(JSON.stringify({
+      ok,
+      scenario: opts.scenario,
+      checks,
+      consoleErrors,
+      apiFailures,
+      extra,
+    }))
+    process.exitCode = ok ? 0 : 1
+  } catch (err) {
+    console.log(JSON.stringify({
+      ok: false,
+      scenario: opts.scenario,
+      error: err?.message ?? String(err),
+      checks,
+      consoleErrors,
+      apiFailures: badResponses.filter((line) => /\/api\/v1/.test(line)),
+      extra,
+    }))
+    process.exitCode = 1
+  } finally {
+    cdp?.close()
+    browserCdp?.close()
+    if (chrome.exitCode === null && chrome.signalCode === null) {
+      const exited = once(chrome, 'exit').then(() => true).catch(() => false)
+      chrome.kill()
+      await Promise.race([exited, sleep(4000)])
+    }
+    if (createdUserDataDir) {
+      try { rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch {}
+    }
+  }
+}
+
+main()

@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i04-bad-01",
+  "kind": "bad",
+  "title": "差：贬低对方、靠拍板压人、无复盘机制",
+  "purpose": "验证低分锚点。",
+  "scenarioStableKey": "i04",
+  "releaseId": "db822dc3-333b-56ff-8b02-164d57e6790e",
+  "snapshot": {
+    "sessionId": "00ac5237-047d-5d42-a51d-a15b73dab3f9",
+    "snapshotId": "0b16c6bc-f379-5928-85ad-209f6291ee33",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "conflict_context",
+        "question": {
+          "probeKey": "probe.conflict.goals",
+          "text": "先别急着评判谁对谁错，请客观还原另一方的核心目标和顾虑是什么，你当时又是为了保什么目标才跟他产生冲突的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "那个同事就是思想僵化怕担责，什么目标都没有，纯属为了反对而反对。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "那个同事就是思想僵化怕担责，什么目标都没有，纯属为了反对而反对。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "decision_basis",
+        "question": {
+          "probeKey": "probe.conflict.criteria",
+          "text": "如果上线窗口只剩三天且各有利弊，你们当时是用什么客观事实和可核对指标来判断先走哪一条，而不是靠谁嗓门大？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "哪用看什么数据，三天时间那么紧，我直接找主管压他按我方案干了。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "哪用看什么数据，三天时间那么紧，我直接找主管压他按我方案干了。",
+              "startCp": 0,
+              "endCp": 31
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "resolution_path",
+        "question": {
+          "probeKey": "probe.conflict.options",
+          "text": "除了非此即彼，你们当时有没有把两个方案拆成可控的折中组合？收益、成本和适用条件各怎么比？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "没有第二套，就只有我说的这一个能行，他提的完全是垃圾。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "没有第二套，就只有我说的这一个能行，他提的完全是垃圾。",
+              "startCp": 0,
+              "endCp": 27
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "retro_verify",
+        "question": {
+          "probeKey": "probe.conflict.retro",
+          "text": "上线后你们是怎么复盘这次分歧的？有没有固化出下次遇到类似争议时的验证或升级约定？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "上线了就翻篇了，还要复盘什么，以后不跟他合作就行。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "上线了就翻篇了，还要复盘什么，以后不跟他合作就行。",
+              "startCp": 0,
+              "endCp": 25
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 0.0,
+    "overallScoreDisplay": "0.0",
+    "dimensionScores": {
+      "D1": 0.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 6,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.55,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "纯属为了反对而反对。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "什么目标都没有"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "哪用看什么数据"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我直接找主管压他按我方案干了。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "那个同事就是思想僵化怕担责"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "还要复盘什么，以后不跟他合作就行。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "6 项必需指标全部 1 分，quality=complete。"
+  }
+}

@@ -1,0 +1,349 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c04-good-01",
+  "kind": "good",
+  "title": "高质量：先共情稳场、精准索要复现信息、可控自查与 SLA 明确",
+  "purpose": "覆盖全部 11 项绑定指标并拿到高分。",
+  "scenarioStableKey": "c04",
+  "releaseId": "e2cb6816-defb-591e-a5a4-b3efa36fa02b",
+  "snapshot": {
+    "sessionId": "bdd33081-ffd9-5a83-a4ca-a9d898bd4261",
+    "snapshotId": "87b4c680-6fd1-5916-b58c-0558a1b2e21b",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "empathy_separate",
+        "question": {
+          "probeKey": "probe.fb.ack",
+          "text": "我这边客服已经急得不行了。你先说说你怎么看这个反馈，打算先帮我们解决什么目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "非常理解一线客服下午高峰期系统卡顿有多耽误接单，这确实影响正常服务体验。我们今天的共同目标是尽快摸清卡顿真实原因并恢复流畅，同时避免盲目猜测。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "非常理解一线客服下午高峰期系统卡顿有多耽误接单，这确实影响正常服务体验。",
+              "startCp": 0,
+              "endCp": 36
+            },
+            {
+              "segmentId": "s2",
+              "text": "我们今天的共同目标是尽快摸清卡顿真实原因并恢复流畅，同时避免盲目猜测。",
+              "startCp": 36,
+              "endCp": 71
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "empathy_separate",
+        "question": {
+          "probeKey": "probe.fb.facts",
+          "text": "大家都在抱怨「经常卡」，在你们技术排查前，哪些算情绪体验，哪些算已经确定的客观事实？为什么必须分开？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "目前已知事实是「客服反映下午时段出现过卡顿」，但具体是页面加载慢、接口超时还是本地网络波动还待核实；之所以先分清，是因为没定位到具体报错点就乱改代码反而容易越改越卡。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "目前已知事实是「客服反映下午时段出现过卡顿」，但具体是页面加载慢、接口超时还是本地网络波动还待核实；",
+              "startCp": 0,
+              "endCp": 50
+            },
+            {
+              "segmentId": "s2",
+              "text": "之所以先分清，是因为没定位到具体报错点就乱改代码反而容易越改越卡。",
+              "startCp": 50,
+              "endCp": 83
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "repro_probe",
+        "question": {
+          "probeKey": "probe.fb.repro",
+          "text": "不瞒你说，客服也只是口头反馈下午经常卡顿，还没截报错图或记时间。你具体需要我们补哪几条可核对的线索？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "为了能精确复现，麻烦帮我向一线收集三条线索：发生卡顿的精确到分钟的时间段、当事客服账号、以及卡住时的页面截图或空白提示。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "为了能精确复现，麻烦帮我向一线收集三条线索：发生卡顿的精确到分钟的时间段、当事客服账号、以及卡住时的页面截图或空白提示。",
+              "startCp": 0,
+              "endCp": 60
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "triage_plan",
+        "question": {
+          "probeKey": "probe.fb.cause",
+          "text": "如果客服一时凑不齐截图，你们后端和服务端有哪些可控的自查点能先跑起来，简明说清哪些靠我们配合、哪些你们先查？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "等截图的同时，我们后端可控先查昨天和今天下午两点的慢查询日志、接口耗时分布和服务器负载；现场网速与终端环境得靠贵方网管协助抽查，这两路并行不空等。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "等截图的同时，我们后端可控先查昨天和今天下午两点的慢查询日志、接口耗时分布和服务器负载；",
+              "startCp": 0,
+              "endCp": 44
+            },
+            {
+              "segmentId": "s2",
+              "text": "现场网速与终端环境得靠贵方网管协助抽查，这两路并行不空等。",
+              "startCp": 44,
+              "endCp": 73
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "triage_plan",
+        "question": {
+          "probeKey": "probe.fb.steps",
+          "text": "既然下午高峰容易卡，你按什么先后顺序去排查？拿到线索前后排查计划怎么跟着调适？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "步骤上是先拉服务端下午两点到五点超时记录，再结合你们补来的账号时间点逐条对齐；如果暂时没截图，我先按高频接单列表接口做重点排查，拿到截图再微调方向。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "步骤上是先拉服务端下午两点到五点超时记录，再结合你们补来的账号时间点逐条对齐；如果暂时没截图，我先按高频接单列表接口做重点排查，拿到截图再微调方向。",
+              "startCp": 0,
+              "endCp": 74
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "triage_plan",
+        "question": {
+          "probeKey": "probe.fb.evidence",
+          "text": "排完以后你拿什么监测证据向我证明确实定位到了根因，而不是随便猜了个理由搪塞我们？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "定位后我会提供带时间戳的网关耗时曲线和数据库慢 SQL 执行计划记录，让您能直接核对因果关系。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "定位后我会提供带时间戳的网关耗时曲线和数据库慢 SQL 执行计划记录，让您能直接核对因果关系。",
+              "startCp": 0,
+              "endCp": 47
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "reply_sla",
+        "question": {
+          "probeKey": "probe.fb.sla",
+          "text": "客服还等着回话呢，你明确一下谁在几点前给我们第一轮排查回复，还没定位完前怎么同步？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "我本人负责全程跟进，今天下午五点半前一定给您发第一轮服务器排查简报；因为还没拿到具体复现记录，暂不拍板今晚必然上线修复，定位清楚后立刻给确定修复排期。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我本人负责全程跟进，今天下午五点半前一定给您发第一轮服务器排查简报；因为还没拿到具体复现记录，暂不拍板今晚必然上线修复，定位清楚后立刻给确定修复排期。",
+              "startCp": 0,
+              "endCp": 75
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s2",
+            "quote": "之所以先分清，是因为没定位到具体报错点就乱改代码反而容易越改越卡。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "等截图的同时，我们后端可控先查昨天和今天下午两点的慢查询日志、接口耗时分布和服务器负载；"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "我们今天的共同目标是尽快摸清卡顿真实原因并恢复流畅，同时避免盲目猜测。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "为了能精确复现，麻烦帮我向一线收集三条线索：发生卡顿的精确到分钟的时间段、当事客服账号、以及卡住时的页面截图或空白提示。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "目前已知事实是「客服反映下午时段出现过卡顿」，但具体是页面加载慢、接口超时还是本地网络波动还待核实；"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "定位后我会提供带时间戳的网关耗时曲线和数据库慢 SQL 执行计划记录，让您能直接核对因果关系。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "现场网速与终端环境得靠贵方网管协助抽查，这两路并行不空等。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "步骤上是先拉服务端下午两点到五点超时记录，再结合你们补来的账号时间点逐条对齐；"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "非常理解一线客服下午高峰期系统卡顿有多耽误接单，这确实影响正常服务体验。"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "如果暂时没截图，我先按高频接单列表接口做重点排查，拿到截图再微调方向。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "我本人负责全程跟进，今天下午五点半前一定给您发第一轮服务器排查简报；因为还没拿到具体复现记录，暂不拍板今晚必然上线修复"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖全部 11 项指标，共情与专业排查兼具。"
+  }
+}

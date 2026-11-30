@@ -87,6 +87,9 @@ test("真实 Chrome / React：报告证据码点定位、失配护栏与原文�
       retention: { profileDays: 180, guestHours: 24, noticeVersion: "1.0.0" },
       deletion: { requested: false, state: null, requestedAt: null },
     });
+    if (url.pathname === "/api/v1/me/progress") return fulfill(requestId, {
+      baseline: null, series: [], incomparable: [], recommendations: [], notice: "",
+    });
     if (url.pathname === reportPath) return fulfill(requestId, state.data.report);
     if (url.pathname === sessionPath) {
       assert.equal(state.pending, null, "原文恢复不能并行查询会话");

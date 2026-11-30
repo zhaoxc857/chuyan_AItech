@@ -11,6 +11,8 @@ import { formatDateTime } from "@/utils/time";
 import { AppShell } from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { AnswerComposer } from "@/components/domain/AnswerComposer";
+import { ConsentGate } from "@/components/domain/ConsentGate";
+import { VoiceTurnPanel } from "@/components/domain/VoiceTurnPanel";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -21,10 +23,42 @@ import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
 import { Stepper } from "@/components/ui/Stepper";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { TEXT_MAX_CODEPOINTS } from "@/constants";
-import type { SessionDetail, SessionState, TurnDetail, TurnSummary } from "@/types/models";
+import type {
+  ConfirmSource,
+  Modality,
+  SessionDetail,
+  SessionState,
+  StudyArm,
+  StudyFormId,
+  StudyTimepoint,
+  TurnDetail,
+  TurnSummary,
+} from "@/types/models";
 
 /** 终态：评分就绪 / 评分失败 / 已放弃——轮询到此即停（docs/domain-and-api.md §4）。 */
 const TERMINAL_STATES = new Set<SessionState>(["REPORT_READY", "SCORE_FAILED", "ABANDONED"]);
+const AWAITING_AUDIO_KEY_PREFIX = "cs_awaiting_audio_turn:";
+
+function readAwaitingAudioTurnId(sessionId: string): string | null {
+  try {
+    if (typeof window === "undefined" || typeof window.sessionStorage === "undefined") return null;
+    const value = window.sessionStorage.getItem(`${AWAITING_AUDIO_KEY_PREFIX}${sessionId}`);
+    return value && value.trim() ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeAwaitingAudioTurnId(sessionId: string, turnId: string | null): void {
+  try {
+    if (typeof window === "undefined" || typeof window.sessionStorage === "undefined") return;
+    const key = `${AWAITING_AUDIO_KEY_PREFIX}${sessionId}`;
+    if (turnId) window.sessionStorage.setItem(key, turnId);
+    else window.sessionStorage.removeItem(key);
+  } catch {
+    // 隐私模式或无存储环境忽略持久化失败
+  }
+}
 
 /** 契约错误体 → 一句完整中文（服务端 message 在前，可执行的下一步在后）。 */
 function errorText(error: unknown): string {
@@ -68,6 +102,17 @@ function PracticeContent(): React.JSX.Element {
   const sessionId = params.get("session");
   const scenarioId = params.get("scenario");
   const releaseId = params.get("release");
+  const modalityParam: Modality = params.get("modality") === "voice" ? "voice" : "text";
+  const controlledParam = params.get("controlled") === "1";
+  const armRaw = params.get("arm");
+  const studyArmParam: StudyArm | undefined =
+    armRaw === "intervention" || armRaw === "control" || armRaw === "unspecified" ? armRaw : undefined;
+  const tpRaw = params.get("timepoint");
+  const timepointParam: StudyTimepoint | undefined =
+    tpRaw === "T0" || tpRaw === "T4" || tpRaw === "practice" ? tpRaw : undefined;
+  const formRaw = params.get("form");
+  const formIdParam: StudyFormId | undefined =
+    formRaw === "form_a" || formRaw === "form_b" ? formRaw : undefined;
 
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [answer, setAnswer] = useState("");
@@ -76,6 +121,7 @@ function PracticeContent(): React.JSX.Element {
   const [submitError, setSubmitError] = useState<unknown>(null);
   const [abandonOpen, setAbandonOpen] = useState(false);
   const [pendingTurnId, setPendingTurnId] = useState<string | null>(null);
+  const [awaitingAudioTurnId, setAwaitingAudioTurnId] = useState<string | null>(null);
   const [turnDetail, setTurnDetail] = useState<TurnDetail | null>(null);
   const [phaseNotice, setPhaseNotice] = useState<string | null>(null);
   const [createError, setCreateError] = useState<unknown>(null);
@@ -84,6 +130,10 @@ function PracticeContent(): React.JSX.Element {
   const [turnPollPaused, setTurnPollPaused] = useState(false);
   const lastPhaseRef = useRef<string | null>(null);
   const lastStateRef = useRef<SessionState | null>(null);
+  const initializedDraftKeyRef = useRef<string | null>(null);
+  const hydratedTurnRef = useRef<string | null>(null);
+  const dismissedTurnIdsRef = useRef<Set<string>>(new Set());
+  const latestSessionRevisionRef = useRef<number>(0);
 
   /* ---------------- 阶段名（播报与展示都不出现裸代码） ---------------- */
 
@@ -110,6 +160,8 @@ function PracticeContent(): React.JSX.Element {
     isTerminal: (result) => result === null || TERMINAL_STATES.has(result.state),
     onResult: (result) => {
       if (!result) return;
+      if (result.revision < latestSessionRevisionRef.current) return;
+      latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, result.revision);
       setSession(result);
       setSessionPollPaused(false);
 
@@ -128,6 +180,51 @@ function PracticeContent(): React.JSX.Element {
         if (result.state === "SCORE_FAILED") announce("评分失败，可以原样重试，不会重新作答");
       }
       lastStateRef.current = result.state;
+
+      const storedAwaitingId = readAwaitingAudioTurnId(result.sessionId);
+      if (result.state !== "OPEN") {
+        if (storedAwaitingId) writeAwaitingAudioTurnId(result.sessionId, null);
+        if (awaitingAudioTurnId !== null) setAwaitingAudioTurnId(null);
+        return;
+      }
+
+      const pendingTurn = result.progress.pendingTurn;
+      if (storedAwaitingId) {
+        if (
+          pendingTurn?.turnId === storedAwaitingId &&
+          pendingTurn.state === "ASR_PENDING" &&
+          !dismissedTurnIdsRef.current.has(storedAwaitingId)
+        ) {
+          if (awaitingAudioTurnId !== storedAwaitingId) {
+            setAwaitingAudioTurnId(storedAwaitingId);
+          }
+        } else {
+          writeAwaitingAudioTurnId(result.sessionId, null);
+          if (awaitingAudioTurnId === storedAwaitingId) {
+            setAwaitingAudioTurnId(null);
+          }
+        }
+      } else if (
+        awaitingAudioTurnId !== null &&
+        (pendingTurn?.turnId !== awaitingAudioTurnId || pendingTurn.state !== "ASR_PENDING")
+      ) {
+        setAwaitingAudioTurnId(null);
+      }
+
+      // 刷新恢复：仅在 OPEN 会话中从 progress.pendingTurn 或末尾 FAILED 轮次水合未决轮次。
+      const activePending = pendingTurn?.turnId ?? null;
+      const lastTurn = result.recentTurns[result.recentTurns.length - 1];
+      const failedTurnId = !activePending && lastTurn?.state === "FAILED" ? lastTurn.turnId : null;
+      const targetTurnId = activePending ?? failedTurnId;
+      if (
+        targetTurnId &&
+        pendingTurnId === null &&
+        hydratedTurnRef.current !== targetTurnId &&
+        !dismissedTurnIdsRef.current.has(targetTurnId)
+      ) {
+        hydratedTurnRef.current = targetTurnId;
+        setPendingTurnId(targetTurnId);
+      }
     },
     onStop: (reason) => {
       if (reason === "error-limit") setSessionPollPaused(true);
@@ -135,6 +232,10 @@ function PracticeContent(): React.JSX.Element {
   });
 
   useEffect(() => {
+    hydratedTurnRef.current = null;
+    initializedDraftKeyRef.current = null;
+    dismissedTurnIdsRef.current = new Set();
+    latestSessionRevisionRef.current = 0;
     if (sessionId && sessionId !== "new") sessionPolling.start();
     return () => sessionPolling.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅按 sessionId 变化启停
@@ -149,20 +250,63 @@ function PracticeContent(): React.JSX.Element {
 
   const turnPolling = usePolling<TurnDetail | null>({
     fn: pollTurn,
-    isTerminal: (result) => result === null || result.state === "COMPLETE" || result.state === "FAILED",
+    isTerminal: (result) =>
+      result === null ||
+      result.state === "COMPLETE" ||
+      result.state === "FAILED" ||
+      result.state === "TRANSCRIPT_REVIEW" ||
+      result.state === "DISCARDED",
     onResult: (result) => {
       if (!result) return;
+      latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, result.revision);
       setTurnDetail(result);
       setTurnPollPaused(false);
-      if (result.state === "COMPLETE") {
+      if (result.state !== "ASR_PENDING") {
+        if (sessionId) writeAwaitingAudioTurnId(sessionId, null);
+        setAwaitingAudioTurnId((prev) => (prev === result.turnId ? null : prev));
+      }
+      if (result.state === "TRANSCRIPT_REVIEW") {
+        const draftKey = `${result.turnId}:review`;
+        if (initializedDraftKeyRef.current !== draftKey) {
+          initializedDraftKeyRef.current = draftKey;
+          setAnswer(result.asrDraft?.text ?? "");
+          setAnswerError(undefined);
+        }
+        announce(`第 ${result.ordinal} 轮语音转写已完成，请核对后确认`);
+        if (session?.revision !== result.revision) {
+          sessionPolling.pollNow();
+        }
+      } else if (result.state === "FAILED") {
+        const failedKey = `${result.turnId}:failed`;
+        if (initializedDraftKeyRef.current !== failedKey) {
+          initializedDraftKeyRef.current = failedKey;
+          setAnswerError(undefined);
+        }
+        announce(`第 ${result.ordinal} 轮处理失败，可改用文字补救或放弃本轮`, "assertive");
+        sessionPolling.pollNow();
+      } else if (result.state === "COMPLETE") {
+        dismissedTurnIdsRef.current.add(result.turnId);
+        hydratedTurnRef.current = result.turnId;
         setPendingTurnId(null);
+        setTurnDetail(null);
+        setAwaitingAudioTurnId(null);
+        initializedDraftKeyRef.current = null;
         setAnswer("");
+        setAnswerError(undefined);
         announce(`第 ${result.ordinal} 轮已完成，作答已固化`);
         // 轮次完成会改阶段与 revision，立刻拉一次最新会话
         sessionPolling.pollNow();
-      }
-      if (result.state === "FAILED") {
+      } else if (result.state === "DISCARDED") {
+        dismissedTurnIdsRef.current.add(result.turnId);
+        hydratedTurnRef.current = result.turnId;
         setPendingTurnId(null);
+        setTurnDetail(null);
+        setAwaitingAudioTurnId(null);
+        initializedDraftKeyRef.current = null;
+        setAnswer("");
+        setAnswerError(undefined);
+        announce(`第 ${result.ordinal} 轮已放弃`);
+        sessionPolling.pollNow();
       }
     },
     onStop: (reason) => {
@@ -171,10 +315,10 @@ function PracticeContent(): React.JSX.Element {
   });
 
   useEffect(() => {
-    if (pendingTurnId) turnPolling.start();
+    if (pendingTurnId && awaitingAudioTurnId !== pendingTurnId) turnPolling.start();
     return () => turnPolling.stop();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅按 pendingTurnId 变化启停
-  }, [pendingTurnId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅按 pendingTurnId 与 awaitingAudioTurnId 变化启停
+  }, [pendingTurnId, awaitingAudioTurnId]);
 
   /* ---------------- 创建会话 ---------------- */
 
@@ -189,11 +333,23 @@ function PracticeContent(): React.JSX.Element {
     // （react-hooks/set-state-in-effect），失败态只在 catch 里落一次。
     void (async () => {
       try {
-        const created = await api.createSession({
-          scenarioId: scenarioId as string,
-          releaseId: releaseId as string,
-          modality: "text",
-        });
+        const created = await api.createSession(
+          controlledParam
+            ? {
+                scenarioId: scenarioId as string,
+                releaseId: releaseId as string,
+                modality: modalityParam,
+                controlledMode: true,
+                ...(studyArmParam ? { studyArm: studyArmParam } : {}),
+                ...(timepointParam ? { timepoint: timepointParam } : {}),
+                ...(formIdParam ? { formId: formIdParam } : {}),
+              }
+            : {
+                scenarioId: scenarioId as string,
+                releaseId: releaseId as string,
+                modality: modalityParam,
+              },
+        );
         if (cancelled) return;
         announce(
           `已创建练习会话，进入第 ${phaseIndex(created, created.phaseCode)} 阶段：${phaseName(created, created.phaseCode)}`,
@@ -207,7 +363,21 @@ function PracticeContent(): React.JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [sessionId, scenarioId, releaseId, missingCreateParams, createNonce, router, phaseIndex, phaseName]);
+  }, [
+    sessionId,
+    scenarioId,
+    releaseId,
+    modalityParam,
+    controlledParam,
+    studyArmParam,
+    timepointParam,
+    formIdParam,
+    missingCreateParams,
+    createNonce,
+    router,
+    phaseIndex,
+    phaseName,
+  ]);
 
   /* ---------------- 动作 ---------------- */
 
@@ -231,6 +401,11 @@ function PracticeContent(): React.JSX.Element {
     api
       .createTurn(session.sessionId, session.revision, { modality: "text", text: answer })
       .then((accepted) => {
+        const nextRevision = accepted.revision ?? session.revision + 1;
+        latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, nextRevision);
+        setSession((current) =>
+          current ? { ...current, revision: Math.max(current.revision, nextRevision) } : current,
+        );
         setPendingTurnId(accepted.turnId);
         setTurnDetail(null);
       })
@@ -242,6 +417,118 @@ function PracticeContent(): React.JSX.Element {
       });
   }
 
+  async function onUploadVoice(file: File | Blob, durationMs: number): Promise<boolean> {
+    if (!session || submitting) return false;
+    setAnswerError(undefined);
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      let targetTurnId = awaitingAudioTurnId;
+      let targetRevision = session.revision;
+      if (!targetTurnId) {
+        const accepted = await api.createTurn(session.sessionId, session.revision, { modality: "voice" });
+        targetTurnId = accepted.turnId;
+        targetRevision = accepted.revision ?? session.revision + 1;
+        latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, targetRevision);
+        setSession((current) =>
+          current ? { ...current, revision: Math.max(current.revision, targetRevision) } : current,
+        );
+        writeAwaitingAudioTurnId(session.sessionId, targetTurnId);
+        setAwaitingAudioTurnId(targetTurnId);
+        setPendingTurnId(targetTurnId);
+      }
+      const uploaded = await api.uploadTurnAudio(session.sessionId, targetTurnId, targetRevision, file, durationMs);
+      const nextRevision = uploaded.revision ?? targetRevision + 1;
+      latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, nextRevision);
+      setSession((current) =>
+        current ? { ...current, revision: Math.max(current.revision, nextRevision) } : current,
+      );
+      writeAwaitingAudioTurnId(session.sessionId, null);
+      setAwaitingAudioTurnId(null);
+      setTurnDetail(null);
+      announce("录音已上传，正在转写…");
+      sessionPolling.pollNow();
+      return true;
+    } catch (cause) {
+      setSubmitError(cause);
+      if (cause instanceof ApiError && cause.code === "STALE_REVISION") {
+        sessionPolling.pollNow();
+      }
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function onConfirmTurn(source: ConfirmSource, text: string): Promise<void> {
+    if (!session || !turnDetail || submitting) return;
+    const cp = countCodePoints(text);
+    if (cp < 1 || cp > TEXT_MAX_CODEPOINTS) {
+      setAnswerError(`作答需为 1–${TEXT_MAX_CODEPOINTS} 码点，当前 ${cp}。`);
+      return;
+    }
+    setAnswerError(undefined);
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const accepted = await api.confirmTurn(session.sessionId, turnDetail.turnId, turnDetail.revision, { text, source });
+      const nextRevision = accepted.revision ?? Math.max(session.revision, turnDetail.revision) + 1;
+      latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, nextRevision);
+      setSession((current) =>
+        current ? { ...current, revision: Math.max(current.revision, nextRevision) } : current,
+      );
+      initializedDraftKeyRef.current = null;
+      setTurnDetail((current) =>
+        current ? { ...current, state: accepted.state, revision: accepted.revision ?? current.revision + 1 } : current,
+      );
+      announce("作答已确认，正在等待扮演回应");
+      turnPolling.start();
+      sessionPolling.pollNow();
+    } catch (cause) {
+      setSubmitError(cause);
+      if (cause instanceof ApiError && cause.code === "STALE_REVISION") {
+        turnPolling.pollNow();
+        sessionPolling.pollNow();
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function onDiscardTurn(): Promise<void> {
+    if (!session || !turnDetail || submitting) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await api.discardTurn(session.sessionId, turnDetail.turnId, turnDetail.revision);
+      const discardedTurnId = turnDetail.turnId;
+      const nextRevision = Math.max(session.revision, turnDetail.revision) + 1;
+      dismissedTurnIdsRef.current.add(discardedTurnId);
+      hydratedTurnRef.current = discardedTurnId;
+      latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, nextRevision);
+      writeAwaitingAudioTurnId(session.sessionId, null);
+      setSession((current) =>
+        current ? { ...current, revision: Math.max(current.revision, nextRevision) } : current,
+      );
+      setPendingTurnId(null);
+      setTurnDetail(null);
+      setAwaitingAudioTurnId(null);
+      initializedDraftKeyRef.current = null;
+      setAnswer("");
+      setAnswerError(undefined);
+      announce(`第 ${turnDetail.ordinal} 轮已放弃`);
+      sessionPolling.pollNow();
+    } catch (cause) {
+      setSubmitError(cause);
+      if (cause instanceof ApiError && cause.code === "STALE_REVISION") {
+        turnPolling.pollNow();
+        sessionPolling.pollNow();
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   function onSubmitSession(): void {
     if (!session) return;
     setSubmitting(true);
@@ -249,6 +536,7 @@ function PracticeContent(): React.JSX.Element {
     api
       .submit(session.sessionId, session.revision)
       .then((accepted) => {
+        latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, accepted.revision);
         setSession((current) => current ? { ...current, state: accepted.state, revision: accepted.revision } : current);
         setSessionPollPaused(false);
         announce("已提交封存，评分作业已创建");
@@ -268,6 +556,7 @@ function PracticeContent(): React.JSX.Element {
     setSubmitError(null);
     api.retryScore(session.sessionId, session.revision)
       .then((accepted) => {
+        latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, accepted.revision);
         setSession((current) => current ? { ...current, state: accepted.state, revision: accepted.revision } : current);
         setSessionPollPaused(false);
         announce("已重新排队评分");
@@ -288,6 +577,7 @@ function PracticeContent(): React.JSX.Element {
     api
       .abandon(session.sessionId, session.revision)
       .then(() => {
+        writeAwaitingAudioTurnId(session.sessionId, null);
         announce("已放弃本次练习，会话不再生成报告");
         router.push("/history");
       })
@@ -321,7 +611,7 @@ function PracticeContent(): React.JSX.Element {
     return (
       <div className="mx-auto max-w-content-answer">
         <Notice variant="warning" title="链接里缺少任务或发布版本参数">
-          请从情境详情页点「开始文字练习」进入；查询参数形式为{" "}
+          请从情境详情页点「开始文字练习」或「开始语音练习」进入；查询参数形式为{" "}
           <code className="cs-numeric">/practice?session=&lt;id&gt;</code>。
         </Notice>
         <div className="mt-6">
@@ -346,6 +636,7 @@ function PracticeContent(): React.JSX.Element {
   }
 
   if (createError) {
+    const isConsentRequired = createError instanceof ApiError && createError.code === "CONSENT_REQUIRED";
     return (
       <div className="mx-auto max-w-content-answer">
         <ErrorAlert
@@ -353,11 +644,26 @@ function PracticeContent(): React.JSX.Element {
           onRetry={() => {
             // 保留查询参数重试：router.replace(pathname) 会丢掉 scenario/release，
             // 退化成「缺少任务参数」的死路。
+            setCreateError(null);
             setCreateNonce((value) => value + 1);
           }}
         >
           {errorText(createError)}
         </ErrorAlert>
+        {isConsentRequired ? (
+          <ConsentGate
+            className="mt-6"
+            purposes={
+              modalityParam === "voice"
+                ? ["training_notice", "text_egress", "voice_asr_egress"]
+                : ["training_notice", "text_egress"]
+            }
+            onGranted={() => {
+              setCreateError(null);
+              setCreateNonce((value) => value + 1);
+            }}
+          />
+        ) : null}
         <div className="mt-6">
           <LinkButton href="/catalog" variant="primary">
             回到任务库
@@ -401,7 +707,16 @@ function PracticeContent(): React.JSX.Element {
   );
   const remainingTurns = Math.max(0, progress.maxCompletedTurns - progress.completedTurns);
   const turnLimitReached = progress.completedTurns >= progress.maxCompletedTurns;
-  const waitingTurn = pendingTurnId !== null && (!turnDetail || turnDetail.state !== "COMPLETE");
+  const waitingTurn =
+    pendingTurnId !== null &&
+    awaitingAudioTurnId !== pendingTurnId &&
+    (!turnDetail || turnDetail.state === "ASR_PENDING" || turnDetail.state === "ROLE_PENDING");
+  const showVoicePanel =
+    session.modality === "voice" ||
+    awaitingAudioTurnId !== null ||
+    turnDetail?.modality === "voice" ||
+    turnDetail?.state === "TRANSCRIPT_REVIEW" ||
+    turnDetail?.state === "FAILED";
 
   return (
     <div className="mx-auto max-w-content-answer">
@@ -410,13 +725,16 @@ function PracticeContent(): React.JSX.Element {
         title={session.scenarioTitle}
         subtitle={`发布版本 ${session.releaseId}`}
         actions={
-          <LinkButton
-            href={`/scenario?id=${encodeURIComponent(session.scenarioStableKey)}`}
-            variant="ghost"
-            size="sm"
-          >
-            查看任务详情
-          </LinkButton>
+          <div className="flex flex-wrap items-center gap-2">
+            {session.controlledMode ? <Badge variant="neutral">受控施测模式</Badge> : null}
+            <LinkButton
+              href={`/scenario?id=${encodeURIComponent(session.scenarioStableKey)}`}
+              variant="ghost"
+              size="sm"
+            >
+              查看任务详情
+            </LinkButton>
+          </div>
         }
       >
         <Stepper steps={steps} current={currentStep} />
@@ -439,6 +757,20 @@ function PracticeContent(): React.JSX.Element {
             <dt>会话 ID</dt>
             <dd className="cs-numeric m-0 text-left text-ink">{session.sessionId}</dd>
           </div>
+          {session.controlledMode && session.formId ? (
+            <div className="flex items-center gap-1">
+              <dt>等值卷</dt>
+              <dd className="m-0 text-left text-ink">
+                {session.formId === "form_a" ? "等值卷 A" : "等值卷 B"}
+              </dd>
+            </div>
+          ) : null}
+          {session.controlledMode && session.timepoint ? (
+            <div className="flex items-center gap-1">
+              <dt>施测时点</dt>
+              <dd className="cs-numeric m-0 text-left text-ink">{session.timepoint}</dd>
+            </div>
+          ) : null}
         </dl>
       </Card>
 
@@ -456,9 +788,24 @@ function PracticeContent(): React.JSX.Element {
       ) : null}
 
       {submitError ? (
-        <ErrorAlert className="mb-6" onRetry={() => setSubmitError(null)}>
-          {errorText(submitError)}
-        </ErrorAlert>
+        <div className="mb-6 space-y-4">
+          <ErrorAlert onRetry={() => setSubmitError(null)}>
+            {errorText(submitError)}
+          </ErrorAlert>
+          {submitError instanceof ApiError && submitError.code === "CONSENT_REQUIRED" ? (
+            <ConsentGate
+              purposes={
+                session.modality === "voice"
+                  ? ["training_notice", "text_egress", "voice_asr_egress"]
+                  : ["training_notice", "text_egress"]
+              }
+              onGranted={() => {
+                setSubmitError(null);
+                sessionPolling.pollNow();
+              }}
+            />
+          ) : null}
+        </div>
       ) : null}
 
       {sessionPollPaused || turnPollPaused ? (
@@ -474,7 +821,9 @@ function PracticeContent(): React.JSX.Element {
 
       {waitingTurn ? (
         <Notice variant="info" title={`第 ${turnDetail?.ordinal ?? progress.completedTurns + 1} 轮正在处理`} className="mb-6">
-          正在等待扮演回应，页面会自动刷新；你可以先离开，稍后回来继续。短时断网不会丢作答。
+          {turnDetail?.state === "ASR_PENDING"
+            ? "正在上传并转写录音，页面会自动刷新；转写完成后会由你核对并确认文本。"
+            : "正在等待扮演回应，页面会自动刷新；你可以先离开，稍后回来继续。短时断网不会丢作答。"}
         </Notice>
       ) : null}
 
@@ -483,7 +832,9 @@ function PracticeContent(): React.JSX.Element {
           <Card className="shadow-xs">
             <p className="text-help font-medium text-ink-soft">固定开场 · 角色</p>
             <p className="mt-1 text-body text-ink">{session.opening.roleText}</p>
-            <p className="mt-3 text-help text-ink-soft">提示：{session.opening.studentHint}</p>
+            {!session.controlledMode && session.opening.studentHint ? (
+              <p className="mt-3 text-help text-ink-soft">提示：{session.opening.studentHint}</p>
+            ) : null}
           </Card>
         ) : (
           turns.map((turn) => {
@@ -570,48 +921,72 @@ function PracticeContent(): React.JSX.Element {
 
       {session.state === "OPEN" ? (
         <Card className="mt-6" title="本轮作答">
-          <AnswerComposer
-            value={answer}
-            onChange={(value) => {
-              setAnswer(value);
-              if (answerError) setAnswerError(undefined);
-            }}
-            onSubmit={onSubmitTurn}
-            error={answerError}
-            disabled={!canCreateTurn || submitting}
-            help={
-              canCreateTurn
-                ? "写清你的判断与理由；报告中的证据会引用你在这里写下的原话。"
-                : "当前阶段不接受新轮次，请等待本轮完成或直接提交封存。"
-            }
-          />
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Button
-              variant="primary"
-              loading={submitting}
-              loadingLabel="提交中"
-              disabled={turnBlocked}
-              onClick={onSubmitTurn}
-            >
-              提交本轮
-            </Button>
-            <Button variant="primary" disabled={!canSubmit || submitting} onClick={onSubmitSession}>
-              提交封存并评分
-            </Button>
-            <Button variant="secondary" disabled>
-              录音作答
-            </Button>
-            <Button variant="ghost" onClick={() => setAbandonOpen(true)}>
-              放弃练习
-            </Button>
-          </div>
-          <p className="mt-3 text-help text-ink-soft">
-            {overLimit
-              ? `作答已超过 ${TEXT_MAX_CODEPOINTS} 码点上限，删减后才能提交本轮。`
-              : turnLimitReached
-                ? "已达到轮次上限，请提交封存并评分。"
-                : `还可以再写 ${remainingTurns} 轮；阶段结束后仍可提前提交封存。`}
-          </p>
+          {showVoicePanel ? (
+            <VoiceTurnPanel
+              canCreateTurn={canCreateTurn}
+              canSubmit={canSubmit}
+              turnLimitReached={turnLimitReached}
+              remainingTurns={remainingTurns}
+              nextOrdinal={turns.length + 1}
+              pendingTurnId={pendingTurnId}
+              awaitingAudioTurnId={awaitingAudioTurnId}
+              turnDetail={turnDetail}
+              draftText={answer}
+              onDraftChange={(value) => {
+                setAnswer(value);
+                if (answerError) setAnswerError(undefined);
+              }}
+              draftError={answerError}
+              submitting={submitting}
+              onUploadVoice={onUploadVoice}
+              onConfirmTurn={(source, text) => void onConfirmTurn(source, text)}
+              onDiscardTurn={() => void onDiscardTurn()}
+              onSubmitSession={onSubmitSession}
+              onAbandonRequest={() => setAbandonOpen(true)}
+            />
+          ) : (
+            <>
+              <AnswerComposer
+                value={answer}
+                onChange={(value) => {
+                  setAnswer(value);
+                  if (answerError) setAnswerError(undefined);
+                }}
+                onSubmit={onSubmitTurn}
+                error={answerError}
+                disabled={!canCreateTurn || submitting}
+                help={
+                  canCreateTurn
+                    ? "写清你的判断与理由；报告中的证据会引用你在这里写下的原话。"
+                    : "当前阶段不接受新轮次，请等待本轮完成或直接提交封存。"
+                }
+              />
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <Button
+                  variant="primary"
+                  loading={submitting}
+                  loadingLabel="提交中"
+                  disabled={turnBlocked}
+                  onClick={onSubmitTurn}
+                >
+                  提交本轮
+                </Button>
+                <Button variant="primary" disabled={!canSubmit || submitting} onClick={onSubmitSession}>
+                  提交封存并评分
+                </Button>
+                <Button variant="ghost" onClick={() => setAbandonOpen(true)}>
+                  放弃练习
+                </Button>
+              </div>
+              <p className="mt-3 text-help text-ink-soft">
+                {overLimit
+                  ? `作答已超过 ${TEXT_MAX_CODEPOINTS} 码点上限，删减后才能提交本轮。`
+                  : turnLimitReached
+                    ? "已达到轮次上限，请提交封存并评分。"
+                    : `还可以再写 ${remainingTurns} 轮；阶段结束后仍可提前提交封存。`}
+              </p>
+            </>
+          )}
         </Card>
       ) : null}
 

@@ -213,13 +213,44 @@ export default function ProgressPage(): React.JSX.Element {
                   {progress.recommendations.length === 0 ? (
                     <p className="text-body text-ink-soft">当前没有专项推荐。</p>
                   ) : (
-                    <ul className="space-y-3 text-body text-ink-soft">
+                    <ul className="space-y-4 text-body text-ink-soft">
                       {progress.recommendations.map((item) => (
                         <li key={`${item.dimensionCode}-${item.criterionCode ?? "dim"}`}>
-                          <Badge variant={item.status === "available" ? "accent" : "neutral"}>
-                            {item.status === "available" ? "可练习" : "需补测"}
-                          </Badge>
-                          <span className="ml-2">{item.reason}</span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant={item.status === "available" ? "accent" : "neutral"}>
+                              {item.status === "available" ? "可练习" : "需补测"}
+                            </Badge>
+                            <span className="cs-numeric font-medium text-ink">
+                              {item.dimensionCode}
+                              {item.criterionCode ? ` · ${item.criterionCode}` : ""}
+                            </span>
+                          </div>
+                          <p className="mt-1">{item.reason}</p>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            {item.scenarioStableKeys.map((key) => (
+                              <LinkButton
+                                key={key}
+                                href={`/scenario?id=${encodeURIComponent(key)}`}
+                                variant="secondary"
+                                size="sm"
+                              >
+                                去练习：{key}
+                              </LinkButton>
+                            ))}
+                            <LinkButton
+                              href={
+                                item.status === "available"
+                                  ? `/catalog?dimension=${encodeURIComponent(item.dimensionCode)}`
+                                  : "/catalog"
+                              }
+                              variant="ghost"
+                              size="sm"
+                            >
+                              {item.status === "available"
+                                ? `按维度查看（${item.dimensionCode}）`
+                                : "去任务库补测"}
+                            </LinkButton>
+                          </div>
                         </li>
                       ))}
                     </ul>

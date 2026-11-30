@@ -1,0 +1,256 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i01-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "同义事实正确：用不同措辞准确拆分贡献",
+  "purpose": "验证同义表述不影响高分评定。",
+  "scenarioStableKey": "i01",
+  "releaseId": "8e41610a-98a9-52ef-bcec-3c255ff82b67",
+  "snapshot": {
+    "sessionId": "2a04aad6-4d48-5344-bf11-9e2a8979fc70",
+    "snapshotId": "023389bd-70d3-5b2c-a641-a21467b568a5",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "scope_clarify",
+        "question": {
+          "probeKey": "probe.intern.summary",
+          "text": "请先用一句话给结论：这段实习你解决了什么问题，你个人独立承担了哪一块，团队其他人分别负责什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "一句话概括：我在五人团队中专攻对账切片调度任务，接口拉取和报表展示由另外几位伙伴完成。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "一句话概括：我在五人团队中专攻对账切片调度任务，接口拉取和报表展示由另外几位伙伴完成。",
+              "startCp": 0,
+              "endCp": 43
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "boundary_probe",
+        "question": {
+          "probeKey": "probe.intern.boundary",
+          "text": "其实我了解过类似五人小组的项目，指标口径也常在中期统一调整过。请划清哪些改动是你亲自写的，哪些指标来自全组或口径调整？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "您说得对，全组报表提速一半得益于归档口径变更；剥除口径因素后，我写的切片器实测快了约三成。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "您说得对，全组报表提速一半得益于归档口径变更；剥除口径因素后，我写的切片器实测快了约三成。",
+              "startCp": 0,
+              "endCp": 45
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "evidence_deepen",
+        "question": {
+          "probeKey": "probe.intern.cause",
+          "text": "当时对账慢的根因里，哪些是上游表结构问题，哪些是你代码里可控的瓶颈？你按什么步骤推进改造的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "外部表结构历史包袱我动不了，但自己脚本里循环查库和缺索引是可改的，我分两步先补索引再并发拆分。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "外部表结构历史包袱我动不了，但自己脚本里循环查库和缺索引是可改的，我分两步先补索引再并发拆分。",
+              "startCp": 0,
+              "endCp": 47
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "risk_verify",
+        "question": {
+          "probeKey": "probe.intern.verify",
+          "text": "大促单量翻倍时你这套批量分片还会有什么风险？触发什么阈值时需要降级或复核验证？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "流量翻倍最怕单个大客户分片堵车，一旦队列堆积超五分钟就告警并切换降级批处理，上线前用双倍流水回放核对。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "流量翻倍最怕单个大客户分片堵车，一旦队列堆积超五分钟就告警并切换降级批处理，上线前用双倍流水回放核对。",
+              "startCp": 0,
+              "endCp": 51
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 95.6,
+    "overallScoreDisplay": "95.6",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 87.5,
+      "D5": 100.0,
+      "D6": 87.5
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 9,
+      "notObservedCriteria": 3,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.75,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "一句话概括：我在五人团队中专攻对账切片调度任务，接口拉取和报表展示由另外几位伙伴完成。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "剥除口径因素后，我写的切片器实测快了约三成。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我在五人团队中专攻对账切片调度任务"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "全组报表提速一半得益于归档口径变更；"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "外部表结构历史包袱我动不了，但自己脚本里循环查库和缺索引是可改的"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我分两步先补索引再并发拆分。"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "您说得对，全组报表提速一半得益于归档口径变更；剥除口径因素后，我写的切片器实测快了约三成。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "一旦队列堆积超五分钟就告警并切换降级批处理"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "上线前用双倍流水回放核对。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "用「切片器」「伙伴」等同义表述准确划清个人与口径边界，均拿高分。"
+  }
+}

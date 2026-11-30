@@ -11,21 +11,49 @@ CSV/CLI 测试会把内嵌数学矩阵写入本副本 `research/.metrics-cli-*` 
 
 | 文件 | 作用 |
 | --- | --- |
-| `metrics.py` | 指标定义与统计计算：Cronbach's α、ICC(A,1)、ANCOVA 效应量 d、报告覆盖率/采样拒收率 |
-| `test_metrics.py` | 102 项标准库离线回归；四类计算的输入契约、退化与数值边界、Fraction 与集合交集独立对照 |
-| `test_metrics_cli.py` | 37 项 CSV/CLI 离线回归：文件与表格契约、α 条目偏移、ANCOVA 斜率/效应量下溢拒绝、整数组别方向、脱敏错误及隔离子进程 |
+| `metrics.py` | 指标定义与统计计算（纯标准库）：Cronbach's α（含 Feldt 95% CI）、ICC(A,1)（含 McGraw & Wong 95% CI）、ANCOVA 效应量 d 与完整推断（精确双侧 p 值、95% CI、协变量/分层）、Holm-Bonferroni 校正、覆盖率/采样拒收率 |
+| `receipt_importer.py` | 离线研究回执包（`research-receipt.v1`）RFC 8785 JCS SHA-256 完整性校验、递归 PII/原始音频泄露扫描、`.json`/目录/`.zip` 安全导入及 `sessions.csv`/`criteria.csv`/`paired_study.csv` 导出 |
+| `blind_packet.py` | 双盲专家评分包生成器（剥离受试者假名、分组、时间点、题组、AI 评分与声学辅助指标并乱序编号）及 2+ 评委评分表回收对账（`1–5` 级量表校验、仲裁前人评均分、评委间与人机 `ICC(A,1)` 矩阵） |
+| `study_summary.py` | 端到端离线研究汇总管线：串联回执校验、可选双盲对账、逐维 α+CI、ICC+CI、主结局/分维度 ANCOVA 与 Holm 校正，输出严格无 `NaN`/`Inf` 的 `study-summary.v1` JSON 与文本摘要 |
+| `test_metrics.py` | 102 项基础统计回归：α、ICC(A,1)、简化 ANCOVA d、覆盖率/拒收率与精确 Fraction 对照 |
+| `test_metrics_cli.py` | 37 项 CSV/CLI 离线回归：文件与表格契约、脱敏错误及隔离子进程 |
+| `test_metrics_inference.py` | 纯标准库分布函数（`betainc`/`f_cdf`/`f_sf`/`f_ppf`/`t_cdf`/`t_ppf`）、α/ICC 置信区间、完整 ANCOVA 推断、Holm 校正与新增 CLI 子命令回归 |
+| `test_receipt_importer.py` | JCS 摘要一致性、1 字节防篡改、PII 泄露拦截、ZIP 路径穿越/符号链接护栏与结构化 CSV 导出回归 |
+| `test_blind_packet.py` | 双盲字段剥离、随机打乱、`1–5` 量表评分计算（`25 * (weightedMeanLevel - 1)`）与多评委对账回归 |
+| `test_study_summary.py` | 60 人模拟 RCT（Form A/B + 18 指标 + 双盲专家评分）端到端统计复算与退化维度降级回归 |
 | `analysis_plan.md` | 预登记分析口径草案（主结局、校正、缺失处理、偏离记录）与可复算链，未经审批 |
-| `HANDOFF.md` | ANCOVA 非零效应量 d 下溢拒绝、本次离线实测、受限目录验证命令及下一小步 |
+| `HANDOFF.md` | 历史交接记录 |
 
 ## 用法
 
 ```bash
-# 只依赖标准库；输入是「已经去标识的测量表」，不是平台业务库
-python research/metrics.py --self-test
+# 只依赖 Python 3.12 标准库；输入是「已经去标识的测量表」或脱敏研究回执包
+python -B -I -S -X utf8 research/metrics.py --self-test
 python research/metrics.py alpha --csv measurements.csv --items D1,D2,D3,D4,D5,D6
+python research/metrics.py alpha-ci --csv measurements.csv --items D1.1,D1.2,D1.3 --confidence 0.95
 python research/metrics.py icc --csv measurements.csv --target overall --raters r1,r2
+python research/metrics.py icc-ci --csv measurements.csv --raters r1,r2 --confidence 0.95
 python research/metrics.py ancova --csv measurements.csv --post post --pre pre --group arm
+python research/metrics.py ancova-full --csv measurements.csv --post post --pre pre --group arm --strata formId
+python research/metrics.py holm --p-values 0.005,0.02,0.04,0.50 --alpha 0.05
+
+# 离线研究回执包校验与批量汇总导出
+python research/receipt_importer.py verify --input receipts_dir_or_zip
+python research/receipt_importer.py import --input receipts_dir_or_zip --out-dir exported_csvs
+
+# 双盲专家评分包生成与多评委回收对账（强制 1–5 整数等级契约）
+python research/blind_packet.py generate --input receipts_dir_or_zip --out-dir blind_pkt --key-map private_key_map.json
+python research/blind_packet.py collect --key-map private_key_map.json --raters rater1.csv rater2.csv --out reconciled.json
+
+# 端到端研究统计汇总
+python research/study_summary.py --receipts receipts_dir_or_zip --key-map private_key_map.json --raters rater1.csv rater2.csv --out summary.json
 ```
+
+## 关键契约说明（1–5 量表与零插补边界）
+
+- **1–5 级量表契约**：依据冻结的 `contracts/schemas/rubric.schema.json`、`contracts/schemas/evidence-receipt.schema.json` 与 `services/platform/src/career_sim/domain/scoring.py`，所有行为指标等级严格为整数 **`1..5`**（`1/3/5` 为锚点、`2/4` 为中间表现），维度分计算公式为 `25 * (weightedMeanLevel - 1)`（映射至 `0..100`）；未观察到证据（`not_observed`）记为 `null`/空，**绝不记为 `0`**。
+- **独立双盲对账**：`blind_packet.py` 剥离受试者假名、研究分组、时间点、题组、AI 分数/证据以及声学辅助指标，并将至少 2 名专家评分的**仲裁前人评均分**作为主结局及 AI-对-人 `ICC(A,1)` 的参考基准。
+- **纯标准库可执行性**：`research/` 下所有脚本与单元测试均仅使用 Python 3.12 标准库，可在 `python -B -I -S -X utf8` 隔离模式下运行。
 
 ## CSV/CLI 输入与错误契约
 
@@ -51,22 +79,21 @@ python research/metrics.py ancova --csv measurements.csv --post post --pre pre -
 
 ## 离线回归（不需要研究数据或运行中的服务）
 
-当前研究回归为 **139 项**（数学函数 102 项，CSV/CLI 37 项），本次净增 7 项
-ANCOVA 非零效应量 d 下溢拒绝、合法真零/次正规 d 的精确对照及 CSV/CLI 回归。
-既有 α 条目平移与 ANCOVA 斜率护栏保留，不重复计为本步新增。pytest 与隔离 unittest
-运行同一套 139 项，不累计为两倍。本次实测与包含 QA 临时根目录重定向的可复现命令见 `HANDOFF.md`；
-当会话只允许写入 `qa/`、`research/` 时，使用交接中的沙箱包装，避免 QA 默认创建
-根 `.local/verification/`。
+在保留全部 **139 项**既有基础统计与 CSV/CLI 回归（数学函数 102 项，CSV/CLI 37 项）的基础上，
+本目录新增纯标准库分布/置信区间/ANCOVA/Holm 推断测试（`test_metrics_inference.py`）、
+回执包 JCS 校验与安全导入测试（`test_receipt_importer.py`）、双盲评分包与对账测试
+（`test_blind_packet.py`）以及 60 人 RCT 端到端统计复算测试（`test_study_summary.py`）。
+`pytest`（通过 `services/platform/scripts/run-tests.py research -q`）与隔离 `unittest` 运行同一套回归测试，不累计为两倍。
 
 ```bash
 # 标准库路径：隔离 site-packages / PYTHONPATH，禁止生成字节码
 python -B -I -S -X utf8 -m unittest discover -s research -p 'test_*.py' -v
 
-# 研究 pytest：关闭字节码、第三方插件自动加载与仓库根缓存
-PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
-python -B -X utf8 -m pytest research -q -p no:cacheprovider
+# 研究 pytest（注入本地 .deps 且禁用缓存目录）
+python -B -X utf8 services/platform/scripts/run-tests.py research -q
 
-# QA 联合验证请使用 HANDOFF.md 的沙箱包装，不直接运行默认根目录的 QA discover。
+# 自检
+python -B -I -S -X utf8 research/metrics.py --self-test
 ```
 
 α 与 ICC 共用输入契约：至少 2 行、2 列的规则矩阵，单元格为可表示为有限浮点数的

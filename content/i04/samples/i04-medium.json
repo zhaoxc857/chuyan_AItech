@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i04-medium-01",
+  "kind": "medium",
+  "title": "中等：能讲矛盾但未说明另一方真正目标（D5.1 缺失）",
+  "purpose": "4 轮完整，D5.1 缺失导致 D5 not_observed、quality=partial。",
+  "scenarioStableKey": "i04",
+  "releaseId": "db822dc3-333b-56ff-8b02-164d57e6790e",
+  "snapshot": {
+    "sessionId": "168e248f-4cd1-5343-a1e0-017cc250e414",
+    "snapshotId": "2be168eb-3cb1-5b6d-8eb4-beb4252135b3",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "conflict_context",
+        "question": {
+          "probeKey": "probe.conflict.goals",
+          "text": "先别急着评判谁对谁错，请客观还原另一方的核心目标和顾虑是什么，你当时又是为了保什么目标才跟他产生冲突的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "当时我们要上活动，我觉得应该改成异步队列防止数据库挂掉，但队友一直拦着不让动。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "当时我们要上活动，我觉得应该改成异步队列防止数据库挂掉，但队友一直拦着不让动。",
+              "startCp": 0,
+              "endCp": 39
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "decision_basis",
+        "question": {
+          "probeKey": "probe.conflict.criteria",
+          "text": "如果上线窗口只剩三天且各有利弊，你们当时是用什么客观事实和可核对指标来判断先走哪一条，而不是靠谁嗓门大？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "三天窗口太紧，我看了一下日志觉得不能冒险，就先保留原状只加了个简单限流。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "三天窗口太紧，我看了一下日志觉得不能冒险，就先保留原状只加了个简单限流。",
+              "startCp": 0,
+              "endCp": 36
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "resolution_path",
+        "question": {
+          "probeKey": "probe.conflict.options",
+          "text": "除了非此即彼，你们当时有没有把两个方案拆成可控的折中组合？收益、成本和适用条件各怎么比？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "要么全改要么不改，后来我们把非核心部分延后了，核心先按旧路子走。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "要么全改要么不改，后来我们把非核心部分延后了，核心先按旧路子走。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "retro_verify",
+        "question": {
+          "probeKey": "probe.conflict.retro",
+          "text": "上线后你们是怎么复盘这次分歧的？有没有固化出下次遇到类似争议时的验证或升级约定？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "上完线大家吃了个饭复盘了一下，说以后早点沟通。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "上完线大家吃了个饭复盘了一下，说以后早点沟通。",
+              "startCp": 0,
+              "endCp": 23
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": 50.0,
+      "D4": 50.0,
+      "D5": null,
+      "D6": 25.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 6,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.55,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我觉得应该改成异步队列防止数据库挂掉"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "当时我们要上活动"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "三天窗口太紧"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "把非核心部分延后了"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "要么全改要么不改，后来我们把非核心部分延后了，核心先按旧路子走。"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 2,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "上完线大家吃了个饭复盘了一下，说以后早点沟通。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "未描述队友坚持同步的合理目标（只说「拦着不让动」），D5.1 判 no_valid_evidence。"
+  }
+}

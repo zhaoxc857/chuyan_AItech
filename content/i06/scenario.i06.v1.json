@@ -1,0 +1,314 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "i06",
+  "version": 1,
+  "title": "项目答疑与数据反例",
+  "summary": "你是求职候选人。在项目答疑中面对面试官提出的数据反例，请客观修正原结论、识别证据缺口并设计下一步对照验证。",
+  "goal": "在不得掩盖反例或强词夺理的前提下，准确复述原结论基线、直面子集下降 8% 的反例、定位可控原因与证据缺口并设计受控复测。",
+  "roleStableKey": "interviewer",
+  "roleVersion": 6,
+  "publicConstraints": [
+    "面对反例数据时不得捏造解释或强行否认已有复核结果。",
+    "不得把尚待分组验证的猜测当成已证实原因。",
+    "修正后的结论须对应明确的验证实验与观察边界。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是数据团队面试官沈工。看到你简历写推荐页改版后次日留存整体提升 5%，先讲讲你得出这个结论的基线和统计口径。",
+    "phaseCode": "claim_present",
+    "studentHint": "你是求职候选人。先客观陈述原结论及统计基线，面对新用户子集下降的反例时诚实修正结论、指出证据不足并提出对照验证。"
+  },
+  "phases": [
+    {
+      "code": "claim_present",
+      "order": 1,
+      "name": "陈述原结论与基线",
+      "objective": "简洁说明原实验结论、对照基线与采样限制条件。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.counter.claim",
+          "text": "请用事实简洁总结你的原结论：实验对比的是哪两群人、各自样本量多大，结论成立的前提是什么？",
+          "purpose": "考察简洁事实支撑与题设事实一致。",
+          "expects": [
+            "D1.3",
+            "D3.1"
+          ]
+        },
+        {
+          "probeKey": "probe.counter.baseline",
+          "text": "当时放量前你有没有确认过分群限制条件，比如新老用户占比或投放渠道是否均匀？",
+          "purpose": "考察主动确认关键限制与因果链条。",
+          "expects": [
+            "D2.2",
+            "D1.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "counter_data",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.counter.claim"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.counter.baseline"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "counter_data",
+      "order": 2,
+      "name": "直面子集反例",
+      "objective": "在披露新用户子集留存下降 8% 后，重新对账数据并识别证据缺口。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.counter.reconcile",
+          "text": "可我们后来复核分群数据发现并非全量提升，你会如何拿原有实验日志核对，目前还缺哪块证据解释这个反例？",
+          "purpose": "考察可验证依据核查与数据边界识别。",
+          "expects": [
+            "D3.2",
+            "D3.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "revision_plan",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.counter.reconcile"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.subset-drop"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "revision_plan",
+      "order": 3,
+      "name": "修正结论与归因步骤",
+      "objective": "定位可控产品原因、修正原始结论并明确后续步骤与已知数据盲区。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.counter.cause",
+          "text": "如果新用户确实跌了 8%，在你们可控的产品改版动作里，最可能是哪步出了问题，怎么一步步排查？",
+          "purpose": "考察可控原因定位与排查步骤。",
+          "expects": [
+            "D4.1",
+            "D4.3"
+          ]
+        },
+        {
+          "probeKey": "probe.counter.adapt",
+          "text": "面对这个反例，你原先「改版全量有效」的结论应该怎么修正，免得误导下一步全量放量？",
+          "purpose": "考察面对反例的追问调适能力。",
+          "expects": [
+            "D5.2"
+          ]
+        },
+        {
+          "probeKey": "probe.counter.limits",
+          "text": "在把排查结果真正跑出来之前，有哪些归因还只能标为待验证假设，不能直接写进定论？",
+          "purpose": "考察表明知识与数据边界。",
+          "expects": [
+            "D3.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "verify_design",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.counter.cause"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.counter.adapt"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.counter.limits"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "verify_design",
+      "order": 4,
+      "name": "对照复测设计",
+      "objective": "设计低风险小流量对照复测，设定验证指标与止损回退条件。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.counter.verify",
+          "text": "下一步你怎么设计分组对照复测来验证新结论，设定什么验证周期和回滚风险阈值？",
+          "purpose": "考察对照验证闭环与风险触发阈值。",
+          "expects": [
+            "D6.3",
+            "D6.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.original-metric",
+      "fact": "候选人原声称推荐页改版后次日留存整体提升 5%。",
+      "visibleFromPhase": "claim_present",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场背景可自由提及。"
+    },
+    {
+      "factId": "fact.subset-drop",
+      "fact": "复核发现新用户子集留存反而下降了 8%，并非全量提升。",
+      "visibleFromPhase": "counter_data",
+      "channel": "prewritten",
+      "prewrittenText": "复核发现新用户子集留存反而下降了 8%，并非全量提升。请结合这个反例修正原结论并说明验证思路。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅在 counter_data 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.defensive-denial",
+      "summary": "评审参考：面对新用户留存下降 8% 的反例强行辩称「总体涨了就行，子集不重要」，D5.2 判 1 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.evidence-gap",
+      "summary": "评审参考：未指出样本结构失衡或缺失新老分桶记录等证据不足处，D3.2/D3.3 不高于 3 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.controlled-retest",
+      "summary": "评审参考：未设计分层抽样对照复测及观察周期/回退阈值，D6.3 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.counter.claim",
+      "phaseCode": "claim_present",
+      "text": "请说明原结论的样本基线、前提条件以及是否核查过新老用户分群限制。"
+    },
+    {
+      "probeKey": "fallback.counter.reconcile",
+      "phaseCode": "counter_data",
+      "text": "复核发现新用户子集留存反而下降了 8%，并非全量提升。请结合这个反例修正原结论并说明缺少哪些核对证据。"
+    },
+    {
+      "probeKey": "fallback.counter.cause",
+      "phaseCode": "revision_plan",
+      "text": "请定位可控的产品改动根因、修正原「全量有效」结论，并标明哪些解释尚待验证。"
+    },
+    {
+      "probeKey": "fallback.counter.verify",
+      "phaseCode": "verify_design",
+      "text": "请设计下一步分层对照复测方案，说明观察周期、验证指标和异常回退阈值。"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "verify_design",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "claim_present",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 verify_design 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 claim_present 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.2",
+    "D1.3",
+    "D2.2",
+    "D3.1",
+    "D3.2",
+    "D3.3",
+    "D4.1",
+    "D4.3",
+    "D5.2",
+    "D6.1",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "I06 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

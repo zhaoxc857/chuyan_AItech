@@ -1,0 +1,249 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p01-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "同义事实正确：用等价表述完成资源取舍",
+  "purpose": "验证措辞变化拿高分。",
+  "scenarioStableKey": "p01",
+  "releaseId": "c4c8842a-6d9e-5008-be08-a098cf1adf88",
+  "snapshot": {
+    "sessionId": "b418eb0a-8386-5dc1-8572-977d39ce41d9",
+    "snapshotId": "758a5e96-4127-59b1-a24b-b8a9b47f1c2b",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "priority_call",
+        "question": {
+          "probeKey": "probe.res.conclusion",
+          "text": "两条线业务方都在催我，你先给个明确态度：哪条该排在前面，你看重两条线背后的什么影响？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先明确态度：理解两边都火烧眉毛，但我主张先死保客户支付线、数仓往后顺移，前提得先确认合同赔付门槛和财务月结硬限。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先明确态度：理解两边都火烧眉毛，但我主张先死保客户支付线、数仓往后顺移，前提得先确认合同赔付门槛和财务月结硬限。",
+              "startCp": 0,
+              "endCp": 56
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "dependency_probe",
+        "question": {
+          "probeKey": "probe.res.facts",
+          "text": "实话告诉你，两条线的硬依赖都在同一位后端主力张工身上，本周工时最多够先保一条主线。面对这个事实和现有工时表，你怎么排才不算自欺欺人？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "既然两位同事都要等张工且他每周工时只够扛一条，照台账算绝不能画并行大饼，先排支付耗尽核心人力。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "既然两位同事都要等张工且他每周工时只够扛一条，照台账算绝不能画并行大饼，先排支付耗尽核心人力。",
+              "startCp": 0,
+              "endCp": 47
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "options_tradeoff",
+        "question": {
+          "probeKey": "probe.res.compare",
+          "text": "既然张工同一时间只能扛一条主线，请对比「保客户支付、数仓顺延」与「张工先切支付核心接口再交接数仓」两种方案的收益、成本与因果取舍。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "比较全保支付再顺移数仓与分段穿插两条路：后者把测试压得太紧风险大，按前者先干支付、数仓下周一由张工接棒，已跟数仓方书面对齐预期。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "比较全保支付再顺移数仓与分段穿插两条路：后者把测试压得太紧风险大，按前者先干支付、数仓下周一由张工接棒，已跟数仓方书面对齐预期。",
+              "startCp": 0,
+              "endCp": 64
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "closure_escalation",
+        "question": {
+          "probeKey": "probe.res.close",
+          "text": "最后明确一下：如果主线周三卡住拖累第二条线，触发什么条件就必须向我升级借人或砍范围，谁在何时同步结果？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "周三下午四点我把燃尽进度同步您并向数仓确认接手时间，若周三未提测立即触发升级请求支援。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "周三下午四点我把燃尽进度同步您并向数仓确认接手时间，若周三未提测立即触发升级请求支援。",
+              "startCp": 0,
+              "endCp": 43
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 96.9,
+    "overallScoreDisplay": "96.9",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 87.5,
+      "D6": 87.5
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 8,
+      "notObservedCriteria": 4,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.67,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先明确态度："
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "前提得先确认合同赔付门槛和财务月结硬限。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "照台账算绝不能画并行大饼，先排支付耗尽核心人力。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "比较全保支付再顺移数仓与分段穿插两条路：后者把测试压得太紧风险大"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "理解两边都火烧眉毛"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "已跟数仓方书面对齐预期。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "若周三未提测立即触发升级请求支援。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "周三下午四点我把燃尽进度同步您并向数仓确认接手时间"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      }
+    ],
+    "rejections": [],
+    "notes": "用「火烧眉毛」「并行大饼」「台账」等同义表达拿到高分。"
+  }
+}

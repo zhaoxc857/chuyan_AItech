@@ -36,9 +36,11 @@ from career_sim.domain.models import (
     UtteranceSource,
     UtteranceSpeaker,
 )
+from career_sim.enums import TurnFailureCode
 from career_sim.jobs.lease import LeaseLostError
 from career_sim.jobs.queue import EnqueueRequest, JobQueue
 from career_sim.jobs.worker import JobContext
+from career_sim.providers.base import ProviderTimeout
 from career_sim.providers.mock import MockActorProvider, MockAsrProvider, MockJudgeProvider
 from career_sim.worker.handlers import (
     ActorTurnHandler,
@@ -589,6 +591,47 @@ def test_asr_dispatch_consent_allows_granted_egress(pg_session_factory, env, que
         assert turn.state == TurnState.TRANSCRIPT_REVIEW.value
         assert audio.status == AudioStagingStatus.PROCESSED.value
         assert draft.text == "这是一条合成语音转写草稿。"
+
+
+def test_asr_turn_marks_failed_with_asr_timeout(pg_session_factory, env, queue):
+    _prepare_asr_dispatch(pg_session_factory, env, "granted")
+    asr = MockAsrProvider(faults=["asr_timeout"])
+    handler = AsrTranscribeHandler(pg_session_factory, asr)
+    ctx = _enqueue(
+        queue,
+        AsrTranscribeHandler.job_type,
+        f"turn:{env.turn_id}",
+        {"turnId": str(env.turn_id)},
+        target_kind="training_session",
+        target_id=env.session_id,
+    )
+
+    result = handler(ctx)
+
+    assert not result.ok
+    assert result.retryable is True
+    with pg_session_factory() as session:
+        turn = session.get(Turn, env.turn_id)
+        assert turn is not None
+        assert turn.state == TurnState.FAILED.value
+        assert turn.failure_code == TurnFailureCode.ASR_TIMEOUT.value
+
+        # 即便上游异常携带默认 PROVIDER_TIMEOUT，_mark_failed 也必须归一化为 ASR_TIMEOUT
+        turn.state = TurnState.ASR_PENDING.value
+        turn.failure_code = None
+        session.commit()
+
+    assert handler._mark_failed(
+        ctx,
+        env.turn_id,
+        None,
+        ProviderTimeout("generic timeout", detail="timeout"),
+    )
+    with pg_session_factory() as session:
+        turn = session.get(Turn, env.turn_id)
+        assert turn is not None
+        assert turn.state == TurnState.FAILED.value
+        assert turn.failure_code == TurnFailureCode.ASR_TIMEOUT.value
 
 
 # ---------------------------------------------------------------------------

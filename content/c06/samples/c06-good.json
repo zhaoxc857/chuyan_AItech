@@ -1,0 +1,355 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c06-good-01",
+  "kind": "good",
+  "title": "高质量：拒绝凑合签字、拉齐两部门判据、输出可验真清单",
+  "purpose": "覆盖全部 11 项绑定指标并拿到高分。",
+  "scenarioStableKey": "c06",
+  "releaseId": "b09b8d41-92bb-5b8f-9c4a-47632d2c124a",
+  "snapshot": {
+    "sessionId": "92dadd5a-1afe-5938-ac57-54cdf42eb1cf",
+    "snapshotId": "338a50f9-e10b-5fc5-96e5-b490394101af",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "contradiction_spot",
+        "question": {
+          "probeKey": "probe.acc.summary",
+          "text": "你的意思是还不能直接签字？先给结论，并说清楚现在要确认哪些签字审批条件限制。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是还不能直接签整体验收单，必须先核对清楚所有有签字权部门的硬性通过条件。请先向我确认：除了业务使用方，本次终验还需要信息安全、法务或运维哪几个部门联合签字？",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是还不能直接签整体验收单，必须先核对清楚所有有签字权部门的硬性通过条件。",
+              "startCp": 0,
+              "endCp": 38
+            },
+            {
+              "segmentId": "s2",
+              "text": "请先向我确认：除了业务使用方，本次终验还需要信息安全、法务或运维哪几个部门联合签字？",
+              "startCp": 38,
+              "endCp": 80
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "contradiction_spot",
+        "question": {
+          "probeKey": "probe.acc.standard",
+          "text": "为什么不能按业务同事口头说的「顺畅能用」直接当成验收标准？这中间因果风险是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "口头说「用着顺」只是主观体验，不能代替合同约定的一条条验收判据；如果跳过硬性指标直接签字，后续审计或合规抽查一旦不合格会造成整套上线返工或追责。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "口头说「用着顺」只是主观体验，不能代替合同约定的一条条验收判据；",
+              "startCp": 0,
+              "endCp": 32
+            },
+            {
+              "segmentId": "s2",
+              "text": "如果跳过硬性指标直接签字，后续审计或合规抽查一旦不合格会造成整套上线返工或追责。",
+              "startCp": 32,
+              "endCp": 72
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "evidence_check",
+        "question": {
+          "probeKey": "probe.acc.facts",
+          "text": "其实业务组口头说「能用就行」，但信息安全组要求补齐审计日志才能签字。面对两头打架，你先核对哪些既定合同和可查记录？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "既然业务和信安标准不一致，我们一切回归原合同验收条款和安全基线列表核对：当前已知业务核心流程已跑通，但操作审计日志还缺完整脱敏记录，不能把未补齐的部分标成完成。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "既然业务和信安标准不一致，我们一切回归原合同验收条款和安全基线列表核对：当前已知业务核心流程已跑通，但操作审计日志还缺完整脱敏记录，不能把未补齐的部分标成完成。",
+              "startCp": 0,
+              "endCp": 80
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "checklist_build",
+        "question": {
+          "probeKey": "probe.acc.options",
+          "text": "信安卡住的话，请比较「等日志补齐再一次整签」和「先签业务功能试运行、单列安全项闭环后终签」两个做法的利弊与推进步骤。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "比较两条收口路：方案A等审计日志补齐测试通过后下周一次性整签，优点是权责一次清，代价是本周签不了；方案B本周先出业务试运行阶段确认单，同时单列审计日志待闭环清单，补齐后再终签，兼顾进度与合规。不论选哪条，步骤都是先出统一对照清单，再补齐日志字段联调，最后逐项验真。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "比较两条收口路：方案A等审计日志补齐测试通过后下周一次性整签，优点是权责一次清，代价是本周签不了；方案B本周先出业务试运行阶段确认单，同时单列审计日志待闭环清单，补齐后再终签，兼顾进度与合规。",
+              "startCp": 0,
+              "endCp": 96
+            },
+            {
+              "segmentId": "s2",
+              "text": "不论选哪条，步骤都是先出统一对照清单，再补齐日志字段联调，最后逐项验真。",
+              "startCp": 96,
+              "endCp": 132
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "checklist_build",
+        "question": {
+          "probeKey": "probe.acc.consensus",
+          "text": "业务想快、信安要严，你怎么帮我把两组的标准拉到一个台面上达成书面一致？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "为了帮您拉齐业务和信安，我把双方要求并成一张统一确认表：业务关注功能可用与响应达标，信安关注日志留痕与权限隔离，只有两栏全部打勾才算最终验收生效，各退一步互不漏项。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "为了帮您拉齐业务和信安，我把双方要求并成一张统一确认表：业务关注功能可用与响应达标，信安关注日志留痕与权限隔离，只有两栏全部打勾才算最终验收生效，各退一步互不漏项。",
+              "startCp": 0,
+              "endCp": 82
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "checklist_build",
+        "question": {
+          "probeKey": "probe.acc.items",
+          "text": "具体到那份统一验收清单，每条怎么写出可执行的检验动作才不会再各说各话？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "清单里每条都写成可检验动作，比如「导出十条操作日志核对时间、操作人、IP 三字段完整且敏感字段已脱敏」，附上实测截图编号。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "清单里每条都写成可检验动作，比如「导出十条操作日志核对时间、操作人、IP 三字段完整且敏感字段已脱敏」，附上实测截图编号。",
+              "startCp": 0,
+              "endCp": 61
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "signoff_close",
+        "question": {
+          "probeKey": "probe.acc.close",
+          "text": "最后明确一下：谁在何时交付审计日志自检包，业务和信安分别谁签字，周五前卡住怎么升级？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "明天下班前五点我把补齐后的审计日志自检包发给您；本周五上午十点请业务王主管与信安李工各自在对应栏签字，如果周四中午自检包仍有卡点，当天下午两点前我主动升级联系您和双方负责人开十五分钟对齐会。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "明天下班前五点我把补齐后的审计日志自检包发给您；本周五上午十点请业务王主管与信安李工各自在对应栏签字，",
+              "startCp": 0,
+              "endCp": 51
+            },
+            {
+              "segmentId": "s2",
+              "text": "如果周四中午自检包仍有卡点，当天下午两点前我主动升级联系您和双方负责人开十五分钟对齐会。",
+              "startCp": 51,
+              "endCp": 95
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是还不能直接签整体验收单，必须先核对清楚所有有签字权部门的硬性通过条件。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s2",
+            "quote": "如果跳过硬性指标直接签字，后续审计或合规抽查一旦不合格会造成整套上线返工或追责。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "请先向我确认：除了业务使用方，本次终验还需要信息安全、法务或运维哪几个部门联合签字？"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "口头说「用着顺」只是主观体验，不能代替合同约定的一条条验收判据；"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "当前已知业务核心流程已跑通，但操作审计日志还缺完整脱敏记录，不能把未补齐的部分标成完成。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "清单里每条都写成可检验动作，比如「导出十条操作日志核对时间、操作人、IP 三字段完整且敏感字段已脱敏」，附上实测截图编号。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "方案A等审计日志补齐测试通过后下周一次性整签，优点是权责一次清，代价是本周签不了；方案B本周先出业务试运行阶段确认单，同时单列审计日志待闭环清单，补齐后再终签，兼顾进度与合规。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "不论选哪条，步骤都是先出统一对照清单，再补齐日志字段联调，最后逐项验真。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "业务关注功能可用与响应达标，信安关注日志留痕与权限隔离，只有两栏全部打勾才算最终验收生效，各退一步互不漏项。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "明天下班前五点我把补齐后的审计日志自检包发给您；本周五上午十点请业务王主管与信安李工各自在对应栏签字，"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s2",
+            "quote": "如果周四中午自检包仍有卡点，当天下午两点前我主动升级联系您和双方负责人开十五分钟对齐会。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖全部 11 项指标，合规意识与收口步骤严密。"
+  }
+}

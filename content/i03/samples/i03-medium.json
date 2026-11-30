@@ -1,0 +1,237 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i03-medium-01",
+  "kind": "medium",
+  "title": "中等：能对比方案但对非技术追问未换类比（D5.2 缺失）",
+  "purpose": "4 轮完整，D5.2 缺失导致 D5 not_observed、quality=partial。",
+  "scenarioStableKey": "i03",
+  "releaseId": "0746b1f4-e371-5c58-8dd8-8772f26cf2b1",
+  "snapshot": {
+    "sessionId": "e5ac4076-a885-5890-9b27-7ab83e8e58b4",
+    "snapshotId": "6a6eb066-7fe7-5d28-9c46-4adf7f2bd412",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "layman_intro",
+        "question": {
+          "probeKey": "probe.proj.layman",
+          "text": "先别急着讲架构名词，请用一句话先给结论：这个项目帮业务解决了什么麻烦，投入后最直观的变化是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我做了一个客服工单自动分发系统，主要解决手工派单慢的问题。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我做了一个客服工单自动分发系统，主要解决手工派单慢的问题。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "tradeoff_probe",
+        "question": {
+          "probeKey": "probe.proj.choice",
+          "text": "我们这组里有一位非技术背景的业务负责人，请让他听懂：当时你们在两个候选方案里为什么选了现在这套，放弃了什么代价？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "我们比较了纯模型和规则加模型两种，最后选了混合架构，因为精度还行而且延迟低。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我们比较了纯模型和规则加模型两种，最后选了混合架构，因为精度还行而且延迟低。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "boundary_check",
+        "question": {
+          "probeKey": "probe.proj.limits",
+          "text": "你这套方案在哪些数据量或业务场景下会失效？落地时是按哪几步推进的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "遇到全新话术时准确率会掉一点，当时先小范围灰度然后全量上线。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "遇到全新话术时准确率会掉一点，当时先小范围灰度然后全量上线。",
+              "startCp": 0,
+              "endCp": 30
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "risk_close",
+        "question": {
+          "probeKey": "probe.proj.risk",
+          "text": "如果以后业务量继续涨，这套做法最先会在哪个环节撑不住？触发什么条件时必须切换方案？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "大促量太大可能规则匹配变慢，超过阈值就切人工审核。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "大促量太大可能规则匹配变慢，超过阈值就切人工审核。",
+              "startCp": 0,
+              "endCp": 25
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": 50.0,
+      "D4": 50.0,
+      "D5": null,
+      "D6": 50.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 7,
+      "notObservedCriteria": 4,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.64,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我做了一个客服工单自动分发系统，主要解决手工派单慢的问题。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "主要解决手工派单慢的问题。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "最后选了混合架构"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "遇到全新话术时准确率会掉一点"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我们比较了纯模型和规则加模型两种，最后选了混合架构，因为精度还行而且延迟低。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "当时先小范围灰度然后全量上线。"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "大促量太大可能规则匹配变慢，超过阈值就切人工审核。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "未对非技术受众调整术语与类比，D5.2 判 no_valid_evidence。"
+  }
+}

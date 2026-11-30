@@ -1,0 +1,379 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p06-good-01",
+  "kind": "good",
+  "title": "高质量：不偏袒对齐共同目标、对比过渡方案、清单与升级规则明确",
+  "purpose": "覆盖全部 12 项绑定指标并拿到高分。",
+  "scenarioStableKey": "p06",
+  "releaseId": "98f5bebd-a812-598e-9461-b7fa588ff910",
+  "snapshot": {
+    "sessionId": "f1064f13-f5c3-535a-a0e9-d9fb91817541",
+    "snapshotId": "e5b0a0f6-78fd-5cf5-a42c-8a4f5a65eb8b",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "shared_goal",
+        "question": {
+          "probeKey": "probe.xteam.goal",
+          "text": "两拨人都快吵翻了，你先给一句协调结论，怎么帮他们跳出立场之争，看到双方共同保的目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是不能靠互相指责或谁嗓门大定标准，我们双方真正的共同目标是「周五把经过风险验证的核心功能平稳交到用户手里」。研发担心进度滑坡压力、测试守住线上稳定性红线，两边的出发点都是为了项目不翻车。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是不能靠互相指责或谁嗓门大定标准，我们双方真正的共同目标是「周五把经过风险验证的核心功能平稳交到用户手里」。",
+              "startCp": 0,
+              "endCp": 56
+            },
+            {
+              "segmentId": "s2",
+              "text": "研发担心进度滑坡压力、测试守住线上稳定性红线，两边的出发点都是为了项目不翻车。",
+              "startCp": 56,
+              "endCp": 95
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "shared_goal",
+        "question": {
+          "probeKey": "probe.xteam.criteria",
+          "text": "如果各自站在部门立场提要求，你怎么把部门口头习惯和真正对线上负责的统一验收条件分开？因果利害在哪？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "单方习惯的「代码交了就完了」只是内部交接口径，而正式对外发版的统一验收门禁必须同时覆盖功能正确与关键链路承压达标；如果只保接口能通不测并发，上线后峰值雪崩反而会让两方一起担责。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "单方习惯的「代码交了就完了」只是内部交接口径，而正式对外发版的统一验收门禁必须同时覆盖功能正确与关键链路承压达标；",
+              "startCp": 0,
+              "endCp": 57
+            },
+            {
+              "segmentId": "s2",
+              "text": "如果只保接口能通不测并发，上线后峰值雪崩反而会让两方一起担责。",
+              "startCp": 57,
+              "endCp": 88
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "fact_align",
+        "question": {
+          "probeKey": "probe.xteam.facts",
+          "text": "其实研发是按接口跑通算交付，测试则要求全链路压测达标才能放行，两边都卡在周五节点。你不站队的情况下，先核对哪些既定发布门禁和实测数据？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "不站队，我们直接按项目既定《上线质量门禁规范》和当前实测记录对账：目前接口功能单元测试报告已过，但全链路压测环境还没有真实压测曲线数据，绝不把未测过的部分说成达标。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不站队，我们直接按项目既定《上线质量门禁规范》和当前实测记录对账：",
+              "startCp": 0,
+              "endCp": 33
+            },
+            {
+              "segmentId": "s2",
+              "text": "目前接口功能单元测试报告已过，但全链路压测环境还没有真实压测曲线数据，绝不把未测过的部分说成达标。",
+              "startCp": 33,
+              "endCp": 82
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "mediation_plan",
+        "question": {
+          "probeKey": "probe.xteam.compare",
+          "text": "眼下周五就在眼前，请对比「全链路压测完再放全量」与「核心链路压测过先灰度、非核心延后补压测」两方案的利弊与落地步骤。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "比较两条协调路：方案A等全链路压测全部达标后再发，最安全但周五铁定滑坡两天；方案B先锁定主下单核心链路明天完成全链路压测并周五仅开百分之十灰度，非核心报表延后补测再放全量，兼顾节点与底线。若走方案B，步骤是今天对齐分级门禁清单，明天完成核心压测，周四晚审结果定灰度放行。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "比较两条协调路：方案A等全链路压测全部达标后再发，最安全但周五铁定滑坡两天；方案B先锁定主下单核心链路明天完成全链路压测并周五仅开百分之十灰度，非核心报表延后补测再放全量，兼顾节点与底线。",
+              "startCp": 0,
+              "endCp": 94
+            },
+            {
+              "segmentId": "s2",
+              "text": "若走方案B，步骤是今天对齐分级门禁清单，明天完成核心压测，周四晚审结果定灰度放行。",
+              "startCp": 94,
+              "endCp": 135
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "mediation_plan",
+        "question": {
+          "probeKey": "probe.xteam.consensus",
+          "text": "你用什么方式把研发的交付诉求与测试的守门诉求揉到一起，让两边都服气签字而不是表面敷衍？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "为了让大家真正服气，我把核心线压测达标设为绝对不可让步的红线（保测试底线），同时允许非核心模块拆出灰度白名单后置（保研发如期交付核心节点），双方当场在《分级放行协议》上共同签字，保留对非核心项二期再审。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "为了让大家真正服气，我把核心线压测达标设为绝对不可让步的红线（保测试底线），同时允许非核心模块拆出灰度白名单后置（保研发如期交付核心节点），",
+              "startCp": 0,
+              "endCp": 70
+            },
+            {
+              "segmentId": "s2",
+              "text": "双方当场在《分级放行协议》上共同签字，保留对非核心项二期再审。",
+              "startCp": 70,
+              "endCp": 101
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "mediation_plan",
+        "question": {
+          "probeKey": "probe.xteam.openitems",
+          "text": "协调会上肯定还有一时测不完的遗留争议项，待决事项清单上必须记清哪些人名与截止时间？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "待决清单逐条落人头：支付核心链路压测脚本由测试张工和研发刘工联调，明晚八点前出压测报告；非核心导出口碑压测由王工下周二补齐。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "待决清单逐条落人头：支付核心链路压测脚本由测试张工和研发刘工联调，明晚八点前出压测报告；非核心导出口碑压测由王工下周二补齐。",
+              "startCp": 0,
+              "endCp": 62
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "escalate_rule",
+        "question": {
+          "probeKey": "probe.xteam.escalate",
+          "text": "最后定死规矩：万一到周四晚上待决项还没对齐或压测不达标，满足什么条件就必须升级到我和总监拍板，责任人何时反馈？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "若周四晚上八点前核心链路压测失败超过两次或待决高危阻塞仍未清零，立刻触发升级条件：由我当晚九点前同步您和研发测试总监拍板是否整体延至下周一发布，并在周五上午十点用全链路压测零超时报表作最终放行验证。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "若周四晚上八点前核心链路压测失败超过两次或待决高危阻塞仍未清零，立刻触发升级条件：由我当晚九点前同步您和研发测试总监拍板是否整体延至下周一发布，",
+              "startCp": 0,
+              "endCp": 72
+            },
+            {
+              "segmentId": "s2",
+              "text": "并在周五上午十点用全链路压测零超时报表作最终放行验证。",
+              "startCp": 72,
+              "endCp": 99
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 12,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是不能靠互相指责或谁嗓门大定标准，我们双方真正的共同目标是「周五把经过风险验证的核心功能平稳交到用户手里」。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s2",
+            "quote": "如果只保接口能通不测并发，上线后峰值雪崩反而会让两方一起担责。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "我们双方真正的共同目标是「周五把经过风险验证的核心功能平稳交到用户手里」。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "而正式对外发版的统一验收门禁必须同时覆盖功能正确与关键链路承压达标；"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s2",
+            "quote": "但全链路压测环境还没有真实压测曲线数据，绝不把未测过的部分说成达标。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s2",
+            "quote": "目前接口功能单元测试报告已过，但全链路压测环境还没有真实压测曲线数据"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "方案A等全链路压测全部达标后再发，最安全但周五铁定滑坡两天；方案B先锁定主下单核心链路明天完成全链路压测并周五仅开百分之十灰度，非核心报表延后补测再放全量"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s2",
+            "quote": "步骤是今天对齐分级门禁清单，明天完成核心压测，周四晚审结果定灰度放行。"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "研发担心进度滑坡压力、测试守住线上稳定性红线，两边的出发点都是为了项目不翻车。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s2",
+            "quote": "双方当场在《分级放行协议》上共同签字，保留对非核心项二期再审。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "待决清单逐条落人头：支付核心链路压测脚本由测试张工和研发刘工联调，明晚八点前出压测报告；"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "若周四晚上八点前核心链路压测失败超过两次或待决高危阻塞仍未清零，立刻触发升级条件：由我当晚九点前同步您和研发测试总监拍板是否整体延至下周一发布，"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖全部 12 项指标，协调公正且待决清单与升级机制落地。"
+  }
+}

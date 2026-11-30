@@ -1,0 +1,362 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c05-duplicate-quote-01",
+  "kind": "duplicate_quote",
+  "title": "重复短句：短引在句段内出现两次",
+  "purpose": "验证 quote_not_unique 拒收机制。",
+  "scenarioStableKey": "c05",
+  "releaseId": "8c685587-52b9-5c78-8e40-69697f7be791",
+  "snapshot": {
+    "sessionId": "629f59ca-813e-5613-ab14-5ce2a8eda8d9",
+    "snapshotId": "4420b5be-5c41-534e-9f37-39b5d1c1c145",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "plain_conclusion",
+        "question": {
+          "probeKey": "probe.tech.plain",
+          "text": "请别讲算法名词，先直接回答我：到底有没有「既最快上线、又准又不出错」的做法？你想帮我解决什么核心业务目标？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先给结论：快、准、省无法兼得，必须按场景取舍。为了下月促销能落地，我们得围绕下月促销控制风险。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先给结论：快、准、省无法兼得，必须按场景取舍。",
+              "startCp": 0,
+              "endCp": 23
+            },
+            {
+              "segmentId": "s2",
+              "text": "为了下月促销能落地，我们得围绕下月促销控制风险。",
+              "startCp": 23,
+              "endCp": 47
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "boundary_honest",
+        "question": {
+          "probeKey": "probe.tech.limits",
+          "text": "我听说方案一上线快但准确率上限也就 85% 左右，方案二更稳但成本翻倍还要多三周。这些局限你能不能实话实说，有实测数据支持吗？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "方案一上限约八成五且遇新品会偏，不会夸大效果。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "方案一上限约八成五且遇新品会偏，不会夸大效果。",
+              "startCp": 0,
+              "endCp": 23
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "cost_risk",
+        "question": {
+          "probeKey": "probe.tech.compare",
+          "text": "那你把两套方案的投入成本、工期、各自适用条件和推进步骤摆在一起给我比一比。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "方案一成本低快上，方案二翻倍贵慢三周；建议先用一配黑名单达成共识，连跌三天或误推即切回人工。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "方案一成本低快上，方案二翻倍贵慢三周；建议先用一配黑名单达成共识，连跌三天或误推即切回人工。",
+              "startCp": 0,
+              "endCp": 46
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-c05-duplicate-quote-01",
+    "kind": "primary",
+    "snapshotId": "4420b5be-5c41-534e-9f37-39b5d1c1c145",
+    "scenarioStableKey": "c05",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.3",
+      "D2.1",
+      "D2.3",
+      "D3.2",
+      "D3.3",
+      "D4.2",
+      "D4.3",
+      "D5.1",
+      "D5.3",
+      "D6.1"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先给结论：快、准、省无法兼得，必须按场景取舍。"
+          }
+        ],
+        "finding": "已在作答中观察到 D1.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "下月促销"
+          }
+        ],
+        "finding": "模型候选尝试引用（answer-01, s2）作为 D2.1 依据。",
+        "action": "确保引文可在原句段中唯一定位。",
+        "example": "示范：给出与学生原话逐字一致的唯一短引。"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "方案一上限约八成五且遇新品会偏，不会夸大效果。"
+          }
+        ],
+        "finding": "已在作答中观察到 D3.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "方案一成本低快上，方案二翻倍贵慢三周；"
+          }
+        ],
+        "finding": "已在作答中观察到 D4.2 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "建议先用一配黑名单达成共识"
+          }
+        ],
+        "finding": "已在作答中观察到 D5.3 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "连跌三天或误推即切回人工。"
+          }
+        ],
+        "finding": "已在作答中观察到 D6.1 对应的有效行为。",
+        "action": "在后续轮次继续保持结构与事实可核对性。",
+        "example": "示范：继续用可核对事实与明确时间节点支撑结论。"
+      }
+    ],
+    "rejected": [],
+    "usage": {
+      "inputTokens": 6250,
+      "outputTokens": 1280,
+      "latencyMs": 14000
+    },
+    "requestKey": "c05-snapshot-duplicate-quote-01"
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 75.0,
+      "D2": null,
+      "D3": 75.0,
+      "D4": 75.0,
+      "D5": 75.0,
+      "D6": 75.0
+    },
+    "coverage": {
+      "completedTurns": 3,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先给结论：快、准、省无法兼得，必须按场景取舍。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "方案一上限约八成五且遇新品会偏，不会夸大效果。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "方案一成本低快上，方案二翻倍贵慢三周；"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "建议先用一配黑名单达成共识"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "连跌三天或误推即切回人工。"
+          }
+        ]
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D2.1",
+        "reason": "quote_not_unique",
+        "detail": "短引「下月促销」在 (answer-01, s2) 中出现 2 次，无法唯一定位，服务端拒收。"
+      }
+    ],
+    "notes": "D2.1 因重复短引被拒收，D2 not_observed、quality=partial。"
+  }
+}

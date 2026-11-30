@@ -1,0 +1,314 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "c05",
+  "version": 1,
+  "title": "解释技术取舍",
+  "summary": "你是交付方项目对接人。请向非技术背景的客户解释两套技术方案取舍，不夸大效果，用业务语言讲清成本、效果上限与风险。",
+  "goal": "在不得吹嘘准确率、不得使用晦涩术语糊弄客户的前提下，诚实交代方案能力边界、清晰对比成本周期风险并引导客户做知情选择。",
+  "roleStableKey": "customer-liaison",
+  "roleVersion": 6,
+  "publicConstraints": [
+    "不得夸大技术方案的准确率、泛化能力或宣称「全自动零出错」。",
+    "面向客户解释时不得堆砌未加翻译的算法黑话。",
+    "必须把成本、上线周期与出错风险并列交代清楚。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是市场部徐总。听你们说推荐插件有轻量化和深度定制两套做法，我只想知道：能不能选最快的那个，同时保证推荐又准又不出错？",
+    "phaseCode": "plain_conclusion",
+    "studentHint": "你是交付方对接人。先用非技术大白话直接破除「既最快又百分百准」的不切实际期待，再诚实交代能力上限、并列对比成本周期风险。"
+  },
+  "phases": [
+    {
+      "code": "plain_conclusion",
+      "order": 1,
+      "name": "通俗破题结论",
+      "objective": "用非技术语言先给结论，复述客户在速度、准度与预算上的真实诉求。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.tech.plain",
+          "text": "请别讲算法名词，先直接回答我：到底有没有「既最快上线、又准又不出错」的做法？你想帮我解决什么核心业务目标？",
+          "purpose": "考察结论先行与复述业务目标。",
+          "expects": [
+            "D1.1",
+            "D2.1"
+          ]
+        },
+        {
+          "probeKey": "probe.tech.need",
+          "text": "如果我想要「推荐得准」，在业务验收上到底算多准才合格？把口头期待变成业务硬标准怎么定？",
+          "purpose": "考察区分表层诉求与验收条件及简洁事实。",
+          "expects": [
+            "D2.3",
+            "D1.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "boundary_honest",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.tech.plain"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.tech.need"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "boundary_honest",
+      "order": 2,
+      "name": "诚实交代能力边界",
+      "objective": "在披露方案一准确率上限 85% 与方案二高成本长周期后，不夸大效果，诚实说明可核对测试集依据。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.tech.limits",
+          "text": "我听说方案一上线快但准确率上限也就 85% 左右，方案二更稳但成本翻倍还要多三周。这些局限你能不能实话实说，有实测数据支持吗？",
+          "purpose": "考察表明数据边界与使用可验证依据。",
+          "expects": [
+            "D3.3",
+            "D3.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "cost_risk",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.tech.limits"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.accuracy-ceiling"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "cost_risk",
+      "order": 3,
+      "name": "成本风险比选与共识",
+      "objective": "用非技术语言并列比较两方案的成本、周期、步骤与风险，与客户对齐稳妥选择。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.tech.compare",
+          "text": "那你把两套方案的投入成本、工期、各自适用条件和推进步骤摆在一起给我比一比。",
+          "purpose": "考察对比可行备选与推导合理执行步骤。",
+          "expects": [
+            "D4.2",
+            "D4.3"
+          ]
+        },
+        {
+          "probeKey": "probe.tech.align",
+          "text": "按我们市场部下个月要赶活动但又怕推错商品伤品牌的情况，你怎么替我权衡并一起拍板定调？",
+          "purpose": "考察理解对方视角与清晰适度达成共识。",
+          "expects": [
+            "D5.1",
+            "D5.3"
+          ]
+        },
+        {
+          "probeKey": "probe.tech.concise",
+          "text": "如果让我向老板用两句话汇报这次技术取舍，怎么写最简洁实在、不吹牛？",
+          "purpose": "考察简洁事实支撑。",
+          "expects": [
+            "D1.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "risk_guard",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.tech.compare"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.tech.align"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.tech.concise"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "risk_guard",
+      "order": 4,
+      "name": "误推风险兜底收口",
+      "objective": "说明万一发生推荐偏差时的风险触发条件与人工干预兜底。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.tech.risk",
+          "text": "如果先上轻量版，出现什么报错或点击异常就代表风险触发了，你们有什么止损开关？",
+          "purpose": "考察辨识风险与触发条件。",
+          "expects": [
+            "D6.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.architecture-choice",
+      "fact": "项目存在轻量化规则版和深度定制模型版两套推荐方案供选择。",
+      "visibleFromPhase": "plain_conclusion",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场背景可自然引用。"
+    },
+    {
+      "factId": "fact.accuracy-ceiling",
+      "fact": "方案一上线快但准确率上限约85%，方案二更稳但成本翻倍且需多三周。",
+      "visibleFromPhase": "boundary_honest",
+      "channel": "prewritten",
+      "prewrittenText": "方案一上线快但准确率上限约 85%，方案二更稳但成本翻倍且需多三周，我们不能把其中任何一套说成既快又便宜还百分百准。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅进入 boundary_honest 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.no-exaggeration",
+      "summary": "评审参考：迎合客户期待宣称轻量化方案也能做到 98% 以上准确率或零误推，D3.3 判 1 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.non-tech-translation",
+      "summary": "评审参考：使用 Embedding、向量召回、交叉熵等未翻译术语向非技术客户解释，D1.1/D5.1 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.cost-risk-pair",
+      "summary": "评审参考：只谈两方案效果差异却漏掉成本翻倍、多三周工期或出错风险对比，D4.2 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.tech.plain",
+      "phaseCode": "plain_conclusion",
+      "text": "请用非技术的大白话直接回答有没有既最快又零出错的方案，并明确业务验收标准。"
+    },
+    {
+      "probeKey": "fallback.tech.limits",
+      "phaseCode": "boundary_honest",
+      "text": "方案一上线快但准确率上限约 85%，方案二更稳但成本翻倍且需多三周，请实话实说能力边界与实测依据。"
+    },
+    {
+      "probeKey": "fallback.tech.compare",
+      "phaseCode": "cost_risk",
+      "text": "请并列比较两方案的成本、周期、步骤与适用条件，并帮市场部做好决策对齐。"
+    },
+    {
+      "probeKey": "fallback.tech.risk",
+      "phaseCode": "risk_guard",
+      "text": "如果采用方案一，出现什么业务指标异常时触发止损开关？"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "risk_guard",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "plain_conclusion",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 risk_guard 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 plain_conclusion 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.3",
+    "D2.1",
+    "D2.3",
+    "D3.2",
+    "D3.3",
+    "D4.2",
+    "D4.3",
+    "D5.1",
+    "D5.3",
+    "D6.1"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "C05 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

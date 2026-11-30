@@ -1,19 +1,140 @@
 {
   "schemaVersion": "1.0.0",
-  "title": "C01 纵切内容包目录（初版仅 C01，设计兼容 18 题）",
-  "description": "content/ 下的任务清单。校验器按本文件发现的发布包做 Schema 与业务校验，并按角色计数；新增任务只需在 packs 中登记并放入对应目录，同一校验器适用。",
+  "title": "AI 职业情景模拟 18 题正式发布目录（4 保留等值卷 + 14 专项训练题）",
+  "description": "content/ 下的 18 题发布任务清单。校验器按本文件发现全部发布包做 Schema、摘要、指标可达性、样例与 Form A/B 18 指标覆盖校验，并按角色计数（3 类角色×6 题）。",
   "packs": [
     {
       "stableKey": "c01",
       "roleStableKey": "customer-liaison",
       "path": "c01/release.c01.json",
       "status": "published",
-      "note": "P0 文字 v1 纵切样板；mock 供应商，量规锚点待专家审定。"
+      "note": "Form A 保留题（C01-v4）；客户方对接人 v2，mock 供应商，量规锚点待两轮专家审定。"
+    },
+    {
+      "stableKey": "i01",
+      "roleStableKey": "interviewer",
+      "path": "i01/release.i01.json",
+      "status": "published",
+      "note": "Form A 保留题（与 C01-v4 联合覆盖全部 18 项指标）；面试官 v1，mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "i02",
+      "roleStableKey": "interviewer",
+      "path": "i02/release.i02.json",
+      "status": "published",
+      "note": "Form B 保留题（与 P01 联合覆盖全部 18 项指标）；面试官 v2，mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "i03",
+      "roleStableKey": "interviewer",
+      "path": "i03/release.i03.json",
+      "status": "published",
+      "note": "日常与专项训练题；面试官 v3（向非技术听众解释专业项目），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "i04",
+      "roleStableKey": "interviewer",
+      "path": "i04/release.i04.json",
+      "status": "published",
+      "note": "日常与专项训练题；面试官 v4（面对团队意见冲突），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "i05",
+      "roleStableKey": "interviewer",
+      "path": "i05/release.i05.json",
+      "status": "published",
+      "note": "日常与专项训练题；面试官 v5（信息不全的优先级题），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "i06",
+      "roleStableKey": "interviewer",
+      "path": "i06/release.i06.json",
+      "status": "published",
+      "note": "日常与专项训练题；面试官 v6（项目答疑与数据反例），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "c02",
+      "roleStableKey": "customer-liaison",
+      "path": "c02/release.c02.json",
+      "status": "published",
+      "note": "日常与专项训练题；客户方对接人 v3（接收模糊需求），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "c03",
+      "roleStableKey": "customer-liaison",
+      "path": "c03/release.c03.json",
+      "status": "published",
+      "note": "日常与专项训练题；客户方对接人 v4（处理交付范围变更），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "c04",
+      "roleStableKey": "customer-liaison",
+      "path": "c04/release.c04.json",
+      "status": "published",
+      "note": "日常与专项训练题；客户方对接人 v5（回应不满意反馈），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "c05",
+      "roleStableKey": "customer-liaison",
+      "path": "c05/release.c05.json",
+      "status": "published",
+      "note": "日常与专项训练题；客户方对接人 v6（解释技术取舍），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "c06",
+      "roleStableKey": "customer-liaison",
+      "path": "c06/release.c06.json",
+      "status": "published",
+      "note": "日常与专项训练题；客户方对接人 v7（核对试用验收），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "p01",
+      "roleStableKey": "project-manager",
+      "path": "p01/release.p01.json",
+      "status": "published",
+      "note": "Form B 保留题（与 I02 联合覆盖全部 18 项指标）；项目经理 v1，mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "p02",
+      "roleStableKey": "project-manager",
+      "path": "p02/release.p02.json",
+      "status": "published",
+      "note": "日常与专项训练题；项目经理 v2（提交阶段汇报），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "p03",
+      "roleStableKey": "project-manager",
+      "path": "p03/release.p03.json",
+      "status": "published",
+      "note": "日常与专项训练题；项目经理 v3（接手交接不完整的任务），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "p04",
+      "roleStableKey": "project-manager",
+      "path": "p04/release.p04.json",
+      "status": "published",
+      "note": "日常与专项训练题；项目经理 v4（新人进度出现风险），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "p05",
+      "roleStableKey": "project-manager",
+      "path": "p05/release.p05.json",
+      "status": "published",
+      "note": "日常与专项训练题；项目经理 v5（数据不支持当前方案），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "p06",
+      "roleStableKey": "project-manager",
+      "path": "p06/release.p06.json",
+      "status": "published",
+      "note": "日常与专项训练题；项目经理 v6（跨团队争论交付标准），mock 供应商，量规锚点待专家审定。"
     }
   ],
   "expectedRoleCounts": {
-    "customer-liaison": 1
+    "interviewer": 6,
+    "customer-liaison": 6,
+    "project-manager": 6
   },
-  "expectedTotalTasks": 1,
-  "notes": "初版仅 C01。18 题落地时按角色（interviewer/customer/project-manager 各 6）扩表；expectedRoleCounts 与 expectedTotalTasks 同步更新，校验器会报告实际与预期的差异。"
+  "expectedTotalTasks": 18,
+  "notes": "已完成 18 题（interviewer/customer-liaison/project-manager 各 6 题）发布落地；其中 Form A（I01+C01-v4）与 Form B（I02+P01）各自完整覆盖全部 6 维 18 项指标。量规锚点仍待两轮专家审定。"
 }

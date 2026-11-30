@@ -69,6 +69,15 @@
       "title": "用途声明",
       "const": "本报告仅描述本次任务中的可观察行为，不推断人格、潜力、健康状态或岗位录用概率。"
     },
+    "auxiliaryMetrics": {
+      "title": "辅助指标",
+      "description": "声学特征等辅助指标；独立展示，不计入 6 维主分。",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "acoustic": { "$ref": "common.schema.json#/$defs/AcousticMetrics" }
+      }
+    },
     "export": {
       "title": "导出信息",
       "description": "仅 GET /sessions/{id}/report/export 填充；脱敏副本不带系统内部标识与被其他方授权的数据。",
@@ -194,7 +203,7 @@
         "rubricVersion": { "$ref": "common.schema.json#/$defs/IntegerVersion" },
         "promptVersion": { "$ref": "common.schema.json#/$defs/Version" },
         "providerProfileId": { "type": "string", "pattern": "^[a-z0-9-]{3,40}$" },
-        "judgeModelId": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "judgeModelId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "language": { "const": "zh-CN" },
         "inputContract": { "enum": ["text_only", "text_or_voice"] },
         "modality": { "$ref": "../enums.json#/$defs/Modality" },
@@ -218,8 +227,8 @@
       ],
       "properties": {
         "providerProfileId": { "type": "string", "pattern": "^[a-z0-9-]{3,40}$" },
-        "actorModelId": { "type": "string", "minLength": 3, "maxLength": 64 },
-        "judgeModelId": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "actorModelId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "judgeModelId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "scorerPolicyVersion": { "$ref": "common.schema.json#/$defs/Version" },
         "promptVersion": { "$ref": "common.schema.json#/$defs/Version" },
         "samples": { "type": "integer", "minimum": 1, "maximum": 4 },

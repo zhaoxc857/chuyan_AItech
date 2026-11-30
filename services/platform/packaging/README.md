@@ -5,14 +5,14 @@
 ```text
 packaging/
 ├── career-sim.spec        PyInstaller 声明（datas / hiddenimports / excludes）
-├── build.py               构建入口：pyinstaller + 收编 PG 二进制 + 记录 BUILD-INFO
+├── build.py               构建入口：pyinstaller + 顶层资源同步 + 收编 PG + --check-freshness
 ├── fetch-postgres.py      下载 + sha256 校验 + 抽取 PostgreSQL 16.4 Windows 二进制
 ├── README.md              本文件
 ├── cache/                 下载的 zip（gitignore）
 ├── build/                 PyInstaller 工作目录（gitignore）
 └── dist/
     ├── postgres/pgsql/    PG 16.4 二进制（bin/share/lib，无 doc/include）
-    └── career-sim/        冻结产物（onedir）
+    └── career-sim/        冻结产物（onedir，顶层同步 alembic.ini/migrations/contracts/content）
 ```
 
 ## 构建
@@ -74,6 +74,7 @@ Tauri 侧只需要做三件事：
    ├── career-sim/alembic.ini
    ├── career-sim/migrations/
    ├── career-sim/contracts/
+   ├── career-sim/content/
    ├── career-sim/postgres/bin/
    └── career-sim/ui/index.html
    ```
@@ -96,10 +97,12 @@ Tauri 侧只需要做三件事：
 
 - **PostgreSQL 在 Windows 上无法在非 ASCII 路径下初始化**。initdb 会把安装目录
   （`<bin>/../share/postgresql`）与数据目录按 GBK 取字节再按 UTF8 解释，报
-  `FATAL: invalid byte sequence for encoding "UTF8": 0xc7 0xe9`。supervisor 的
-  `_require_ascii_path()` 会在启动前把这种情况挡下来并给出明确原因。
-  Tauri 安装目录（`%LOCALAPPDATA%\com.career-sim.desktop`）本身是 ASCII，正式打包
-  不受影响；**开发仓库如果在中文路径下**（本仓库就是
+  `FATAL: invalid byte sequence for encoding "UTF8": 0xc7 0xe9`。当未显式传入
+  `--data-dir` / `CAREER_SIM_DATA_DIR` 且默认 `%LOCALAPPDATA%` 含非 ASCII 字符时，
+  `supervisor` 与 Tauri 壳会按一致的确定性算法自动回退到纯 ASCII 目录（优先 8.3 短路径，
+  否则 `%PUBLIC%\CareerSimDesktop\<sha256_8>` 等）并在 `runtime.json` 中记录回退元数据；
+  显式传入非 ASCII 数据目录仍由 `_require_ascii_path()` 直接拒绝。
+  **开发仓库如果在中文路径下**（本仓库就是
   `C:\chuyan\AI职业情境模拟与能力诊断平台\`），验收时用 `subst` 映射一个 ASCII
   盘符——`scripts/verify_desktop_supervisor.py` 已经自动这么做。
 - **onedir 而非 onefile**：见 `build.py` docstring。onefile 每个子进程都会重新

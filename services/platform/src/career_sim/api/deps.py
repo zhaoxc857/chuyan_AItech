@@ -89,6 +89,29 @@ def get_queue(factory: sessionmaker[Session] = Depends(get_session_factory)) -> 
     return JobQueue(factory)
 
 
+def get_credential_store(request: Request):
+    from career_sim.providers.credentials import WindowsCredentialStore
+
+    store = getattr(request.app.state, "credential_store", None)
+    if store is None:
+        store = WindowsCredentialStore()
+        request.app.state.credential_store = store
+    return store
+
+
+def get_provider_resolver(request: Request):
+    from career_sim.providers.resolver import ProviderResolver
+
+    resolver = getattr(request.app.state, "provider_resolver", None)
+    if resolver is None:
+        resolver = ProviderResolver(
+            get_settings(request),
+            credential_store=get_credential_store(request),
+        )
+        request.app.state.provider_resolver = resolver
+    return resolver
+
+
 def database_ok(engine: Engine) -> bool:
     try:
         with engine.connect() as conn:
@@ -394,7 +417,9 @@ __all__ = [
     "canonical_path",
     "current_principal",
     "database_ok",
+    "get_credential_store",
     "get_engine",
+    "get_provider_resolver",
     "get_queue",
     "get_session",
     "get_session_factory",

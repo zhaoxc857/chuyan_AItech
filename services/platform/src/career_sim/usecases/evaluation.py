@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from career_sim.audio import count_spoken_chars
 from career_sim.content.pack import ReleasePack, digest_of
 from career_sim.domain.models import (
     AssessmentSample,
@@ -30,6 +31,7 @@ from career_sim.domain.models import (
     Turn,
     TurnState,
     Utterance,
+    UtteranceKind,
 )
 from career_sim.domain.scoring import (
     Coverage,
@@ -44,7 +46,7 @@ from career_sim.enums import CriterionStatus, DimensionStatus
 from career_sim.errors import ApiError
 from career_sim.errors import ErrorCode as E
 from career_sim.jobs.queue import EnqueueRequest
-from career_sim.providers.profiles import provider_profile_digest
+from career_sim.providers.profiles import is_snapshot_profile_valid, provider_profile_digest
 from career_sim.usecases.release_content import release_pack_from_db
 
 
@@ -253,18 +255,19 @@ def _comparison_key(
     script_fallback_used: bool,
     modality: str,
     comparable: bool = True,
+    profile: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    profile = pack.provider_profile
+    effective_profile = profile or pack.provider_profile
     return {
         "comparisonGroup": pack.comparison_group or "ungrouped",
         "equivalenceCalibrationVersion": "0.1.0",
         "scorerPolicyVersion": pack.scorer_policy_version,
         "rubricVersion": pack.rubric_version,
         "promptVersion": pack.prompt_version,
-        "providerProfileId": str(profile.get("profileId", "unknown")),
+        "providerProfileId": str(effective_profile.get("profileId", "unknown")),
         "judgeModelId": judge_model_id,
         "language": "zh-CN",
-        "inputContract": "text_only",
+        "inputContract": str(pack.rubric.get("inputContract") or "text_only"),
         "modality": modality,
         "scriptFallbackUsed": script_fallback_used,
         "comparable": comparable,
@@ -336,7 +339,7 @@ def resolve_and_publish(
     调用方负责 commit；本函数只写不提交。
     """
     pack = release_pack_from_db(session, snapshot.release_id)
-    if snapshot.provider_profile != pack.provider_profile:
+    if not is_snapshot_profile_valid(snapshot.provider_profile, pack.provider_profile):
         raise EvaluationError(
             "供应商配置与提交快照不一致，已停止报告构建；不会自动切换模型或追加复评。"
         )
@@ -400,16 +403,19 @@ def resolve_and_publish(
     judge_model_id = primary.judge_model_id or "unknown"
     samples_used = 2 if resample is not None else 1
     script_fallback = _script_fallback_used(session, training)
+    frozen_profile = snapshot.provider_profile or pack.provider_profile
+    actor_cfg = frozen_profile.get("actor") or pack.actor_config
     comparison = _comparison_key(
         pack=pack,
         judge_model_id=judge_model_id,
         script_fallback_used=script_fallback,
         modality=training.modality,
         comparable=aggregation.quality == Quality.COMPLETE.value,
+        profile=frozen_profile,
     )
     generated_by = {
-        "providerProfileId": str(pack.provider_profile.get("profileId", "unknown")),
-        "actorModelId": str(pack.actor_config.get("modelId", "")),
+        "providerProfileId": str(frozen_profile.get("profileId", "unknown")),
+        "actorModelId": str(actor_cfg.get("modelId", "")),
         "judgeModelId": judge_model_id,
         "scorerPolicyVersion": pack.scorer_policy_version,
         "promptVersion": pack.prompt_version,
@@ -445,6 +451,12 @@ def resolve_and_publish(
         comparison, release_content_digest=release_content_digest
     )
     report.coverage = _coverage_dict(aggregation.coverage)
+    acoustic = _aggregate_session_acoustic(
+        session,
+        training.id,
+        list(snapshot.answer_utterance_ids or []),
+    )
+    report.auxiliary_metrics = {"acoustic": acoustic} if acoustic is not None else None
     report.published_at = now
 
     _write_criterion_results(
@@ -474,8 +486,76 @@ def resolve_and_publish(
         generated_at=now,
         summary=build_summary(aggregation, pack.title),
         samples_used=samples_used,
+        auxiliary_metrics=report.auxiliary_metrics,
     )
     return {"status": "published", "payload": payload, "quality": aggregation.quality}
+
+
+def _aggregate_session_acoustic(
+    session: Session,
+    training_id: uuid.UUID,
+    utterance_keys: list[str] | None = None,
+) -> dict[str, Any] | None:
+    stmt = (
+        select(Utterance)
+        .where(
+            Utterance.session_id == training_id,
+            Utterance.kind == UtteranceKind.STUDENT_CONFIRMED.value,
+        )
+        .order_by(Utterance.ordinal.asc())
+    )
+    if utterance_keys:
+        stmt = stmt.where(Utterance.utterance_key.in_(utterance_keys))
+    rows = list(session.execute(stmt).scalars().all())
+
+    voice_rows: list[tuple[dict[str, Any], Utterance]] = []
+    for row in rows:
+        if isinstance(row.quality, dict) and isinstance(row.quality.get("acoustic"), dict):
+            voice_rows.append((row.quality["acoustic"], row))
+    if not voice_rows:
+        return None
+
+    sample_count = len(voice_rows)
+    total_effective_speech = sum(
+        float(a.get("effectiveSpeechSec", 0.0) or 0.0) for a, _ in voice_rows
+    )
+    pause_count = sum(int(a.get("pauseCount", 0) or 0) for a, _ in voice_rows)
+    total_pause_sec = sum(
+        float(a.get("totalPauseSec", 0.0) or 0.0) for a, _ in voice_rows
+    )
+    mean_pause_sec = (total_pause_sec / pause_count) if pause_count > 0 else 0.0
+    total_chars = sum(count_spoken_chars(row.text) for _, row in voice_rows)
+    speech_rate = (
+        round(total_chars / (total_effective_speech / 60.0), 1)
+        if (total_chars > 0 and total_effective_speech > 0.0)
+        else 0.0
+    )
+    filler_count = sum(int(a.get("fillerWordCount", 0) or 0) for a, _ in voice_rows)
+    filler_rate = (
+        round(min(1.0, max(0.0, filler_count / max(1, total_chars))), 4)
+        if total_chars > 0
+        else 0.0
+    )
+    notices = list(
+        dict.fromkeys(
+            str(a["notice"]).strip()
+            for a, _ in voice_rows
+            if isinstance(a.get("notice"), str) and a["notice"].strip()
+        )
+    )
+    aggregated: dict[str, Any] = {
+        "speechRateCharsPerMin": speech_rate,
+        "pauseCount": int(pause_count),
+        "totalPauseSec": round(total_pause_sec, 3),
+        "meanPauseSec": round(mean_pause_sec, 3),
+        "fillerWordCount": int(filler_count),
+        "fillerRate": filler_rate,
+        "effectiveSpeechSec": round(total_effective_speech, 3),
+        "sampleCount": sample_count,
+    }
+    if notices:
+        aggregated["notice"] = "；".join(notices)[:300]
+    return aggregated
 
 
 def _needs_adjudication(resolved: list[ResolvedCriterion], policy: SamplingPolicy) -> bool:
@@ -626,7 +706,7 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
     # 复算发布内容摘要，避免原版本行被改写后混用新量规、提示或任务内容。
     # 校验失败只拒绝本次读取，不改报告状态、不入队重评或触发模型调用。
     try:
-        if snapshot.provider_profile != pack.provider_profile:
+        if not is_snapshot_profile_valid(snapshot.provider_profile, pack.provider_profile):
             raise EvaluationError("供应商配置与提交快照不一致")
         if snapshot.scorer_policy_version != pack.scorer_policy_version:
             raise EvaluationError("评分策略版本与提交快照不一致")
@@ -713,12 +793,15 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
         ),
         "unknown",
     )
+    frozen_profile = snapshot.provider_profile or pack.provider_profile
+    actor_cfg = frozen_profile.get("actor") or pack.actor_config
     comparison = _comparison_key(
         pack=pack,
         judge_model_id=judge_model_id,
         script_fallback_used=_script_fallback_used(session, training),
         modality=training.modality,
         comparable=aggregation.quality == Quality.COMPLETE.value,
+        profile=frozen_profile,
     )
     # 绑定发布时的实际内容，不能让同版本内容与发布摘要同步改写后重标历史报告。
     if report.comparison_key != _comparison_key_string(
@@ -730,8 +813,8 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
             retryable=False,
         )
     generated_by = {
-        "providerProfileId": str(pack.provider_profile.get("profileId", "unknown")),
-        "actorModelId": str(pack.actor_config.get("modelId", "")),
+        "providerProfileId": str(frozen_profile.get("profileId", "unknown")),
+        "actorModelId": str(actor_cfg.get("modelId", "")),
         "judgeModelId": judge_model_id,
         "scorerPolicyVersion": pack.scorer_policy_version,
         "promptVersion": pack.prompt_version,
@@ -751,6 +834,7 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
         generated_at=report.published_at,
         summary=build_summary(aggregation, pack.title),
         samples_used=len(samples) or 1,
+        auxiliary_metrics=report.auxiliary_metrics,
     )
 
 

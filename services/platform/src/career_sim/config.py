@@ -65,7 +65,16 @@ class Settings:
     provider_judge: str = "mock"
     provider_asr: str = "mock"
     provider_http_base_url: str = ""
+    provider_http_api_key: str = ""
     provider_http_timeout_ms: int = 20000
+    provider_actor_model: str = ""
+    provider_judge_model: str = ""
+    provider_asr_model: str = ""
+    allow_local_provider_urls: bool = False
+
+    # 音频暂存（M2.2 语音链路使用）
+    audio_staging_dir: Path | None = None
+    audio_ttl_hours: int = 24
 
     # 演练/演示
     allow_demo_jobs: bool = True
@@ -114,6 +123,7 @@ class Settings:
             return tuple(p.strip() for p in raw.split(",") if p.strip())
 
         contracts_raw = get("CONTRACTS_DIR")
+        audio_staging_raw = get("AUDIO_STAGING_DIR")
         return cls(
             database_url=get("DATABASE_URL") or DEFAULT_DATABASE_URL,
             environment=get("ENVIRONMENT") or "local",
@@ -138,8 +148,15 @@ class Settings:
             provider_actor=(get("PROVIDER_ACTOR") or "mock").lower(),
             provider_judge=(get("PROVIDER_JUDGE") or "mock").lower(),
             provider_asr=(get("PROVIDER_ASR") or "mock").lower(),
-            provider_http_base_url=get("PROVIDER_HTTP_BASE_URL") or "",
+            provider_http_base_url=get("PROVIDER_HTTP_BASE_URL") or get("OPENAI_BASE_URL") or "",
+            provider_http_api_key=get("PROVIDER_HTTP_API_KEY") or get("OPENAI_API_KEY") or "",
             provider_http_timeout_ms=get_int("PROVIDER_HTTP_TIMEOUT_MS", 20000),
+            provider_actor_model=get("PROVIDER_ACTOR_MODEL") or "",
+            provider_judge_model=get("PROVIDER_JUDGE_MODEL") or "",
+            provider_asr_model=get("PROVIDER_ASR_MODEL") or "",
+            allow_local_provider_urls=get_bool("ALLOW_LOCAL_PROVIDER_URLS", False),
+            audio_staging_dir=Path(audio_staging_raw).expanduser() if audio_staging_raw else None,
+            audio_ttl_hours=max(1, get_int("AUDIO_TTL_HOURS", 24)),
             allow_demo_jobs=get_bool("ALLOW_DEMO_JOBS", True),
         )
 

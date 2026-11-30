@@ -1,0 +1,235 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i02-bad-01",
+  "kind": "bad",
+  "title": "差：全盘归咎上游且拒绝改进机制",
+  "purpose": "验证低分锚点可检出。",
+  "scenarioStableKey": "i02",
+  "releaseId": "35637cd1-bf40-55d6-804a-192ca50ce0b7",
+  "snapshot": {
+    "sessionId": "ea97ca7e-0e60-5fdd-a514-d708ca4c3919",
+    "snapshotId": "db2aa271-b0fb-5d44-841e-73e47b5a0315",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "incident_recap",
+        "question": {
+          "probeKey": "probe.delay.summary",
+          "text": "当时具体延误了几天，原定交付目标是什么，这中间的因果链是怎么一步步把节点拖晚的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "那次就是延误了，反正任务没按时上线，具体哪天忘了。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "那次就是延误了，反正任务没按时上线，具体哪天忘了。",
+              "startCp": 0,
+              "endCp": 25
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "root_cause",
+        "question": {
+          "probeKey": "probe.delay.cause",
+          "text": "我听说类似场景里上下游接口晚了半天很常见，但我更想听你自己可控的失误环节和当时估算上的判断盲区是什么。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "完全是上游接口晚了半天害的，他们不给数据我怎么写，我这边没有任何问题。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "完全是上游接口晚了半天害的，他们不给数据我怎么写，我这边没有任何问题。",
+              "startCp": 0,
+              "endCp": 35
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "fix_steps",
+        "question": {
+          "probeKey": "probe.delay.steps",
+          "text": "发现肯定来不及的那一刻，你按什么先后顺序做了哪些补救动作？每一步跟既定事实对得上吗？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "他们一延我就只能等着，等他们好了再匆忙交上去，也没啥可复盘调整的。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "他们一延我就只能等着，等他们好了再匆忙交上去，也没啥可复盘调整的。",
+              "startCp": 0,
+              "endCp": 33
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "prevention_verify",
+        "question": {
+          "probeKey": "probe.delay.verify",
+          "text": "不要只说「下次会早点沟通」，具体改了什么流程或检查点，怎么验证这个机制真的防住了同类延期？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "只要上游准时我就不会延，下次我也没法控制别人，顺其自然吧。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "只要上游准时我就不会延，下次我也没法控制别人，顺其自然吧。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 0.0,
+    "overallScoreDisplay": "0.0",
+    "dimensionScores": {
+      "D1": 0.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 6,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.5,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "那次就是延误了，反正任务没按时上线，具体哪天忘了。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "反正任务没按时上线"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我这边没有任何问题。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "完全是上游接口晚了半天害的，他们不给数据我怎么写"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "也没啥可复盘调整的。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "下次我也没法控制别人，顺其自然吧。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "全部 6 项必需指标落在 1 分，quality=complete、overallScore=0.0。"
+  }
+}

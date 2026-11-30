@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p05-medium-01",
+  "kind": "medium",
+  "title": "中等：能止损但未根据渠道偏差修正替代验证（D5.2 缺失）",
+  "purpose": "4 轮完整，D5.2 缺失导致 D5 not_observed、quality=partial。",
+  "scenarioStableKey": "p05",
+  "releaseId": "bea499ae-ff49-5ea2-bb2d-fe97d503bb94",
+  "snapshot": {
+    "sessionId": "951f9d86-8881-5338-8694-e193adf6187f",
+    "snapshotId": "3c292d7f-5fb4-5cf0-860f-68782304091e",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "data_credibility",
+        "question": {
+          "probeKey": "probe.data.conclusion",
+          "text": "这版投入三周开发，你先给个明确结论：现在该硬着头皮全量推，还是先停下来核查数据依据？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先不能直接全量推，得看一下大盘日志记录怎么回事，先稳住现有转化。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先不能直接全量推，得看一下大盘日志记录怎么回事，先稳住现有转化。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "stop_loss",
+        "question": {
+          "probeKey": "probe.data.stoploss",
+          "text": "复核数据看到灰度首周核心转化不升反降 3%，不过样本量集中在夜间单渠道。面对这组情况，停损触发条件怎么设，验收达标线该看什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "既然降了百分之三那就先停扩量，要是再跌就全撤下来，验收得看主流程转化率达标。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "既然降了百分之三那就先停扩量，要是再跌就全撤下来，验收得看主流程转化率达标。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "pilot_alt",
+        "question": {
+          "probeKey": "probe.data.compare",
+          "text": "如果大家舍不得三周沉没成本，请你并列比较「按原案继续硬推观察」和「切回旧版主干+小规模替代方案试跑」的收益成本及步骤。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "比起硬推原方案，我建议先退回旧版，然后拿小改版单独用原来的小范围通道再跑一周看看。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "比起硬推原方案，我建议先退回旧版，然后拿小改版单独用原来的小范围通道再跑一周看看。",
+              "startCp": 0,
+              "endCp": 41
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "pilot_verify",
+        "question": {
+          "probeKey": "probe.data.verify",
+          "text": "最后定下替代试验什么时候用什么数据复核，如果不达标怎么快速关闭开关收口？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "跑完一周再复盘看指标，不达标就停掉。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "跑完一周再复盘看指标，不达标就停掉。",
+              "startCp": 0,
+              "endCp": 18
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": 50.0,
+      "D4": 50.0,
+      "D5": null,
+      "D6": 37.5
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 6,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 5,
+      "coverageRatio": 0.55,
+      "requiredCoverageRatio": 0.83,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先不能直接全量推"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "验收得看主流程转化率达标。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "看一下大盘日志记录"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "比起硬推原方案，我建议先退回旧版，然后拿小改版单独用原来的小范围通道再跑一周看看。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "既然降了百分之三那就先停扩量，要是再跌就全撤下来"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 2,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "跑完一周再复盘看指标，不达标就停掉。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "第 3 轮说「用原来的小范围通道再跑」，未针对夜间单渠道偏差修正抽样，D5.2 判 no_valid_evidence。"
+  }
+}

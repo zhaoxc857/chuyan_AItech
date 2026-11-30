@@ -18,16 +18,22 @@
  * 状态与常量已全部移除（账号名唯一约束即全部准入控制）。
  */
 import type {
+  AcousticMetrics,
   AllowedAction,
+  ConfirmSource,
   ConsentPurpose,
   Modality,
   PrincipalKind,
   Quality,
   Report,
+  ResearchReceipt,
   RoleMode,
   SessionDetail,
   SessionListItem,
   SessionState,
+  StudyArm,
+  StudyFormId,
+  StudyTimepoint,
   TurnDetail,
   TurnState,
   TurnSummary,
@@ -73,13 +79,17 @@ export interface MockTurn {
   phaseCode: string;
   question: { probeKey?: string; text: string; source?: "model" | "script_fallback" };
   utterances: MockUtterance[];
-  asrDraft: null;
-  failure: null;
+  asrDraft: TurnDetail["asrDraft"];
+  failure: TurnDetail["failure"];
   revision: number;
   createdAt: string;
   updatedAt: string;
+  /** 定时器：到点后 ASR_PENDING → TRANSCRIPT_REVIEW（模拟 Worker 语音转写） */
+  asrReadyAt?: number | null;
   /** 定时器：到点后 ROLE_PENDING → COMPLETE（模拟 Worker 扮演调用） */
   completeAt: number | null;
+  /** 声学参考（供报告汇总展示，不计入主分） */
+  acoustic?: AcousticMetrics | null;
 }
 
 export interface MockSession {
@@ -102,6 +112,10 @@ export interface MockSession {
   /** 定时器：到点后 SUBMITTED → REPORT_READY / SCORE_FAILED（模拟 Worker 评审） */
   scoreReadyAt: number | null;
   scoreFailNext: boolean;
+  controlledMode?: boolean;
+  studyArm?: StudyArm | null;
+  timepoint?: StudyTimepoint | null;
+  formId?: StudyFormId | null;
   createdAt: string;
   updatedAt: string;
   expiresAt: string;
@@ -505,7 +519,16 @@ export function sessionProgress(session: MockSession): SessionDetail["progress"]
   };
 }
 
-export function createSession(principalId: string, modality: Modality): MockSession {
+export function createSession(
+  principalId: string,
+  modality: Modality,
+  options?: {
+    controlledMode?: boolean;
+    studyArm?: StudyArm | null;
+    timepoint?: StudyTimepoint | null;
+    formId?: StudyFormId | null;
+  },
+): MockSession {
   const state = getState();
   const sessionId = newId();
   const now = Date.now();
@@ -532,6 +555,10 @@ export function createSession(principalId: string, modality: Modality): MockSess
     snapshotId: null,
     scoreReadyAt: null,
     scoreFailNext: false,
+    controlledMode: Boolean(options?.controlledMode),
+    studyArm: options?.studyArm ?? null,
+    timepoint: options?.timepoint ?? null,
+    formId: options?.formId ?? null,
     createdAt: new Date(now).toISOString(),
     updatedAt: new Date(now).toISOString(),
     expiresAt: new Date(now + SESSION_MINUTES * 60 * 1000).toISOString(),
@@ -630,6 +657,142 @@ export function createTurn(session: MockSession, text: string): MockTurn {
   session.updatedAt = nowIso();
   saveState();
   return turn;
+}
+
+export function createVoiceTurn(session: MockSession): MockTurn {
+  const question = nextQuestion(session);
+  if (!question) throw new Error("NO_QUESTION");
+  const degraded = question.probeKey?.startsWith("fallback.") ?? false;
+  if (degraded) clearFallbackFlag();
+  const roleMode: RoleMode = degraded ? "script_fallback" : "model";
+  const ordinal = session.turns.length + 1;
+  const now = nowIso();
+  const turn: MockTurn = {
+    turnId: newId(),
+    sessionId: session.sessionId,
+    ordinal,
+    state: "ASR_PENDING",
+    modality: "voice",
+    roleMode,
+    phaseCode: session.phaseCode,
+    question: { ...question, source: degraded ? "script_fallback" : "model" },
+    utterances: [
+      {
+        utteranceId: `role-${pad2(ordinal)}`,
+        role: "role",
+        text: question.text,
+        source: degraded ? "role_script_fallback" : "role_model",
+        createdAt: now,
+      },
+    ],
+    asrDraft: null,
+    failure: null,
+    revision: session.revision + 1,
+    createdAt: now,
+    updatedAt: now,
+    asrReadyAt: null,
+    completeAt: null,
+    acoustic: null,
+  };
+  session.turns.push(turn);
+  session.revision += 1;
+  session.latestRoleMode = roleMode;
+  session.updatedAt = nowIso();
+  saveState();
+  return turn;
+}
+
+function buildSyntheticAcoustic(text: string, durationMs?: number): AcousticMetrics {
+  const effectiveSpeechSec = durationMs && durationMs > 0 ? Math.max(1.5, Math.round((durationMs / 1000) * 10) / 10) : 10.5;
+  const chars = Array.from(text.replace(/[\s，。！？；：、,.!?;:]/g, "")).length;
+  const speechRateCharsPerMin = Math.round(((chars / effectiveSpeechSec) * 60) * 10) / 10;
+  return {
+    speechRateCharsPerMin,
+    pauseCount: 2,
+    totalPauseSec: 1.4,
+    meanPauseSec: 0.7,
+    fillerWordCount: 1,
+    fillerRate: 0.03,
+    effectiveSpeechSec,
+    sampleCount: 1,
+    notice: "声学辅助指标基于语音转写与音频时长统计，仅用于辅助复盘，不计入六维主分或综合分。",
+  };
+}
+
+export function attachVoiceAudio(session: MockSession, turn: MockTurn, durationMs?: number): void {
+  const sampleText = "我理解您对项目交付节奏的担忧。我会先对齐当前阻塞原因和关键里程碑，再给出可落地的替代推进方案与风险缓冲措施。";
+  turn.acoustic = buildSyntheticAcoustic(sampleText, durationMs);
+  turn.asrReadyAt = Date.now() + Math.round(900 * speedFactor());
+  turn.updatedAt = nowIso();
+  session.revision += 1;
+  turn.revision = session.revision;
+  session.updatedAt = nowIso();
+  saveState();
+}
+
+export function completeAsrTurn(sessionId: string, turnId: string): void {
+  const state = getState();
+  const session = state.sessions[sessionId];
+  if (!session) return;
+  const turn = session.turns.find((t) => t.turnId === turnId);
+  if (!turn || turn.state !== "ASR_PENDING") return;
+  const draftText = "我理解您对项目交付节奏的担忧。我会先对齐当前阻塞原因和关键里程碑，再给出可落地的替代推进方案与风险缓冲措施。";
+  turn.state = "TRANSCRIPT_REVIEW";
+  turn.asrReadyAt = null;
+  turn.asrDraft = {
+    text: draftText,
+    editable: true,
+    quality: "complete",
+    acoustic: turn.acoustic ?? buildSyntheticAcoustic(draftText),
+    expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+  };
+  turn.updatedAt = nowIso();
+  session.revision += 1;
+  turn.revision = session.revision;
+  session.updatedAt = nowIso();
+  saveState();
+}
+
+export function confirmVoiceTurn(session: MockSession, turn: MockTurn, text: string, source: ConfirmSource): void {
+  const now = nowIso();
+  const segments = segmentAnswer(text);
+  const existingIdx = turn.utterances.findIndex((u) => u.role === "student");
+  const studentUtterance: MockUtterance = {
+    utteranceId: `answer-${pad2(turn.ordinal)}`,
+    role: "student",
+    text,
+    source,
+    segments,
+    confirmed: true,
+    confirmedAt: now,
+    createdAt: now,
+  };
+  if (existingIdx >= 0) turn.utterances[existingIdx] = studentUtterance;
+  else turn.utterances.push(studentUtterance);
+  turn.asrDraft = null;
+  turn.failure = null;
+  turn.asrReadyAt = null;
+  turn.state = "ROLE_PENDING";
+  turn.completeAt = Date.now() + Math.round(1500 * speedFactor());
+  turn.updatedAt = now;
+  session.revision += 1;
+  turn.revision = session.revision;
+  session.updatedAt = now;
+  saveState();
+}
+
+export function discardVoiceTurn(session: MockSession, turn: MockTurn): void {
+  const now = nowIso();
+  turn.asrDraft = null;
+  turn.failure = null;
+  turn.asrReadyAt = null;
+  turn.completeAt = null;
+  turn.state = "DISCARDED";
+  turn.updatedAt = now;
+  session.revision += 1;
+  turn.revision = session.revision;
+  session.updatedAt = now;
+  saveState();
 }
 
 /** Worker：轮次完成 → 固化学生作答、推进阶段。 */
@@ -864,6 +1027,33 @@ export function buildReport(session: MockSession): Report {
         ? `本次完成 ${completed.length} 轮作答，观察到 ${observedCount}/${BOUND_BEHAVIORS.length} 个指标。未覆盖的指标显示为「未观察到」，不计入低分；必需指标未覆盖的维度不计维度分，因此不给出任务综合分。`
         : "本次作答没有覆盖到可评分指标，未生成维度分与任务综合分。建议完成更多轮次、回应角色追问后再提交。";
 
+  const acousticSamples = withAnswers
+    .map((t) => t.acoustic)
+    .filter((item): item is AcousticMetrics => Boolean(item));
+  const auxiliaryAcoustic: AcousticMetrics | undefined =
+    acousticSamples.length > 0
+      ? {
+          speechRateCharsPerMin:
+            Math.round(
+              (acousticSamples.reduce((sum, item) => sum + item.speechRateCharsPerMin, 0) / acousticSamples.length) * 10,
+            ) / 10,
+          pauseCount: acousticSamples.reduce((sum, item) => sum + item.pauseCount, 0),
+          totalPauseSec: Math.round(acousticSamples.reduce((sum, item) => sum + item.totalPauseSec, 0) * 10) / 10,
+          meanPauseSec:
+            Math.round(
+              (acousticSamples.reduce((sum, item) => sum + item.meanPauseSec, 0) / acousticSamples.length) * 100,
+            ) / 100,
+          fillerWordCount: acousticSamples.reduce((sum, item) => sum + item.fillerWordCount, 0),
+          fillerRate:
+            Math.round((acousticSamples.reduce((sum, item) => sum + item.fillerRate, 0) / acousticSamples.length) * 1000) /
+            1000,
+          effectiveSpeechSec:
+            Math.round(acousticSamples.reduce((sum, item) => sum + item.effectiveSpeechSec, 0) * 10) / 10,
+          sampleCount: acousticSamples.length,
+          notice: "声学辅助指标基于语音转写与音频时长统计，仅用于辅助复盘，不计入六维主分或综合分。",
+        }
+      : undefined;
+
   return {
     schemaVersion: "1.0.0",
     reportId: newId(),
@@ -918,13 +1108,17 @@ export function buildReport(session: MockSession): Report {
     },
     generatedAt: nowIso(),
     notice: "本报告仅描述本次任务中的可观察行为，不推断人格、潜力、健康状态或岗位录用概率。",
+    ...(auxiliaryAcoustic ? { auxiliaryMetrics: { acoustic: auxiliaryAcoustic } } : {}),
   };
 }
 
 /* ---------------- DTO 映射 ---------------- */
 
-export function consentSummary(principal: MockPrincipal): SessionDetail["consent"] {
-  const purposes: ConsentPurpose[] = ["training_notice", "text_egress"];
+export function consentSummary(principal: MockPrincipal, modality: Modality = "text"): SessionDetail["consent"] {
+  const purposes: ConsentPurpose[] =
+    modality === "voice"
+      ? ["training_notice", "text_egress", "voice_asr_egress"]
+      : ["training_notice", "text_egress"];
   const required = purposes;
   const granted = required.filter((p) => principal.consents[p]?.granted);
   return {
@@ -960,6 +1154,7 @@ export function toTurnSummary(turn: MockTurn): TurnSummary {
 }
 
 export function toSessionDetail(session: MockSession, principalKind: PrincipalKind): SessionDetail {
+  const controlledMode = Boolean(session.controlledMode);
   return {
     schemaVersion: "1.0.0",
     sessionId: session.sessionId,
@@ -972,7 +1167,10 @@ export function toSessionDetail(session: MockSession, principalKind: PrincipalKi
     modality: session.modality,
     phaseCode: session.phaseCode,
     quality: session.report?.quality,
-    opening: session.opening,
+    opening: {
+      ...session.opening,
+      studentHint: controlledMode ? "" : session.opening.studentHint,
+    },
     allowedActions: computeAllowedActions(session),
     progress: sessionProgress(session),
     recentTurns: session.turns.map(toTurnSummary),
@@ -988,15 +1186,23 @@ export function toSessionDetail(session: MockSession, principalKind: PrincipalKi
       statusUrl: `/api/v1/sessions/${session.sessionId}`,
       reportUrl: session.state === "REPORT_READY" ? `/api/v1/sessions/${session.sessionId}/report` : undefined,
     },
+    controlledMode,
+    studyArm: session.studyArm ?? null,
+    timepoint: session.timepoint ?? null,
+    formId: session.formId ?? null,
   };
 }
 
 function consentSummaryFromSession(session: MockSession): SessionDetail["consent"] {
   const principal = getState().principals[session.principalId];
   if (!principal) {
-    return { requiredPurposes: ["training_notice", "text_egress"], grantedPurposes: [], missingPurposes: ["training_notice", "text_egress"], noticeVersion: NOTICE_VERSION };
+    const req: ConsentPurpose[] =
+      session.modality === "voice"
+        ? ["training_notice", "text_egress", "voice_asr_egress"]
+        : ["training_notice", "text_egress"];
+    return { requiredPurposes: req, grantedPurposes: [], missingPurposes: req, noticeVersion: NOTICE_VERSION };
   }
-  return consentSummary(principal);
+  return consentSummary(principal, session.modality);
 }
 
 export function toTurnDetail(session: MockSession, turn: MockTurn): TurnDetail {
@@ -1020,9 +1226,12 @@ export function toTurnDetail(session: MockSession, turn: MockTurn): TurnDetail {
       confirmedAt: u.confirmedAt,
       createdAt: u.createdAt,
     })),
-    asrDraft: null,
-    failure: null,
-    allowedActions: computeAllowedActions(session),
+    asrDraft: turn.state === "TRANSCRIPT_REVIEW" ? turn.asrDraft : null,
+    failure: turn.state === "FAILED" ? turn.failure : null,
+    allowedActions:
+      turn.state === "TRANSCRIPT_REVIEW" || turn.state === "FAILED"
+        ? ["confirm_turn", "discard_turn", "view_status"]
+        : ["view_status"],
     revision: session.revision,
     statusUrl: `/api/v1/sessions/${session.sessionId}/turns/${turn.turnId}`,
     createdAt: turn.createdAt,
@@ -1057,7 +1266,7 @@ export function scenarioSummaryList() {
       summary: scenario.summary,
       goal: scenario.goal,
       estimatedMinutes: scenario.estimatedMinutes,
-      modalitySupport: { text: scenario.modalitySupport.text, voice: false },
+      modalitySupport: { text: scenario.modalitySupport.text, voice: Boolean(scenario.modalitySupport.voice) },
       dimensionCodes: rubric.dimensions.map((d) => d.code),
       publishedAt: pack.publishedAt,
     },
@@ -1079,7 +1288,7 @@ export function scenarioDetail() {
       studentHint: scenario.opening.studentHint,
     },
     phases: PHASES.map((p) => ({ code: p.code, name: p.name, objective: p.objective })),
-    modalitySupport: { text: scenario.modalitySupport.text, voice: false },
+    modalitySupport: { text: scenario.modalitySupport.text, voice: Boolean(scenario.modalitySupport.voice) },
     estimatedMinutes: scenario.estimatedMinutes,
     maxCompletedTurns: MAX_COMPLETED_TURNS,
     minCompletedTurns: MIN_COMPLETED_TURNS,
@@ -1089,6 +1298,9 @@ export function scenarioDetail() {
     consentRequirements: [
       { purpose: "training_notice" as ConsentPurpose, noticeVersion: NOTICE_VERSION },
       { purpose: "text_egress" as ConsentPurpose, noticeVersion: NOTICE_VERSION },
+      ...(scenario.modalitySupport.voice
+        ? [{ purpose: "voice_asr_egress" as ConsentPurpose, noticeVersion: NOTICE_VERSION }]
+        : []),
     ],
     publishedAt: pack.publishedAt,
   };
@@ -1096,4 +1308,246 @@ export function scenarioDetail() {
 
 export function publicPhaseNames(): Record<string, string> {
   return Object.fromEntries(PHASES.map((p) => [p.code, p.name]));
+}
+
+/* ---------------- 研究回执（RFC 8785 JCS + SHA-256） ---------------- */
+
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+export function sha256Hex(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  const bitLen = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(bytes);
+  buf[bytes.length] = 0x80;
+  const view = new DataView(buf.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+  const h = new Uint32Array([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  ]);
+  const w = new Uint32Array(64);
+  const rotr = (x: number, n: number): number => (x >>> n) | (x << (32 - n));
+
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i += 1) {
+      w[i] = view.getUint32(offset + i * 4, false);
+    }
+    for (let i = 16; i < 64; i += 1) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 64; i += 1) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (hh + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+      hh = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+    h[0] = (h[0] + a) >>> 0;
+    h[1] = (h[1] + b) >>> 0;
+    h[2] = (h[2] + c) >>> 0;
+    h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0;
+    h[5] = (h[5] + f) >>> 0;
+    h[6] = (h[6] + g) >>> 0;
+    h[7] = (h[7] + hh) >>> 0;
+  }
+
+  return Array.from(h)
+    .map((word) => word.toString(16).padStart(8, "0"))
+    .join("");
+}
+
+export function canonicalJcs(value: unknown): string {
+  if (value === null) return "null";
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error("Non-finite number in JCS");
+    return Object.is(value, -0) ? "0" : JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJcs(item)).join(",")}]`;
+  }
+  if (typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record)
+      .filter((k) => record[k] !== undefined)
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJcs(record[k])}`).join(",")}}`;
+  }
+  throw new Error(`Unsupported JCS type: ${typeof value}`);
+}
+
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+const WIN_USER_PATH_RE = /[A-Za-z]:\\Users\\[^\\/\s"']+/i;
+const POSIX_USER_PATH_RE = /(?:^|[^A-Za-z0-9_])\/(?:Users|home)\/[^/\s"']+/;
+const CN_MOBILE_RE = /(?:^|[^0-9A-Za-z])(?:\+?86[-\s]?)?1[3-9]\d{9}(?![0-9A-Za-z])/;
+const LANDLINE_RE = /(?:^|[^0-9A-Za-z])0\d{2,3}-\d{7,8}(?![0-9A-Za-z])/;
+
+export function isPiiOrCallerIdentity(principal: MockPrincipal, value: string): boolean {
+  const lower = value.toLowerCase();
+  if (lower.includes("data:audio/") || lower.includes("file://")) return true;
+  if ((value.startsWith("RIFF") && value.slice(0, 16).includes("WAVE")) ||
+      value.startsWith("OggS") || value.startsWith("fLaC") || value.startsWith("ID3")) {
+    return true;
+  }
+  if (value.length >= 16 && ["UklGR", "T2dnUw", "SUQz", "GkXfo"].some((prefix) => value.startsWith(prefix))) {
+    return true;
+  }
+  if (
+    EMAIL_RE.test(value) ||
+    WIN_USER_PATH_RE.test(value) ||
+    POSIX_USER_PATH_RE.test(value) ||
+    CN_MOBILE_RE.test(value) ||
+    LANDLINE_RE.test(value)
+  ) {
+    return true;
+  }
+  const handle = principal.handle.trim().toLowerCase();
+  if (handle && (lower === handle || (handle.length >= 3 && lower.includes(handle)))) {
+    return true;
+  }
+  return false;
+}
+
+const ACOUSTIC_NUMERIC_KEYS = [
+  "speechRateCharsPerMin",
+  "pauseCount",
+  "totalPauseSec",
+  "meanPauseSec",
+  "fillerWordCount",
+  "fillerRate",
+  "effectiveSpeechSec",
+  "sampleCount",
+] as const;
+
+export function buildMockResearchReceipt(
+  principal: MockPrincipal,
+  sessions: MockSession[],
+  overrides: {
+    studyPseudonym?: string | null;
+    studyArm: StudyArm;
+    timepoint: StudyTimepoint;
+    formId: StudyFormId | null;
+  },
+): ResearchReceipt {
+  const pseudonym = overrides.studyPseudonym?.trim()
+    ? overrides.studyPseudonym.trim()
+    : `SUBJ-${sha256Hex(principal.id).slice(0, 12).toUpperCase()}`;
+
+  const roleStableKey =
+    pack.contentRefs?.find((ref) => ref.kind === "role")?.stableKey ?? "customer-liaison";
+  const releaseVersion = Number(pack.scenarioVersion ?? 1);
+
+  const sessionEntries = sessions.map((s) => {
+    const report = s.report!;
+    const taskCode =
+      releaseVersion > 1
+        ? `${s.scenarioStableKey.toUpperCase()}-v${releaseVersion}`
+        : s.scenarioStableKey.toUpperCase();
+    const dimensions: Record<string, number | null> = Object.fromEntries(
+      report.dimensions.map((d) => [d.code, typeof d.score === "number" ? d.score : null]),
+    );
+    const weightByCode = Object.fromEntries(
+      rubric.dimensions.flatMap((dim) =>
+        dim.behaviors.map((b) => [
+          b.code,
+          typeof b.weight === "number" && Number.isFinite(b.weight) && b.weight > 0 ? b.weight : 1,
+        ]),
+      ),
+    );
+    const criteria = report.criteria.map((c) => ({
+      code: c.code,
+      status: c.status,
+      level: c.status === "observed" && typeof c.level === "number" ? c.level : null,
+      weight: weightByCode[c.code] ?? 1,
+      evidenceQuotes:
+        c.status === "observed"
+          ? (c.evidence ?? []).map((ev) => ev.quote).filter((q): q is string => typeof q === "string")
+          : [],
+    }));
+    const transcriptTurns = s.turns
+      .filter((t) => t.state === "COMPLETE")
+      .map((t, idx) => ({
+        turnIndex: idx + 1,
+        rolePrompt: t.question.text,
+        userConfirmedText: t.utterances.find((u) => u.role === "student")?.text ?? "",
+      }));
+
+    let auxiliaryAcoustic: Record<string, number> | undefined;
+    const rawAcoustic = report.auxiliaryMetrics?.acoustic;
+    if (rawAcoustic && typeof rawAcoustic === "object") {
+      const cleaned: Record<string, number> = {};
+      for (const key of ACOUSTIC_NUMERIC_KEYS) {
+        const val = rawAcoustic[key];
+        if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+          cleaned[key] = val;
+        }
+      }
+      if (Object.keys(cleaned).length > 0) {
+        auxiliaryAcoustic = cleaned;
+      }
+    }
+
+    return {
+      sessionDigest: sha256Hex(`career-sim:session:${s.sessionId}:report:${report.reportId}`),
+      scenarioStableKey: s.scenarioStableKey,
+      taskCode,
+      releaseVersion,
+      roleStableKey,
+      completedAt: report.generatedAt || s.updatedAt,
+      providerProfileId: report.generatedBy?.providerProfileId ?? null,
+      quality: report.quality,
+      overallScore: typeof report.overallScore === "number" ? report.overallScore : null,
+      dimensions,
+      criteria,
+      transcriptTurns,
+      ...(auxiliaryAcoustic ? { auxiliaryAcoustic } : {}),
+    };
+  });
+
+  const payload: ResearchReceipt["payload"] = {
+    packageId: newId(),
+    studyPseudonym: pseudonym,
+    studyArm: overrides.studyArm,
+    timepoint: overrides.timepoint,
+    formId: overrides.formId,
+    controlledMode: sessions.every((s) => Boolean(s.controlledMode)),
+    sessions: sessionEntries,
+  };
+
+  return {
+    schemaVersion: "research-receipt.v1",
+    exportedAt: nowIso(),
+    integrity: {
+      algorithm: "sha256-jcs",
+      payloadDigest: sha256Hex(canonicalJcs(payload)),
+    },
+    payload,
+  };
 }

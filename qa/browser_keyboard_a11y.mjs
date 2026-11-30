@@ -489,8 +489,8 @@ async function main() {
     check('回车创建会话并进入练习播放器', Boolean(practice))
     await shot(cdp, '01-practice-keyboard')
 
-    /* ---------------- 3. 纯键盘完成 6 轮作答 ---------------- */
-    section('纯键盘完成 6 轮作答（Tab 到作答框 + Ctrl/⌘+Enter 提交）')
+    /* ---------------- 3. 纯键盘完成 6 轮作答（C01-v4 上限 8 轮，提前提交） ---------------- */
+    section('纯键盘完成 6 轮作答（C01-v4 8 轮上限内，Tab 到作答框 + Ctrl/⌘+Enter 提交）')
     for (let round = 1; round <= 6; round += 1) {
       const answerReady = await waitFor(
         cdp,
@@ -516,7 +516,7 @@ async function main() {
       await key(cdp, 'Enter', { modifiers: ['Control'] })
       const done = await waitFor(
         cdp,
-        `document.body.innerText.replace(/\\s+/g, ' ').includes('已完成轮次 ' + ${round} + '/6')`,
+        `document.body.innerText.replace(/\\s+/g, ' ').includes('已完成轮次 ' + ${round} + '/8')`,
         { timeout: 60000 }
       )
       check(`第 ${round} 轮：Ctrl+Enter 提交并进入终态`, Boolean(done))
@@ -609,20 +609,29 @@ async function main() {
       Number(mediaCalls) === 0,
       `getUserMedia 调用次数=${mediaCalls}`
     )
-    // 语音占位在任务详情页：回到详情再断言（报告页没有该按钮）
+    // 语音入口在任务详情页：回到详情再断言（报告页没有该按钮）
     await goto(cdp, `${appUrl}/scenario?id=c01`)
-    const voicePlaceholder = await evaluate(cdp, `
+    const scenarioButtons = await evaluate(cdp, `
       (() => {
-        const btn = [...document.querySelectorAll('button')].find(b =>
+        const textBtn = [...document.querySelectorAll('button')].find(b =>
+          /开始文字练习/.test(b.textContent || '')
+        )
+        const voiceBtn = [...document.querySelectorAll('button')].find(b =>
           /语音练习/.test(b.textContent || '')
         )
-        return btn ? { disabled: btn.disabled, ariaDisabled: btn.getAttribute('aria-disabled'), text: btn.textContent.trim() } : null
+        return {
+          textBtn: textBtn ? { disabled: textBtn.disabled, text: textBtn.textContent.trim() } : null,
+          voiceBtn: voiceBtn ? { disabled: voiceBtn.disabled, ariaDisabled: voiceBtn.getAttribute('aria-disabled'), text: voiceBtn.textContent.trim() } : null,
+        }
       })()
     `)
     check(
-      '语音入口为占位（aria-disabled + 说明），不影响文字作答',
-      Boolean(voicePlaceholder) && voicePlaceholder.disabled === true,
-      JSON.stringify(voicePlaceholder)
+      'c01 任务详情页同时提供可用文字入口与语音入口，且此前未请求麦克风',
+      Boolean(scenarioButtons?.textBtn) &&
+        scenarioButtons.textBtn.disabled === false &&
+        Boolean(scenarioButtons?.voiceBtn) &&
+        scenarioButtons.voiceBtn.disabled === false,
+      JSON.stringify(scenarioButtons)
     )
     check(
       '无未捕获页面异常',

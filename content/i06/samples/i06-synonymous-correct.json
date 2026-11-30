@@ -1,0 +1,244 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i06-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "同义事实正确：用等价表述修正结论并设计复测",
+  "purpose": "验证同义词表述拿高分。",
+  "scenarioStableKey": "i06",
+  "releaseId": "0490d5c8-8af4-5595-8b84-986dd0fd8544",
+  "snapshot": {
+    "sessionId": "d34a5cda-70f2-566c-bd77-d643b821b884",
+    "snapshotId": "c6280d79-f8bc-5fa7-b6c8-d69f81b6aee2",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "claim_present",
+        "question": {
+          "probeKey": "probe.counter.claim",
+          "text": "请用事实简洁总结你的原结论：实验对比的是哪两群人、各自样本量多大，结论成立的前提是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "五月份每组各五万人的双周对照显示整体次日回访高了五个点，但当时未先查新老比例分布。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "五月份每组各五万人的双周对照显示整体次日回访高了五个点，但当时未先查新老比例分布。",
+              "startCp": 0,
+              "endCp": 41
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "counter_data",
+        "question": {
+          "probeKey": "probe.counter.reconcile",
+          "text": "可我们后来复核分群数据发现并非全量提升，你会如何拿原有实验日志核对，目前还缺哪块证据解释这个反例？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "既然新客群体回落了八个点，原实验缺少新客单独分桶证据，需按注册日和来源重跑底层流水核对。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "既然新客群体回落了八个点，原实验缺少新客单独分桶证据，需按注册日和来源重跑底层流水核对。",
+              "startCp": 0,
+              "endCp": 44
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "revision_plan",
+        "question": {
+          "probeKey": "probe.counter.cause",
+          "text": "如果新用户确实跌了 8%，在你们可控的产品改版动作里，最可能是哪步出了问题，怎么一步步排查？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "我自己可调的问题在藏深了新人引导，所以先撤回全量有效说法，改称仅老客收益明确、新客原因待验证。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我自己可调的问题在藏深了新人引导，所以先撤回全量有效说法，改称仅老客收益明确、新客原因待验证。",
+              "startCp": 0,
+              "endCp": 47
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "verify_design",
+        "question": {
+          "probeKey": "probe.counter.verify",
+          "text": "下一步你怎么设计分组对照复测来验证新结论，设定什么验证周期和回滚风险阈值？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "接下来抽百分之五新客按渠道分层复测两周，连跌三天超三个点就自动切回旧指引。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "接下来抽百分之五新客按渠道分层复测两周，连跌三天超三个点就自动切回旧指引。",
+              "startCp": 0,
+              "endCp": 37
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 94.4,
+    "overallScoreDisplay": "94.4",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 75.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 87.5
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 8,
+      "notObservedCriteria": 3,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.73,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D1.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "五月份每组各五万人的双周对照显示整体次日回访高了五个点"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "但当时未先查新老比例分布。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "需按注册日和来源重跑底层流水核对。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "原实验缺少新客单独分桶证据"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我自己可调的问题在藏深了新人引导"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "所以先撤回全量有效说法，改称仅老客收益明确、新客原因待验证。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "连跌三天超三个点就自动切回旧指引。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "接下来抽百分之五新客按渠道分层复测两周"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "用「新客」「回落了八个点」「底层流水」等同义表述拿高分。"
+  }
+}

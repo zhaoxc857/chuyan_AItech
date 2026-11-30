@@ -1,0 +1,237 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i03-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "同义事实正确：生活化比喻讲清价值与局限",
+  "purpose": "验证换用生活化表述依然拿高分。",
+  "scenarioStableKey": "i03",
+  "releaseId": "0746b1f4-e371-5c58-8dd8-8772f26cf2b1",
+  "snapshot": {
+    "sessionId": "2c88e53c-c18b-5e17-8aec-5bfebd8a9997",
+    "snapshotId": "aed85bbc-ce0d-550d-a263-fdbe5bd191ce",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "layman_intro",
+        "question": {
+          "probeKey": "probe.proj.layman",
+          "text": "先别急着讲架构名词，请用一句话先给结论：这个项目帮业务解决了什么麻烦，投入后最直观的变化是什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "简单讲就是给客服后台装了自动分拣机，让售后单不再堆在池子里等人挑。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "简单讲就是给客服后台装了自动分拣机，让售后单不再堆在池子里等人挑。",
+              "startCp": 0,
+              "endCp": 33
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "tradeoff_probe",
+        "question": {
+          "probeKey": "probe.proj.choice",
+          "text": "我们这组里有一位非技术背景的业务负责人，请让他听懂：当时你们在两个候选方案里为什么选了现在这套，放弃了什么代价？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "对比过全靠智能模型和「固定规则打底加智能兜底」两条路：前者贵且易波动，我们选了后者，代价是要定期整理规则库。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "对比过全靠智能模型和「固定规则打底加智能兜底」两条路：前者贵且易波动，我们选了后者，代价是要定期整理规则库。",
+              "startCp": 0,
+              "endCp": 54
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "boundary_check",
+        "question": {
+          "probeKey": "probe.proj.limits",
+          "text": "你这套方案在哪些数据量或业务场景下会失效？落地时是按哪几步推进的？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "对业务领导可以比作「先按门牌号粗分，疑难件再叫人工」；它的盲区是碰上新玩法前两天容易分错，得靠人工接住。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "对业务领导可以比作「先按门牌号粗分，疑难件再叫人工」；它的盲区是碰上新玩法前两天容易分错，得靠人工接住。",
+              "startCp": 0,
+              "endCp": 52
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "risk_close",
+        "question": {
+          "probeKey": "probe.proj.risk",
+          "text": "如果以后业务量继续涨，这套做法最先会在哪个环节撑不住？触发什么条件时必须切换方案？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "后续遇到新品高峰，只要连续两小时人工改派率破一成五，就触发开关退回人工派单。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "后续遇到新品高峰，只要连续两小时人工改派率破一成五，就触发开关退回人工派单。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 96.3,
+    "overallScoreDisplay": "96.3",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 75.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 7,
+      "notObservedCriteria": 4,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.64,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "简单讲就是给客服后台装了自动分拣机，让售后单不再堆在池子里等人挑。"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "让售后单不再堆在池子里等人挑。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "代价是要定期整理规则库。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "它的盲区是碰上新玩法前两天容易分错，得靠人工接住。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "对比过全靠智能模型和「固定规则打底加智能兜底」两条路：前者贵且易波动，我们选了后者"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "对业务领导可以比作「先按门牌号粗分，疑难件再叫人工」；"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "只要连续两小时人工改派率破一成五，就触发开关退回人工派单。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "用「自动分拣机」「按门牌号粗分」等非技术比喻准确表达，全部高分。"
+  }
+}

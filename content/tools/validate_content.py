@@ -1057,6 +1057,67 @@ def check_role_counts(catalog: dict, bundles: list) -> None:
     note(f"content: 按角色计数通过（{len(table)} 个角色 / {len(bundles)} 个任务，与 catalog 一致）")
 
 
+_ALL_18_INDICATORS = frozenset(f"D{dim}.{idx}" for dim in range(1, 7) for idx in range(1, 4))
+_FORM_PAIRS = (
+    ("Form A", ("i01", "c01")),
+    ("Form B", ("i02", "p01")),
+)
+
+
+def _reachable_bound_indicators(bundle: dict) -> set[str]:
+    scenario = bundle["parts"]["scenario"]
+    rubric = bundle["parts"]["rubric"]
+    bound_codes = {
+        str(behavior.get("code"))
+        for dim in rubric.get("dimensions") or []
+        for behavior in dim.get("behaviors") or []
+        if behavior.get("bound") is True
+    }
+    phases = {str(p.get("code")): p for p in scenario.get("phases") or [] if p.get("code")}
+    start = str((scenario.get("opening") or {}).get("phaseCode") or "")
+    visited: set[str] = set()
+    stack = [start] if start in phases else []
+    reachable_expects: set[str] = set()
+    while stack:
+        code = stack.pop()
+        if code in visited:
+            continue
+        visited.add(code)
+        phase = phases[code]
+        for probe in phase.get("probes") or []:
+            for crit in probe.get("expects") or []:
+                reachable_expects.add(str(crit))
+        nxt = (phase.get("advance") or {}).get("to")
+        if nxt and str(nxt) in phases and str(nxt) not in visited:
+            stack.append(str(nxt))
+    return bound_codes & reachable_expects
+
+
+def check_form_coverage(catalog: dict, bundles: list) -> None:
+    by_key: dict[str, dict] = {}
+    for bundle in bundles:
+        key = bundle["entry"].get("stableKey") or bundle["manifest"].get("stableKey")
+        if key:
+            by_key.setdefault(str(key), bundle)
+    full_catalog = catalog.get("expectedTotalTasks") == 18
+    for form_name, (first_key, second_key) in _FORM_PAIRS:
+        if first_key in by_key and second_key in by_key:
+            covered = (
+                _reachable_bound_indicators(by_key[first_key])
+                | _reachable_bound_indicators(by_key[second_key])
+            )
+            missing = sorted(_ALL_18_INDICATORS - covered)
+            if missing:
+                fail(
+                    f"content: {form_name}（{first_key} + {second_key}）未完整覆盖 18 项可达绑定指标，缺少 {missing}"
+                )
+            else:
+                note(f"content: {form_name}（{first_key} + {second_key}）完整覆盖全部 18 项可达绑定指标")
+        elif full_catalog:
+            absent = [k for k in (first_key, second_key) if k not in by_key]
+            fail(f"content: {form_name}（{first_key} + {second_key}）缺少任务包 {absent}，无法校验 18 项指标覆盖")
+
+
 # --------------------------------------------------------------------------- #
 # 变异引擎（负例）
 # --------------------------------------------------------------------------- #
@@ -1248,6 +1309,7 @@ def main(argv: list) -> int:
             bound = check_pack(bundle)
             check_samples(bundle, bound)
         check_role_counts(catalog, bundles)
+        check_form_coverage(catalog, bundles)
         if check_fixture:
             golden = _load_json_strict(GOLDEN_PACK)
             matching = [

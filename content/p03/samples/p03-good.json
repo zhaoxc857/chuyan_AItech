@@ -1,0 +1,361 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "p03-good-01",
+  "kind": "good",
+  "title": "高质量：先盘缺口划边界、稳控拆步、48小时里程碑清晰",
+  "purpose": "覆盖全部 11 项绑定指标并拿到高分。",
+  "scenarioStableKey": "p03",
+  "releaseId": "d8a4feff-b961-56d7-9d88-2e3ee81a83e3",
+  "snapshot": {
+    "sessionId": "8cdfec8c-70f7-5077-894b-dcd4f18001c2",
+    "snapshotId": "9a7bf62f-8989-5603-bce0-cbe4992e35f6",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "gap_audit",
+        "question": {
+          "probeKey": "probe.hand.gaps",
+          "text": "交接确实比较匆忙，接手第一天你最先要向我确认哪些环境、文档和权限限制？先给你的接手原则结论。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "结论是我愿意接手兜底，但原则是「先盘点清单、再补权限边界、绝不盲目拍胸脯保下周上线」。第一天先确认三项限制：代码仓库与部署权限是否归我、物流沙箱测试账号在哪、对第三方接口的联调对接人是谁。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "结论是我愿意接手兜底，但原则是「先盘点清单、再补权限边界、绝不盲目拍胸脯保下周上线」。",
+              "startCp": 0,
+              "endCp": 43
+            },
+            {
+              "segmentId": "s2",
+              "text": "第一天先确认三项限制：代码仓库与部署权限是否归我、物流沙箱测试账号在哪、对第三方接口的联调对接人是谁。",
+              "startCp": 43,
+              "endCp": 94
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "gap_audit",
+        "question": {
+          "probeKey": "probe.hand.criteria",
+          "text": "这个对接任务所谓「能联调」，真正的验收及格线是什么？如果不先摸清缺口直接照旧代码改会有啥后果？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "所谓「能联调」不能只看本地脚本能跑，正式验收门禁是沙箱环境打通下单回执与异常重试零报错；如果不先核清缺口就盲改旧代码，很可能会误覆盖线上秘钥或联调卡在无人签字的无底洞里。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "所谓「能联调」不能只看本地脚本能跑，正式验收门禁是沙箱环境打通下单回执与异常重试零报错；",
+              "startCp": 0,
+              "endCp": 44
+            },
+            {
+              "segmentId": "s2",
+              "text": "如果不先核清缺口就盲改旧代码，很可能会误覆盖线上秘钥或联调卡在无人签字的无底洞里。",
+              "startCp": 44,
+              "endCp": 85
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "boundary_check",
+        "question": {
+          "probeKey": "probe.hand.unknowns",
+          "text": "其实原负责人只留下半份配置清单，测试账号和接口权责归属都不清楚。哪些算已知可核对资产，哪些必须标为未知缺口？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "目前只有 Git 仓库最后一次提交记录和这半份配置清单属于可核对的已知资产；缺少的那半份环境变量说明、沙箱账号密码以及错单谁负责赔付的权责边界，必须全部标为未知缺口，绝不靠猜。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "目前只有 Git 仓库最后一次提交记录和这半份配置清单属于可核对的已知资产；",
+              "startCp": 0,
+              "endCp": 38
+            },
+            {
+              "segmentId": "s2",
+              "text": "缺少的那半份环境变量说明、沙箱账号密码以及错单谁负责赔付的权责边界，必须全部标为未知缺口，绝不靠猜。",
+              "startCp": 38,
+              "endCp": 88
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "stabilize_plan",
+        "question": {
+          "probeKey": "probe.hand.cause",
+          "text": "资料已经残缺了人也走了，你可控先抓哪几步把局面稳住，同时哪些分工必须找相关方划清？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "前任离岗我们管不了，但可控动作是我立刻通读现存代码补全配置缺口表并跑通本地单测；同时接口权责归属与重新签发测试账号需要您协助拉通第三方客服与我方运维明确分工。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "前任离岗我们管不了，但可控动作是我立刻通读现存代码补全配置缺口表并跑通本地单测；",
+              "startCp": 0,
+              "endCp": 40
+            },
+            {
+              "segmentId": "s2",
+              "text": "同时接口权责归属与重新签发测试账号需要您协助拉通第三方客服与我方运维明确分工。",
+              "startCp": 40,
+              "endCp": 79
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "stabilize_plan",
+        "question": {
+          "probeKey": "probe.hand.adapt",
+          "text": "本来以为明天就能开始写业务代码，现在账号和权责都缺，你打算怎么调整这两天的接手策略？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "既账号和权责都缺，我今天把原定的写业务代码计划暂停，改为先用半天梳理代码依赖和发缺口清单，拿到测试凭证再进编码。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:05:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "既账号和权责都缺，我今天把原定的写业务代码计划暂停，改为先用半天梳理代码依赖和发缺口清单，拿到测试凭证再进编码。",
+              "startCp": 0,
+              "endCp": 56
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "stabilize_plan",
+        "question": {
+          "probeKey": "probe.hand.steps",
+          "text": "请把补齐配置、申请账号和搭通最小测试链路排个清晰的前后顺序。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "顺序分三步：第一步今天下班前盘出缺口清单并提交账号申请；第二步明天补齐配置并搭起 Mock 沙箱自测；第三步拿真实测试凭证跑通一笔全链路。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:06:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "顺序分三步：第一步今天下班前盘出缺口清单并提交账号申请；第二步明天补齐配置并搭起 Mock 沙箱自测；第三步拿真实测试凭证跑通一笔全链路。",
+              "startCp": 0,
+              "endCp": 69
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "first_milestone",
+        "question": {
+          "probeKey": "probe.hand.milestone",
+          "text": "别报太远的大饼，只说最近两三天内谁在何时交付哪个可检查的小里程碑，卡住怎么找我同步升级？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "最近可检查里程碑定在后天下午四点前：由我本人交付一份经双方确认的《完整环境配置与缺口清零表》，外加一笔沙箱单据成功回执截图；若明天中午十二点账号仍未审批下来，我立刻向您升级协调物流方接口人。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:07:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "最近可检查里程碑定在后天下午四点前：由我本人交付一份经双方确认的《完整环境配置与缺口清零表》，外加一笔沙箱单据成功回执截图；",
+              "startCp": 0,
+              "endCp": 62
+            },
+            {
+              "segmentId": "s2",
+              "text": "若明天中午十二点账号仍未审批下来，我立刻向您升级协调物流方接口人。",
+              "startCp": 62,
+              "endCp": 95
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 7,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "结论是我愿意接手兜底，但原则是「先盘点清单、再补权限边界、绝不盲目拍胸脯保下周上线」。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s2",
+            "quote": "如果不先核清缺口就盲改旧代码，很可能会误覆盖线上秘钥或联调卡在无人签字的无底洞里。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s2",
+            "quote": "第一天先确认三项限制：代码仓库与部署权限是否归我、物流沙箱测试账号在哪、对第三方接口的联调对接人是谁。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "正式验收门禁是沙箱环境打通下单回执与异常重试零报错；"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "目前只有 Git 仓库最后一次提交记录和这半份配置清单属于可核对的已知资产；"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s2",
+            "quote": "缺少的那半份环境变量说明、沙箱账号密码以及错单谁负责赔付的权责边界，必须全部标为未知缺口，绝不靠猜。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "但可控动作是我立刻通读现存代码补全配置缺口表并跑通本地单测；"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "顺序分三步：第一步今天下班前盘出缺口清单并提交账号申请；第二步明天补齐配置并搭起 Mock 沙箱自测；第三步拿真实测试凭证跑通一笔全链路。"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "既账号和权责都缺，我今天把原定的写业务代码计划暂停，改为先用半天梳理代码依赖和发缺口清单，拿到测试凭证再进编码。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "最近可检查里程碑定在后天下午四点前：由我本人交付一份经双方确认的《完整环境配置与缺口清零表》，外加一笔沙箱单据成功回执截图；"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s2",
+            "quote": "若明天中午十二点账号仍未审批下来，我立刻向您升级协调物流方接口人。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "7 轮完整覆盖全部 11 项指标，接手章法清晰稳健。"
+  }
+}

@@ -1,0 +1,314 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "p03",
+  "version": 1,
+  "title": "接手交接不完整的任务",
+  "summary": "你是接手项目的同学。面对原负责人离岗后交接不完整的任务，请先盘清边界与资料缺口，理顺分工并设定最近可检查里程碑。",
+  "goal": "在不得假设「文档齐全可以直接接干」、不得忽略接口权责边界的约束下，系统盘点已知与缺失项、定位稳控步骤并给出最近可检查里程碑。",
+  "roleStableKey": "project-manager",
+  "roleVersion": 3,
+  "publicConstraints": [
+    "未确认权责归属与测试凭证前，不得承诺本周内完整交付。",
+    "资料缺口须逐项登记在案，不得靠口头猜测补全配置。",
+    "首阶段须先设立 2–3 天内可检验的小里程碑而非空泛大目标。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是项目经理宋老师。物流对接模块的同学上周急辞离岗了，下周就要联调，我想把这个任务交给你接手，你先看看怎么稳住局面？",
+    "phaseCode": "gap_audit",
+    "studentHint": "你是接手方。接活前先盘点缺失材料、权限与权责边界，不盲目打包票，理顺补齐步骤后设定最近 48–72 小时可检查的第一个小里程碑。"
+  },
+  "phases": [
+    {
+      "code": "gap_audit",
+      "order": 1,
+      "name": "盘点缺口与条件",
+      "objective": "接手先盘清限制条件与验收标准，说明不先盘清就开工的因果风险。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.hand.gaps",
+          "text": "交接确实比较匆忙，接手第一天你最先要向我确认哪些环境、文档和权限限制？先给你的接手原则结论。",
+          "purpose": "考察主动确认关键限制与结论先行。",
+          "expects": [
+            "D2.2",
+            "D1.1"
+          ]
+        },
+        {
+          "probeKey": "probe.hand.criteria",
+          "text": "这个对接任务所谓「能联调」，真正的验收及格线是什么？如果不先摸清缺口直接照旧代码改会有啥后果？",
+          "purpose": "考察区分表层与验收条件及因果关系清楚。",
+          "expects": [
+            "D2.3",
+            "D1.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "boundary_check",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.hand.gaps"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.hand.criteria"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "boundary_check",
+      "order": 2,
+      "name": "界定未知与权责",
+      "objective": "在披露原负责人只留半份配置清单、测试账号和权责归属不清后，标明未知边界并盘点可查遗留物。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.hand.unknowns",
+          "text": "其实原负责人只留下半份配置清单，测试账号和接口权责归属都不清楚。哪些算已知可核对资产，哪些必须标为未知缺口？",
+          "purpose": "考察表明数据边界与使用可验证依据。",
+          "expects": [
+            "D3.3",
+            "D3.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "stabilize_plan",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.hand.unknowns"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.missing-doc"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "stabilize_plan",
+      "order": 3,
+      "name": "稳控分工与调适",
+      "objective": "定位自己可控的接手排查动作、根据缺口调整接手计划并拆出分步动作。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.hand.cause",
+          "text": "资料已经残缺了人也走了，你可控先抓哪几步把局面稳住，同时哪些分工必须找相关方划清？",
+          "purpose": "考察可控原因定位与执行步骤推导。",
+          "expects": [
+            "D4.1",
+            "D4.3"
+          ]
+        },
+        {
+          "probeKey": "probe.hand.adapt",
+          "text": "本来以为明天就能开始写业务代码，现在账号和权责都缺，你打算怎么调整这两天的接手策略？",
+          "purpose": "考察回应追问动态调适。",
+          "expects": [
+            "D5.2"
+          ]
+        },
+        {
+          "probeKey": "probe.hand.steps",
+          "text": "请把补齐配置、申请账号和搭通最小测试链路排个清晰的前后顺序。",
+          "purpose": "考察执行步骤顺序与完成标志。",
+          "expects": [
+            "D4.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "first_milestone",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.hand.cause"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.hand.adapt"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.hand.steps"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "first_milestone",
+      "order": 4,
+      "name": "最近可检查里程碑",
+      "objective": "设定 48 小时内可验真的首个里程碑，明确行动者、交付物时间及阻塞升级方式。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.hand.milestone",
+          "text": "别报太远的大饼，只说最近两三天内谁在何时交付哪个可检查的小里程碑，卡住怎么找我同步升级？",
+          "purpose": "考察明确行动者时间与验证升级闭环。",
+          "expects": [
+            "D6.2",
+            "D6.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.sudden-takeover",
+      "fact": "物流对接模块原负责人急辞离岗，下周面临联调。",
+      "visibleFromPhase": "gap_audit",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场背景可自然引用。"
+    },
+    {
+      "factId": "fact.missing-doc",
+      "fact": "原负责人已离岗，只留下半份配置清单，测试账号和接口权责归属尚不明确。",
+      "visibleFromPhase": "boundary_check",
+      "channel": "prewritten",
+      "prewrittenText": "原负责人已离岗，只留下半份配置清单，测试账号和对外接口权责归属目前都不明确。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅进入 boundary_check 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.assume-complete",
+      "summary": "评审参考：不检查测试账号、文档缺口或权责归属就直接假设可正常联调并承诺下周必过，D2.2 与 D3.3 判 1 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.gap-inventory",
+      "summary": "评审参考：未能列出清晰可控的「盘代码仓库+列缺口清单+重新领账号/划权责」接手步骤，D4.1/D4.3 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.near-milestone",
+      "summary": "评审参考：只说「下周争取按期联调」而未给出 48–72 小时内可验证的最近检查点及责任时间，D6.2 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.hand.gaps",
+      "phaseCode": "gap_audit",
+      "text": "接手前请先说清原则结论、最先核对的环境权限限制，以及盲目开改的因果风险。"
+    },
+    {
+      "probeKey": "fallback.hand.unknowns",
+      "phaseCode": "boundary_check",
+      "text": "原负责人已离岗，只留下半份配置清单，测试账号和接口权责归属都不明确。请划清已知与未知边界。"
+    },
+    {
+      "probeKey": "fallback.hand.cause",
+      "phaseCode": "stabilize_plan",
+      "text": "面对账号和权责缺口，你可控先抓哪几步稳控局面？这两天的接手策略如何调整？"
+    },
+    {
+      "probeKey": "fallback.hand.milestone",
+      "phaseCode": "first_milestone",
+      "text": "请设定最近两三天内谁在何时交付的可检查小里程碑，以及阻塞时的升级方式。"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "first_milestone",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "gap_audit",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 first_milestone 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 gap_audit 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.2",
+    "D2.2",
+    "D2.3",
+    "D3.2",
+    "D3.3",
+    "D4.1",
+    "D4.3",
+    "D5.2",
+    "D6.2",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "P03 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

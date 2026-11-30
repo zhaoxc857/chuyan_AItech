@@ -1,0 +1,256 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c02-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "同义事实正确：用等价表述完成模糊需求澄清",
+  "purpose": "验证不同措辞拿高分。",
+  "scenarioStableKey": "c02",
+  "releaseId": "924209a0-1f3c-57fe-9ea2-afb8f22a8fd8",
+  "snapshot": {
+    "sessionId": "e35f1cdb-5042-589e-862a-ce755971e776",
+    "snapshotId": "76dfef28-ed38-5948-8d2a-09e97616e9b1",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "goal_restate",
+        "question": {
+          "probeKey": "probe.req.restate",
+          "text": "好，那按你目前的了解，我们要做这个看板究竟先帮谁解决什么问题？有哪些信息必须现在定下来不能靠猜？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先明确结论：眼下得先锁定给高层看的看板目标与使用边界，否则下月交付极易返工。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:01:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先明确结论：眼下得先锁定给高层看的看板目标与使用边界，否则下月交付极易返工。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "criteria_probe",
+        "question": {
+          "probeKey": "probe.req.acceptance",
+          "text": "其实这事有点麻烦，我们内部不同部门要求并不一样。你们拿什么区分口头想要的「一目了然」和正式签字的验收标准？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "考虑到您下月汇报压力，两部门计算方法有分歧时，必须把公式、刷新周期和核对样本写进正式签字标准，不能只凭「直观」验收。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:02:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "考虑到您下月汇报压力，两部门计算方法有分歧时，必须把公式、刷新周期和核对样本写进正式签字标准，不能只凭「直观」验收。",
+              "startCp": 0,
+              "endCp": 58
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "scope_align",
+        "question": {
+          "probeKey": "probe.req.cause",
+          "text": "销售和运营口径撞车时，哪些是你们交付方能先梳理推进的，哪些需要我这边内部拍板？请说重点别绕弯。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "我方先动手整理双边口径对照表供参考，最终选型得请您拍板，未定前历史数据源范围尚属待确认。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:03:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我方先动手整理双边口径对照表供参考，最终选型得请您拍板，未定前历史数据源范围尚属待确认。",
+              "startCp": 0,
+              "endCp": 44
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "confirm_plan",
+        "question": {
+          "probeKey": "probe.req.confirm",
+          "text": "最后约定一下：谁在什么时间发给我确认材料，怎么验算这些口径对不对，我什么时候反馈给你？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "周三下午四点我发出口径确认清单，烦请周五中午前书面回签，若周四卡住立刻拉双方负责人短会对齐。",
+          "source": "typed",
+          "confirmedAt": "2026-11-30T12:04:15Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "周三下午四点我发出口径确认清单，烦请周五中午前书面回签，若周四卡住立刻拉双方负责人短会对齐。",
+              "startCp": 0,
+              "endCp": 46
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 96.9,
+    "overallScoreDisplay": "96.9",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 91.7,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 87.5
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 12,
+      "observedCriteria": 9,
+      "notObservedCriteria": 3,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 0.75,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "先明确结论：眼下得先锁定给高层看的看板目标与使用边界"
+          }
+        ]
+      },
+      {
+        "code": "D1.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-01",
+            "segmentId": "s1",
+            "quote": "锁定给高层看的看板目标"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "未定前历史数据源范围尚属待确认。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "必须把公式、刷新周期和核对样本写进正式签字标准，不能只凭「直观」验收。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "两部门计算方法有分歧时"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我方先动手整理双边口径对照表供参考，最终选型得请您拍板"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "考虑到您下月汇报压力"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "周三下午四点我发出口径确认清单，烦请周五中午前书面回签"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "若周四卡住立刻拉双方负责人短会对齐。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "用「双边口径对照表」「回签」等同义表达拿到高分。"
+  }
+}

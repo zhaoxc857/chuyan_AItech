@@ -257,3 +257,53 @@ for (const mode of ["live", "mock"]) {
     await fixture.quiet();
   });
 }
+
+test("uploadTurnAudio：live 模式直传 FormData 且不覆盖 Content-Type", async (t) => {
+  const seen = [];
+  const fetchDescriptor = Object.getOwnPropertyDescriptor(globalThis, "fetch");
+  const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const locationDescriptor = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "window", { configurable: true, writable: true, value: { location: { origin } } });
+  Object.defineProperty(globalThis, "location", { configurable: true, writable: true, value: { origin } });
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    writable: true,
+    value: async (input, options) => {
+      const url = new URL(input);
+      seen.push({ method: options.method, path: url.pathname.slice("/api/v1".length), headers: options.headers, body: options.body });
+      if (url.pathname === "/api/v1/auth/csrf") {
+        return response({ csrfToken: "synthetic-audio-csrf", headerName: "X-CSRF-Token" });
+      }
+      assert.equal(options.headers["Content-Type"], undefined, "FormData 上传禁止手动设置 Content-Type");
+      assert.equal(options.headers["X-CSRF-Token"], "synthetic-audio-csrf");
+      assert.equal(options.headers["If-Match"], '"5"');
+      assert.ok(options.headers["Idempotency-Key"]);
+      assert.ok(options.body instanceof FormData);
+      return response({
+        id: "turn-1", turnId: "turn-1", sessionId: "sess-1", ordinal: 1,
+        modality: "voice", state: "ASR_PENDING", revision: 6, statusUrl: "/api/v1/sessions/sess-1/turns/turn-1",
+      }, 202);
+    },
+  });
+  t.after(() => {
+    for (const [key, desc] of [["fetch", fetchDescriptor], ["window", windowDescriptor], ["location", locationDescriptor]]) {
+      if (desc) Object.defineProperty(globalThis, key, desc);
+      else delete globalThis[key];
+    }
+  });
+  const loadSource = createSourceLoader({
+    mocks: {
+      "@/lib/settings": { apiMode: () => "live", getApiBaseUrl: () => "/api/v1" },
+      "@/lib/mock/db": { getToken: () => null, setToken: () => {} },
+      "@/lib/mock": { mockRequest: () => assert.fail("live 模式不应转入 mock") },
+    },
+  });
+  const { api } = loadSource("api/client.ts");
+  const wavBlob = new Blob([new Uint8Array([82, 73, 70, 70])], { type: "audio/wav" });
+  const accepted = await api.uploadTurnAudio("sess-1", "turn-1", 5, wavBlob, 3200);
+  assert.equal(accepted.turnId, "turn-1");
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1].path, "/sessions/sess-1/turns/turn-1/audio");
+  assert.equal(seen[1].body.get("durationMs"), "3200");
+  assert.ok(seen[1].body.get("file") instanceof Blob);
+});

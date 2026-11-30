@@ -1,0 +1,269 @@
+"""桌面 supervisor 单元测试：非 ASCII %LOCALAPPDATA% 回退、runtime.json、崩溃恢复。"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from career_sim.desktop import supervisor
+
+
+def _clean_env(monkeypatch: pytest.MonkeyPatch, **overrides: str) -> None:
+    for key in (
+        "CAREER_SIM_DATA_DIR",
+        "CAREER_SIM_DATA_DIR_FALLBACK",
+        "CAREER_SIM_DATA_DIR_REASON",
+        "CAREER_SIM_ORIGINAL_LOCALAPPDATA",
+        "LOCALAPPDATA",
+        "APPDATA",
+        "PUBLIC",
+        "ProgramData",
+        "PROGRAMDATA",
+        "SystemDrive",
+        "SYSTEMDRIVE",
+        "USERPROFILE",
+        "HOME",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    for key, val in overrides.items():
+        monkeypatch.setenv(key, val)
+
+
+def test_ascii_localappdata_uses_standard_dir_without_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        local = Path(tmp) / "alice" / "AppData" / "Local"
+        _clean_env(monkeypatch, LOCALAPPDATA=str(local), PUBLIC=str(Path(tmp) / "pub"))
+        res = supervisor.resolve_data_dir_info()
+        assert res.data_dir == local / "com.career-sim.desktop"
+        assert res.fallback is False
+        assert res.reason is None
+        assert res.original_local_appdata is None
+        assert supervisor._default_data_dir() == res.data_dir
+
+
+def test_explicit_non_ascii_data_dir_never_falls_back_and_rejects(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        bad_dir = Path(tmp) / "中文显式目录"
+        bad_dir.mkdir(parents=True, exist_ok=True)
+        pg_bin = Path(tmp) / "pgbin"
+        pg_bin.mkdir(parents=True, exist_ok=True)
+        pub = Path(tmp) / "pub"
+        pub.mkdir(parents=True, exist_ok=True)
+
+        _clean_env(
+            monkeypatch,
+            CAREER_SIM_DATA_DIR=str(bad_dir),
+            LOCALAPPDATA=r"C:\Users\测试用户\AppData\Local",
+            PUBLIC=str(pub),
+        )
+        res = supervisor.resolve_data_dir_info(bad_dir)
+        assert res.data_dir == bad_dir
+        assert res.fallback is False
+
+        code = supervisor.main(["--data-dir", str(bad_dir), "--pg-bin", str(pg_bin)])
+        assert code == 1
+        log_file = bad_dir / "logs" / "supervisor.log"
+        assert log_file.is_file()
+        assert "数据目录 含非 ASCII 字符" in log_file.read_text(encoding="utf-8", errors="replace")
+        assert not (bad_dir / "runtime.json").exists()
+
+
+def test_non_ascii_localappdata_fallback_and_user_hash_isolation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        pub = root / "ascii_public"
+        prog = root / "ascii_progdata"
+        pub.mkdir()
+        prog.mkdir()
+
+        orig_a = r"C:\Users\用户甲\AppData\Local"
+        orig_a_slash = orig_a + "\\"
+        orig_b = r"C:\Users\用户乙\AppData\Local"
+        expected_hash_a = hashlib.sha256(orig_a.encode("utf-8")).hexdigest()[:8]
+        assert supervisor._user_hash_8(orig_a) == expected_hash_a
+        assert supervisor._user_hash_8(orig_a_slash) == expected_hash_a
+        assert supervisor._user_hash_8(orig_b) != expected_hash_a
+
+        _clean_env(
+            monkeypatch,
+            LOCALAPPDATA=orig_a,
+            PUBLIC=str(pub),
+            ProgramData=str(prog),
+            PROGRAMDATA=str(prog),
+        )
+        monkeypatch.setattr(supervisor, "_try_short_path_ascii", lambda _p: None)
+        res_a = supervisor.resolve_data_dir_info()
+        assert res_a.fallback is True
+        assert res_a.reason == "non_ascii_localappdata"
+        assert res_a.original_local_appdata == orig_a
+        assert res_a.data_dir == pub / "CareerSimDesktop" / expected_hash_a
+        assert str(res_a.data_dir).isascii()
+
+        monkeypatch.setenv("LOCALAPPDATA", orig_b)
+        res_b = supervisor.resolve_data_dir_info()
+        assert res_b.data_dir != res_a.data_dir
+        assert str(res_b.data_dir).isascii()
+
+
+def test_non_ascii_fallback_skips_blocked_candidates_and_fails_if_all_blocked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        blocked_pub = root / "blocked_pub_file"
+        blocked_pub.write_text("x", encoding="utf-8")
+        prog = root / "writable_prog"
+        prog.mkdir()
+        orig = r"C:\Users\测试用户\AppData\Local"
+
+        _clean_env(
+            monkeypatch,
+            LOCALAPPDATA=orig,
+            PUBLIC=str(blocked_pub),
+            ProgramData=str(prog),
+            PROGRAMDATA=str(prog),
+        )
+        monkeypatch.setattr(supervisor, "_try_short_path_ascii", lambda _p: None)
+        res = supervisor.resolve_data_dir_info()
+        assert res.fallback is True
+        assert res.data_dir == prog / "CareerSimDesktop" / supervisor._user_hash_8(orig)
+
+        # 全部候选阻塞时应报错并让 main 返回 1（不挂起、不写 runtime.json）
+        blocked_prog = root / "blocked_prog_file"
+        blocked_prog.write_text("x", encoding="utf-8")
+        blocked_drive = root / "blocked_drive_file"
+        blocked_drive.write_text("x", encoding="utf-8")
+        blocked_home = root / "blocked_home_file"
+        blocked_home.write_text("x", encoding="utf-8")
+        _clean_env(
+            monkeypatch,
+            LOCALAPPDATA=orig,
+            PUBLIC=str(blocked_pub),
+            ProgramData=str(blocked_prog),
+            PROGRAMDATA=str(blocked_prog),
+            SystemDrive=str(blocked_drive),
+            SYSTEMDRIVE=str(blocked_drive),
+            USERPROFILE=str(blocked_home),
+            HOME=str(blocked_home),
+        )
+        monkeypatch.setattr(Path, "home", classmethod(lambda _cls: blocked_home))
+        with pytest.raises(RuntimeError, match="ASCII"):
+            supervisor.resolve_data_dir_info()
+        assert supervisor.main([]) == 1
+
+
+def test_tauri_fallback_env_flags_honored_and_written_to_runtime_json(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        resolved = Path(tmp) / "CareerSimDesktop" / "12345678"
+        resolved.mkdir(parents=True, exist_ok=True)
+        orig = r"C:\Users\王小明\AppData\Local"
+        _clean_env(
+            monkeypatch,
+            CAREER_SIM_DATA_DIR=str(resolved),
+            CAREER_SIM_DATA_DIR_FALLBACK="1",
+            CAREER_SIM_DATA_DIR_REASON="non_ascii_localappdata",
+            CAREER_SIM_ORIGINAL_LOCALAPPDATA=orig,
+        )
+        res = supervisor.resolve_data_dir_info(resolved)
+        assert res.fallback is True
+        assert res.reason == "non_ascii_localappdata"
+        assert res.original_local_appdata == orig
+
+        sup = supervisor.Supervisor(
+            data_dir=resolved,
+            pg_bin=Path(tmp) / "pgbin",
+            ui_dir=None,
+            api_port=48080,
+            pg_port=55432,
+            log_stream=io.StringIO(),
+            data_dir_fallback=res.fallback,
+            fallback_reason=res.reason,
+            original_local_appdata=res.original_local_appdata,
+        )
+        sup.write_runtime()
+        payload = json.loads((resolved / "runtime.json").read_text(encoding="utf-8"))
+        assert payload["resolvedDataDir"] == str(resolved)
+        assert payload["dataDirFallback"] is True
+        assert payload["reason"] == "non_ascii_localappdata"
+        assert payload["originalLocalAppData"] == orig
+
+
+def test_crash_recovery_cleans_partial_pgdata_and_stale_postmaster_pid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        data_dir = root / "data"
+        pg_bin = root / "pgbin"
+        pg_bin.mkdir(parents=True, exist_ok=True)
+        (data_dir / "logs").mkdir(parents=True, exist_ok=True)
+        pgdata = data_dir / "pgdata"
+        pgdata.mkdir(parents=True, exist_ok=True)
+        (pgdata / "partial_file").write_text("incomplete", encoding="utf-8")
+
+        log_buf = io.StringIO()
+        sup = supervisor.Supervisor(
+            data_dir=data_dir,
+            pg_bin=pg_bin,
+            ui_dir=None,
+            api_port=48080,
+            pg_port=55432,
+            log_stream=log_buf,
+        )
+        monkeypatch.setattr(sup, "_ensure_pg_writable_acls", lambda: None)
+
+        called: list[list[str]] = []
+
+        def fake_run(cmd: list[str], _log: Path, _name: str) -> None:
+            called.append(cmd)
+            pgdata.mkdir(parents=True, exist_ok=True)
+            (pgdata / "PG_VERSION").write_text("16\n", encoding="utf-8")
+
+        monkeypatch.setattr(sup, "_run", fake_run)
+        sup._initdb_if_needed()
+        assert len(called) == 1
+        assert not (pgdata / "partial_file").exists()
+        assert (pgdata / "PG_VERSION").is_file()
+
+        # 模拟崩溃后残留的 postmaster.pid（死 PID）
+        pid_file = pgdata / "postmaster.pid"
+        pid_file.write_text("999999\n", encoding="utf-8")
+        monkeypatch.setattr(supervisor, "_is_postgres_pid_alive", lambda _pid: False)
+        sup._cleanup_stale_postmaster_pid()
+        assert not pid_file.exists()
+
+        # 若 PID 仍在运行，不能误删
+        pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
+        monkeypatch.setattr(supervisor, "_is_postgres_pid_alive", lambda _pid: True)
+        sup._cleanup_stale_postmaster_pid()
+        assert pid_file.exists()
+
+
+def test_bundle_root_prefers_frozen_exe_parent_when_alembic_present(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        exe_path = root / "career-sim.exe"
+        exe_path.write_bytes(b"MZ")
+        (root / "alembic.ini").write_text("[alembic]\n", encoding="utf-8")
+
+        monkeypatch.setattr(sys, "frozen", True, raising=False)
+        monkeypatch.setattr(sys, "executable", str(exe_path), raising=False)
+        monkeypatch.setattr(sys, "_MEIPASS", str(root / "_internal"), raising=False)
+        assert supervisor._bundle_root() == root.resolve()

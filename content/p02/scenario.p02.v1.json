@@ -1,0 +1,316 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "p02",
+  "version": 1,
+  "title": "提交阶段汇报",
+  "summary": "你是子项目负责人。向项目经理做周度阶段汇报，须清晰区分已完成、待验证与阻塞项，并提出具体的下一步决策请求。",
+  "goal": "在不得把未验证代码报成已完成、不得只抛问题不给决策选项的前提下，简洁汇报真实状态分布、定位阻塞根因并明确请经理拍板的选项与后续验证。",
+  "roleStableKey": "project-manager",
+  "roleVersion": 2,
+  "publicConstraints": [
+    "未经过集成测试或验收环境确认的工作不得汇报为「已完成」。",
+    "汇报须先给总体判断，不得堆砌无重点的流水账。",
+    "阻塞事项须给出可选应对方案及明确的决策截止时点。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，我是高经理，两分钟后我还有下个评审会。本周智慧校园二期这个里程碑到底什么状态，你直接给我做个阶段汇报吧。",
+    "phaseCode": "status_summary",
+    "studentHint": "你是子项目负责人。先给总体状态结论并严守「已完成/待验证/阻塞」三分法，再针对阻塞点提出需要经理拍板的清晰选项与后续动作。"
+  },
+  "phases": [
+    {
+      "code": "status_summary",
+      "order": 1,
+      "name": "结论与目标汇报",
+      "objective": "两分钟内先给总体状态结论，结合经理关注重点简洁汇报目标进展。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.rep.conclusion",
+          "text": "先给我一句总判断：这个里程碑目前绿灯还是黄灯红灯？你的汇报重点打算围绕我最关心的什么目标？",
+          "purpose": "考察先给结论与复述任务目标。",
+          "expects": [
+            "D1.1",
+            "D2.1"
+          ]
+        },
+        {
+          "probeKey": "probe.rep.concise",
+          "text": "我两分钟后还要开下个会，请把关键进展数据浓缩在几句话内说清，并贴合我最需要掌握的风险点。",
+          "purpose": "考察简洁事实支撑与理解对方视角。",
+          "expects": [
+            "D1.3",
+            "D5.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "evidence_status",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.rep.conclusion"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.rep.concise"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "evidence_status",
+      "order": 2,
+      "name": "核验状态三分法",
+      "objective": "在明确经理需要决定是否加人或缩范围后，严守已完成、待验证与阻塞三分法及对应可查记录。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.rep.verify",
+          "text": "我今天会上必须决定要不要追加联调人力或缩减非核心范围。请你把「已验证完成」「代码写完但待测」和「阻塞项」严格拆开，每类给一条可核查记录。",
+          "purpose": "考察事实一致与使用可验证依据。",
+          "expects": [
+            "D3.1",
+            "D3.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "blocker_action",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.rep.verify"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.exec-decision-needed"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "blocker_action",
+      "order": 3,
+      "name": "阻塞归因与行动",
+      "objective": "定位阻塞可控原因与信息边界，明确动作步骤、责任时间及触发风险条件。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.rep.cause",
+          "text": "卡住的外部身份认证联调里，哪些是你们自己可控的瓶颈，哪些还存在待核实的未知依赖边界？",
+          "purpose": "考察定位可控原因与表明数据边界。",
+          "expects": [
+            "D4.1",
+            "D3.3"
+          ]
+        },
+        {
+          "probeKey": "probe.rep.steps",
+          "text": "不论我批加人还是批缩范围，你接下来的推进步骤、责任人与节点时间怎么排？",
+          "purpose": "考察推导合理执行步骤与明确行动者时间。",
+          "expects": [
+            "D4.3",
+            "D6.2"
+          ]
+        },
+        {
+          "probeKey": "probe.rep.risk",
+          "text": "如果今天决策再拖下去，触及哪条时间线就会导致整周里程碑失守？",
+          "purpose": "考察辨识风险与触发条件。",
+          "expects": [
+            "D6.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "decision_ask",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.rep.cause"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.rep.steps"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.rep.risk"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "decision_ask",
+      "order": 4,
+      "name": "决策请求与验证闭环",
+      "objective": "明确请经理何时拍板哪个选项，以及拍板后的验证与后续同步节奏。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.rep.ask",
+          "text": "最后用一句话明确你要我今天几点前拍什么板，我拍完之后你们何时用什么方式给我验证结果？",
+          "purpose": "考察明确行动者时间与验证同步闭环。",
+          "expects": [
+            "D6.2",
+            "D6.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.milestone-review",
+      "fact": "智慧校园二期本周里程碑进入联调收尾评审，其中身份认证联调存在阻塞。",
+      "visibleFromPhase": "status_summary",
+      "channel": "free",
+      "audience": [
+        "role"
+      ],
+      "note": "开场汇报背景可自然引用。"
+    },
+    {
+      "factId": "fact.exec-decision-needed",
+      "fact": "汇报会上经理需要决定是否追加联调人力或缩减非核心范围。",
+      "visibleFromPhase": "evidence_status",
+      "channel": "prewritten",
+      "prewrittenText": "今天汇报会上我需要决定是否追加联调人力或缩减非核心范围，请把状态证据拆清再提决策请求。",
+      "audience": [
+        "role"
+      ],
+      "note": "仅进入 evidence_status 阶段以预审表达披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.unverified-as-done",
+      "summary": "评审参考：把「刚写完代码但尚未跑通集成测试」的模块直接算进「已完成」比例，D3.1 与 D3.2 判 1–2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.explicit-decision",
+      "summary": "评审参考：通篇只抱怨阻塞很麻烦，未向经理提出具体的可选方案及需要拍板的截止时间，D6.2 不高于 2 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.blocker-owner",
+      "summary": "评审参考：汇报阻塞项时没有区分己方可控原因、责任人与复核方式，D4.1/D6.3 不高于 3 分。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.rep.conclusion",
+      "phaseCode": "status_summary",
+      "text": "时间很紧，请先给总体红黄绿灯结论，并用简短事实说明汇报重点。"
+    },
+    {
+      "probeKey": "fallback.rep.verify",
+      "phaseCode": "evidence_status",
+      "text": "今天汇报会上我需要决定是否追加联调人力或缩减非核心范围。请严格拆分已完成、待验证与阻塞项及对应依据。"
+    },
+    {
+      "probeKey": "fallback.rep.cause",
+      "phaseCode": "blocker_action",
+      "text": "请定位己方可控的阻塞原因，标明未知边界，并说明后续执行步骤与失守红线。"
+    },
+    {
+      "probeKey": "fallback.rep.ask",
+      "phaseCode": "decision_ask",
+      "text": "请明确需要我在今天几点前拍板什么选项，以及拍板后谁在何时验证反馈。"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "decision_ask",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "status_summary",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 decision_ask 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 status_summary 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.3",
+    "D2.1",
+    "D3.1",
+    "D3.2",
+    "D3.3",
+    "D4.1",
+    "D4.3",
+    "D5.1",
+    "D6.1",
+    "D6.2",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-11-30T10:00:00Z",
+    "updatedAt": "2026-11-30T12:00:00Z",
+    "notice": "P02 发布版：4 阶段 8 轮主路径与指标可达性已校验，量规锚点待两轮专家审定。"
+  }
+}

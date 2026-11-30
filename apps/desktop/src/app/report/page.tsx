@@ -1,27 +1,65 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { announce } from "@/lib/announcer";
-import { downloadJsonFile, jsonSaveError, jsonSaveMessage } from "@/lib/download";
+import { downloadJsonFile, downloadJsonText, jsonSaveError, jsonSaveMessage, researchReceiptFilename } from "@/lib/download";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { ApiError, api } from "@/api/client";
 import { errorGuidance, notObservedReasonText } from "@/utils/errors";
 import { AppShell } from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { AcousticMetricsCard } from "@/components/domain/AcousticMetricsCard";
 import { ChartContainer } from "@/components/domain/ChartContainer";
 import { DimensionRadar } from "@/components/domain/charts/DimensionRadar";
+import { ConsentGate } from "@/components/domain/ConsentGate";
 import { CriterionCard } from "@/components/domain/CriterionCard";
 import { DimensionTable } from "@/components/domain/DimensionTable";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Dialog } from "@/components/ui/Dialog";
 import { ErrorAlert } from "@/components/ui/ErrorAlert";
+import { Input, Select } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { Skeleton, SkeletonGroup } from "@/components/ui/Skeleton";
 import { Table, type Column } from "@/components/ui/Table";
 import { LinkButton } from "@/components/ui/LinkButton";
-import type { CriterionReceipt, Report } from "@/types/models";
+import type {
+  CriterionReceipt,
+  ProgressResponse,
+  Report,
+  StudyArm,
+  StudyFormId,
+  StudyTimepoint,
+} from "@/types/models";
+
+const RECEIPT_ARM_OPTIONS: Array<{ value: StudyArm | ""; label: string }> = [
+  { value: "", label: "沿用会话或默认（未分组）" },
+  { value: "intervention", label: "干预组" },
+  { value: "control", label: "对照组" },
+  { value: "unspecified", label: "未分组" },
+];
+
+const RECEIPT_TIMEPOINT_OPTIONS: Array<{ value: StudyTimepoint | ""; label: string }> = [
+  { value: "", label: "沿用会话或默认（日常施测）" },
+  { value: "T0", label: "前测 T0" },
+  { value: "T4", label: "后测 T4" },
+  { value: "practice", label: "日常施测" },
+];
+
+const RECEIPT_FORM_OPTIONS: Array<{ value: StudyFormId | ""; label: string }> = [
+  { value: "", label: "沿用会话或无" },
+  { value: "form_a", label: "等值卷 A（I01 + C01）" },
+  { value: "form_b", label: "等值卷 B（I02 + P01）" },
+];
+
+function inferFormId(stableKey?: string | null): StudyFormId | "" {
+  const key = (stableKey ?? "").toLowerCase();
+  if (key === "i01" || key === "c01") return "form_a";
+  if (key === "i02" || key === "p01") return "form_b";
+  return "";
+}
 
 function ReportFallback(): React.JSX.Element {
   return (
@@ -67,14 +105,37 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
     () => (sessionId ? api.report(sessionId) : Promise.resolve(null)),
     [sessionId],
   );
+  const progressResource = useAsyncResource(
+    () => (sessionId ? api.progress() : Promise.resolve(null)),
+    ["progress", sessionId],
+  );
+
+  const sessionMetaRef = useRef<{
+    sessionId: string;
+    studyArm: StudyArm | null;
+    timepoint: StudyTimepoint | null;
+    formId: StudyFormId | null;
+  } | null>(null);
 
   const sources = useAsyncResource(async () => {
-    if (!data) return [];
+    if (!data) {
+      sessionMetaRef.current = null;
+      return [];
+    }
+    if (sessionMetaRef.current?.sessionId !== data.sessionId) {
+      sessionMetaRef.current = null;
+    }
     const referenced = new Set(data.criteria.flatMap((criterion) =>
       (criterion.evidence ?? []).map((item) => item.utteranceId),
     ));
     if (referenced.size === 0) return [];
     const session = await api.session(data.sessionId);
+    sessionMetaRef.current = {
+      sessionId: data.sessionId,
+      studyArm: session.studyArm ?? null,
+      timepoint: session.timepoint ?? null,
+      formId: session.formId ?? null,
+    };
     const turnIds = session.recentTurns
       .filter((turn) => turn.studentAnswer && referenced.has(turn.studentAnswer.utteranceId))
       .map((turn) => turn.turnId);
@@ -84,6 +145,14 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [receiptDialogOpen, setReceiptDialogOpen] = useState(false);
+  const [receiptExporting, setReceiptExporting] = useState(false);
+  const [receiptError, setReceiptError] = useState<unknown>(null);
+  const [receiptStatus, setReceiptStatus] = useState<string | null>(null);
+  const [studyPseudonym, setStudyPseudonym] = useState("");
+  const [studyArm, setStudyArm] = useState<StudyArm | "">("");
+  const [timepoint, setTimepoint] = useState<StudyTimepoint | "">("");
+  const [formId, setFormId] = useState<StudyFormId | "">("");
 
   async function onExport(): Promise<void> {
     if (!sessionId || exporting) return;
@@ -102,6 +171,53 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
       announce(`报告导出失败。${message}`, "assertive");
     } finally {
       setExporting(false);
+    }
+  }
+
+  function openReceiptDialog(): void {
+    if (!data) return;
+    const meta =
+      sessionMetaRef.current?.sessionId === data.sessionId ? sessionMetaRef.current : null;
+    setReceiptError(null);
+    setReceiptStatus(null);
+    setStudyPseudonym("");
+    setStudyArm(meta?.studyArm ?? "");
+    setTimepoint(meta?.timepoint ?? "");
+    setFormId(meta?.formId ?? inferFormId((data as Report).scenarioStableKey));
+    setReceiptDialogOpen(true);
+  }
+
+  async function onExportReceipt(): Promise<void> {
+    if (!sessionId || !data || receiptExporting) return;
+    setReceiptExporting(true);
+    setReceiptError(null);
+    setReceiptStatus(null);
+    try {
+      const cleanedPseudonym = studyPseudonym.trim();
+      const { rawText } = await api.exportResearchReceiptFile(sessionId, {
+        ...(cleanedPseudonym ? { studyPseudonym: cleanedPseudonym } : {}),
+        ...(studyArm ? { studyArm } : {}),
+        ...(timepoint ? { timepoint } : {}),
+        ...(formId ? { formId } : {}),
+      });
+      const reportData = data as Report;
+      const filename = researchReceiptFilename(
+        cleanedPseudonym || reportData.scenarioStableKey,
+        sessionId.slice(0, 8) || "research-receipt",
+      );
+      const result = await downloadJsonText(rawText, filename);
+      const message = jsonSaveMessage(result);
+      setReceiptStatus(message);
+      announce(message);
+      setReceiptDialogOpen(false);
+    } catch (cause) {
+      setReceiptError(cause);
+      const message = cause instanceof ApiError
+        ? `${cause.message}${errorGuidance(cause.code)}`
+        : jsonSaveError(cause);
+      announce(`研究回执导出失败。${message}`, "assertive");
+    } finally {
+      setReceiptExporting(false);
     }
   }
 
@@ -147,6 +263,45 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
   const withEvidence = observed.filter((c) => c.evidence && c.evidence.length > 0);
   const notObserved = report.criteria.filter((c) => c.status === "not_observed");
   const nullDimensions = report.dimensions.filter((d) => d.score === null);
+
+  const rawProgress = progressResource.data as unknown;
+  const progressData =
+    rawProgress &&
+    typeof rawProgress === "object" &&
+    !Array.isArray(rawProgress) &&
+    Array.isArray((rawProgress as ProgressResponse).recommendations)
+      ? (rawProgress as ProgressResponse)
+      : null;
+
+  const weakDimensions = report.dimensions.filter(
+    (d) => d.status === "observed" && typeof d.score === "number" && d.score < 75,
+  );
+  const weakCriteria = observed.filter(
+    (criterion) => typeof criterion.level === "number" && criterion.level <= 3,
+  );
+  const notObservedDimensions = report.dimensions.filter(
+    (dimension) => dimension.status === "not_observed",
+  );
+  const hasWeak = weakDimensions.length > 0 || weakCriteria.length > 0;
+  const hasNotObserved = notObservedDimensions.length > 0 || notObserved.length > 0;
+
+  const weakDimCodes = new Set<string>([
+    ...weakDimensions.map((d) => d.code),
+    ...weakCriteria.map((c) => c.code.slice(0, 2)),
+  ]);
+  const availableRecs = (progressData?.recommendations ?? []).filter(
+    (item) => item.status === "available",
+  );
+  const matchedRec =
+    availableRecs.find((item) => weakDimCodes.has(item.dimensionCode)) ??
+    availableRecs[0] ??
+    null;
+  const targetKey = matchedRec
+    ? matchedRec.scenarioStableKeys.find((key) => key !== report.scenarioStableKey) ??
+      matchedRec.scenarioStableKeys[0] ??
+      null
+    : null;
+  const fallbackDim = matchedRec?.dimensionCode ?? [...weakDimCodes][0] ?? "";
 
   return (
     <div className="max-w-content space-y-section">
@@ -266,6 +421,10 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
         ) : null}
       </section>
 
+      {report.auxiliaryMetrics?.acoustic ? (
+        <AcousticMetricsCard acoustic={report.auxiliaryMetrics.acoustic} />
+      ) : null}
+
       {/* 行动 */}
       <section aria-labelledby="report-action">
         <h2 id="report-action" className="text-h2 font-semibold text-ink">
@@ -273,27 +432,56 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
         </h2>
         <Card className="mt-4" title="下一步练什么">
           <ul className="list-disc space-y-2 pl-5 text-body text-ink-soft">
-            {report.dimensions
-              .filter((dimension) => dimension.status === "not_observed")
-              .map((dimension) => (
-                <li key={dimension.code}>
-                  「{dimension.name}」本次未观察到（{notObservedReasonText(dimension.notObservedReason)}），
-                  建议补做测量而不是下结论。
-                </li>
-              ))}
-            {observed
-              .filter((criterion) => typeof criterion.level === "number" && criterion.level <= 3)
-              .map((criterion) => (
-                <li key={criterion.code}>
-                  <span className="cs-numeric">{criterion.code}</span> 为中等表现：
-                  {criterion.action ?? "建议专项练习。"}
-                </li>
-              ))}
+            {notObservedDimensions.map((dimension) => (
+              <li key={dimension.code}>
+                「{dimension.name}」本次未观察到（{notObservedReasonText(dimension.notObservedReason)}），
+                建议补做测量而不是下结论。
+              </li>
+            ))}
+            {weakCriteria.map((criterion) => (
+              <li key={criterion.code}>
+                <span className="cs-numeric">{criterion.code}</span> 为中等表现：
+                {criterion.action ?? "建议专项练习。"}
+              </li>
+            ))}
+            {!hasWeak && !hasNotObserved ? (
+              <li>本次各项已观察指标表现稳健，可继续在任务库拓展不同角色情境练习。</li>
+            ) : null}
           </ul>
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Button variant="primary" disabled>
-              专项训练尚未开放
-            </Button>
+            {hasWeak ? (
+              progressResource.loading ? (
+                <Button variant="primary" disabled loading loadingLabel="正在匹配专项训练">
+                  正在匹配专项训练
+                </Button>
+              ) : targetKey ? (
+                <LinkButton href={`/scenario?id=${encodeURIComponent(targetKey)}`} variant="primary">
+                  专项复练：{matchedRec!.dimensionCode}（{targetKey}）
+                </LinkButton>
+              ) : (
+                <LinkButton
+                  href={fallbackDim ? `/catalog?dimension=${encodeURIComponent(fallbackDim)}` : "/catalog"}
+                  variant="primary"
+                >
+                  去任务库专项练习
+                </LinkButton>
+              )
+            ) : hasNotObserved ? (
+              <LinkButton
+                href={
+                  report.scenarioStableKey
+                    ? `/scenario?id=${encodeURIComponent(report.scenarioStableKey)}`
+                    : "/catalog"
+                }
+                variant="primary"
+              >
+                补做本任务测量
+              </LinkButton>
+            ) : (
+              <LinkButton href="/catalog" variant="primary">
+                查看全部任务
+              </LinkButton>
+            )}
             <Button
               variant="secondary"
               disabled={!sessionId}
@@ -303,14 +491,99 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
             >
               下载脱敏报告
             </Button>
+            <Button
+              variant="secondary"
+              disabled={!sessionId}
+              onClick={openReceiptDialog}
+            >
+              导出研究回执包
+            </Button>
             <LinkButton href="/catalog" variant="ghost">
               再练一次
             </LinkButton>
           </div>
           {exportStatus ? <p className="mt-3 text-help text-ink-soft" role="status">{exportStatus}</p> : null}
           {exportError ? <ErrorAlert className="mt-3" title="报告导出失败" onRetry={() => void onExport()}>{exportError}</ErrorAlert> : null}
+          {receiptStatus ? <p className="mt-3 text-help text-ink-soft" role="status">{receiptStatus}</p> : null}
         </Card>
       </section>
+
+      <Dialog
+        open={receiptDialogOpen}
+        onClose={() => {
+          if (receiptExporting) return;
+          setReceiptDialogOpen(false);
+          setReceiptError(null);
+        }}
+        title="导出研究回执包"
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={receiptExporting}
+              onClick={() => {
+                setReceiptDialogOpen(false);
+                setReceiptError(null);
+              }}
+            >
+              取消
+            </Button>
+            <Button
+              variant="primary"
+              loading={receiptExporting}
+              loadingLabel="正在导出回执"
+              onClick={() => void onExportReceipt()}
+            >
+              确认导出回执包
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-help text-ink-soft">
+            生成带 RFC 8785 JCS SHA-256 校验摘要的脱敏研究回执（<code className="cs-numeric">research-receipt.v1</code>），不含账号名、邮箱或内部主键。
+          </p>
+          <Input
+            label="受试者编号（可选）"
+            placeholder="例如：P-001"
+            help="留空将使用已登记的研究编号或匿名主题编号；切勿填写姓名、账号名、邮箱或手机号。"
+            value={studyPseudonym}
+            onChange={(event) => setStudyPseudonym(event.target.value)}
+          />
+          <Select
+            label="研究分组"
+            value={studyArm}
+            onChange={(event) => setStudyArm(event.target.value as StudyArm | "")}
+            options={RECEIPT_ARM_OPTIONS}
+          />
+          <Select
+            label="施测时间点"
+            value={timepoint}
+            onChange={(event) => setTimepoint(event.target.value as StudyTimepoint | "")}
+            options={RECEIPT_TIMEPOINT_OPTIONS}
+          />
+          <Select
+            label="等值卷别"
+            value={formId}
+            onChange={(event) => setFormId(event.target.value as StudyFormId | "")}
+            options={RECEIPT_FORM_OPTIONS}
+          />
+          {receiptError ? (
+            <ErrorAlert title="研究回执导出失败" onRetry={() => void onExportReceipt()}>
+              {receiptError instanceof ApiError
+                ? `${receiptError.message}${errorGuidance(receiptError.code)}`
+                : jsonSaveError(receiptError)}
+            </ErrorAlert>
+          ) : null}
+          {receiptError instanceof ApiError && receiptError.code === "CONSENT_REQUIRED" ? (
+            <ConsentGate
+              className="mt-4"
+              purposes={["research_participation"]}
+              onGranted={() => setReceiptError(null)}
+            />
+          ) : null}
+        </div>
+      </Dialog>
     </div>
   );
 }

@@ -7,7 +7,7 @@
     "frontendDist": "../out",
     "devUrl": "http://127.0.0.1:3000",
     "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "pnpm build"
+    "beforeBuildCommand": "node scripts/check-backend-freshness.mjs && pnpm build"
   },
   "app": {
     "withGlobalTauri": true,
