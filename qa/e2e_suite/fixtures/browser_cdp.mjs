@@ -550,12 +550,20 @@ async function runScenario(opts, { cdp, browserCdp, downloadDir, shotsDir, answe
 
   if (opts.scenario === 'weak_point_drilldown') {
     await goto(cdp, appUrl, { timeout })
-    await waitFor(
+    const ready = await waitFor(
       cdp,
       `location.pathname.startsWith('/report') && document.body.innerText.includes('维度明细') && !document.body.innerText.includes('正在匹配专项训练') && [...document.querySelectorAll('a, button')].some(el => /专项|复练|去练习/.test(el.textContent || '') && !el.disabled && el.offsetParent !== null)`,
       { timeout },
     )
+    if (!ready) {
+      check('clicked_targeted_practice', false, await evaluate(cdp, `location.pathname + location.search`))
+      return
+    }
     const clicked = await evaluate(cdp, `(() => {
+      const text = document.body?.innerText || ''
+      if (!location.pathname.startsWith('/report') || !text.includes('维度明细') || text.includes('正在匹配专项训练')) {
+        return false
+      }
       const candidates = [...document.querySelectorAll('a, button')]
       const target = candidates.find(el => /专项|复练|去练习/.test(el.textContent || '') && !el.disabled && el.offsetParent !== null)
       if (!target) return false
