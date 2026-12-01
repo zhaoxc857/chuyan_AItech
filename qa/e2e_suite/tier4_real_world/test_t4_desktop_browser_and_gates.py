@@ -68,6 +68,37 @@ def _kill_pid_tree(pid: int) -> None:
             pass
 
 
+def _send_wm_close(pid: int) -> int:
+    """Post WM_CLOSE (0x0010) to the Tauri top-level window(s) owned by `pid`."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    WM_CLOSE = 0x0010
+    EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    targets: list[int] = []
+    fallback_targets: list[int] = []
+
+    def _cb(hwnd: int, _lparam: int) -> bool:
+        win_pid = wintypes.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(win_pid))
+        if int(win_pid.value) == pid and user32.IsWindowVisible(hwnd):
+            cls_buf = ctypes.create_unicode_buffer(256)
+            user32.GetClassNameW(hwnd, cls_buf, 256)
+            if cls_buf.value == "Tauri Window":
+                targets.append(int(hwnd))
+            else:
+                fallback_targets.append(int(hwnd))
+        return True
+
+    user32.EnumWindows(EnumWindowsProc(_cb), 0)
+    chosen = targets or fallback_targets
+    assert chosen, f"No visible top-level window found for PID {pid}"
+    for hwnd in chosen:
+        user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+    return len(chosen)
+
+
 def _is_port_closed(port: int, host: str = "127.0.0.1") -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.settimeout(0.5)
@@ -233,6 +264,10 @@ def test_t4_05_windows_desktop_non_ascii_cold_start_crash_recovery_native_save(
         )
         assert wv_res.returncode == 0, f"WebView2 CDP check failed:\n{wv_res.stdout}\n{wv_res.stderr}"
 
+        # Re-authenticate Python client after WebView2 login rotated the active session
+        l1_status, _h, _lb = client1.login(handle, password)
+        assert l1_status == 200
+
         # 3. Create controlled session, run turn, submit, and hard-kill mid-scoring
         c01_rel = get_release_id(client1, "c01")
         sess = create_session(
@@ -318,14 +353,8 @@ def test_t4_05_windows_desktop_non_ascii_cold_start_crash_recovery_native_save(
         cli_ver = run_cli([sys.executable, str(RESEARCH_DIR / "receipt_importer.py"), "verify", "--input", str(saved_path)])
         assert cli_ver.returncode == 0, f"receipt_importer verify failed: {cli_ver.stderr}"
 
-        # 6. Graceful shutdown via WM_CLOSE (taskkill without /F) and confirm ports closed
-        subprocess.run(
-            ["taskkill", "/PID", str(proc2.pid)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-            timeout=10,
-        )
+        # 6. Graceful shutdown via WM_CLOSE to the Tauri Window and confirm ports closed
+        _send_wm_close(proc2.pid)
         proc2.wait(timeout=45)
         ApiClient.poll_until(
             lambda: True if (_is_port_closed(int(rt2["port"])) and _is_port_closed(int(rt2["pgPort"]))) else None,
@@ -705,9 +734,11 @@ def test_t4_07_browser_full_accessibility_and_resilience_cdp(
         assert line1, f"CDP exited before handshake 1; stderr={proc.stderr.read() if proc.stderr else ''}"
         ev1 = json.loads(line1)
         assert ev1.get("event") == "registered_and_consented", f"Unexpected event 1: {ev1}"
-
-        l_status, _h, _lb = api_client.login(handle, password)
-        assert l_status == 200
+        session_cookie = str(ev1.get("sessionCookie") or "")
+        assert session_cookie, f"Missing sessionCookie in event 1: {ev1}"
+        api_client.cookies["session"] = session_cookie
+        me_status, _h, _me = api_client.request("GET", "/api/v1/me")
+        assert me_status == 200, f"Shared session cookie rejected by /api/v1/me: {me_status}"
         put_byok_slot(
             api_client,
             "actor",
@@ -732,6 +763,8 @@ def test_t4_07_browser_full_accessibility_and_resilience_cdp(
         assert line2, f"CDP exited before handshake 2; stderr={proc.stderr.read() if proc.stderr else ''}"
         ev2 = json.loads(line2)
         assert ev2.get("event") == "report_verified", f"Unexpected event 2: {ev2}"
+        if ev2.get("sessionCookie"):
+            api_client.cookies["session"] = str(ev2["sessionCookie"])
 
         # Complete 2nd comparable C01-v4 session so /progress has 2 chronological points
         c01_rel = get_release_id(api_client, "c01")
@@ -753,6 +786,11 @@ def test_t4_07_browser_full_accessibility_and_resilience_cdp(
         if proc.poll() is None:
             proc.kill()
             proc.wait(timeout=10)
+        try:
+            if api_client.request("GET", "/api/v1/me")[0] != 200:
+                api_client.login(handle, password)
+        except Exception:
+            pass
         cleanup_byok_slots(api_client)
         cleanup_new_cmdkey_targets(before_targets)
 
@@ -817,9 +855,13 @@ def test_t4_08_full_baseline_quality_gate_and_release_parity(repo_root: Path, tm
 
     # Gate 5: Research pytest suite (basetemp in ASCII tmp_path)
     r_tmp = tmp_path / "research_basetemp"
+    deps_str = str(repo_root / "services" / "platform" / ".deps")
+    existing_pp = os.environ.get("PYTHONPATH", "")
+    r_pp = os.pathsep.join([deps_str, existing_pp]) if existing_pp else deps_str
     r_res = run_cli(
         [sys.executable, "-m", "pytest", "research", "-p", "no:cacheprovider", "--basetemp", str(r_tmp), "-q"],
         cwd=repo_root,
+        env={"PYTHONPATH": r_pp},
         timeout=120.0,
     )
     assert r_res.returncode == 0, f"pytest research failed:\n{r_res.stdout}\n{r_res.stderr}"

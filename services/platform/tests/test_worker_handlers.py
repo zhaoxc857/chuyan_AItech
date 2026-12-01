@@ -634,6 +634,48 @@ def test_asr_turn_marks_failed_with_asr_timeout(pg_session_factory, env, queue):
         assert turn.failure_code == TurnFailureCode.ASR_TIMEOUT.value
 
 
+def test_asr_turn_final_timeout_attempt_enqueues_purge_audio(pg_session_factory, env, queue):
+    from career_sim.domain.models import AudioStaging, Job
+
+    _prepare_asr_dispatch(pg_session_factory, env, "granted")
+    now = utcnow()
+    asr = MockAsrProvider(faults=["asr_timeout"])
+    handler = AsrTranscribeHandler(pg_session_factory, asr, clock=FixedClock(now))
+    with pg_session_factory() as session:
+        queue.enqueue(
+            session,
+            EnqueueRequest(
+                AsrTranscribeHandler.job_type,
+                f"turn:{env.turn_id}",
+                payload={"turnId": str(env.turn_id)},
+                target_kind="training_session",
+                target_id=env.session_id,
+                max_attempts=1,
+            ),
+        )
+        session.commit()
+    leased = queue.claim([AsrTranscribeHandler.job_type], "worker-test", lease_seconds=60)
+    assert len(leased) == 1
+    final_ctx = JobContext(job=leased[0].job, lease_token=leased[0].lease_token, queue=queue)
+
+    result = handler(final_ctx)
+
+    assert not result.ok
+    assert result.retryable is True
+    with pg_session_factory() as session:
+        audio = session.execute(
+            select(AudioStaging).where(AudioStaging.turn_id == env.turn_id)
+        ).scalar_one()
+        purge_job = session.execute(
+            select(Job).where(
+                Job.job_type == "maintenance.purge_audio",
+                Job.logical_key == f"turn:{env.turn_id}",
+            )
+        ).scalar_one_or_none()
+        assert purge_job is not None
+        assert audio.ttl_expires_at.replace(tzinfo=UTC) <= now
+
+
 # ---------------------------------------------------------------------------
 # 音频清除
 # ---------------------------------------------------------------------------

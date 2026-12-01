@@ -621,7 +621,7 @@ class AsrTranscribeHandler:
                     updated_at=now,
                 )
             )
-            if exc is None or not exc.retryable:
+            if exc is None or not exc.retryable or ctx.job.attempts >= ctx.job.max_attempts:
                 session.execute(
                     update(AudioStaging)
                     .where(

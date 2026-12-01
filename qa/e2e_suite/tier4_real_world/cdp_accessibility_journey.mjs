@@ -327,7 +327,6 @@ function focusStateHelperScript() {
 
 function installPageHelpersScript() {
   return `
-    window.__TAURI_INTERNAL__ = window.__TAURI_INTERNAL__ || {};
     try {
       localStorage.setItem('career-sim.desktop.settings', JSON.stringify({
         version: 2, theme: 'system', mode: 'live', apiBaseUrl: ''
@@ -410,7 +409,8 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
     return new Promise((res) => rl.once('line', res))
   }
 
-  // 1. Keyboard-only registration on /register
+  try {
+    // 1. Keyboard-only registration on /register
   const handle = opts.handle || `t407_${Date.now().toString(36)}`
   const password = opts.password || 'Qa-T4-Pass-2026!'
   await goto(cdp, `${appUrl}/register`, { timeout })
@@ -460,7 +460,10 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
 
   // Handshake 1: let Python configure BYOK slots for this registered user
   if (opts.interactive) {
-    process.stdout.write(`${JSON.stringify({ event: 'registered_and_consented', handle })}\n`)
+    const { cookies } = await cdp.send('Network.getCookies', { urls: [appUrl] })
+    const sessionCookie = cookies.find((c) => c.name === 'session')?.value || ''
+    assert(sessionCookie, 'Missing Chrome session cookie at handshake 1')
+    process.stdout.write(`${JSON.stringify({ event: 'registered_and_consented', handle, sessionCookie })}\n`)
     const line = await nextLine()
     const cmd = JSON.parse(line)
     assert.equal(cmd.action, 'continue_to_catalog', `Unexpected handshake 1 cmd: ${line}`)
@@ -642,6 +645,11 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
   )
   check('report_ready', Boolean(ready))
 
+  await waitFor(
+    cdp,
+    `JSON.parse(sessionStorage.getItem('__qaStatusLog') || '[]').some((s) => s.includes('报告已就绪'))`,
+    { timeout: 3000, interval: 50 },
+  )
   const statusLog = await evaluate(cdp, `JSON.parse(sessionStorage.getItem('__qaStatusLog') || '[]')`)
   const hasTurnStatus = Array.isArray(statusLog) && statusLog.some((s) => s.includes('作答已固化'))
   const hasPhaseStatus = Array.isArray(statusLog) && statusLog.some((s) => s.includes('阶段'))
@@ -784,7 +792,10 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
 
   // Handshake 2: let Python complete 2nd c01 session so /progress has 2 comparable points
   if (opts.interactive) {
-    process.stdout.write(`${JSON.stringify({ event: 'report_verified', sessionId, handle })}\n`)
+    const { cookies } = await cdp.send('Network.getCookies', { urls: [appUrl] })
+    const sessionCookie = cookies.find((c) => c.name === 'session')?.value || ''
+    assert(sessionCookie, 'Missing Chrome session cookie at handshake 2')
+    process.stdout.write(`${JSON.stringify({ event: 'report_verified', sessionId, handle, sessionCookie })}\n`)
     const line = await nextLine()
     const cmd = JSON.parse(line)
     assert.equal(cmd.action, 'continue_to_progress', `Unexpected handshake 2 cmd: ${line}`)
@@ -823,8 +834,9 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
   check('zero_console_errors', errCount === 0, JSON.stringify(consoleErrors))
   const apiFailures = badResponses.filter((line) => /\/api\/v1/.test(line))
   check('zero_api_failures', apiFailures.length === 0, JSON.stringify(apiFailures))
-
-  rl?.close()
+  } finally {
+    rl?.close()
+  }
 }
 
 async function runT403ReportCta(opts, { cdp, checks, consoleErrors, badResponses, extra }) {
@@ -1083,6 +1095,7 @@ async function main() {
     DEFAULT_CHROME,
     [
       '--headless=new',
+      '--window-size=1280,900',
       `--remote-debugging-port=${cdpPort}`,
       `--user-data-dir=${userDataDir}`,
       '--no-first-run',

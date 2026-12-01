@@ -470,7 +470,8 @@ def test_t4_02_multislot_byok_voice_asr_fallback_tiebreaker_and_acoustic_separat
         set_stub_base_url=True,
         extra_env={
             "PLATFORM_AUDIO_STAGING_DIR": str(staging_dir),
-            "PLATFORM_JOB_DEFAULT_MAX_ATTEMPTS": "1",
+            "PLATFORM_JOB_DEFAULT_MAX_ATTEMPTS": "4",
+            "PLATFORM_JOB_BACKOFF_BASE_SECONDS": "0.2",
         },
     )
     register_account(client, prefix="t402")
@@ -531,7 +532,17 @@ def test_t4_02_multislot_byok_voice_asr_fallback_tiebreaker_and_acoustic_separat
             revision=int(t1["revision"]),
         )
         assert t1_done["state"] == "COMPLETE"
-        assert (t1_done.get("studentAnswer") or {}).get("source") == "corrected_asr"
+        t1_student = next(
+            (u for u in (t1_done.get("utterances") or []) if u.get("role") == "student"),
+            None,
+        )
+        assert t1_student is not None and t1_student.get("confirmed") is True
+        assert t1_student.get("source") == "corrected_asr"
+        t1_summary = next(
+            (t for t in (get_session(client, sid_v).get("recentTurns") or []) if t.get("turnId") == t1_done["turnId"]),
+            None,
+        )
+        assert t1_summary is not None and (t1_summary.get("studentAnswer") or {}).get("source") == "corrected_asr"
 
         # Turn 2: ASR timeout -> FAILED (ASR_TIMEOUT or PROVIDER_TIMEOUT) -> wait terminal job -> typed_recovery
         openai_stub.set_asr_mode("healthy", model="asr-t402", queue=[{"mode": "timeout", "delay_sec": 0.05}] * 5)
@@ -570,7 +581,17 @@ def test_t4_02_multislot_byok_voice_asr_fallback_tiebreaker_and_acoustic_separat
             revision=int(t2_fail["revision"]),
         )
         assert t2_done["state"] == "COMPLETE"
-        assert (t2_done.get("studentAnswer") or {}).get("source") == "typed_recovery"
+        t2_student = next(
+            (u for u in (t2_done.get("utterances") or []) if u.get("role") == "student"),
+            None,
+        )
+        assert t2_student is not None and t2_student.get("confirmed") is True
+        assert t2_student.get("source") == "typed_recovery"
+        t2_summary = next(
+            (t for t in (get_session(client, sid_v).get("recentTurns") or []) if t.get("turnId") == t2_done["turnId"]),
+            None,
+        )
+        assert t2_summary is not None and (t2_summary.get("studentAnswer") or {}).get("source") == "typed_recovery"
 
         # Turn 3: Reset ASR healthy; inject actor invalid_json -> script_fallback
         openai_stub.set_asr_mode("healthy", model="asr-t402", text=confirmed_answers[2])
@@ -770,6 +791,8 @@ def test_t4_03_weak_point_diagnosis_targeted_practice_comparable_growth(
         assert cta_json.get("ok") is True, f"CDP CTA checks failed: {cta_json}"
         target_sid = str((cta_json.get("extra") or {}).get("targetSessionId") or "")
         assert target_sid, f"Missing targetSessionId in CDP output: {cta_json}"
+        l_status, _h, _lb = client.login(handle, password)
+        assert l_status == 200
         target_sess = get_session(client, target_sid)
         target_key = str(target_sess["scenarioStableKey"])
         assert target_key in rec_keys and target_key != "c01"
@@ -832,6 +855,10 @@ def test_t4_03_weak_point_diagnosis_targeted_practice_comparable_growth(
         prog_json = json.loads(prog_res.stdout.strip().splitlines()[-1])
         assert prog_json.get("ok") is True, f"CDP /progress checks failed: {prog_json}"
     finally:
+        try:
+            client.login(handle, password)
+        except Exception:
+            pass
         cleanup_byok_slots(client)
         cleanup_new_cmdkey_targets(before_targets)
 
