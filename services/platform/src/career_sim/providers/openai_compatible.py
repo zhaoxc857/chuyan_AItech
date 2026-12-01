@@ -526,6 +526,14 @@ def _build_silent_wav(*, duration_ms: int = 200, sample_rate: int = 16000) -> by
     return buf.getvalue()
 
 
+def _sanitize_header_value(value: str) -> str:
+    return value.replace("\r", "").replace("\n", "").replace("\x00", "")
+
+
+def _sanitize_header_param(value: str) -> str:
+    return _sanitize_header_value(value).replace('"', "").replace("\\", "")
+
+
 def _encode_multipart(
     *,
     fields: dict[str, str],
@@ -537,18 +545,22 @@ def _encode_multipart(
     boundary = "----CareerSimBoundary" + uuid.uuid4().hex
     parts: list[bytes] = []
     for key, val in fields.items():
+        safe_key = _sanitize_header_param(key)
         parts.append(
             (
                 f"--{boundary}\r\n"
-                f'Content-Disposition: form-data; name="{key}"\r\n\r\n'
+                f'Content-Disposition: form-data; name="{safe_key}"\r\n\r\n'
                 f"{val}\r\n"
             ).encode()
         )
+    safe_file_field = _sanitize_header_param(file_field)
+    safe_filename = _sanitize_header_param(filename)
+    safe_content_type = _sanitize_header_value(content_type)
     parts.append(
         (
             f"--{boundary}\r\n"
-            f'Content-Disposition: form-data; name="{file_field}"; filename="{filename}"\r\n'
-            f"Content-Type: {content_type}\r\n\r\n"
+            f'Content-Disposition: form-data; name="{safe_file_field}"; filename="{safe_filename}"\r\n'
+            f"Content-Type: {safe_content_type}\r\n\r\n"
         ).encode()
         + file_bytes
         + f"\r\n--{boundary}--\r\n".encode()

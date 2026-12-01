@@ -13,6 +13,7 @@ from typing import Any, cast
 
 from sqlalchemy import select, update
 from sqlalchemy.engine import CursorResult
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from career_sim.domain.models import (
@@ -142,18 +143,32 @@ def register(
         raise IdentityError(E.HANDLE_TAKEN, "该账号名已被使用，请换一个")
 
     principal = Principal(kind=PrincipalKind.ACCOUNT.value, revision=1, last_seen_at=now)
-    session.add(principal)
-    session.flush()
-    session.add(
-        Account(
-            principal_id=principal.id,
-            handle_norm=handle_norm,
-            handle_display=handle_norm,
-            password_hash=hash_password(password),
-            password_algo=PASSWORD_ALGO,
-            password_updated_at=now,
+    try:
+        session.add(principal)
+        session.flush()
+        session.add(
+            Account(
+                principal_id=principal.id,
+                handle_norm=handle_norm,
+                handle_display=handle_norm,
+                password_hash=hash_password(password),
+                password_algo=PASSWORD_ALGO,
+                password_updated_at=now,
+            )
         )
-    )
+        session.flush()
+    except IntegrityError as exc:
+        session.rollback()
+        msg = str(getattr(exc, "orig", exc)).lower()
+        if (
+            "handle" in msg
+            or session.execute(
+                select(Account.id).where(Account.handle_norm == handle_norm)
+            ).scalar_one_or_none()
+            is not None
+        ):
+            raise IdentityError(E.HANDLE_TAKEN, "该账号名已被使用，请换一个") from None
+        raise
     _audit(session, "principal.registered", principal.id, now=now)
     return _issue_session(session, principal, now=now)
 

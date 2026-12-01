@@ -136,7 +136,8 @@
         "evidenceQuotes": {
           "type": ["array", "null"],
           "items": { "type": "string" }
-        }
+        },
+        "required": { "type": "boolean" }
       },
       "allOf": [
         {

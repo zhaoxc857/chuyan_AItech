@@ -1173,7 +1173,7 @@ export function toSessionDetail(session: MockSession, principalKind: PrincipalKi
     },
     allowedActions: computeAllowedActions(session),
     progress: sessionProgress(session),
-    recentTurns: session.turns.map(toTurnSummary),
+    recentTurns: session.turns.filter((t) => t.state !== "DISCARDED").slice(-8).map(toTurnSummary),
     latestRoleMode: session.latestRoleMode,
     consent: consentSummaryFromSession(session),
     report: session.report
@@ -1409,6 +1409,27 @@ const POSIX_USER_PATH_RE = /(?:^|[^A-Za-z0-9_])\/(?:Users|home)\/[^/\s"']+/;
 const CN_MOBILE_RE = /(?:^|[^0-9A-Za-z])(?:\+?86[-\s]?)?1[3-9]\d{9}(?![0-9A-Za-z])/;
 const LANDLINE_RE = /(?:^|[^0-9A-Za-z])0\d{2,3}-\d{7,8}(?![0-9A-Za-z])/;
 
+export function redactPiiText(value: string): string {
+  if (!value) return value;
+  if (
+    (value.startsWith("RIFF") && value.slice(0, 16).includes("WAVE")) ||
+    value.startsWith("OggS") ||
+    value.startsWith("fLaC") ||
+    value.startsWith("ID3") ||
+    (value.length >= 16 && ["UklGR", "T2dnUw", "SUQz", "GkXfo"].some((prefix) => value.startsWith(prefix)))
+  ) {
+    return "[REDACTED_AUDIO]";
+  }
+  return value
+    .replace(/data:audio\/[^\s"']*/gi, "[REDACTED_AUDIO_URI]")
+    .replace(/file:\/\/[^\s"']*/gi, "[REDACTED_FILE_URI]")
+    .replace(/[A-Za-z]:\\Users\\[^\\/\s"']+/gi, "[REDACTED_PATH]")
+    .replace(/(^|[^A-Za-z0-9_])\/(?:Users|home)\/[^/\s"']+/g, "$1[REDACTED_PATH]")
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[REDACTED_EMAIL]")
+    .replace(/(^|[^0-9A-Za-z])(?:\+?86[-\s]?)?1[3-9]\d{9}(?![0-9A-Za-z])/g, "$1[REDACTED_PHONE]")
+    .replace(/(^|[^0-9A-Za-z])0\d{2,3}-\d{7,8}(?![0-9A-Za-z])/g, "$1[REDACTED_PHONE]");
+}
+
 export function isPiiOrCallerIdentity(principal: MockPrincipal, value: string): boolean {
   const lower = value.toLowerCase();
   if (lower.includes("data:audio/") || lower.includes("file://")) return true;
@@ -1481,22 +1502,36 @@ export function buildMockResearchReceipt(
         ]),
       ),
     );
+    const requiredByCode = Object.fromEntries(
+      rubric.dimensions.flatMap((dim) => {
+        const dimReqMetrics = new Set((dim as { requiredMetrics?: string[] }).requiredMetrics ?? []);
+        const explicitReq = new Set(
+          dim.behaviors.filter((b) => b.bound === true && b.required === true).map((b) => b.code),
+        );
+        const reqSet = explicitReq.size > 0 ? explicitReq : dimReqMetrics;
+        return dim.behaviors.map((b) => [b.code, reqSet.has(b.code)]);
+      }),
+    );
     const criteria = report.criteria.map((c) => ({
       code: c.code,
       status: c.status,
       level: c.status === "observed" && typeof c.level === "number" ? c.level : null,
       weight: weightByCode[c.code] ?? 1,
+      required: requiredByCode[c.code] ?? true,
       evidenceQuotes:
         c.status === "observed"
-          ? (c.evidence ?? []).map((ev) => ev.quote).filter((q): q is string => typeof q === "string")
+          ? (c.evidence ?? [])
+              .map((ev) => ev.quote)
+              .filter((q): q is string => typeof q === "string")
+              .map((q) => redactPiiText(q))
           : [],
     }));
     const transcriptTurns = s.turns
       .filter((t) => t.state === "COMPLETE")
       .map((t, idx) => ({
         turnIndex: idx + 1,
-        rolePrompt: t.question.text,
-        userConfirmedText: t.utterances.find((u) => u.role === "student")?.text ?? "",
+        rolePrompt: redactPiiText(t.question.text),
+        userConfirmedText: redactPiiText(t.utterances.find((u) => u.role === "student")?.text ?? ""),
       }));
 
     let auxiliaryAcoustic: Record<string, number> | undefined;

@@ -28,7 +28,15 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session, sessionmaker
 
 from career_sim.clock import Clock, new_lease_token
-from career_sim.domain.models import Job, JobState, Principal, TrainingSession, Turn
+from career_sim.domain.models import (
+    AudioStaging,
+    AudioStagingStatus,
+    Job,
+    JobState,
+    Principal,
+    TrainingSession,
+    Turn,
+)
 from career_sim.enums import SessionState, TurnState
 from career_sim.jobs.backoff import compute_backoff_seconds, is_exhausted
 from career_sim.jobs.lease import (
@@ -434,6 +442,29 @@ class JobQueue:
                         turn.updated_at = now
                         training.revision = int(training.revision) + 1
                         training.updated_at = now
+                        if job.job_type == "training.asr_transcribe":
+                            staged_result = cast(
+                                CursorResult[Any],
+                                session.execute(
+                                    update(AudioStaging)
+                                    .where(
+                                        AudioStaging.turn_id == turn.id,
+                                        AudioStaging.status != AudioStagingStatus.PURGED.value,
+                                    )
+                                    .values(ttl_expires_at=now, updated_at=now)
+                                ),
+                            )
+                            if staged_result.rowcount and int(staged_result.rowcount) > 0:
+                                self.enqueue(
+                                    session,
+                                    EnqueueRequest(
+                                        job_type="maintenance.purge_audio",
+                                        logical_key=f"turn:{turn.id}",
+                                        payload={"turnId": str(turn.id)},
+                                        target_kind="training_session",
+                                        target_id=training.id,
+                                    ),
+                                )
             else:
                 new_state = JobState.PENDING.value
                 delay = compute_backoff_seconds(

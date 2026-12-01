@@ -158,6 +158,7 @@ class ActorTurnHandler:
     def __call__(self, ctx: JobContext) -> JobResult:
         payload = dict(ctx.job.payload)
         turn_id = uuid.UUID(str(payload["turnId"]))
+        resolve_error: ProviderError | None = None
         with self._session_factory() as session:
             turn, training = lock_job_turn(session, ctx, turn_id)
             pack = release_pack_from_db(session, training.release_id)
@@ -167,23 +168,31 @@ class ActorTurnHandler:
                         session, principal_id=training.principal_id, pack=pack
                     )
                 except ProviderError as exc:
-                    return JobResult.failure(
-                        exc.kind.value, exc.detail or str(exc), retryable=exc.retryable
-                    )
+                    resolve_error = exc
             else:
                 if self._actor is None:
                     raise RuntimeError("ActorTurnHandler 需要 actor 或 resolver")
                 actor_cfg = pack.actor_config
                 provider_name = str(actor_cfg.get("provider", "mock"))
                 actor_provider = self._actor
-            consent = require_dispatch_consent(session, training, provider_name)
-            answers = confirmed_answers(session, training.id)
-            request = build_actor_request(
-                pack,
-                turn=turn,
-                answers=answers,
-                request_key=_request_key(ctx.job_type, ctx.job.logical_key, ctx.job.generation),
-                actor_config=actor_cfg,
+            if resolve_error is None:
+                consent = require_dispatch_consent(session, training, provider_name)
+                answers = confirmed_answers(session, training.id)
+                request = build_actor_request(
+                    pack,
+                    turn=turn,
+                    answers=answers,
+                    request_key=_request_key(ctx.job_type, ctx.job.logical_key, ctx.job.generation),
+                    actor_config=actor_cfg,
+                )
+
+        if resolve_error is not None:
+            if not resolve_error.retryable or ctx.job.attempts >= ctx.job.max_attempts:
+                self._mark_turn_failed(ctx, turn_id, None, resolve_error)
+            return JobResult.failure(
+                resolve_error.kind.value,
+                resolve_error.detail or str(resolve_error),
+                retryable=resolve_error.retryable,
             )
 
         try:
@@ -414,6 +423,8 @@ class AsrTranscribeHandler:
 
         payload = dict(ctx.job.payload)
         turn_id = uuid.UUID(str(payload["turnId"]))
+        resolve_error: ProviderError | None = None
+        early_failure: JobResult | None = None
         with self._session_factory() as session:
             turn, training = lock_job_turn(session, ctx, turn_id)
             if not self._is_turn_transcribable(session, turn):
@@ -429,38 +440,49 @@ class AsrTranscribeHandler:
                         session, principal_id=training.principal_id, pack=pack
                     )
                 except ProviderError as exc:
-                    return JobResult.failure(
-                        exc.kind.value, exc.detail or str(exc), retryable=exc.retryable
-                    )
+                    resolve_error = exc
             else:
                 if self._asr is None:
                     raise RuntimeError("AsrTranscribeHandler 需要 asr 或 resolver")
                 asr_cfg = pack.asr_config
                 provider_name = str(asr_cfg.get("provider", "mock"))
                 asr_provider = self._asr
-            consent = require_dispatch_consent(
-                session,
-                training,
-                provider_name,
-                egress_purpose="voice_asr_egress",
+            if resolve_error is None:
+                consent = require_dispatch_consent(
+                    session,
+                    training,
+                    provider_name,
+                    egress_purpose="voice_asr_egress",
+                )
+                audio = session.execute(
+                    select(AudioStaging).where(AudioStaging.turn_id == turn_id)
+                ).scalar_one_or_none()
+                if audio is None:
+                    early_failure = JobResult.failure("audio_missing", "未找到音频登记", retryable=False)
+                else:
+                    audio_id = audio.id
+                    audio_storage_key = audio.storage_key
+                    audio_fmt = audio.detected_format
+                    audio_duration_ms = audio.duration_ms
+                    request = AsrRequest(
+                        request_key=_request_key(ctx.job_type, ctx.job.logical_key, ctx.job.generation),
+                        storage_key=audio.storage_key,
+                        mime=audio.detected_mime,
+                        duration_ms=audio.duration_ms,
+                        model_id=str(asr_cfg.get("modelId", "")),
+                        timeout_ms=int(asr_cfg.get("timeoutMs", 15000)),
+                    )
+
+        if resolve_error is not None:
+            if not resolve_error.retryable or ctx.job.attempts >= ctx.job.max_attempts:
+                self._mark_failed(ctx, turn_id, None, resolve_error)
+            return JobResult.failure(
+                resolve_error.kind.value,
+                resolve_error.detail or str(resolve_error),
+                retryable=resolve_error.retryable,
             )
-            audio = session.execute(
-                select(AudioStaging).where(AudioStaging.turn_id == turn_id)
-            ).scalar_one_or_none()
-            if audio is None:
-                return JobResult.failure("audio_missing", "未找到音频登记", retryable=False)
-            audio_id = audio.id
-            audio_storage_key = audio.storage_key
-            audio_fmt = audio.detected_format
-            audio_duration_ms = audio.duration_ms
-            request = AsrRequest(
-                request_key=_request_key(ctx.job_type, ctx.job.logical_key, ctx.job.generation),
-                storage_key=audio.storage_key,
-                mime=audio.detected_mime,
-                duration_ms=audio.duration_ms,
-                model_id=str(asr_cfg.get("modelId", "")),
-                timeout_ms=int(asr_cfg.get("timeoutMs", 15000)),
-            )
+        if early_failure is not None:
+            return early_failure
 
         try:
             result = asr_provider.transcribe(request)

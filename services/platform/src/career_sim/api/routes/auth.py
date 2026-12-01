@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from career_sim.api.deps import (
     WriteContext,
@@ -126,7 +128,25 @@ def post_register(
                 identity.logout(session, previous_session, now=now)
         payload = _auth_payload(outcome)
         bundle = outcome.cookie_bundle
-        session.commit()
+        try:
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            msg = str(getattr(exc, "orig", exc)).lower()
+            handle_norm = body.handle.strip().lower()
+            from career_sim.domain.models import Account
+
+            if (
+                "handle" in msg
+                or session.execute(
+                    select(Account.id).where(Account.handle_norm == handle_norm)
+                ).scalar_one_or_none()
+                is not None
+            ):
+                raise identity.IdentityError(
+                    E.HANDLE_TAKEN, "该账号名已被使用，请换一个"
+                ) from None
+            raise
 
     response = JSONResponse(status_code=201, content=payload)
     apply_auth_cookies(response, bundle, secure=_secure(request))

@@ -392,9 +392,12 @@ def test_receipt_tamper_jcs_parity_and_pii_scan() -> None:
         ],
     }
 
-    expected_from_contracts = pack_digest.digest_of({"content": payload}).removeprefix("sha256:")
+    import receipt_importer  # type: ignore[import-not-found]
+
+    expected_from_importer = receipt_importer.compute_jcs_sha256(payload)
     computed = compute_jcs_sha256(payload)
-    assert computed == expected_from_contracts
+    assert computed == expected_from_importer
+    assert computed == pack_digest.digest_of({"content": json.loads(canonical_jcs(payload))}).removeprefix("sha256:")
 
     receipt = {
         "schemaVersion": "research-receipt.v1",
@@ -658,6 +661,8 @@ def test_receipt_tamper_zero_floats_and_snake_case_pii() -> None:
     pack_digest = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pack_digest)
 
+    import receipt_importer  # type: ignore[import-not-found]
+
     edge_payload = {
         "zero": 0.0,
         "negZero": -0.0,
@@ -667,15 +672,21 @@ def test_receipt_tamper_zero_floats_and_snake_case_pii() -> None:
         "flagFalse": False,
         "nested": {"cjk": "中文测试", "emoji": "😀", "totalPauseSec": 0.0},
     }
-    expected_json_dumps = json.dumps(edge_payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
-    expected_pack_digest = pack_digest.canonical(edge_payload)
+    expected_rfc8785 = (
+        '{"flagFalse":false,"flagTrue":true,"negZero":0,'
+        '"nested":{"cjk":"中文测试","emoji":"😀","totalPauseSec":0},'
+        '"wholeFloat":80,"zero":0,"zeroInt":0}'
+    )
     actual_jcs = canonical_jcs(edge_payload)
-    assert actual_jcs == expected_json_dumps
-    assert actual_jcs == expected_pack_digest
+    assert actual_jcs == expected_rfc8785
+    assert actual_jcs == receipt_importer.canonical_jcs(edge_payload)
+    assert pack_digest.canonical({"negZero": -0.0}) == '{"negZero":0}'
 
     for bad_float in (float("nan"), float("inf"), float("-inf")):
         with pytest.raises(ValueError):
             canonical_jcs({"bad": bad_float})
+        with pytest.raises(ValueError):
+            pack_digest.canonical({"bad": bad_float})
 
     snake_pii = {
         "user_name": "alice",

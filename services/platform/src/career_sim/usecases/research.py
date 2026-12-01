@@ -59,6 +59,28 @@ _CN_MOBILE_RE = re.compile(r"(?<![0-9A-Za-z])(?:\+?86[-\s]?)?1[3-9]\d{9}(?![0-9A
 _LANDLINE_RE = re.compile(r"(?<![0-9A-Za-z])0\d{2,3}-\d{7,8}(?![0-9A-Za-z])")
 _RAW_AUDIO_HEADERS = ("OggS", "fLaC", "ID3")
 _RAW_AUDIO_BASE64_PREFIXES = ("UklGR", "T2dnUw", "SUQz", "GkXfo")
+_DATA_AUDIO_URI_RE = re.compile(r"data:audio/[^\s\"']*", re.IGNORECASE)
+_FILE_URI_RE = re.compile(r"file://[^\s\"']*", re.IGNORECASE)
+
+
+def _redact_pii_text(value: str) -> str:
+    """脱敏回执导出中的文本，确保不会因答题内容含邮箱/电话/路径而被研究导入器拒收。"""
+    if not value:
+        return value
+    if (
+        (value.startswith("RIFF") and "WAVE" in value[:16])
+        or value.startswith(_RAW_AUDIO_HEADERS)
+        or (len(value) >= 16 and value.startswith(_RAW_AUDIO_BASE64_PREFIXES))
+    ):
+        return "[REDACTED_AUDIO]"
+    cleaned = _DATA_AUDIO_URI_RE.sub("[REDACTED_AUDIO_URI]", value)
+    cleaned = _FILE_URI_RE.sub("[REDACTED_FILE_URI]", cleaned)
+    cleaned = _WIN_USER_PATH_RE.sub("[REDACTED_PATH]", cleaned)
+    cleaned = _POSIX_USER_PATH_RE.sub("[REDACTED_PATH]", cleaned)
+    cleaned = _EMAIL_RE.sub("[REDACTED_EMAIL]", cleaned)
+    cleaned = _CN_MOBILE_RE.sub("[REDACTED_PHONE]", cleaned)
+    cleaned = _LANDLINE_RE.sub("[REDACTED_PHONE]", cleaned)
+    return cleaned
 
 
 def _value_of(value: Any) -> str:
@@ -86,8 +108,43 @@ def _normalize_number(value: Any) -> float | None:
     return 0.0 if num == 0.0 else num
 
 
+def _format_jcs_float(value: float) -> str:
+    """按 RFC 8785 §3.2.2.3（ECMAScript Number::toString）规范化有限浮点数。"""
+    if not math.isfinite(value):
+        raise ValueError("非有限浮点数无法进行 JCS 规范化")
+    if value == 0.0:
+        return "0"
+    sign = "-" if value < 0 else ""
+    raw = repr(abs(value))
+    if "e" in raw:
+        mant, exp = raw.split("e")
+        digits = mant.replace(".", "").rstrip("0")
+        n = int(exp) + 1
+    else:
+        int_p, frac_p = raw.split(".")
+        if int_p == "0":
+            stripped = frac_p.lstrip("0")
+            n = -(len(frac_p) - len(stripped))
+            digits = stripped.rstrip("0")
+        else:
+            n = len(int_p)
+            digits = (int_p + ("" if frac_p == "0" else frac_p)).rstrip("0")
+    k = len(digits)
+    if k <= n <= 21:
+        body = digits + "0" * (n - k)
+    elif 0 < n <= 21:
+        body = digits[:n] + "." + digits[n:]
+    elif -6 < n <= 0:
+        body = "0." + "0" * (-n) + digits
+    elif k == 1:
+        body = f"{digits}e{n - 1:+d}"
+    else:
+        body = f"{digits[0]}.{digits[1:]}e{n - 1:+d}"
+    return sign + body
+
+
 def _canonical_jcs(value: Any) -> str:
-    """RFC 8785 JCS 等价规范化序列化（与 research/receipt_importer.py 一致）。"""
+    """RFC 8785 JCS 规范化序列化（与 research/receipt_importer.py 一致）。"""
     if value is None:
         return "null"
     if isinstance(value, bool):
@@ -99,10 +156,7 @@ def _canonical_jcs(value: Any) -> str:
     if isinstance(value, Decimal):
         value = float(value)
     if isinstance(value, float):
-        if not math.isfinite(value):
-            raise ValueError("非有限浮点数无法进行 JCS 规范化")
-        normalized = 0.0 if value == 0.0 else value
-        return repr(normalized)
+        return _format_jcs_float(value)
     if isinstance(value, list):
         return "[" + ",".join(_canonical_jcs(item) for item in value) + "]"
     if isinstance(value, dict):
@@ -278,10 +332,19 @@ def _extract_numeric_acoustic(report_dict: dict[str, Any]) -> dict[str, int | fl
     return cleaned or None
 
 
-def _criterion_weights(rubric: dict[str, Any]) -> dict[str, float]:
+def _criterion_metadata(rubric: dict[str, Any]) -> tuple[dict[str, float], dict[str, bool]]:
     weights: dict[str, float] = {}
+    required_map: dict[str, bool] = {}
     for dim in rubric.get("dimensions", []):
-        for behavior in dim.get("behaviors", []):
+        dim_req_metrics = {str(m) for m in (dim.get("requiredMetrics") or [])}
+        behaviors = list(dim.get("behaviors", []))
+        explicit_req = {
+            str(b.get("code", "")).strip()
+            for b in behaviors
+            if b.get("bound") is True and b.get("required") is True
+        }
+        req_set = explicit_req or dim_req_metrics
+        for behavior in behaviors:
             code = str(behavior.get("code", "")).strip()
             if not code:
                 continue
@@ -290,7 +353,8 @@ def _criterion_weights(rubric: dict[str, Any]) -> dict[str, float]:
             except (TypeError, ValueError):
                 weight = 1.0
             weights[code] = weight if (math.isfinite(weight) and weight > 0.0) else 1.0
-    return weights
+            required_map[code] = code in req_set
+    return weights, required_map
 
 
 def _build_session_entry(
@@ -302,7 +366,7 @@ def _build_session_entry(
 ) -> dict[str, Any]:
     rp = evaluation.report_payload(session, report)
     pack = release_pack_from_db(session, report.release_id)
-    weight_by_code = _criterion_weights(pack.rubric)
+    weight_by_code, required_by_code = _criterion_metadata(pack.rubric)
 
     session_digest = hashlib.sha256(
         f"career-sim:session:{training_session.id}:report:{report.id}".encode("utf-8")
@@ -332,7 +396,7 @@ def _build_session_entry(
         if status == CriterionStatus.OBSERVED.value:
             level: int | None = int(item["level"])
             quotes = [
-                str(ev["quote"])
+                _redact_pii_text(str(ev["quote"]))
                 for ev in (item.get("evidence") or [])
                 if ev.get("quote") is not None
             ]
@@ -345,6 +409,7 @@ def _build_session_entry(
                 "status": status,
                 "level": level,
                 "weight": _normalize_number(weight_by_code.get(code, 1.0)),
+                "required": required_by_code.get(code, True),
                 "evidenceQuotes": quotes,
             }
         )
@@ -372,8 +437,10 @@ def _build_session_entry(
         transcript_turns.append(
             {
                 "turnIndex": idx,
-                "rolePrompt": str(turn.question_text or ""),
-                "userConfirmedText": str(confirmed.text if confirmed is not None else ""),
+                "rolePrompt": _redact_pii_text(str(turn.question_text or "")),
+                "userConfirmedText": _redact_pii_text(
+                    str(confirmed.text if confirmed is not None else "")
+                ),
             }
         )
 

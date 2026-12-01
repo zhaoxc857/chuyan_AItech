@@ -91,8 +91,43 @@ class ReceiptVerificationError(ValueError):
     """回执包校验、反篡改、PII 扫描或归档安全检查失败。"""
 
 
+def _format_jcs_float(value: float) -> str:
+    """按 RFC 8785 §3.2.2.3（ECMAScript Number::toString）规范化有限浮点数。"""
+    if not math.isfinite(value):
+        raise ReceiptVerificationError("回执包含非有限浮点数，无法进行 JCS 规范化")
+    if value == 0.0:
+        return "0"
+    sign = "-" if value < 0 else ""
+    raw = repr(abs(value))
+    if "e" in raw:
+        mant, exp = raw.split("e")
+        digits = mant.replace(".", "").rstrip("0")
+        n = int(exp) + 1
+    else:
+        int_p, frac_p = raw.split(".")
+        if int_p == "0":
+            stripped = frac_p.lstrip("0")
+            n = -(len(frac_p) - len(stripped))
+            digits = stripped.rstrip("0")
+        else:
+            n = len(int_p)
+            digits = (int_p + ("" if frac_p == "0" else frac_p)).rstrip("0")
+    k = len(digits)
+    if k <= n <= 21:
+        body = digits + "0" * (n - k)
+    elif 0 < n <= 21:
+        body = digits[:n] + "." + digits[n:]
+    elif -6 < n <= 0:
+        body = "0." + "0" * (-n) + digits
+    elif k == 1:
+        body = f"{digits}e{n - 1:+d}"
+    else:
+        body = f"{digits[0]}.{digits[1:]}e{n - 1:+d}"
+    return sign + body
+
+
 def canonical_jcs(value: Any) -> str:
-    """RFC 8785 JCS 等价规范化序列化（与 contracts/tools/pack_digest.py 一致）。"""
+    """RFC 8785 JCS 规范化序列化（与后端及 JS JSON.stringify 一致）。"""
     if value is None:
         return "null"
     if isinstance(value, bool):
@@ -102,9 +137,7 @@ def canonical_jcs(value: Any) -> str:
     if isinstance(value, int):
         return str(value)
     if isinstance(value, float):
-        if not math.isfinite(value):
-            raise ReceiptVerificationError("回执包含非有限浮点数，无法进行 JCS 规范化")
-        return repr(value)
+        return _format_jcs_float(value)
     if isinstance(value, list):
         return "[" + ",".join(canonical_jcs(item) for item in value) + "]"
     if isinstance(value, dict):
@@ -300,6 +333,10 @@ def _validate_session(session: Any, idx: int) -> list[str]:
                 not isinstance(quotes, list) or not all(isinstance(q, str) for q in quotes)
             ):
                 errors.append(f"{c_prefix}.evidenceQuotes must be list of strings")
+
+            req = item.get("required")
+            if req is not None and not isinstance(req, bool):
+                errors.append(f"{c_prefix}.required must be boolean")
 
     acoustic = session.get("auxiliaryAcoustic")
     if acoustic is not None:

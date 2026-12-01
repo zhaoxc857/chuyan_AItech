@@ -122,11 +122,12 @@ def _active_criteria_for_session(session: Mapping[str, Any]) -> list[dict[str, A
                 "status": crit.get("status"),
                 "level": crit.get("level"),
                 "weight": weight,
+                "required": bool(crit["required"]) if isinstance(crit.get("required"), bool) else True,
             }
         )
     if not active:
         return [
-            {"code": code, "status": None, "level": None, "weight": 1.0}
+            {"code": code, "status": None, "level": None, "weight": 1.0, "required": True}
             for code in STANDARD_CRITERIA
         ]
     return active
@@ -205,7 +206,12 @@ def generate_blind_packets(
             "aiOverallScore": sess.get("overallScore"),
             "aiDimensions": dict(sess.get("dimensions") or {}),
             "aiCriteria": {
-                c["code"]: {"status": c["status"], "level": c["level"], "weight": c["weight"]}
+                c["code"]: {
+                    "status": c["status"],
+                    "level": c["level"],
+                    "weight": c["weight"],
+                    "required": bool(c.get("required", True)),
+                }
                 for c in active_criteria
             },
         }
@@ -362,6 +368,14 @@ def _score_rater_row(
             dim_scores[dim] = None
             continue
         active_dims.append(dim)
+        missing_required = any(
+            levels_by_code.get(code) is None
+            and bool((ai_criteria[code] or {}).get("required", True))
+            for code in dim_codes
+        )
+        if missing_required:
+            dim_scores[dim] = None
+            continue
         num = 0.0
         den = 0.0
         for code in dim_codes:

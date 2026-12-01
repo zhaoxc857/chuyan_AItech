@@ -858,13 +858,12 @@ test("mock 层：受控模式隐藏 hint 且 research-receipt 校验所有权/�
 });
 
 function buildPythonFloatReceiptRawText({ studyPseudonym = "P-LIVE-01" } = {}) {
-  // Exact Python repr(float) canonical JCS payload matching services/platform & research/receipt_importer.py:
-  // overallScore = 75.0, dimensions.D1 = 75.0, criteria[0].weight = 1.0
+  // RFC 8785 JCS canonical payload (75.0 -> 75, 1.0 -> 1) while raw HTTP JSON keeps .0 floats:
   const canonicalPayload =
     `{"controlledMode":true,"formId":"form_a","packageId":"pkg-live-1","sessions":[` +
     `{"auxiliaryAcoustic":null,"completedAt":"2026-11-30T00:05:00Z","criteria":[` +
-    `{"code":"D1.1","evidenceQuotes":["先对齐延期影响并给出可执行缓冲方案。"],"level":4,"status":"observed","weight":1.0}` +
-    `],"dimensions":{"D1":75.0},"overallScore":75.0,"providerProfileId":"mock-poc-01","quality":"complete",` +
+    `{"code":"D1.1","evidenceQuotes":["先对齐延期影响并给出可执行缓冲方案。"],"level":4,"status":"observed","weight":1}` +
+    `],"dimensions":{"D1":75},"overallScore":75,"providerProfileId":"mock-poc-01","quality":"complete",` +
     `"releaseVersion":4,"roleStableKey":"customer-liaison","scenarioStableKey":"c01",` +
     `"sessionDigest":"${"c".repeat(64)}","taskCode":"C01-v4","transcriptTurns":[]}` +
     `],"studyArm":"intervention","studyPseudonym":${JSON.stringify(studyPseudonym)},"timepoint":"T0"}`;

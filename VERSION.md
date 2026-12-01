@@ -30,7 +30,7 @@
 | `apps/desktop/pnpm-lock.yaml` | `301cf8f94ab20d6ff1cf178764c239901e1bf073c4da4c08137e0d88b421691e` |
 | `services/platform/uv.lock` | `99930db80344e7a29614c4e56256ce828e840c8f77d4af6b2ce9b7c94dbcdedf` |
 | `apps/desktop/src-tauri/Cargo.lock` | `cd74bd2fce6cd65b1bf688d3d9e735ac0c24c29acbc37f6bf35a9c4d18b61395` |
-| `contracts/openapi/v1.json` | `70aa0983af4de81e0c024f47c022339691f2b0b15e01376542e4f18118821a9d` |
+| `contracts/openapi/v1.json` | `d3cead6df80d42a8454b0830910a234a0865f2430f4d29f6a33fea48c0a8bc9b` |
 | `contracts/enums.json` | `51ec86bae2cd21031e5b5e2e027adf0fe422a159c2fede6a4d5f1ff14d0f7102` |
 | `content/c01/release.c01.json` | `d327caedea7be671d74530dedfc38893f24415fa1d5652a106dde84b06457156` |
 
@@ -38,10 +38,10 @@
 
 | 产物 | SHA-256 |
 | --- | --- |
-| `services/platform/packaging/dist/career-sim/career-sim.exe` | `3e5b41b14dbb679911bb04a9f022c5ea1806d22763ad69f7a3eef34ca58a6526` |
-| `apps/desktop/src-tauri/target/release/career-sim-desktop.exe` | `0e5899311542284223b1d29030611d13d1068923ff6fd2ad5b4a753c5726ce22` |
-| `apps/desktop/src-tauri/target/release/bundle/msi/AI 职业情境模拟与能力诊断平台_0.1.1_x64_zh-CN.msi` | `ee11adef57274eda00b98b119be2a8c6406f9696127ef02d6f294bbc71ef5385` |
-| `apps/desktop/src-tauri/target/release/bundle/nsis/AI 职业情境模拟与能力诊断平台_0.1.1_x64-setup.exe` | `5e02d30cea7a338835155918b536030ce4714196969e11c140ffbcafa1ca6c5e` |
+| `services/platform/packaging/dist/career-sim/career-sim.exe` | `2ffa9110d863665dd5bab27728fec0f22833f811ee28c63dcb4a38cc104deed6` |
+| `apps/desktop/src-tauri/target/release/career-sim-desktop.exe` | `ed3f2803703b403204129cf51d72bba72cdd20e82fe3ddac65f144a06911c1af` |
+| `apps/desktop/src-tauri/target/release/bundle/msi/AI 职业情境模拟与能力诊断平台_0.1.1_x64_zh-CN.msi` | `77baba7aa1506ac8b025cd0067b8afdcfb13d675b2522e247f80c942ddc0e887` |
+| `apps/desktop/src-tauri/target/release/bundle/nsis/AI 职业情境模拟与能力诊断平台_0.1.1_x64-setup.exe` | `1edcdb82094bef8d64b0c8fa71d0dc2a6e7a4a0647cea3c180b05ee302ee36de` |
 
 ## 3. v0.1.1 文字稳定化源码范围
 
@@ -80,6 +80,7 @@
 
 | 日期 | 版本 | 说明 |
 | --- | --- | --- |
+| 2026-12-01 | 0.1.1 | 完成 M7 Phase 2 Tier 5 白盒对抗性加固（修复废弃轮次计数/`recentTurns` 过滤、Worker `resolve_asr`/`resolve_actor`/`CONSENT_REJECTED` 终态处理与音频清理、回执导出的 PII 脱敏与 RFC 8785 JCS 规范化对齐、盲评必需指标空值处理、并发注册 `409 HANDLE_TAKEN` 及 `_encode_multipart` 头注入防护），集成 `test_tier5_adversarial.py` 回归测试并重建冻结后端与 Windows `.exe`/`.msi`/`-setup.exe` 安装包；迁移 head `0007` |
 | 2026-11-30 | 0.1.1 | 完成 M6 非 ASCII `%LOCALAPPDATA%` 自动回退（`main.rs` + `supervisor.py` + `/account` 提示）、PG `icacls`/崩溃恢复、PyInstaller 18 题与 `0001..0007` 同步构建、`check-backend-freshness.mjs` 构建前新鲜度门禁及 Windows `0.1.1` `.msi`/`-setup.exe` 安装包构建；迁移 head `0007` |
 | 2026-11-30 | 0.1.1 | 完成 M5.1 受控施测模式、迁移 `0007_controlled_mode`、`research-receipt.v1` 契约与单/批量脱敏研究回执导出端点；迁移 head `0007`，未重建安装包 |
 | 2026-11-30 | 0.1.1 | 完成 M3.1「4 + 14」18 题内容库（`I01–I06, C01-v4, C02–C06, P01–P06`）及 162 组样例发布，新增 Form A/B 18 指标主路径覆盖校验与单测；当时迁移基线为 `0006`，未改应用行为、未重建安装包 |

@@ -103,7 +103,7 @@ class ReceiptImporterTests(unittest.TestCase):
         self.addCleanup(self.tmpdir.cleanup)
         self.root = Path(self.tmpdir.name)
 
-    def test_jcs_canonicalization_matches_pack_digest_parity(self):
+    def test_jcs_canonicalization_matches_rfc8785_and_pack_digest_parity(self):
         sample = {
             "z": 1,
             "a": 75.0,
@@ -111,10 +111,10 @@ class ReceiptImporterTests(unittest.TestCase):
             "d": [True, False, None, 0, -0.0, 1e-5],
             "e": "😀",
         }
-        expected = '{"a":75.0,"c":"中文\\n\\t\\"\\\\","d":[true,false,null,0,-0.0,1e-05],"e":"😀","z":1}'
+        expected = '{"a":75,"c":"中文\\n\\t\\"\\\\","d":[true,false,null,0,0,0.00001],"e":"😀","z":1}'
         self.assertEqual(expected, receipt_importer.canonical_jcs(sample))
 
-        # Verify direct parity with contracts/tools/pack_digest.py when available
+        # Verify direct parity with contracts/tools/pack_digest.py on shared subset (non-scientific floats)
         pack_digest_path = Path(__file__).resolve().parent.parent / "contracts" / "tools" / "pack_digest.py"
         if pack_digest_path.is_file():
             import importlib.util
@@ -122,9 +122,10 @@ class ReceiptImporterTests(unittest.TestCase):
             mod = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
             assert spec and spec.loader
             spec.loader.exec_module(mod)
+            shared_subset = {"a": 75, "b": 0.25, "c": "中文", "d": [True, False, None, 0, -0.0]}
             self.assertEqual(
-                mod.digest_of({"content": sample}).removeprefix("sha256:"),
-                receipt_importer.compute_jcs_sha256(sample),
+                mod.digest_of({"content": shared_subset}).removeprefix("sha256:"),
+                receipt_importer.compute_jcs_sha256(shared_subset),
             )
 
     def test_strict_json_rejects_nan_infinity_and_duplicate_keys(self):

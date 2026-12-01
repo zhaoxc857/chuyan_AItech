@@ -2589,7 +2589,11 @@ def _assert_consent_asr_failed(env):
         assert session.execute(select(Report.id)).first() is None
         audio = session.execute(select(AudioStaging)).scalar_one()
         assert audio.status == AudioStagingStatus.REGISTERED
-        assert audio.ttl_expires_at.replace(tzinfo=UTC) == NOW + timedelta(hours=1)
+        assert audio.ttl_expires_at.replace(tzinfo=UTC) <= NOW
+        purge_jobs = session.execute(
+            select(Job.job_type).where(Job.state == "pending", Job.logical_key == f"turn:{env.turn_id}")
+        ).scalars().all()
+        assert purge_jobs == ["maintenance.purge_audio"]
         detail = turn_detail(session, training=training, turn=turn)
         assert detail["state"] == TurnState.FAILED
         assert "confirm_turn" in detail["allowedActions"]
@@ -2748,7 +2752,9 @@ def test_worker_asr_denial_requires_explicit_typed_recovery(dispatch_env, monkey
         assert confirmed.kind == UtteranceKind.STUDENT_CONFIRMED
         assert confirmed.source == UtteranceSource.TYPED_RECOVERY
         assert confirmed.text == ANSWER
-        fresh = session.execute(select(Job).where(Job.state == "pending")).scalar_one()
+        fresh = session.execute(
+            select(Job).where(Job.state == "pending", Job.job_type == ActorTurnHandler.job_type)
+        ).scalar_one()
         assert fresh.id != env.job_id
         assert fresh.job_type == ActorTurnHandler.job_type
         assert fresh.payload["turnId"] == str(env.turn_id)

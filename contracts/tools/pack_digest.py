@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -41,6 +42,10 @@ def canonical(value) -> str:
     if isinstance(value, int):
         return str(value)
     if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"非有限浮点数无法进行 JCS 规范化: {value!r}")
+        if value == 0.0:
+            return "0"
         # 最短往返表示，与 ECMAScript Number::toString 对齐
         text = repr(value)
         return text

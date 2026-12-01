@@ -1325,6 +1325,7 @@ export interface components {
             level: number | null;
             weight: number;
             evidenceQuotes: string[] | null;
+            required?: boolean;
         } & unknown;
         /** 脱敏研究回执对话轮次 */
         ResearchReceiptTurn: {

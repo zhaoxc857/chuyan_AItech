@@ -698,7 +698,7 @@ function PracticeContent(): React.JSX.Element {
     );
   }
 
-  const turns: TurnSummary[] = session.recentTurns;
+  const turns: TurnSummary[] = session.recentTurns.filter((turn) => turn.state !== "DISCARDED");
   const progress = session.progress;
   const steps = progress.phases.map((phase) => ({ key: phase.code, label: phase.name }));
   const currentStep = Math.max(
@@ -927,7 +927,7 @@ function PracticeContent(): React.JSX.Element {
               canSubmit={canSubmit}
               turnLimitReached={turnLimitReached}
               remainingTurns={remainingTurns}
-              nextOrdinal={turns.length + 1}
+              nextOrdinal={turnDetail?.ordinal ?? progress.completedTurns + 1}
               pendingTurnId={pendingTurnId}
               awaitingAudioTurnId={awaitingAudioTurnId}
               turnDetail={turnDetail}

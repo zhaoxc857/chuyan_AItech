@@ -210,7 +210,10 @@ def session_detail(session: Session, training: TrainingSession, principal_kind: 
     turns = list(
         session.execute(
             select(Turn)
-            .where(Turn.session_id == training.id)
+            .where(
+                Turn.session_id == training.id,
+                Turn.state != TurnState.DISCARDED.value,
+            )
             .order_by(Turn.ordinal.desc())
             .limit(MAX_RECENT_TURNS)
         )
@@ -510,6 +513,7 @@ def _used_probe_keys(session: Session, training_session_id, phase_code: str) -> 
             select(Turn).where(
                 Turn.session_id == training_session_id,
                 Turn.phase_code == phase_code,
+                Turn.state != TurnState.DISCARDED.value,
             )
         )
         .scalars()
@@ -570,12 +574,13 @@ def create_text_turn(
     pack = _pack(session, training)
     phase_code = _advance_phase(session, training, pack)
     used = _used_probe_keys(session, training.id, phase_code)
-    ordinal = _next_ordinal(session, training.id)
-    if ordinal > pack.max_completed_turns:
+    completed_turns = _completed_turn_count(session, training.id)
+    if completed_turns >= pack.max_completed_turns:
         raise TrainingError(
             E.SUBMIT_NOT_ALLOWED,
             f"本任务最多 {pack.max_completed_turns} 个已完成轮次，请提交或放弃会话",
         )
+    ordinal = _next_ordinal(session, training.id)
     question = choose_question(pack, phase_code, ordinal=ordinal, used_probe_keys=used)
 
     turn = Turn(
@@ -644,12 +649,13 @@ def create_voice_turn(
     pack = _pack(session, training)
     phase_code = _advance_phase(session, training, pack)
     used = _used_probe_keys(session, training.id, phase_code)
-    ordinal = _next_ordinal(session, training.id)
-    if ordinal > pack.max_completed_turns:
+    completed_turns = _completed_turn_count(session, training.id)
+    if completed_turns >= pack.max_completed_turns:
         raise TrainingError(
             E.SUBMIT_NOT_ALLOWED,
             f"本任务最多 {pack.max_completed_turns} 个已完成轮次，请提交或放弃会话",
         )
+    ordinal = _next_ordinal(session, training.id)
     question = choose_question(pack, phase_code, ordinal=ordinal, used_probe_keys=used)
 
     turn = Turn(
