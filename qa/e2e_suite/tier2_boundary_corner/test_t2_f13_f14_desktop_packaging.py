@@ -414,17 +414,64 @@ def test_t2_f14_01_stale_frozen_backend_fails_freshness_gate(
         f"beforeBuildCommand lacks frozen-backend freshness gate: {before_cmd!r}"
     )
 
-    # Exercise freshness check against a temp backdated dist copy without mutating repo mtimes
+    # Exercise freshness check against a lightweight temp dist copy without mutating repo mtimes
     dist_src = pkg_dir / "dist" / "career-sim"
     dist_tmp = tmp_path / "dist" / "career-sim"
     dist_tmp.mkdir(parents=True, exist_ok=True)
     exe_tmp = dist_tmp / "career-sim.exe"
     shutil.copy2(dist_src / "career-sim.exe", exe_tmp)
-    old_ts = time.time() - 86400.0
-    os.utime(exe_tmp, (old_ts, old_ts))
+    shutil.copy2(dist_src / "alembic.ini", dist_tmp / "alembic.ini")
+    (dist_tmp / "contracts").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(dist_src / "contracts" / "enums.json", dist_tmp / "contracts" / "enums.json")
+    shutil.copytree(dist_src / "content", dist_tmp / "content")
+    shutil.copytree(dist_src / "migrations" / "versions", dist_tmp / "migrations" / "versions")
+    (dist_tmp / "postgres" / "bin").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(dist_src / "postgres" / "bin" / "initdb.exe", dist_tmp / "postgres" / "bin" / "initdb.exe")
+
+    fresh_script = repo_root / "apps" / "desktop" / "scripts" / "check-backend-freshness.mjs"
+    fresh_proc = subprocess.run(
+        ["node", str(fresh_script), "--dist", str(dist_tmp)],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    assert fresh_proc.returncode == 0, fresh_proc.stderr or fresh_proc.stdout
 
     src_mtime = (repo_root / "services" / "platform" / "src" / "career_sim" / "__init__.py").stat().st_mtime
+    old_ts = min(time.time() - 86400.0, src_mtime - 60.0)
+    os.utime(exe_tmp, (old_ts, old_ts))
     assert src_mtime > exe_tmp.stat().st_mtime
+
+    stale_proc = subprocess.run(
+        ["node", str(fresh_script), "--dist", str(dist_tmp)],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    assert stale_proc.returncode == 1, (
+        f"Expected stale dist to fail, stdout={stale_proc.stdout!r}, stderr={stale_proc.stderr!r}"
+    )
+    assert "stale:" in stale_proc.stderr and "is newer than" in stale_proc.stderr, stale_proc.stderr
+
+    real_build_check = subprocess.run(
+        [sys.executable, str(pkg_dir / "build.py"), "--check-freshness"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    assert real_build_check.returncode == 0, real_build_check.stderr or real_build_check.stdout
 
 
 @pytest.mark.tier2
@@ -511,6 +558,157 @@ def test_t2_f14_03_graceful_shutdown_terminates_supervisor_child_tree(
     assert "停机完成" in log_txt
 
 
+def _resolve_desktop_exe(repo_root: Path) -> Path:
+    release_dir = repo_root / "apps" / "desktop" / "src-tauri" / "target" / "release"
+    preferred = release_dir / "career-sim-desktop.exe"
+    if preferred.is_file():
+        return preferred
+    candidates = sorted(release_dir.glob("*.exe"))
+    if not candidates:
+        pytest.skip("[capability:has_tauri_bundle] Desktop release binary missing")
+    return candidates[0]
+
+
+def _wait_cdp_page_ws(proc: subprocess.Popen[Any], cdp_port: int, timeout: float = 90.0) -> str:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise AssertionError(f"Desktop exe exited early ({proc.returncode})")
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{cdp_port}/json/list", timeout=2.0) as resp:
+                targets = json.loads(resp.read().decode("utf-8"))
+            page = next(
+                (
+                    t
+                    for t in targets
+                    if t.get("type") == "page"
+                    and str(t.get("url") or "").startswith(("http://127.0.0.1:", "http://localhost:"))
+                    and t.get("webSocketDebuggerUrl")
+                ),
+                None,
+            )
+            if page is not None:
+                return str(page["webSocketDebuggerUrl"])
+        except Exception:
+            pass
+        time.sleep(0.5)
+    raise AssertionError("WebView2 CDP target for http://127.0.0.1 or http://localhost did not become ready")
+
+
+def _cdp_eval_after_tauri_ready(ws_url: str, expr: str, *, timeout_sec: float = 30.0) -> Any:
+    ready_expr = (
+        "(location.href.startsWith('http://127.0.0.1:') || location.href.startsWith('http://localhost:')) "
+        "&& document.readyState === 'complete' && Boolean(window.__TAURI__?.core?.invoke)"
+    )
+    ready_req = json.dumps(
+        {
+            "id": 1,
+            "method": "Runtime.evaluate",
+            "params": {"expression": ready_expr, "awaitPromise": False, "returnByValue": True},
+        }
+    )
+    eval_req = json.dumps(
+        {
+            "id": 2,
+            "method": "Runtime.evaluate",
+            "params": {"expression": expr, "awaitPromise": True, "returnByValue": True},
+        }
+    )
+    timeout_ms = int(timeout_sec * 1000)
+    node_script = f"""
+const READY_REQ = {json.dumps(ready_req)};
+const EVAL_REQ = {json.dumps(eval_req)};
+const ws = new WebSocket({json.dumps(ws_url)});
+let readyAttempts = 0;
+let evalSent = false;
+
+function pollReady() {{
+  readyAttempts += 1;
+  if (readyAttempts > 80) {{
+    console.error("Timed out polling Tauri IPC readiness in WebView2");
+    process.exit(3);
+  }}
+  ws.send(READY_REQ);
+}}
+
+ws.addEventListener('open', () => {{
+  pollReady();
+}});
+
+ws.addEventListener('error', (err) => {{
+  console.error("CDP WebSocket error:", err?.message || String(err));
+  process.exit(1);
+}});
+
+ws.addEventListener('message', (ev) => {{
+  const msg = JSON.parse(ev.data);
+  if (msg.id === 1) {{
+    if (msg.error) {{
+      console.error("CDP ready check error:", JSON.stringify(msg.error));
+      process.exit(1);
+    }}
+    if (msg.result?.exceptionDetails) {{
+      console.error("CDP ready check exception:", JSON.stringify(msg.result.exceptionDetails));
+      process.exit(1);
+    }}
+    if (msg.result?.result?.value === true) {{
+      if (!evalSent) {{
+        evalSent = true;
+        ws.send(EVAL_REQ);
+      }}
+    }} else {{
+      setTimeout(pollReady, 250);
+    }}
+  }} else if (msg.id === 2) {{
+    if (msg.error) {{
+      console.error("CDP eval error:", JSON.stringify(msg.error));
+      process.exit(1);
+    }}
+    if (msg.result?.exceptionDetails) {{
+      console.error("CDP eval exception:", JSON.stringify(msg.result.exceptionDetails));
+      process.exit(1);
+    }}
+    const val = msg.result?.result?.value;
+    if (val === undefined) {{
+      console.error("CDP eval returned undefined:", JSON.stringify(msg));
+      process.exit(1);
+    }}
+    console.log(JSON.stringify(val));
+    process.exit(0);
+  }}
+}});
+
+setTimeout(() => {{
+  console.error("CDP helper timed out after {timeout_ms}ms");
+  process.exit(2);
+}}, {timeout_ms});
+"""
+    node_proc = subprocess.run(
+        ["node", "-e", node_script],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout_sec + 5.0,
+        check=False,
+    )
+    assert node_proc.returncode == 0, (
+        f"CDP eval failed (rc={node_proc.returncode}): stderr={node_proc.stderr!r}, stdout={node_proc.stdout!r}"
+    )
+    stdout_txt = node_proc.stdout.strip()
+    assert stdout_txt, f"CDP eval produced empty stdout; stderr={node_proc.stderr!r}"
+    return json.loads(stdout_txt)
+
+
+def _kill_proc_tree(proc: subprocess.Popen[Any]) -> None:
+    if proc.poll() is None:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, check=False)
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+
+
 @pytest.mark.tier2
 @pytest.mark.feature("F14")
 @pytest.mark.desktop
@@ -520,10 +718,7 @@ def test_t2_f14_04_save_json_file_rejects_path_traversal_and_invalid_json(
     repo_root: Path, tmp_path: Path
 ) -> None:
     """T2-F14-04: Tauri save_json_file IPC rejects path traversal, colon, slash, empty name, and invalid JSON before modal dialog."""
-    desktop_candidates = list((repo_root / "apps" / "desktop" / "src-tauri" / "target" / "release").glob("*.exe"))
-    if not desktop_candidates:
-        pytest.skip("[capability:has_tauri_bundle] Desktop release binary missing")
-    desktop_exe = desktop_candidates[0]
+    desktop_exe = _resolve_desktop_exe(repo_root)
 
     cdp_port = pick_free_port("127.0.0.1")
     data_dir = tmp_path / "tauri_data"
@@ -540,74 +735,33 @@ def test_t2_f14_04_save_json_file_rejects_path_traversal_and_invalid_json(
         stderr=subprocess.DEVNULL,
     )
     try:
-        # Wait for WebView2 CDP endpoint
-        ws_url = None
-        deadline = time.monotonic() + 45.0
-        while time.monotonic() < deadline:
-            if proc.poll() is not None:
-                raise AssertionError(f"Desktop exe exited early ({proc.returncode})")
-            try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{cdp_port}/json/list", timeout=2.0) as resp:
-                    targets = json.loads(resp.read().decode("utf-8"))
-                page = next((t for t in targets if t.get("type") == "page" and t.get("webSocketDebuggerUrl")), None)
-                if page is not None:
-                    ws_url = page["webSocketDebuggerUrl"]
-                    break
-            except Exception:
-                pass
-            time.sleep(0.5)
-        assert ws_url is not None, "WebView2 CDP target did not become ready"
-
-        js_check = f"""
-        const ws = new WebSocket({json.dumps(ws_url)});
-        ws.addEventListener('open', () => {{
-          const expr = `(async () => {{
-            const cases = [
-              ["../evil.json", "{{}}"],
-              ["a:b.json", "{{}}"],
-              ["a/b.json", "{{}}"],
-              ["", "{{}}"],
-              ["ok.json", "{{bad json"]
-            ];
-            const out = [];
-            for (const [fn, body] of cases) {{
-              try {{
-                await window.__TAURI__.core.invoke("save_json_file", {{ filename: fn, contents: body }});
-                out.push({{ fn, ok: true }});
-              }} catch (e) {{
-                out.push({{ fn, ok: false, err: String(e) }});
-              }}
-            }}
-            return out;
-          }})()`;
-          ws.send(JSON.stringify({{ id: 1, method: "Runtime.evaluate", params: {{ expression: expr, awaitPromise: true, returnByValue: true }} }}));
-        }});
-        ws.addEventListener('message', (ev) => {{
-          const msg = JSON.parse(ev.data);
-          if (msg.id === 1) {{
-            console.log(JSON.stringify(msg.result.result.value));
-            process.exit(0);
-          }}
-        }});
-        setTimeout(() => process.exit(2), 15000);
-        """
-        node_proc = subprocess.run(
-            ["node", "-e", js_check],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=20,
-            check=False,
-        )
-        assert node_proc.returncode == 0, node_proc.stderr
-        results = json.loads(node_proc.stdout.strip())
-        assert len(results) == 5
+        ws_url = _wait_cdp_page_ws(proc, cdp_port, timeout=90.0)
+        expr = """(async () => {
+          const cases = [
+            ["../evil.json", "{}"],
+            ["a:b.json", "{}"],
+            ["a/b.json", "{}"],
+            ["", "{}"],
+            ["ok.json", "{bad json"]
+          ];
+          const out = [];
+          for (const [fn, body] of cases) {
+            try {
+              await window.__TAURI__.core.invoke("save_json_file", { filename: fn, contents: body });
+              out.push({ fn, ok: true });
+            } catch (e) {
+              out.push({ fn, ok: false, err: String(e) });
+            }
+          }
+          return out;
+        })()"""
+        results = _cdp_eval_after_tauri_ready(ws_url, expr, timeout_sec=30.0)
+        assert isinstance(results, list) and len(results) == 5
         for item in results:
             assert item["ok"] is False, f"Invalid save_json_file unexpectedly succeeded: {item}"
-            assert ("文件名无效" in item["err"]) or ("JSON" in item["err"])
+            assert ("文件名无效" in item["err"]) or ("JSON" in item["err"]), item
     finally:
-        if proc.poll() is None:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, check=False)
+        _kill_proc_tree(proc)
 
 
 @pytest.mark.tier2
@@ -619,10 +773,7 @@ def test_t2_f14_05_save_json_file_handles_readonly_target_write_error(
     repo_root: Path, tmp_path: Path
 ) -> None:
     """T2-F14-05: Attempting save_json_file to a read-only destination surfaces write error cleanly without crashing app."""
-    desktop_candidates = list((repo_root / "apps" / "desktop" / "src-tauri" / "target" / "release").glob("*.exe"))
-    if not desktop_candidates:
-        pytest.skip("[capability:has_tauri_bundle] Desktop release binary missing")
-    desktop_exe = desktop_candidates[0]
+    desktop_exe = _resolve_desktop_exe(repo_root)
 
     readonly_target = tmp_path / "readonly.json"
     readonly_target.write_text('{"sentinel": true}', encoding="utf-8")
@@ -644,49 +795,22 @@ def test_t2_f14_05_save_json_file_handles_readonly_target_write_error(
         stderr=subprocess.DEVNULL,
     )
     try:
-        ws_url = None
-        deadline = time.monotonic() + 45.0
-        while time.monotonic() < deadline:
-            if proc.poll() is not None:
-                raise AssertionError(f"Desktop exe exited early ({proc.returncode})")
-            try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{cdp_port}/json/list", timeout=2.0) as resp:
-                    targets = json.loads(resp.read().decode("utf-8"))
-                page = next((t for t in targets if t.get("type") == "page" and t.get("webSocketDebuggerUrl")), None)
-                if page is not None:
-                    ws_url = page["webSocketDebuggerUrl"]
-                    break
-            except Exception:
-                pass
-            time.sleep(0.5)
-        assert ws_url is not None
-
-        js_call = f"""
-        const ws = new WebSocket({json.dumps(ws_url)});
-        ws.addEventListener('open', () => {{
-          const expr = `(async () => {{
-            try {{
-              const ok = await window.__TAURI__.core.invoke("save_json_file", {{ filename: "readonly.json", contents: "{{\\"a\\":1}}" }});
-              return {{ ok, err: null }};
-            }} catch (e) {{
-              return {{ ok: false, err: String(e) }};
-            }}
-          }})()`;
-          ws.send(JSON.stringify({{ id: 1, method: "Runtime.evaluate", params: {{ expression: expr, awaitPromise: true, returnByValue: true }} }}));
-        }});
-        ws.addEventListener('message', (ev) => {{
-          const msg = JSON.parse(ev.data);
-          if (msg.id === 1) {{
-            console.log(JSON.stringify(msg.result.result.value));
-            process.exit(0);
-          }}
-        }});
-        setTimeout(() => process.exit(2), 15000);
-        """
-        node_proc = subprocess.run(["node", "-e", js_call], capture_output=True, text=True, encoding="utf-8", timeout=20, check=False)
-        assert node_proc.returncode == 0, node_proc.stderr
-        res = json.loads(node_proc.stdout.strip())
-        assert res["ok"] is False and res["err"] is not None
+        ws_url = _wait_cdp_page_ws(proc, cdp_port, timeout=90.0)
+        expr = """(async () => {
+          try {
+            const ok = await window.__TAURI__.core.invoke("save_json_file", {
+              filename: "readonly.json",
+              contents: JSON.stringify({ a: 1 })
+            });
+            return { ok, err: null };
+          } catch (e) {
+            return { ok: false, err: String(e) };
+          }
+        })()"""
+        res = _cdp_eval_after_tauri_ready(ws_url, expr, timeout_sec=30.0)
+        assert isinstance(res, dict)
+        assert res["ok"] is False and res["err"] is not None, res
+        assert "文件写入失败" in res["err"], res
         assert readonly_target.read_text(encoding="utf-8") == '{"sentinel": true}'
 
         # Backend remains responsive
@@ -698,5 +822,4 @@ def test_t2_f14_05_save_json_file_handles_readonly_target_write_error(
             readonly_target.chmod(0o644)
         except OSError:
             pass
-        if proc.poll() is None:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, check=False)
+        _kill_proc_tree(proc)
