@@ -230,6 +230,7 @@ export function VoiceTurnPanel({
   }
 
   if (turnDetail?.state === "FAILED") {
+    const hasConfirmedStudent = turnDetail.utterances.some((u) => u.role === "student" && u.confirmed);
     return (
       <div className="space-y-4">
         <Notice
@@ -237,29 +238,40 @@ export function VoiceTurnPanel({
           assertive
           title={turnFailureText(turnDetail.failure?.code ?? "") || "本轮语音处理失败"}
         >
-          {turnDetail.failure?.message ?? "该轮次未能完成语音识别或角色回应，可改用文字补救或放弃本轮。"}
+          {turnDetail.failure?.message ??
+            (canConfirm
+              ? "该轮次未能完成语音识别或角色回应，可改用文字补救或放弃本轮。"
+              : "该轮次扮演回应失败，请放弃本轮后重新作答。")}
         </Notice>
-        <AnswerComposer
-          label="文字补救作答"
-          value={draftText}
-          onChange={onDraftChange}
-          onSubmit={() => onConfirmTurn("typed_recovery", draftText)}
-          error={draftError}
-          disabled={submitting}
-          help="录音或识别失败时，可在此直接输入本轮文字作答并提交，无需重新录音。"
-        />
+        {canConfirm ? (
+          <AnswerComposer
+            label="文字补救作答"
+            value={draftText}
+            onChange={onDraftChange}
+            onSubmit={() => onConfirmTurn("typed_recovery", draftText)}
+            error={draftError}
+            disabled={submitting || hasConfirmedStudent}
+            help={
+              hasConfirmedStudent
+                ? "授权恢复须复用原已确认作答；如需修改内容请先放弃本轮。"
+                : "录音或识别失败时，可在此直接输入本轮文字作答并提交，无需重新录音。"
+            }
+          />
+        ) : null}
         <div className="flex flex-wrap items-center gap-3">
+          {canConfirm ? (
+            <Button
+              variant="primary"
+              loading={submitting}
+              loadingLabel="正在发送"
+              disabled={submitting || emptyDraft || overLimit}
+              onClick={() => onConfirmTurn("typed_recovery", draftText)}
+            >
+              改用文字发送本轮
+            </Button>
+          ) : null}
           <Button
-            variant="primary"
-            loading={submitting}
-            loadingLabel="正在发送"
-            disabled={submitting || !canConfirm || emptyDraft || overLimit}
-            onClick={() => onConfirmTurn("typed_recovery", draftText)}
-          >
-            改用文字发送本轮
-          </Button>
-          <Button
-            variant="ghost"
+            variant={canConfirm ? "ghost" : "primary"}
             disabled={submitting || !canDiscard}
             onClick={onDiscardTurn}
           >

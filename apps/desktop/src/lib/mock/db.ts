@@ -441,7 +441,7 @@ export function completedTurnsOf(session: MockSession): MockTurn[] {
 }
 
 export function hasScriptFallback(session: MockSession): boolean {
-  return session.turns.some((turn) => turn.roleMode === "script_fallback");
+  return session.turns.some((turn) => turn.state !== "DISCARDED" && turn.roleMode === "script_fallback");
 }
 
 function phaseOrder(code: string): number {
@@ -787,6 +787,7 @@ export function discardVoiceTurn(session: MockSession, turn: MockTurn): void {
   turn.failure = null;
   turn.asrReadyAt = null;
   turn.completeAt = null;
+  turn.acoustic = null;
   turn.state = "DISCARDED";
   turn.updatedAt = now;
   session.revision += 1;
@@ -1206,6 +1207,9 @@ function consentSummaryFromSession(session: MockSession): SessionDetail["consent
 }
 
 export function toTurnDetail(session: MockSession, turn: MockTurn): TurnDetail {
+  const hasConfirmedStudent = turn.utterances.some((u) => u.role === "student" && u.confirmed);
+  const canConfirmTurn =
+    turn.state === "TRANSCRIPT_REVIEW" || (turn.state === "FAILED" && !hasConfirmedStudent);
   return {
     schemaVersion: "1.0.0",
     turnId: turn.turnId,
@@ -1228,9 +1232,10 @@ export function toTurnDetail(session: MockSession, turn: MockTurn): TurnDetail {
     })),
     asrDraft: turn.state === "TRANSCRIPT_REVIEW" ? turn.asrDraft : null,
     failure: turn.state === "FAILED" ? turn.failure : null,
-    allowedActions:
-      turn.state === "TRANSCRIPT_REVIEW" || turn.state === "FAILED"
-        ? ["confirm_turn", "discard_turn", "view_status"]
+    allowedActions: canConfirmTurn
+      ? ["confirm_turn", "discard_turn", "view_status"]
+      : turn.state === "FAILED"
+        ? ["discard_turn", "view_status"]
         : ["view_status"],
     revision: session.revision,
     statusUrl: `/api/v1/sessions/${session.sessionId}/turns/${turn.turnId}`,
@@ -1420,14 +1425,20 @@ export function redactPiiText(value: string): string {
   ) {
     return "[REDACTED_AUDIO]";
   }
-  return value
-    .replace(/data:audio\/[^\s"']*/gi, "[REDACTED_AUDIO_URI]")
-    .replace(/file:\/\/[^\s"']*/gi, "[REDACTED_FILE_URI]")
-    .replace(/[A-Za-z]:\\Users\\[^\\/\s"']+/gi, "[REDACTED_PATH]")
-    .replace(/(^|[^A-Za-z0-9_])\/(?:Users|home)\/[^/\s"']+/g, "$1[REDACTED_PATH]")
-    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[REDACTED_EMAIL]")
-    .replace(/(^|[^0-9A-Za-z])(?:\+?86[-\s]?)?1[3-9]\d{9}(?![0-9A-Za-z])/g, "$1[REDACTED_PHONE]")
-    .replace(/(^|[^0-9A-Za-z])0\d{2,3}-\d{7,8}(?![0-9A-Za-z])/g, "$1[REDACTED_PHONE]");
+  let cleaned = value;
+  for (let pass = 0; pass < 32; pass += 1) {
+    const next = cleaned
+      .replace(/data:audio\/[^\s"']*/gi, "[REDACTED_AUDIO_URI]")
+      .replace(/file:\/\/[^\s"']*/gi, "[REDACTED_FILE_URI]")
+      .replace(/[A-Za-z]:\\Users\\[^\\/\s"']+/gi, "[REDACTED_PATH]")
+      .replace(/(^|[^A-Za-z0-9_])\/(?:Users|home)\/[^/\s"']+/g, "$1[REDACTED_PATH]")
+      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[REDACTED_EMAIL]")
+      .replace(/(^|[^0-9A-Za-z])(?:\+?86[-\s]?)?1[3-9]\d{9}(?![0-9A-Za-z])/g, "$1[REDACTED_PHONE]")
+      .replace(/(^|[^0-9A-Za-z])0\d{2,3}-\d{7,8}(?![0-9A-Za-z])/g, "$1[REDACTED_PHONE]");
+    if (next === cleaned) break;
+    cleaned = next;
+  }
+  return cleaned;
 }
 
 export function isPiiOrCallerIdentity(principal: MockPrincipal, value: string): boolean {

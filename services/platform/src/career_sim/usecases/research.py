@@ -73,13 +73,18 @@ def _redact_pii_text(value: str) -> str:
         or (len(value) >= 16 and value.startswith(_RAW_AUDIO_BASE64_PREFIXES))
     ):
         return "[REDACTED_AUDIO]"
-    cleaned = _DATA_AUDIO_URI_RE.sub("[REDACTED_AUDIO_URI]", value)
-    cleaned = _FILE_URI_RE.sub("[REDACTED_FILE_URI]", cleaned)
-    cleaned = _WIN_USER_PATH_RE.sub("[REDACTED_PATH]", cleaned)
-    cleaned = _POSIX_USER_PATH_RE.sub("[REDACTED_PATH]", cleaned)
-    cleaned = _EMAIL_RE.sub("[REDACTED_EMAIL]", cleaned)
-    cleaned = _CN_MOBILE_RE.sub("[REDACTED_PHONE]", cleaned)
-    cleaned = _LANDLINE_RE.sub("[REDACTED_PHONE]", cleaned)
+    cleaned = value
+    for _ in range(32):
+        next_cleaned = _DATA_AUDIO_URI_RE.sub("[REDACTED_AUDIO_URI]", cleaned)
+        next_cleaned = _FILE_URI_RE.sub("[REDACTED_FILE_URI]", next_cleaned)
+        next_cleaned = _WIN_USER_PATH_RE.sub("[REDACTED_PATH]", next_cleaned)
+        next_cleaned = _POSIX_USER_PATH_RE.sub("[REDACTED_PATH]", next_cleaned)
+        next_cleaned = _EMAIL_RE.sub("[REDACTED_EMAIL]", next_cleaned)
+        next_cleaned = _CN_MOBILE_RE.sub("[REDACTED_PHONE]", next_cleaned)
+        next_cleaned = _LANDLINE_RE.sub("[REDACTED_PHONE]", next_cleaned)
+        if next_cleaned == cleaned:
+            break
+        cleaned = next_cleaned
     return cleaned
 
 

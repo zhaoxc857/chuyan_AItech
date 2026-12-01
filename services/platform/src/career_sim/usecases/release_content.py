@@ -22,6 +22,7 @@ from career_sim.domain.models import (
     ScenarioVersion,
     TrainingSession,
     Turn,
+    TurnState,
     Utterance,
     UtteranceKind,
     UtteranceSpeaker,
@@ -178,10 +179,12 @@ def confirmed_answers(
     rows = list(
         session.execute(
             select(Utterance)
+            .join(Turn, Utterance.turn_id == Turn.id)
             .where(
                 Utterance.session_id == training_session_id,
                 Utterance.kind == UtteranceKind.STUDENT_CONFIRMED.value,
                 Utterance.speaker == UtteranceSpeaker.STUDENT.value,
+                Turn.state != TurnState.DISCARDED.value,
             )
             .order_by(Utterance.ordinal, Utterance.utterance_key)
         )

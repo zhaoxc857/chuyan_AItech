@@ -1160,3 +1160,25 @@ test("researchReceiptFilename 清理控制字符、不安全 fallback 与保留�
   assert.equal(researchReceiptFilename("CON", "P-001"), "P-001.career-sim-receipt.json");
   assert.equal(researchReceiptFilename("nul", "AUX"), "research-receipt.career-sim-receipt.json");
 });
+
+test("redactPiiText 彻底脱敏嵌套 POSIX 与 Windows 用户路径", () => {
+  const loadSource = createSourceLoader({
+    mocks: {
+      "../../../../../contracts/fixtures/c01-release-pack.json": releasePackFixture,
+      "../../../../../contracts/fixtures/report-receipt-sample.json": reportSampleFixture,
+    },
+  });
+  const { redactPiiText } = loadSource("lib/mock/db.ts");
+  for (const sample of [
+    "/Users/alice/Users/bob/secret.txt",
+    "/home/alice/home/bob/report.log",
+    "C:\\Users\\alice\\C:\\Users\\bob\\secret.txt",
+    "/Users/alice/Users/bob/home/charlie/a.txt",
+  ]) {
+    const out = redactPiiText(sample);
+    assert.equal(/(?:^|[^A-Za-z0-9_])\/(?:Users|home)\//.test(out), false, out);
+    assert.equal(/[A-Za-z]:\\Users\\/i.test(out), false, out);
+    assert.equal(out.includes("alice"), false, out);
+    assert.equal(out.includes("bob"), false, out);
+  }
+});

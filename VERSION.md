@@ -38,10 +38,10 @@
 
 | 产物 | SHA-256 |
 | --- | --- |
-| `services/platform/packaging/dist/career-sim/career-sim.exe` | `2ffa9110d863665dd5bab27728fec0f22833f811ee28c63dcb4a38cc104deed6` |
-| `apps/desktop/src-tauri/target/release/career-sim-desktop.exe` | `ed3f2803703b403204129cf51d72bba72cdd20e82fe3ddac65f144a06911c1af` |
-| `apps/desktop/src-tauri/target/release/bundle/msi/AI 职业情境模拟与能力诊断平台_0.1.1_x64_zh-CN.msi` | `77baba7aa1506ac8b025cd0067b8afdcfb13d675b2522e247f80c942ddc0e887` |
-| `apps/desktop/src-tauri/target/release/bundle/nsis/AI 职业情境模拟与能力诊断平台_0.1.1_x64-setup.exe` | `1edcdb82094bef8d64b0c8fa71d0dc2a6e7a4a0647cea3c180b05ee302ee36de` |
+| `services/platform/packaging/dist/career-sim/career-sim.exe` | `64fae035a23f60490ecba2aa3099ce9de339aefbf87ec17225a6b1717d2fc3be` |
+| `apps/desktop/src-tauri/target/release/career-sim-desktop.exe` | `313972862418ee2dcbbd3970616697286a5d2c1311eec6537d8c51a0089e01e1` |
+| `apps/desktop/src-tauri/target/release/bundle/msi/AI 职业情境模拟与能力诊断平台_0.1.1_x64_zh-CN.msi` | `3880e15e82afbcb008385ae36e0c63e5db7d8bebbb7dc2de693c6a165c2d12eb` |
+| `apps/desktop/src-tauri/target/release/bundle/nsis/AI 职业情境模拟与能力诊断平台_0.1.1_x64-setup.exe` | `c46b101b840c9083132c1ea7ecd19e5021a3737c1aa1de6e10936067a648da56` |
 
 ## 3. v0.1.1 文字稳定化源码范围
 
@@ -80,6 +80,7 @@
 
 | 日期 | 版本 | 说明 |
 | --- | --- | --- |
+| 2026-12-01 | 0.1.1 | 完成 M7 Phase 2 Tier 5 白盒对抗性加固第 2 轮收口（过滤已放弃轮次的 `STUDENT_CONFIRMED` 作答与声学辅助指标并取消挂起 `training.actor_turn` 作业、对齐非授权失败轮次的 `allowedActions`/`VoiceTurnPanel` 恢复界面与授权重试预填、修复 `AsrTranscribeHandler` 缺失 `AudioStaging` 卡死在 `ASR_PENDING`、迭代脱敏嵌套 POSIX/Windows 用户路径，补充 `test_tier5_adversarial.py` 与前端/Mock 回归测试并重建冻结后端与 Windows `.exe`/`.msi`/`-setup.exe` 安装包）；迁移 head `0007` |
 | 2026-12-01 | 0.1.1 | 完成 M7 Phase 2 Tier 5 白盒对抗性加固（修复废弃轮次计数/`recentTurns` 过滤、Worker `resolve_asr`/`resolve_actor`/`CONSENT_REJECTED` 终态处理与音频清理、回执导出的 PII 脱敏与 RFC 8785 JCS 规范化对齐、盲评必需指标空值处理、并发注册 `409 HANDLE_TAKEN` 及 `_encode_multipart` 头注入防护），集成 `test_tier5_adversarial.py` 回归测试并重建冻结后端与 Windows `.exe`/`.msi`/`-setup.exe` 安装包；迁移 head `0007` |
 | 2026-11-30 | 0.1.1 | 完成 M6 非 ASCII `%LOCALAPPDATA%` 自动回退（`main.rs` + `supervisor.py` + `/account` 提示）、PG `icacls`/崩溃恢复、PyInstaller 18 题与 `0001..0007` 同步构建、`check-backend-freshness.mjs` 构建前新鲜度门禁及 Windows `0.1.1` `.msi`/`-setup.exe` 安装包构建；迁移 head `0007` |
 | 2026-11-30 | 0.1.1 | 完成 M5.1 受控施测模式、迁移 `0007_controlled_mode`、`research-receipt.v1` 契约与单/批量脱敏研究回执导出端点；迁移 head `0007`，未重建安装包 |

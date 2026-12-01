@@ -482,6 +482,13 @@ class AsrTranscribeHandler:
                 retryable=resolve_error.retryable,
             )
         if early_failure is not None:
+            self._mark_failed(
+                ctx,
+                turn_id,
+                None,
+                code=TurnFailureCode.ASR_UNRECOGNIZED,
+                detail="未找到音频登记",
+            )
             return early_failure
 
         try:

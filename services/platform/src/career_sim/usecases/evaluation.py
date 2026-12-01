@@ -498,9 +498,11 @@ def _aggregate_session_acoustic(
 ) -> dict[str, Any] | None:
     stmt = (
         select(Utterance)
+        .join(Turn, Utterance.turn_id == Turn.id)
         .where(
             Utterance.session_id == training_id,
             Utterance.kind == UtteranceKind.STUDENT_CONFIRMED.value,
+            Turn.state != TurnState.DISCARDED.value,
         )
         .order_by(Utterance.ordinal.asc())
     )

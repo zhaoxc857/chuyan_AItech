@@ -278,11 +278,21 @@ function PracticeContent(): React.JSX.Element {
         }
       } else if (result.state === "FAILED") {
         const failedKey = `${result.turnId}:failed`;
+        const canConfirmFailed = result.allowedActions.includes("confirm_turn");
         if (initializedDraftKeyRef.current !== failedKey) {
           initializedDraftKeyRef.current = failedKey;
+          const confirmedStudent = result.utterances.find((u) => u.role === "student" && u.confirmed);
+          if (confirmedStudent && canConfirmFailed) {
+            setAnswer(confirmedStudent.text);
+          }
           setAnswerError(undefined);
         }
-        announce(`第 ${result.ordinal} 轮处理失败，可改用文字补救或放弃本轮`, "assertive");
+        announce(
+          canConfirmFailed
+            ? `第 ${result.ordinal} 轮处理失败，可改用文字补救或放弃本轮`
+            : `第 ${result.ordinal} 轮处理失败，请放弃本轮后重试`,
+          "assertive",
+        );
         sessionPolling.pollNow();
       } else if (result.state === "COMPLETE") {
         dismissedTurnIdsRef.current.add(result.turnId);

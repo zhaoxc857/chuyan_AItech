@@ -761,6 +761,12 @@ route("PUT", "/sessions/:sessionId/turns/:turnId/confirm", (req, params) => {
   if (source === "typed_recovery" && turn.state !== "FAILED") {
     throw new MockHttpError(409, "TURN_NOT_CONFIRMABLE", "仅失败轮次可使用文字补救。");
   }
+  if (
+    source === "typed_recovery" &&
+    turn.utterances.some((u) => u.role === "student" && u.confirmed)
+  ) {
+    throw new MockHttpError(409, "TURN_NOT_CONFIRMABLE", "已确认作答不可覆盖，请放弃本轮后重新作答。");
+  }
   const codepoints = Array.from(text).length;
   if (codepoints < 1 || codepoints > TEXT_MAX_CODEPOINTS) {
     throw new MockHttpError(422, "TEXT_TOO_LONG", "文字作答需为 1–1,500 码点。");

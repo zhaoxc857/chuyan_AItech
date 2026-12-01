@@ -27,6 +27,7 @@ from career_sim.config import Settings
 from career_sim.content.seed import seed_release_pack
 from career_sim.domain.evidence import AnswerSegments, verify_judge_criteria
 from career_sim.domain.models import (
+    AssessmentSnapshot,
     AudioStaging,
     AudioStagingStatus,
     Job,
@@ -34,26 +35,31 @@ from career_sim.domain.models import (
     Modality,
     Principal,
     PrincipalKind,
+    Report,
     SessionState,
     TrainingSession,
     Turn,
     TurnFailureCode,
     TurnState,
+    Utterance,
+    UtteranceKind,
 )
 from career_sim.enums import ConsentPurpose, ErrorCode, JudgeRejectionReason
-from career_sim.jobs.queue import JobQueue
+from career_sim.jobs.queue import EnqueueRequest, JobQueue
 from career_sim.jobs.worker import Worker
 from career_sim.providers.base import (
     JudgeConfig,
     JudgeCriterion,
     JudgeEvidence,
     JudgeOutput,
+    ProviderTimeout,
     Usage,
 )
 from career_sim.providers.mock import MockActorProvider, MockAsrProvider
 from career_sim.providers.openai_compatible import _encode_multipart, _is_public_ip
 from career_sim.providers.resolver import ProviderResolver
-from career_sim.usecases import identity, research, training
+from career_sim.usecases import evaluation, identity, research, training
+from career_sim.usecases.release_content import confirmed_answers
 from career_sim.worker.handlers import (
     ActorTurnHandler,
     AsrTranscribeHandler,
@@ -714,3 +720,399 @@ def test_encode_multipart_strips_crlf_and_quote_injection() -> None:
     assert b"\r\nX-Bad:" not in body
     assert b"\r\nX-Injected:" not in body
     assert b"\r\n\r\nRIFFdata" in body
+
+
+def test_discarded_failed_turn_after_confirmed_does_not_leak_answers_or_acoustics(
+    pack, contracts
+) -> None:
+    """Gap 1: 已写入 STUDENT_CONFIRMED 且扮演失败后放弃的轮次不得泄露到确认作答、快照、声学指标或报告引用。"""
+    engine = make_sqlite_engine()
+    try:
+        from sqlalchemy.orm import sessionmaker
+
+        factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+        now = datetime(2026, 12, 1, 8, 30, tzinfo=UTC)
+        clock = FixedClock(now)
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Settings.from_env(
+                {
+                    "PLATFORM_DATABASE_URL": "sqlite+pysqlite:///:memory:",
+                    "PLATFORM_AUDIO_STAGING_DIR": tmp,
+                }
+            )
+            queue = JobQueue(
+                factory,
+                clock=clock,
+                backoff_base_seconds=0.0,
+                backoff_cap_seconds=0.0,
+                backoff_jitter_ratio=0.0,
+                default_max_attempts=3,
+            )
+            _, session_id, _ = _setup_principal_and_session(
+                factory, pack, contracts, now=now, modality=Modality.VOICE
+            )
+
+            # 第 1 轮语音转写并确认，随后 ActorTurnHandler 遭遇可重试超时（Turn=FAILED, Job=PENDING）
+            with factory() as session:
+                ts = session.get(TrainingSession, session_id)
+                assert ts is not None
+                turn1 = training.create_voice_turn(session, training=ts, now=now)
+                training.attach_turn_audio(
+                    session,
+                    training=ts,
+                    turn=turn1,
+                    file_bytes=_make_wav_bytes(),
+                    declared_mime="audio/wav",
+                    duration_ms=1000,
+                    now=now,
+                    queue=queue,
+                    settings=settings,
+                )
+                turn1_id = turn1.id
+                session.commit()
+
+            asr_worker = Worker(
+                settings,
+                queue=queue,
+                handlers={
+                    "training.asr_transcribe": AsrTranscribeHandler(
+                        factory,
+                        MockAsrProvider(text="这是被放弃的语音作答。"),
+                        clock=clock,
+                        settings=settings,
+                    )
+                },
+                clock=clock,
+            )
+            assert asr_worker.run_once() == 1
+
+            with factory() as session:
+                ts = session.get(TrainingSession, session_id)
+                turn1 = session.get(Turn, turn1_id)
+                assert ts is not None and turn1 is not None
+                training.confirm_turn(
+                    session,
+                    training=ts,
+                    turn=turn1,
+                    text="这是第一轮已确认但随后因扮演失败被放弃的语音作答。",
+                    source="corrected_asr",
+                    now=now,
+                    queue=queue,
+                )
+                session.commit()
+
+            class _TimeoutActor:
+                def generate(self, request):
+                    raise ProviderTimeout("actor timeout")
+
+            failing_actor_worker = Worker(
+                settings,
+                queue=queue,
+                handlers={"training.actor_turn": ActorTurnHandler(factory, _TimeoutActor(), clock=clock)},
+                clock=clock,
+            )
+            assert failing_actor_worker.run_once() == 1
+
+            with factory() as session:
+                ts = session.get(TrainingSession, session_id)
+                turn1 = session.get(Turn, turn1_id)
+                assert ts is not None and turn1 is not None
+                assert turn1.state == TurnState.FAILED.value
+                # 放弃轮次必须同时取消待重试的 training.actor_turn 作业
+                training.discard_turn(session, training=ts, turn=turn1, now=now, queue=queue)
+                session.commit()
+
+            with factory() as session:
+                actor_job = session.execute(
+                    select(Job).where(
+                        Job.job_type == "training.actor_turn",
+                        Job.logical_key == f"turn:{turn1_id}",
+                    )
+                ).scalar_one()
+                assert actor_job.state == JobState.CANCELLED.value
+                assert actor_job.last_error_code == "turn_discarded"
+                assert confirmed_answers(session, session_id) == []
+
+            # 完成 2 个正常文字轮次并提交评分
+            ok_actor_worker = Worker(
+                settings,
+                queue=queue,
+                handlers={"training.actor_turn": ActorTurnHandler(factory, MockActorProvider(), clock=clock)},
+                clock=clock,
+            )
+            for idx in range(max(2, pack.min_completed_turns)):
+                with factory() as session:
+                    ts = session.get(TrainingSession, session_id)
+                    assert ts is not None
+                    training.create_text_turn(
+                        session,
+                        training=ts,
+                        text=f"正常作答第{idx + 1}轮：先核对当前里程碑状态，对齐客户预期并给出周五前交付缓冲方案。",
+                        now=now,
+                        queue=queue,
+                    )
+                    session.commit()
+                assert ok_actor_worker.run_once() == 1
+
+            seen_utterance_ids: list[str] = []
+
+            class _RecordingJudge:
+                def review(self, request):
+                    seen_utterance_ids[:] = [ans.utterance_id for ans in request.confirmed_answers]
+                    first = request.confirmed_answers[0]
+                    seg_id = first.segments[0][0]
+                    quote = first.text[:10]
+                    criteria = [
+                        JudgeCriterion(
+                            code=code,
+                            status="observed",
+                            level=4,
+                            evidence=[
+                                JudgeEvidence(
+                                    utterance_id=first.utterance_id,
+                                    segment_id=seg_id,
+                                    quote=quote,
+                                )
+                            ],
+                            finding="表现稳定",
+                            action="保持",
+                        )
+                        for code in request.issued_criteria
+                    ]
+                    return JudgeOutput(
+                        schema_version="1.0.0",
+                        sample_id=f"sample-{uuid.uuid4().hex[:8]}",
+                        kind="primary",
+                        snapshot_id=request.snapshot_id,
+                        scenario_stable_key=request.scenario_stable_key,
+                        judge=request.judge
+                        or JudgeConfig(provider="mock", model_id="mock-judge-v1", temperature=0.0),
+                        issued_criteria=request.issued_criteria,
+                        criteria=criteria,
+                        rejected=[],
+                        usage=Usage(input_tokens=10, output_tokens=10, latency_ms=1),
+                        request_key=request.request_key,
+                    )
+
+            with factory() as session:
+                ts = session.get(TrainingSession, session_id)
+                assert ts is not None
+                training.submit_session(session, training=ts, now=now, queue=queue)
+                session.commit()
+
+            judge_worker = Worker(
+                settings,
+                queue=queue,
+                handlers={
+                    "assessment.judge_score": JudgeScoreHandler(factory, _RecordingJudge(), clock=clock),
+                    "assessment.report_build": ReportBuildHandler(factory, clock=clock),
+                },
+                clock=clock,
+            )
+            for _ in range(10):
+                if judge_worker.run_once() == 0:
+                    break
+
+            with factory() as session:
+                ts = session.get(TrainingSession, session_id)
+                snapshot = session.execute(
+                    select(AssessmentSnapshot).where(AssessmentSnapshot.session_id == session_id)
+                ).scalar_one()
+                report = session.execute(
+                    select(Report).where(Report.session_id == session_id)
+                ).scalar_one()
+                assert ts is not None
+                assert "answer-01" not in seen_utterance_ids
+                assert snapshot.answer_utterance_ids == ["answer-02", "answer-03"]
+                assert report.auxiliary_metrics is None
+                detail = training.session_detail(session, ts, PrincipalKind.ACCOUNT.value)
+                recent_utt_ids = {
+                    t["studentAnswer"]["utteranceId"]
+                    for t in detail["recentTurns"]
+                    if t.get("studentAnswer")
+                }
+                assert recent_utt_ids == {"answer-02", "answer-03"}
+                report_payload = evaluation.report_payload(session, report)
+                cited_utt_ids = {
+                    ev["utteranceId"]
+                    for c in report_payload["criteria"]
+                    for ev in c.get("evidence", [])
+                }
+                assert cited_utt_ids.issubset(recent_utt_ids)
+    finally:
+        engine.dispose()
+
+
+def test_turn_detail_allowed_actions_consistent_with_confirm_turn_on_failed_turns(
+    pack, contracts
+) -> None:
+    """Gap 2: 非授权原因失败的 Actor 轮次不得在 allowedActions 中广告 confirm_turn；授权失败与 ASR 失败仍保留 confirm_turn。"""
+    engine = make_sqlite_engine()
+    try:
+        from sqlalchemy.orm import sessionmaker
+
+        factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+        now = datetime(2026, 12, 1, 8, 40, tzinfo=UTC)
+        clock = FixedClock(now)
+        settings = Settings.from_env(
+            {
+                "PLATFORM_DATABASE_URL": "sqlite+pysqlite:///:memory:",
+                "PLATFORM_PROVIDER_MODE": "byok",
+            }
+        )
+        queue = JobQueue(
+            factory,
+            clock=clock,
+            backoff_base_seconds=0.0,
+            backoff_cap_seconds=0.0,
+            backoff_jitter_ratio=0.0,
+            default_max_attempts=1,
+        )
+        _, session_id, _ = _setup_principal_and_session(
+            factory, pack, contracts, now=now, modality=Modality.VOICE
+        )
+
+        # 1) 非授权失败的 Actor 轮次（已有 STUDENT_CONFIRMED，BYOK 缺槽位终态失败）
+        with factory() as session:
+            ts = session.get(TrainingSession, session_id)
+            assert ts is not None
+            turn1 = training.create_text_turn(
+                session, training=ts, text="测试非授权失败的 Actor 轮次。", now=now, queue=queue
+            )
+            turn1_id = turn1.id
+            session.commit()
+
+        worker = Worker(
+            settings,
+            queue=queue,
+            handlers={
+                "training.actor_turn": ActorTurnHandler(
+                    factory, resolver=ProviderResolver(settings), clock=clock
+                )
+            },
+            clock=clock,
+        )
+        assert worker.run_once() == 1
+
+        with factory() as session:
+            ts = session.get(TrainingSession, session_id)
+            turn1 = session.get(Turn, turn1_id)
+            assert ts is not None and turn1 is not None
+            assert turn1.state == TurnState.FAILED.value
+            detail = training.turn_detail(session, training=ts, turn=turn1)
+            assert "confirm_turn" not in detail["allowedActions"]
+            assert detail["allowedActions"] == ["discard_turn", "view_status"]
+            assert detail["failure"]["recoverableActions"] == ["discard_turn", "view_status"]
+            with pytest.raises(training.TrainingError) as exc_info:
+                training.confirm_turn(
+                    session,
+                    training=ts,
+                    turn=turn1,
+                    text="尝试覆盖已确认作答",
+                    source="typed_recovery",
+                    now=now,
+                    queue=queue,
+                )
+            assert exc_info.value.code == ErrorCode.TURN_NOT_CONFIRMABLE
+            training.discard_turn(session, training=ts, turn=turn1, now=now, queue=queue)
+            session.commit()
+
+        # 2) 无 STUDENT_CONFIRMED 的 ASR 失败轮次仍应允许 confirm_turn(typed_recovery)
+        with factory() as session:
+            ts = session.get(TrainingSession, session_id)
+            assert ts is not None
+            turn2 = training.create_voice_turn(session, training=ts, now=now)
+            turn2.state = TurnState.FAILED.value
+            turn2.failure_code = TurnFailureCode.ASR_TIMEOUT.value
+            turn2.failure_detail = "转写超时"
+            session.commit()
+            detail2 = training.turn_detail(session, training=ts, turn=turn2)
+            assert detail2["allowedActions"] == ["confirm_turn", "discard_turn", "view_status"]
+            assert detail2["failure"]["recoverableActions"] == [
+                "confirm_turn",
+                "discard_turn",
+                "view_status",
+            ]
+    finally:
+        engine.dispose()
+
+
+def test_asr_missing_audio_staging_marks_turn_failed_instead_of_wedging(
+    pack, contracts
+) -> None:
+    """Gap 3: AudioStaging 缺失时 AsrTranscribeHandler 必须将 Turn 转为 FAILED，避免卡死在 ASR_PENDING。"""
+    engine = make_sqlite_engine()
+    try:
+        from sqlalchemy.orm import sessionmaker
+
+        factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+        now = datetime(2026, 12, 1, 8, 50, tzinfo=UTC)
+        clock = FixedClock(now)
+        settings = Settings.from_env({"PLATFORM_DATABASE_URL": "sqlite+pysqlite:///:memory:"})
+        queue = JobQueue(factory, clock=clock)
+        _, session_id, _ = _setup_principal_and_session(
+            factory, pack, contracts, now=now, modality=Modality.VOICE
+        )
+
+        with factory() as session:
+            ts = session.get(TrainingSession, session_id)
+            assert ts is not None
+            turn = training.create_voice_turn(session, training=ts, now=now)
+            turn_id = turn.id
+            queue.enqueue(
+                session,
+                EnqueueRequest(
+                    job_type="training.asr_transcribe",
+                    logical_key=f"turn:{turn_id}",
+                    payload={"turnId": str(turn_id), "sessionId": str(session_id)},
+                    target_kind="training_session",
+                    target_id=session_id,
+                ),
+            )
+            session.commit()
+
+        worker = Worker(
+            settings,
+            queue=queue,
+            handlers={
+                "training.asr_transcribe": AsrTranscribeHandler(
+                    factory, MockAsrProvider(), clock=clock, settings=settings
+                )
+            },
+            clock=clock,
+        )
+        assert worker.run_once() == 1
+
+        with factory() as session:
+            job = session.execute(
+                select(Job).where(Job.job_type == "training.asr_transcribe")
+            ).scalar_one()
+            turn = session.get(Turn, turn_id)
+            ts = session.get(TrainingSession, session_id)
+            assert job.state == JobState.DEAD.value
+            assert job.last_error_code == "audio_missing"
+            assert turn is not None and ts is not None
+            assert turn.state == TurnState.FAILED.value
+            assert turn.failure_code == TurnFailureCode.ASR_UNRECOGNIZED.value
+            # 不应卡死，应可正常放弃该轮次
+            training.discard_turn(session, training=ts, turn=turn, now=now, queue=queue)
+            session.commit()
+            assert session.get(Turn, turn_id).state == TurnState.DISCARDED.value
+    finally:
+        engine.dispose()
+
+
+def test_redact_pii_text_redacts_nested_posix_and_windows_paths() -> None:
+    """Gap 4: 嵌套 POSIX/Windows 用户路径必须完整脱敏并通过 receipt_importer.scan_pii。"""
+    nested_samples = [
+        "/Users/alice/Users/bob/secret.txt",
+        "/home/alice/home/bob/report.log",
+        r"C:\Users\alice\C:\Users\bob\secret.txt",
+        "/Users/alice/Users/bob/home/charlie/a.txt",
+    ]
+    for sample in nested_samples:
+        redacted = research._redact_pii_text(sample)
+        assert "alice" not in redacted
+        assert "bob" not in redacted
+        assert "charlie" not in redacted
+        assert receipt_importer.scan_pii({"transcript": redacted}) == []

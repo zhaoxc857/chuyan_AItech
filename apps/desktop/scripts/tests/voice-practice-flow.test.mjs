@@ -605,3 +605,139 @@ test("PracticePage 语音状态机回归：上传失败刷新恢复、转写草�
   assert.equal(pageAbandoned.text().includes("FAILED"), false);
   assert.equal(pageAbandoned.text().includes("处理失败"), false);
 });
+
+test("VoiceTurnPanel 与 mock db：非授权失败轮次隐藏 confirm_turn 且丢弃后清除 acoustic", async (t) => {
+  installStorageMock(t);
+  const loadSource = createSourceLoader({
+    mocks: {
+      "../../../../../contracts/fixtures/c01-release-pack.json": releasePackFixture,
+      "../../../../../contracts/fixtures/report-receipt-sample.json": reportSampleFixture,
+    },
+  });
+  const db = loadSource("lib/mock/db.ts");
+  const { handleMockRequest, MockHttpError } = loadSource("lib/mock/handlers.ts");
+
+  db.resetState();
+  const principal = db.createPrincipal("account", "voice-gap2-tester", "pw-123456");
+  const token = db.issueToken(principal.id);
+  const csrf = db.csrfForSession(token);
+  const req = (method, path, body = null, extra = {}) =>
+    handleMockRequest({
+      method,
+      path,
+      query: new URLSearchParams(),
+      body,
+      headers: {
+        "x-mock-session": token,
+        ...(method !== "GET" ? { "x-csrf-token": csrf, "idempotency-key": `k-${Math.random()}` } : {}),
+        ...extra,
+      },
+    });
+  req("PUT", "/me/consents/training_notice", { granted: true, noticeVersion: "1.0.0" });
+  req("PUT", "/me/consents/text_egress", { granted: true, noticeVersion: "1.0.0" });
+  req("PUT", "/me/consents/voice_asr_egress", { granted: true, noticeVersion: "1.0.0" });
+  const detail = req("GET", "/scenarios/c01").body;
+  const created = req("POST", "/sessions", { scenarioId: "c01", releaseId: detail.releaseId, modality: "voice" }).body;
+  const t1 = req("POST", `/sessions/${created.sessionId}/turns`, { modality: "voice" }, { "if-match": `"${created.revision}"` }).body;
+  const form = new FormData();
+  form.append("file", new File([new Uint8Array(64)], "a.wav", { type: "audio/wav" }));
+  form.append("durationMs", "3000");
+  req("POST", `/sessions/${created.sessionId}/turns/${t1.turnId}/audio`, form, { "if-match": `"${t1.revision}"` });
+  db.completeAsrTurn(created.sessionId, t1.turnId);
+  const revTurn = req("GET", `/sessions/${created.sessionId}/turns/${t1.turnId}`).body;
+  req(
+    "PUT",
+    `/sessions/${created.sessionId}/turns/${t1.turnId}/confirm`,
+    { text: "已确认的语音转写文本。", source: "corrected_asr" },
+    { "if-match": `"${revTurn.revision}"` },
+  );
+  const mockTurn = db.getState().sessions[created.sessionId].turns.find((item) => item.turnId === t1.turnId);
+  mockTurn.state = "FAILED";
+  mockTurn.failure = { code: "PROVIDER_TIMEOUT", message: "扮演超时", retryable: true, recoverableActions: ["discard_turn"] };
+  const failedActorDetail = req("GET", `/sessions/${created.sessionId}/turns/${t1.turnId}`).body;
+  assert.deepEqual(failedActorDetail.allowedActions, ["discard_turn", "view_status"]);
+  assert.throws(
+    () =>
+      req(
+        "PUT",
+        `/sessions/${created.sessionId}/turns/${t1.turnId}/confirm`,
+        { text: "试图覆盖", source: "typed_recovery" },
+        { "if-match": `"${failedActorDetail.revision}"` },
+      ),
+    (err) => err instanceof MockHttpError && err.status === 409 && err.code === "TURN_NOT_CONFIRMABLE",
+  );
+  req("POST", `/sessions/${created.sessionId}/turns/${t1.turnId}/discard`, null, { "if-match": `"${failedActorDetail.revision}"` });
+  assert.equal(mockTurn.state, "DISCARDED");
+  assert.equal(mockTurn.acoustic, null);
+
+  // VoiceTurnPanel 渲染：allowedActions 无 confirm_turn 时不得渲染文字补救输入框与按钮
+  const driver = createPageDriver();
+  const uiLoader = createSourceLoader({
+    mocks: {
+      react: { ...React, ...driver.hooks, useId: () => "id-1" },
+      "@/lib/audio-recorder": {
+        AUDIO_FILE_ACCEPT: ".wav",
+        createVoiceRecorder: () => ({ start: async () => {}, stop: async () => ({}), dispose: () => {} }),
+        mapRecorderError: () => "err",
+        validateAudioFile: async () => ({ ok: true, durationMs: 1000 }),
+      },
+      "@/utils/errors": { turnFailureText: () => "扮演超时" },
+    },
+  });
+  const { VoiceTurnPanel } = uiLoader("components/domain/VoiceTurnPanel.tsx");
+  const tree = driver.render(() =>
+    React.createElement(VoiceTurnPanel, {
+      canCreateTurn: false,
+      canSubmit: false,
+      turnLimitReached: false,
+      remainingTurns: 5,
+      nextOrdinal: 1,
+      pendingTurnId: t1.turnId,
+      awaitingAudioTurnId: null,
+      turnDetail: failedActorDetail,
+      draftText: "",
+      onDraftChange: () => {},
+      submitting: false,
+      onUploadVoice: async () => true,
+      onConfirmTurn: () => {},
+      onDiscardTurn: () => {},
+      onSubmitSession: () => {},
+      onAbandonRequest: () => {},
+    }),
+  );
+  assert.equal(findNodes(tree, (n) => n.type === "textarea").length, 0);
+  assert.equal(findNodes(tree, (n) => n.type === "button" && textContent(n) === "改用文字发送本轮").length, 0);
+  assert.equal(findNodes(tree, (n) => n.type === "button" && textContent(n) === "放弃本轮").length, 1);
+
+  // 授权失败重试（allowedActions 含 confirm_turn 且已有 confirmed student utterance）时，禁用改写并允许原样重发
+  const consentRetryTree = driver.render(() =>
+    React.createElement(VoiceTurnPanel, {
+      canCreateTurn: false,
+      canSubmit: false,
+      turnLimitReached: false,
+      remainingTurns: 5,
+      nextOrdinal: 1,
+      pendingTurnId: t1.turnId,
+      awaitingAudioTurnId: null,
+      turnDetail: {
+        ...failedActorDetail,
+        allowedActions: ["confirm_turn", "discard_turn", "view_status"],
+      },
+      draftText: "已确认的语音转写文本。",
+      onDraftChange: () => {},
+      submitting: false,
+      onUploadVoice: async () => true,
+      onConfirmTurn: () => {},
+      onDiscardTurn: () => {},
+      onSubmitSession: () => {},
+      onAbandonRequest: () => {},
+    }),
+  );
+  const retryTextarea = findNodes(consentRetryTree, (n) => n.type === "textarea");
+  assert.equal(retryTextarea.length, 1);
+  assert.equal(retryTextarea[0].props.disabled, true);
+  assert.equal(retryTextarea[0].props.value, "已确认的语音转写文本。");
+  const retryBtn = findNodes(consentRetryTree, (n) => n.type === "button" && textContent(n) === "改用文字发送本轮");
+  assert.equal(retryBtn.length, 1);
+  assert.equal(retryBtn[0].props.disabled, false);
+});

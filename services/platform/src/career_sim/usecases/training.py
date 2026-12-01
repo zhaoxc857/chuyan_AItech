@@ -1004,7 +1004,7 @@ def discard_turn(
     session.execute(
         update(Job)
         .where(
-            Job.job_type == "training.asr_transcribe",
+            Job.job_type.in_(("training.asr_transcribe", "training.actor_turn")),
             Job.logical_key == f"turn:{turn.id}",
             Job.target_kind == TARGET_KIND,
             Job.target_id == training.id,
@@ -1081,9 +1081,11 @@ def submit_session(
     answers = list(
         session.execute(
             select(Utterance)
+            .join(Turn, Utterance.turn_id == Turn.id)
             .where(
                 Utterance.session_id == training.id,
                 Utterance.kind == UtteranceKind.STUDENT_CONFIRMED.value,
+                Turn.state != TurnState.DISCARDED.value,
             )
             .order_by(Utterance.ordinal.asc())
         )
@@ -1326,6 +1328,16 @@ def turn_detail(session: Session, *, training: TrainingSession, turn: Turn) -> d
     else:
         question["source"] = RoleModeEnum.MODEL.value
 
+    can_confirm = True
+    if turn.state == TurnState.FAILED.value:
+        can_confirm = _can_confirm_failed_turn(
+            session,
+            training_id=training.id,
+            turn=turn,
+            utterances=utterances,
+        )
+    actions = _turn_actions(turn, can_confirm=can_confirm)
+
     detail = {
         "schemaVersion": "1.0.0",
         "turnId": str(turn.id),
@@ -1337,7 +1349,7 @@ def turn_detail(session: Session, *, training: TrainingSession, turn: Turn) -> d
         "phaseCode": turn.phase_code,
         "question": question,
         "utterances": payload or [_placeholder_utterance(turn)],
-        "allowedActions": _turn_actions(turn),
+        "allowedActions": actions,
         "revision": int(training.revision),
         "statusUrl": f"/api/v1/sessions/{training.id}/turns/{turn.id}",
         "createdAt": _iso(turn.created_at),
@@ -1362,7 +1374,7 @@ def turn_detail(session: Session, *, training: TrainingSession, turn: Turn) -> d
                 TurnFailureCode.ASR_TIMEOUT.value,
                 TurnFailureCode.PROVIDER_TIMEOUT.value,
             },
-            "recoverableActions": _turn_actions(turn),
+            "recoverableActions": actions,
         }
     return detail
 
@@ -1391,7 +1403,37 @@ def _utterance_source(source: str) -> str:
     return mapping.get(source, "typed")
 
 
-def _turn_actions(turn: Turn) -> list[str]:
+def _can_confirm_failed_turn(
+    session: Session,
+    *,
+    training_id: uuid.UUID,
+    turn: Turn,
+    utterances: list[Utterance],
+) -> bool:
+    has_confirmed = any(
+        row.kind == UtteranceKind.STUDENT_CONFIRMED.value for row in utterances
+    )
+    if not has_confirmed:
+        return True
+    last = session.execute(
+        select(Job)
+        .where(
+            Job.job_type == "training.actor_turn",
+            Job.logical_key == f"turn:{turn.id}",
+            Job.target_kind == TARGET_KIND,
+            Job.target_id == training_id,
+        )
+        .order_by(Job.generation.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    return (
+        last is not None
+        and last.state == JobState.DEAD.value
+        and last.last_error_code == "consent_required"
+    )
+
+
+def _turn_actions(turn: Turn, *, can_confirm: bool = True) -> list[str]:
     from career_sim.enums import AllowedAction
 
     if turn.state == TurnState.TRANSCRIPT_REVIEW.value:
@@ -1401,11 +1443,16 @@ def _turn_actions(turn: Turn) -> list[str]:
             AllowedAction.VIEW_STATUS.value,
         ]
     if turn.state == TurnState.FAILED.value:
-        return [
-            AllowedAction.CONFIRM_TURN.value,
-            AllowedAction.DISCARD_TURN.value,
-            AllowedAction.VIEW_STATUS.value,
-        ]
+        actions = []
+        if can_confirm:
+            actions.append(AllowedAction.CONFIRM_TURN.value)
+        actions.extend(
+            [
+                AllowedAction.DISCARD_TURN.value,
+                AllowedAction.VIEW_STATUS.value,
+            ]
+        )
+        return actions
     return [AllowedAction.VIEW_STATUS.value]
 
 
