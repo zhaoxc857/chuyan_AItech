@@ -733,9 +733,6 @@ def test_t2_f05_03_incomplete_byok_slots_rejected_without_mock_fallback(
         turn_id = str(created_turn["turnId"])
 
         def _turn_or_job_terminal() -> dict[str, Any] | None:
-            _ts, _th, td = client.request("GET", f"/api/v1/sessions/{sess['sessionId']}/turns/{turn_id}")
-            if isinstance(td, dict) and td.get("state") in ("COMPLETE", "FAILED"):
-                return {"kind": "turn", "turn": td}
             with psycopg.connect(conn_url) as conn:
                 rows = conn.execute(
                     """
@@ -747,6 +744,9 @@ def test_t2_f05_03_incomplete_byok_slots_rejected_without_mock_fallback(
                 ).fetchall()
             if rows and any(r[0] == "dead" for r in rows):
                 return {"kind": "job_dead", "rows": rows}
+            _ts, _th, td = client.request("GET", f"/api/v1/sessions/{sess['sessionId']}/turns/{turn_id}")
+            if isinstance(td, dict) and td.get("state") == "COMPLETE":
+                return {"kind": "turn", "turn": td}
             return None
 
         outcome = ApiClient.poll_until(_turn_or_job_terminal, timeout=20.0, interval=0.25)
