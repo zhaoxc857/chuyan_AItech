@@ -18,6 +18,7 @@ import pytest
 
 from fixtures.app_harness import ApiClient
 from fixtures.capability import has_capability
+from fixtures.ports import pick_free_ports
 from fixtures.receipt_tamper import (
     compute_jcs_sha256,
     tamper_digest,
@@ -796,11 +797,14 @@ def test_t3_14_non_ascii_localappdata_frozen_supervisor_18_scenarios(
     non_ascii_localappdata = r"C:\Users\王小明\AppData\Local"
 
     harness = app_server_factory()
+    api_port, pg_port = pick_free_ports(2)
     handle = harness.start_supervisor(
         exe_path=exe_path,
         data_dir=None,
         pg_bin=ascii_pg_bin,
         ui_dir=ui_dir if ui_dir.is_dir() else None,
+        api_port=api_port,
+        pg_port=pg_port,
         runtime_search_dirs=[public_dir / "CareerSimDesktop", prog_dir / "CareerSimDesktop"],
         extra_env={
             "LOCALAPPDATA": non_ascii_localappdata,
@@ -818,12 +822,18 @@ def test_t3_14_non_ascii_localappdata_frozen_supervisor_18_scenarios(
         assert str(info.get("resolvedDataDir", "")).isascii()
         assert info.get("originalLocalAppData") == non_ascii_localappdata
 
-        client = ApiClient(handle.base_url)
+        client = ApiClient(
+            handle.base_url,
+            diag_fn=handle.diagnostics,
+            abort_fn=handle.check_alive,
+        )
         h_status, _h, _hb = client.request("GET", "/healthz")
         assert h_status == 200
 
         items = list_scenarios(client, limit=50)
         assert len(items) == 18
+
+        acct_handle, acct_pw = register_account(client, prefix="t314")
 
         if has_capability("has_chrome_cdp") and ui_dir.is_dir():
             cdp_script = REPO_ROOT / "qa" / "e2e_suite" / "fixtures" / "browser_cdp.mjs"
@@ -835,12 +845,34 @@ def test_t3_14_non_ascii_localappdata_frozen_supervisor_18_scenarios(
                     handle.base_url,
                     "--scenario",
                     "fallback_notice_check",
+                    "--runtime-json",
+                    str(handle.data_dir / "runtime.json"),
+                    "--handle",
+                    acct_handle,
+                    "--password",
+                    acct_pw,
+                    "--timeout-ms",
+                    "25000",
                 ],
-                timeout=60.0,
+                timeout=90.0,
             )
-            assert cdp_res.returncode == 0, f"browser_cdp fallback_notice_check failed: {cdp_res.stderr or cdp_res.stdout}"
+            assert cdp_res.returncode == 0, (
+                f"browser_cdp fallback_notice_check failed: {cdp_res.stderr or cdp_res.stdout}"
+            )
             cdp_payload = json.loads(cdp_res.stdout)
             assert cdp_payload.get("ok") is True, f"CDP checks failed: {cdp_payload}"
+            checks = {c["name"]: c for c in cdp_payload.get("checks", [])}
+            for key in (
+                "authenticated_on_account",
+                "fallback_notice_visible",
+                "resolved_fallback_path_visible",
+                "runtime_global_injected",
+                "zero_console_errors",
+                "zero_api_failures",
+            ):
+                assert checks.get(key, {}).get("ok") is True, (
+                    f"CDP check {key} failed: {checks.get(key)} ({cdp_payload})"
+                )
     finally:
         rc = handle.shutdown_graceful(timeout=90.0)
         assert rc == 0, f"Supervisor shutdown_graceful returned {rc}"
@@ -878,15 +910,22 @@ def test_t3_15_tauri_native_save_and_controlled_receipt_verify(
     data_dir.mkdir(parents=True, exist_ok=True)
 
     harness = app_server_factory()
+    api_port, pg_port = pick_free_ports(2)
     handle = harness.start_supervisor(
         exe_path=exe_path,
         data_dir=data_dir,
         pg_bin=ascii_pg_bin,
         ui_dir=ui_dir if ui_dir.is_dir() else None,
+        api_port=api_port,
+        pg_port=pg_port,
         timeout=120.0,
     )
     try:
-        client = ApiClient(handle.base_url)
+        client = ApiClient(
+            handle.base_url,
+            diag_fn=handle.diagnostics,
+            abort_fn=handle.check_alive,
+        )
         register_account(client, prefix="t315")
         grant_consents(client, "training_notice", "text_egress", "research_participation")
 

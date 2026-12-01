@@ -52,6 +52,9 @@ Options:
   --download-dir <dir>       ASCII download target directory (default: %TEMP%)
   --shots-dir <dir>          Optional screenshot output directory
   --answers-json <path>      Optional JSON file containing answer strings (default: 8)
+  --runtime-json <path>      Optional runtime.json file to inject as __CAREER_SIM_RUNTIME__
+  --handle <str>             Optional account handle for authenticated scenarios
+  --password <str>           Optional account password for authenticated scenarios
   --timeout-ms <ms>          Default wait timeout in ms (default: 60000)
   --help, -h                 Show this help text
 `)
@@ -67,6 +70,9 @@ function parseArgs(argv) {
     downloadDir: undefined,
     shotsDir: undefined,
     answersJson: undefined,
+    runtimeJson: undefined,
+    handle: undefined,
+    password: undefined,
     timeoutMs: 60000,
   }
   for (let i = 0; i < argv.length; i += 1) {
@@ -79,6 +85,9 @@ function parseArgs(argv) {
     else if (arg === '--download-dir') opts.downloadDir = argv[++i]
     else if (arg === '--shots-dir') opts.shotsDir = argv[++i]
     else if (arg === '--answers-json') opts.answersJson = argv[++i]
+    else if (arg === '--runtime-json') opts.runtimeJson = argv[++i]
+    else if (arg === '--handle') opts.handle = argv[++i]
+    else if (arg === '--password') opts.password = argv[++i]
     else if (arg === '--timeout-ms') opts.timeoutMs = Number(argv[++i])
     else throw new Error(`Unknown CLI option: ${arg}`)
   }
@@ -371,7 +380,7 @@ async function downloadJson(browserCdp, { directory, filename, click, timeout = 
   })
 }
 
-async function runScenario(opts, { cdp, browserCdp, downloadDir, shotsDir, answers, checks, consoleErrors, badResponses, artifacts }) {
+async function runScenario(opts, { cdp, browserCdp, downloadDir, shotsDir, answers, runtimeInfo, checks, consoleErrors, badResponses, artifacts }) {
   const check = (name, ok, evidence = '') => {
     checks.push({ name, ok: Boolean(ok), evidence: String(evidence ?? '') })
     return Boolean(ok)
@@ -587,9 +596,136 @@ async function runScenario(opts, { cdp, browserCdp, downloadDir, shotsDir, answe
   }
 
   if (opts.scenario === 'fallback_notice_check') {
-    await goto(cdp, appUrl.includes('/account') ? appUrl : `${appUrl}/account`, { timeout })
-    const notice = await waitFor(cdp, `document.body.innerText.includes('ASCII') || document.body.innerText.includes('回退') || document.body.innerText.includes('数据目录')`, { timeout })
-    check('fallback_notice_visible', Boolean(notice), await evaluate(cdp, `document.body.innerText.slice(0, 200)`))
+    const deadline = Date.now() + timeout
+    const remainingMs = (cap) => Math.max(1000, Math.min(cap, deadline - Date.now()))
+
+    if (Boolean(opts.handle) !== Boolean(opts.password)) {
+      throw new Error('Both --handle and --password must be provided together')
+    }
+
+    if (opts.handle && opts.password) {
+      await goto(cdp, `${appUrl}/login`, { timeout: remainingMs(15000) })
+      await waitFor(
+        cdp,
+        `!!(document.querySelector('#login-handle') || document.querySelector('#handle')) && !!(document.querySelector('#login-password') || document.querySelector('#password'))`,
+        { timeout: remainingMs(10000) },
+      )
+      const submitted = await evaluate(cdp, `(() => {
+        const setVal = ${setInputSource.toString()};
+        const hSel = document.querySelector('#login-handle') ? '#login-handle' : '#handle';
+        const pSel = document.querySelector('#login-password') ? '#login-password' : '#password';
+        const okInputs = setVal(hSel, ${JSON.stringify(opts.handle)}) && setVal(pSel, ${JSON.stringify(opts.password)});
+        if (!okInputs) return false;
+        const btn = [...document.querySelectorAll('button')].find((b) => /登录/.test(b.textContent || '') && !b.disabled);
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`)
+      if (!submitted) throw new Error('Failed to submit login form on /login')
+      const loggedIn = await waitFor(cdp, `!location.pathname.startsWith('/login')`, { timeout: remainingMs(15000) })
+      if (!loggedIn) throw new Error('Timed out waiting for redirect off /login')
+    } else {
+      await goto(cdp, `${appUrl}/register`, { timeout: remainingMs(15000) })
+      await waitFor(
+        cdp,
+        `!!document.querySelector('#handle') && !!document.querySelector('#password')`,
+        { timeout: remainingMs(10000) },
+      )
+      const regHandle = `e2e-fb-${Date.now().toString(36)}`
+      const registered = await evaluate(cdp, `(() => {
+        const setVal = ${setInputSource.toString()};
+        const clickByText = ${clickByTextSource.toString()};
+        return setVal('#handle', ${JSON.stringify(regHandle)})
+          && setVal('#password', 'Qa-E2E-Pass-2026')
+          && clickByText('注册并进入目录');
+      })()`)
+      if (!registered) throw new Error('Failed to submit registration form on /register')
+      const inCatalog = await waitFor(
+        cdp,
+        `location.pathname.startsWith('/catalog')`,
+        { timeout: remainingMs(15000) },
+      )
+      if (!inCatalog) throw new Error('Timed out waiting for redirect to /catalog after registration')
+    }
+
+    let hasAuthCookie = false
+    const cookieDeadline = Date.now() + remainingMs(5000)
+    while (Date.now() < cookieDeadline) {
+      const { cookies } = await cdp.send('Network.getCookies', { urls: [appUrl] })
+      if (Array.isArray(cookies) && cookies.some((c) => c.value && c.value.length > 0)) {
+        hasAuthCookie = true
+        break
+      }
+      await sleep(100)
+    }
+    if (!hasAuthCookie) throw new Error('Auth cookies were not set after authentication')
+    await waitFor(cdp, `document.readyState === 'complete'`, { timeout: remainingMs(5000) })
+    await sleep(150)
+
+    consoleErrors.length = 0
+    badResponses.length = 0
+
+    await goto(cdp, `${appUrl}/account`, { timeout: remainingMs(15000) })
+    await waitFor(
+      cdp,
+      `location.pathname.startsWith('/account') && !document.body.innerText.includes('正在读取登录状态') && !document.body.innerText.includes('正在读取本地服务信息')`,
+      { timeout: remainingMs(15000) },
+    )
+
+    const notice = await waitFor(
+      cdp,
+      `document.body.innerText.includes('数据目录已自动回退至纯 ASCII 路径') || (document.body.innerText.includes('ASCII') && document.body.innerText.includes('回退'))`,
+      { timeout: remainingMs(10000) },
+    )
+
+    const initialState = await evaluate(cdp, `(() => ({
+      pathname: location.pathname,
+      text: document.body.innerText || '',
+      runtime: window.__CAREER_SIM_RUNTIME__ || null,
+    }))()`)
+
+    const expectedResolvedDir = String(runtimeInfo?.resolvedDataDir || initialState.runtime?.resolvedDataDir || '')
+    if (expectedResolvedDir) {
+      await waitFor(
+        cdp,
+        `document.body.innerText.includes(${JSON.stringify(expectedResolvedDir)}) || document.body.innerText.includes(${JSON.stringify(expectedResolvedDir.replace(/\\/g, '/'))})`,
+        { timeout: remainingMs(5000) },
+      )
+    }
+
+    const finalState = await evaluate(cdp, `(() => ({
+      pathname: location.pathname,
+      text: document.body.innerText || '',
+      runtime: window.__CAREER_SIM_RUNTIME__ || null,
+    }))()`)
+    const text = String(finalState.text || '')
+
+    check(
+      'authenticated_on_account',
+      finalState.pathname.startsWith('/account') && !text.includes('正在读取登录状态'),
+      finalState.pathname,
+    )
+    check(
+      'fallback_notice_visible',
+      Boolean(notice) && (text.includes('数据目录已自动回退至纯 ASCII 路径') || (text.includes('ASCII') && text.includes('回退'))),
+      text.slice(0, 300),
+    )
+    check(
+      'resolved_fallback_path_visible',
+      runtimeInfo
+        ? Boolean(expectedResolvedDir) && (text.includes(expectedResolvedDir) || text.includes(expectedResolvedDir.replace(/\\/g, '/')))
+        : (!expectedResolvedDir || text.includes(expectedResolvedDir) || text.includes(expectedResolvedDir.replace(/\\/g, '/'))),
+      expectedResolvedDir,
+    )
+    check(
+      'runtime_global_injected',
+      Boolean(finalState.runtime && finalState.runtime.dataDirFallback === true),
+      JSON.stringify(finalState.runtime),
+    )
+    const errList = consoleErrors.filter((line) => !/favicon/i.test(line))
+    check('zero_console_errors', errList.length === 0, JSON.stringify(errList))
+    const apiFailures = badResponses.filter((line) => /\/api\/v1/.test(line))
+    check('zero_api_failures', apiFailures.length === 0, JSON.stringify(apiFailures))
     return
   }
 }
@@ -619,6 +755,9 @@ async function main() {
   const answers = opts.answersJson
     ? JSON.parse(readFileSync(resolve(opts.answersJson), 'utf-8'))
     : DEFAULT_ANSWERS
+  const runtimeInfo = opts.runtimeJson
+    ? JSON.parse(readFileSync(resolve(opts.runtimeJson), 'utf-8'))
+    : null
 
   const createdUserDataDir = !opts.userDataDir
   const userDataDir = opts.userDataDir ? resolve(opts.userDataDir) : mkdtempSync(join(tmpdir(), 'cs-e2e-chrome-'))
@@ -673,12 +812,24 @@ async function main() {
     browserCdp = await Cdp.connect(versionJson.webSocketDebuggerUrl)
     cdp = await Cdp.connectPage(cdpPort)
 
-    const tauriStub = opts.scenario === 'fallback_notice_check'
+    const tauriStub = (opts.scenario === 'fallback_notice_check' || runtimeInfo)
       ? 'window.__TAURI_INTERNAL__ = window.__TAURI_INTERNAL__ || {};'
+      : ''
+    const runtimeInject = runtimeInfo
+      ? `
+        (function () {
+          try {
+            var runtime = ${JSON.stringify(runtimeInfo)};
+            window.__CAREER_SIM_RUNTIME__ = runtime;
+            window.dispatchEvent(new CustomEvent('career-sim:runtime', { detail: runtime }));
+          } catch {}
+        })();
+      `
       : ''
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
       source: `
         ${tauriStub}
+        ${runtimeInject}
         try { localStorage.setItem('career-sim.desktop.settings', JSON.stringify({ version: 2, theme: 'system', mode: 'live', apiBaseUrl: '' })); } catch {}
         window.__qaMediaCalls = 0;
         try {
@@ -723,6 +874,7 @@ async function main() {
       downloadDir,
       shotsDir: opts.shotsDir ? resolve(opts.shotsDir) : undefined,
       answers,
+      runtimeInfo,
       checks,
       consoleErrors,
       badResponses,

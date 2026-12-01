@@ -896,6 +896,9 @@ def test_browser_cdp_help_and_optional_smoke() -> None:
     )
     assert help_proc.returncode == 0
     assert "smoke_shell" in help_proc.stdout
+    assert "--runtime-json" in help_proc.stdout
+    assert "--handle" in help_proc.stdout
+    assert "--password" in help_proc.stdout
 
     if not has_capability("has_chrome_cdp"):
         return
@@ -932,3 +935,32 @@ def test_browser_cdp_help_and_optional_smoke() -> None:
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+@pytest.mark.tier0
+@pytest.mark.baseline
+def test_poll_until_diagnostics_and_fail_fast() -> None:
+    calls = {"count": 0}
+
+    def _refused() -> None:
+        calls["count"] += 1
+        raise ConnectionRefusedError(10061, "Connection refused")
+
+    with pytest.raises(ConnectionRefusedError) as exc_info:
+        ApiClient.poll_until(
+            _refused,
+            timeout=10.0,
+            interval=0.01,
+            diag_fn=lambda: "supervisor_poll=1 api.log tail",
+            max_connection_refused=3,
+        )
+    assert calls["count"] == 3
+    assert "supervisor_poll=1 api.log tail" in str(exc_info.value)
+
+    with pytest.raises(RuntimeError, match="Supervisor process exited unexpectedly"):
+        ApiClient.poll_until(
+            lambda: None,
+            timeout=10.0,
+            interval=0.01,
+            abort_fn=lambda: "Supervisor process exited unexpectedly with returncode=1",
+        )

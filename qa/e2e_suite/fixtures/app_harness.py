@@ -34,7 +34,14 @@ class ApiClientError(RuntimeError):
 class ApiClient:
     """Zero-dependency HTTP client matching career-sim cookie, CSRF, Origin, and Idempotency rules."""
 
-    def __init__(self, base_url: str, origin: str | None = None) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        origin: str | None = None,
+        *,
+        diag_fn: Callable[[], str] | None = None,
+        abort_fn: Callable[[], str | None] | None = None,
+    ) -> None:
         parsed = urlparse(base_url)
         self.base_url = base_url.rstrip("/")
         self.scheme = parsed.scheme or "http"
@@ -42,6 +49,24 @@ class ApiClient:
         self.port = parsed.port or (443 if self.scheme == "https" else 80)
         self.origin = origin or f"{self.scheme}://{parsed.netloc}"
         self.cookies: dict[str, str] = {}
+        self._diag_fn = diag_fn
+        self._abort_fn = abort_fn
+
+    def diagnostics(self) -> str:
+        if self._diag_fn is None:
+            return ""
+        try:
+            return self._diag_fn()
+        except Exception:
+            return ""
+
+    def check_alive(self) -> str | None:
+        if self._abort_fn is None:
+            return None
+        try:
+            return self._abort_fn()
+        except Exception:
+            return None
 
     @staticmethod
     def new_key() -> str:
@@ -240,18 +265,54 @@ class ApiClient:
         return self.request("POST", path, raw_body=body_bytes, headers=headers, timeout=timeout)
 
     @staticmethod
-    def poll_until(predicate: Callable[[], T | None], *, timeout: float = 60.0, interval: float = 0.5) -> T:
+    def poll_until(
+        predicate: Callable[[], T | None],
+        *,
+        timeout: float = 60.0,
+        interval: float = 0.5,
+        diag_fn: Callable[[], str] | None = None,
+        abort_fn: Callable[[], str | None] | None = None,
+        max_connection_refused: int | None = None,
+    ) -> T:
         deadline = time.monotonic() + timeout
         last_exc: Exception | None = None
+        refused_streak = 0
         while time.monotonic() < deadline:
+            if abort_fn is not None:
+                abort_msg = abort_fn()
+                if abort_msg:
+                    raise RuntimeError(f"poll_until aborted: {abort_msg}")
             try:
                 val = predicate()
+                refused_streak = 0
                 if val:
                     return val
+            except ConnectionRefusedError as exc:
+                last_exc = exc
+                refused_streak += 1
+                if max_connection_refused is not None and refused_streak >= max_connection_refused:
+                    diag = ""
+                    if diag_fn is not None:
+                        try:
+                            diag = diag_fn()
+                        except Exception:
+                            diag = ""
+                    suffix = f"\n--- Process Diagnostics ---\n{diag}" if diag else ""
+                    raise ConnectionRefusedError(
+                        f"poll_until aborted after {refused_streak} consecutive ConnectionRefusedError(s): {exc}{suffix}"
+                    ) from exc
             except Exception as exc:
+                refused_streak = 0
                 last_exc = exc
             time.sleep(interval)
-        raise TimeoutError(f"poll_until timed out after {timeout:.1f}s (last_exc={last_exc!r})")
+        diag = ""
+        if diag_fn is not None:
+            try:
+                diag = diag_fn()
+            except Exception:
+                diag = ""
+        suffix = f"\n--- Process Diagnostics ---\n{diag}" if diag else ""
+        raise TimeoutError(f"poll_until timed out after {timeout:.1f}s (last_exc={last_exc!r}){suffix}")
 
 
 def _kill_process_tree(proc: subprocess.Popen[Any] | None, *, timeout: float = 10.0) -> None:
@@ -386,6 +447,31 @@ class SupervisorHandle:
         finally:
             if self.process.poll() is None:
                 self.kill_hard()
+
+    def diagnostics(self, tail_chars: int = 3000) -> str:
+        rc = self.process.poll()
+        parts: list[str] = [
+            f"supervisor_pid={self.process.pid} supervisor_poll={rc!r} data_dir={self.data_dir}"
+        ]
+        candidate_logs: list[tuple[str, Path]] = [("supervisor-stderr.log", self.stderr_path)]
+        logs_dir = self.data_dir / "logs"
+        for name in ("supervisor.log", "api.log", "worker.log", "postgres.log"):
+            candidate_logs.append((name, logs_dir / name))
+        for label, path in candidate_logs:
+            try:
+                if path.is_file():
+                    txt = path.read_text(encoding="utf-8", errors="replace")
+                    if txt:
+                        parts.append(f"=== {label} (tail) ===\n{txt[-tail_chars:]}")
+            except OSError:
+                pass
+        return "\n".join(parts)
+
+    def check_alive(self) -> str | None:
+        rc = self.process.poll()
+        if rc is not None:
+            return f"Supervisor process exited unexpectedly with returncode={rc}\n{self.diagnostics()}"
+        return None
 
 
 class PlatformProcessHarness:
@@ -605,17 +691,52 @@ class PlatformProcessHarness:
             stderr_txt = stderr_path.read_text(encoding="utf-8", errors="replace") if stderr_path.is_file() else ""
             raise TimeoutError(f"Supervisor did not produce runtime.json within {timeout}s:\n{stderr_txt}")
 
-        client = ApiClient(f"http://127.0.0.1:{runtime_info['port']}")
-        ApiClient.poll_until(lambda: client.request("GET", "/healthz")[0] == 200, timeout=30.0, interval=0.25)
-
         handle = SupervisorHandle(
             process=proc,
             data_dir=resolved_data_dir or Path(str(runtime_info.get("resolvedDataDir", "."))),
             stderr_path=stderr_path,
             runtime_info=runtime_info,
         )
+        client = ApiClient(f"http://127.0.0.1:{runtime_info['port']}")
+        try:
+            ApiClient.poll_until(
+                lambda: client.request("GET", "/healthz")[0] == 200,
+                timeout=30.0,
+                interval=0.25,
+                diag_fn=handle.diagnostics,
+                abort_fn=handle.check_alive,
+                max_connection_refused=20,
+            )
+        except Exception:
+            handle.stop()
+            raise
+
         self._supervisors.append(handle)
         return handle
+
+    def diagnostics(self, tail_chars: int = 3000) -> str:
+        parts: list[str] = []
+        if self._api_proc is not None:
+            parts.append(f"api_pid={self._api_proc.pid} api_poll={self._api_proc.poll()!r}")
+        if self._worker_proc is not None:
+            parts.append(f"worker_pid={self._worker_proc.pid} worker_poll={self._worker_proc.poll()!r}")
+        logs = self.read_logs()
+        if logs:
+            parts.append(logs)
+        for sup in self._supervisors:
+            parts.append(sup.diagnostics(tail_chars=tail_chars))
+        return "\n".join(parts)
+
+    def check_alive(self) -> str | None:
+        if self._api_proc is not None and self._api_proc.poll() is not None:
+            return f"API process exited unexpectedly with returncode={self._api_proc.returncode}\n{self.diagnostics()}"
+        if self._worker_proc is not None and self._worker_proc.poll() is not None:
+            return f"Worker process exited unexpectedly with returncode={self._worker_proc.returncode}\n{self.diagnostics()}"
+        for sup in self._supervisors:
+            msg = sup.check_alive()
+            if msg:
+                return msg
+        return None
 
     def read_logs(self) -> str:
         if self._log_dir is None or not self._log_dir.is_dir():

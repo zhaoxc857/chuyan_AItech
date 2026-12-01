@@ -78,7 +78,11 @@ def start_stubbed_stack(
         provider_mode=provider_mode,
         extra_env=merged_env,
     )
-    return harness, ApiClient(harness.base_url)
+    return harness, ApiClient(
+        harness.base_url,
+        diag_fn=harness.diagnostics,
+        abort_fn=harness.check_alive,
+    )
 
 
 def fetch_openapi(client: ApiClient) -> dict[str, Any]:
@@ -205,7 +209,14 @@ def probe_byok_slot(client: ApiClient, slot: str, *, revision: int) -> dict[str,
                 return slot_view
             return None
 
-        slot_view = ApiClient.poll_until(_poll_connected, timeout=30.0, interval=0.3)
+        slot_view = ApiClient.poll_until(
+            _poll_connected,
+            timeout=30.0,
+            interval=0.3,
+            diag_fn=client.diagnostics,
+            abort_fn=client.check_alive,
+            max_connection_refused=12,
+        )
         assert slot_view.get("testStatus") == "connected", f"BYOK slot {slot} test failed: {slot_view}"
         return slot_view
     assert body.get("status") == "connected", f"BYOK slot {slot} test failed: {body}"
@@ -330,7 +341,14 @@ def run_text_turn(
             return d
         return None
 
-    detail = ApiClient.poll_until(_poll_turn, timeout=timeout, interval=0.25)
+    detail = ApiClient.poll_until(
+        _poll_turn,
+        timeout=timeout,
+        interval=0.25,
+        diag_fn=client.diagnostics,
+        abort_fn=client.check_alive,
+        max_connection_refused=12,
+    )
     session_obj = get_session(client, session_id)
     return detail, int(session_obj["revision"])
 
@@ -362,7 +380,14 @@ def submit_and_wait_report(
             raise AssertionError(f"Scoring failed / non-retryable 409: {d}")
         return None
 
-    return ApiClient.poll_until(_poll_report, timeout=timeout, interval=0.3)
+    return ApiClient.poll_until(
+        _poll_report,
+        timeout=timeout,
+        interval=0.3,
+        diag_fn=client.diagnostics,
+        abort_fn=client.check_alive,
+        max_connection_refused=12,
+    )
 
 
 def discover_receipt_export_route(client: ApiClient) -> tuple[str, str, dict[str, Any]]:
