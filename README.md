@@ -1,159 +1,204 @@
 # AI 职业情境模拟与能力诊断平台
 
-**v0.1.1 文字稳定化源码**：用 C01「向客户解释项目延期」单任务，贯通桌面端
-（apps/desktop：Next.js + Tauri 2 外壳）+ FastAPI 模块化单体（API / Worker 两进程）+
-PostgreSQL 全链路。平台面向大学生，以有明确目标的职业情境任务组织练习，再用可回看的
-作答证据给出诊断和下一步训练建议。它不是招聘筛选、心理测评或自动考核系统。
+> 面向在校大学生的**纯桌面端、无服务器**职业情境训练与能力诊断原型（`v0.1.1`）：以「角色卡 + 任务脚本 + 行为量表 + 原文证据锚定」为核心架构，将开放式模拟对话约束为可重复、可量化、可追溯的职业能力训练闭环。平台定位为**训练与教学辅助工具**，不用于招聘筛选、心理测评、人员排名或自动淘汰决策。
 
-## 一条命令起全栈（桌面应用）
+---
 
-```bash
-pnpm install --dir apps/desktop     # 安装前端依赖（首次）
+## 核心特性
 
-# 开发态：Tauri 窗口 + Next.js dev（/api 由桌面壳代理到随附后端 127.0.0.1:8000）
-pnpm --dir apps/desktop tauri dev
+- **纯桌面端、无服务器同源架构**
+  - 前端采用 `Next.js 16 + React 19 + Tailwind CSS 4 + ECharts 6` 静态导出，通过 `Tauri 2` Windows 桌面壳承载；
+  - 后端为 `FastAPI + SQLAlchemy 2 + Alembic + 内嵌 PostgreSQL 16` 模块化单体（API / Worker 同包双进程、PostgreSQL `FOR UPDATE SKIP LOCKED` 事务租约队列），同源挂载静态界面与 `/api/v1`；
+  - 内置 **中文 / 非 ASCII Windows `%LOCALAPPDATA%` 自动回退纯 ASCII 安全目录** 机制与 **Windows Job Object 进程树托管**，解决内嵌 PostgreSQL 初始化编码报错与异常强杀残留 `postgres.exe` 问题。
+- **BYOK 多槽位双模型分离与语音双通道**
+  - 支持用户自备 OpenAI 兼容接口密钥（通过 Windows 系统凭据管理器加密存储，不落明文、不进仓库），按 **`actor`（扮演）/ `judge`（评审）/ `asr`（语音转写）** 三槽位独立配置（支持共享同一供应商 Key 搭配不同独立 `model_id`）；
+  - 运行时通过 `ProviderResolver` 按 `PLATFORM_PROVIDER_MODE`（桌面默认 `auto`）动态解析 BYOK 或确定性离线 Mock，彻底解耦内容包与模型供应商；
+  - **扮演与评审分离**：Actor 受控于服务端阶段状态机与白名单追问，越界/超时自动降级至预审固定话术；Judge 低温双采样独立评审，服务端按 Unicode 码点校验原文短引并按冻结权重聚合 0–100 分，「未观察到」显式弃权不计 0 分；
+  - **语音与声学辅助观察**：支持浏览器逐轮录音上传（`/api/v1/sessions/{id}/turns` + `/v1/audio/transcriptions` 转写）、学生核对确认草稿、转写后自动清除临时音频；语速、停顿、填充词密度作为独立声学观察展示，**不混入 6 维主分数**。
+- **「4 + 14」18 题结构化情境库与薄弱项专项复练**
+  - 完整覆盖 **面试官（`I01–I06`）、客户（`C01-v4, C02–C06`）、项目经理（`P01–P06`）** 3 类角色 × 6 题 = **18 个发布任务包**（含 162 组合成校验样例与 230 条负例）；
+  - **前后测保留等值卷（4 题）**：Form A（`I01 + C01-v4`）与 Form B（`I02 + P01`）各自完整覆盖全部 **6 维 × 3 行为 = 18 项指标**，直接满足逐维 Cronbach's α 与人机 ICC(A,1) 的测量结构前提；
+  - **日常与专项训练库（14 题）**：与诊断报告页薄弱项自动映射，支持从报告/成长页一键跳转对应专项题复练。
+- **无服务器受控施测与离线研究统计闭环（`research/`）**
+  - 支持受控施测模式（`controlled_mode`、`study_arm`、`timepoint`、`form_id`），一键导出脱敏的 `research-receipt.v1` 研究回执包（附严格 RFC 8785 JCS SHA-256 完整性摘要，自动递归脱敏/拦截 PII）；
+  - 纯 Python 标准库离线工具链支持：批量防篡改校验与 CSV 汇总（`receipt_importer.py`）、双盲专家评分包生成与多评委对账（`blind_packet.py`）、以及端到端统计复算（`metrics.py` / `study_summary.py`：逐维 Cronbach's α + Feldt 95% CI、双向混合绝对一致 ICC(A,1) + 95% CI、含协变量/分层的 ANCOVA p 值与效应量 d、Holm-Bonferroni 多重校正）。
 
-curl http://127.0.0.1:8000/healthz             # 随附后端（api 直连）
-curl http://127.0.0.1:8000/readyz
-curl http://127.0.0.1:8000/api/v1/scenarios    # 桌面壳同源边界内的 API
-```
+---
 
-构建与安装：
+## 快速开始
 
-```bash
-pnpm --dir apps/desktop tauri build    # 前端静态导出 → Rust 编译 → bundle（msi / nsis）
-# 产物：apps/desktop/src-tauri/target/release/bundle/{msi,nsis}/
-# 安装：双击 nsis/*.exe（或 msi/*.msi）后从开始菜单启动；
-#       冻结后端与内嵌 PostgreSQL 随应用一起分发，无需单独起库。
-```
+### 环境要求
 
-**模式说明**：Tauri 壳内默认连本地同源后端（UI 与 `/api/v1` 同端口，cookie / CSRF
-原生可用）；普通浏览器里打开 dev server 则默认走内置 mock（不等后端），可在账号页
-覆盖为 live 并填自定义基址。**注册已开放**（无需邀请码）：账号名唯一约束即全部准入控制。
+- **Windows 10/11 (x64)**（桌面打包与 Windows 系统凭据库）
+- **Node.js ≥ 20.11** + **pnpm**
+- **Python ≥ 3.11**（推荐 `uv`）
+- **Rust 工具链**（仅构建 Tauri 桌面端时需要）
 
-**数据目录**：`%LOCALAPPDATA%\com.career-sim.desktop\`（PostgreSQL 数据 / 日志 /
-runtime.json）。卸载安装包**不会**删除它；彻底重置需手动删除该目录。
-
-只起后端（不带桌面壳）：`python -m career_sim.api` 与 `python -m career_sim.worker`
-两个进程，写法见「本地运行（无容器）」；停止即结束对应终端里的进程。
-
-**从空环境复现 + 断言**（推荐首次使用）：`make -C services/platform bootstrap`
-（迁移 + seed，幂等）后跑 `python services/platform/scripts/smoke.py --migrate --seed`。
-该命令默认使用配置的数据库；做隔离 SQLite 冒烟时，必须用 `--database-url` 显式指定
-一个全新的 SQLite 文件路径，避免误迁移应用库。任一步失败即非零退出。
-
-启动应用 → 「访客体验」→ 目录 → C01 → 文字练习 → 提交 → 等待评分 → 带证据的报告。
-注册已开放（无需邀请码）：填写账号名与口令即可创建账号。
-
-v0.1.1 修正报告/成长的冻结权重口径、真实 JSON 下载、原文证据定位、评分重试与轮询、
-手机导航、异步写回围栏、活跃数据库物理清理及经认证 API 的事务幂等。
-当前验收与未验证边界见 [v0.1.1 稳定化记录](qa/STABILIZATION-v0.1.1.md)。
-**已有冻结后端和安装包不随源码变更自动更新；本轮未重新生成或验收安装包。**
-
-### 本地运行（无容器）
+### 1. 本地开发态运行（桌面端 + 同源后端）
 
 ```bash
-# 终端 1：库（本地 PostgreSQL；或先用 SQLite 冒烟：services/platform/scripts/smoke.py）
+# 安装前端依赖
+pnpm install --dir apps/desktop
 
-# 终端 2：迁移 + seed
-cd services/platform && PLATFORM_DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/career_sim \
-  PLATFORM_CONTRACTS_DIR=$PWD/../../contracts PYTHONPATH=src python -m career_sim.cli bootstrap
-
-# 终端 3/4：两个进程
-cd services/platform && PLATFORM_DATABASE_URL=… PYTHONPATH=src python -m career_sim.api
-cd services/platform && PLATFORM_DATABASE_URL=… PYTHONPATH=src python -m career_sim.worker
-
-# 终端 5：桌面壳开发态（Tauri 窗口 + Next.js dev）
+# 启动 Tauri 窗口 + Next.js dev（由桌面壳自动代理 /api 至本地后端）
 pnpm --dir apps/desktop tauri dev
 ```
 
-## 目录
-
-| 目录 | 内容 |
-| --- | --- |
-| `apps/desktop/` | Next.js 16 + React 19 + Tailwind 4 前端 + Tauri 2 桌面外壳（开发 / 构建 / 安装） |
-| `services/platform/` | FastAPI 模块化单体（API / Worker 同包两个入口）、27 张表、迁移 0001→0002→0003→0004→0005、租约队列与训练 mock；BYOK 配置/独立连接测试不驱动训练评分 |
-| `contracts/` | OpenAPI 3.1 + 11 个 JSON Schema + 枚举基线 + golden fixtures + 校验器 |
-| `content/` | C01 内容包（角色/脚本/量规/提示/策略）+ 9 组合成样例 + 负例 + 校验器 |
-| `qa/` | 联调与联合验收脚本（API 级 + 真实 Chrome）+ 验收记录 |
-| `research/` | 研究指标定义与统计桩（**不含任何数据文件**） |
-| `docs/` | 四份设计文档（架构 / 领域与接口 / 任务与评分 / 交付与实证） |
-
-## 质量门（PR 必跑，全部退出码 0）
-
-契约（38 项检查，包含组件引用的响应示例）：
+或在普通浏览器中进行纯前端开发（默认使用契约驱动内置 Mock，可在「账号设置」切至本地 live 后端）：
 
 ```bash
+pnpm --dir apps/desktop dev
+```
+
+### 2. 单独启动后端（无桌面壳，本地 PostgreSQL）
+
+```bash
+# 初始化迁移（0001 -> 0007）并导入全部 18 套发布任务包（幂等）
+cd services/platform
+PLATFORM_DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5432/career_sim" \
+  PLATFORM_CONTRACTS_DIR="$PWD/../../contracts" \
+  PYTHONPATH=src python -m career_sim.cli bootstrap
+
+# 启动 API 与 Worker 两个进程
+PLATFORM_DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5432/career_sim" \
+  PYTHONPATH=src python -m career_sim.api
+
+PLATFORM_DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5432/career_sim" \
+  PYTHONPATH=src python -m career_sim.worker
+```
+
+> **快速隔离冒烟（SQLite，不接触应用库）**：
+> ```bash
+> python services/platform/scripts/smoke.py --migrate --seed --database-url sqlite:///./tmp_smoke.db
+> ```
+
+### 3. 构建 Windows 完整桌面安装包（冻结后端 + 内嵌 PostgreSQL + Tauri）
+
+```bash
+# 第一步：构建冻结 Python 后端（内嵌 PostgreSQL 16.4、18 套内容包、契约与 0001..0007 迁移）
+python services/platform/packaging/build.py --clean
+
+# 第二步：校验后端新鲜度并打包 Windows 安装包（.exe / .msi / -setup.exe）
+pnpm --dir apps/desktop desktop:build
+```
+
+打包产物位于 `apps/desktop/src-tauri/target/release/bundle/{msi,nsis}/`（默认不纳入 Git 版本库）。`tauri.conf.json` 的 `beforeBuildCommand` 会自动执行 `apps/desktop/scripts/check-backend-freshness.mjs`，防止将新版前端与过期后端混包。
+
+**数据目录说明**：
+- 默认存放于 `%LOCALAPPDATA%\com.career-sim.desktop\`（含内嵌 PostgreSQL 数据、日志与 `runtime.json`）；
+- 若当前 Windows 用户名含中文或非 ASCII 字符，应用会自动回退至纯 ASCII 本地隔离目录并配置用户权限，同时在「账号设置」页明确提示当前数据目录位置；
+- 卸载安装包不会自动删除数据目录，换机或彻底重置前请先在应用内导出个人报告或研究回执包。
+
+### 4. 配置真实双模型与语音转写（BYOK）
+
+1. 启动桌面应用并注册正式账号（开放注册，无需邀请码）；
+2. 打开左侧导航 **「账号设置 → 模型连接（BYOK）」**；
+3. 分别配置 **`actor`（角色扮演）**、**`judge`（独立评审）** 与 **`asr`（语音转写，可选）** 三个槽位的 OpenAI 兼容 `Base URL`、`Model ID` 与 `API Key`（同一供应商的 Key 可复用，建议为 `actor` 与 `judge` 指定不同模型标识以保持生成与评审独立）；
+4. 点击「测试连接」验证连通性后，即可在目录页任选 18 道情境任务开始真实双模型文字/语音训练。
+
+---
+
+## 目录结构
+
+| 目录 | 说明 |
+| :--- | :--- |
+| [`apps/desktop/`](apps/desktop/) | Next.js 16 + React 19 + Tailwind CSS 4 前端与 Tauri 2 Windows 桌面壳（含 3 槽位 BYOK、录音/转写确认、声学观察卡、受控施测与离线回执导出） |
+| [`services/platform/`](services/platform/) | FastAPI 模块化单体（API / Worker 同包双入口）、27 张表、Alembic 迁移 `0001→0007`、`ProviderResolver`、OpenAI 兼容 Actor/Judge/ASR 适配器、桌面监督器与 PyInstaller 打包脚本 |
+| [`contracts/`](contracts/) | OpenAPI 3.1 规范（`openapi/v1.json`）、12 份 JSON Schema、枚举基线、golden fixtures 与契约校验器（42 项检查） |
+| [`content/`](content/) | 「4 + 14」18 套结构化情境任务发布包（`I01–I06, C01-v4, C02–C06, P01–P06`）、162 组合成样例、230 条负例与秒级校验器 |
+| [`research/`](research/) | 纯标准库离线研究工具链：回执防篡改校验与导入（`receipt_importer.py`）、双盲评分包生成与对账（`blind_packet.py`）、完整统计推断与汇总（`metrics.py` / `study_summary.py`）及 167 项回归测试（**不含任何真人研究数据**） |
+| [`qa/`](qa/) | 全量 PostgreSQL 回归运行器（`run_postgres_checks.py`）、四层黑盒端到端测试套件（`qa/e2e_suite/`）、浏览器无障碍/联调脚本与验收记录 |
+| [`docs/`](docs/) | 总体架构、领域与接口契约、任务与评分设计、交付与实证计划及历史归档文档 |
+| [`design.md`](design.md) | 全站视觉与无障碍设计规范（砚蓝 / 青瓷 / 暖赭色系、浅深双主题、WCAG 2.2 AA 130 对对比度约束） |
+| [`VERSION.md`](VERSION.md) | 源码组件版本、依赖锁、契约/内容及已构建 `0.1.1` 桌面端产物的 SHA-256 校验清单 |
+
+---
+
+## 「4 + 14」18 题情境任务目录
+
+| 分组 | 题号 | 角色 | 场景主题 | 用途 |
+| :--- | :--- | :--- | :--- | :--- |
+| **Form A（保留等值卷）** | `I01`, `C01-v4` | 面试官 / 客户 | 实习经历深挖；向客户解释项目延期 | 前后测等值卷 A（双题合覆全部 6 维 18 指标） |
+| **Form B（保留等值卷）** | `I02`, `P01` | 面试官 / 项目经理 | 复盘进度失误；资源冲突排优先级 | 前后测等值卷 B（双题合覆全部 6 维 18 指标） |
+| **日常与专项训练（面试官）** | `I03–I06` | 面试官 | 专业项目科普、团队冲突处理、信息不全排优、数据反例答疑 | 日常训练与薄弱项专项复练 |
+| **日常与专项训练（客户）** | `C02–C06` | 客户 | 模糊需求澄清、范围变更协商、不满意反馈回应、技术取舍解释、试用验收核对 | 日常训练与薄弱项专项复练 |
+| **日常与专项训练（项目经理）** | `P02–P06` | 项目经理 | 阶段进展汇报、残缺交接承接、新人风险支持、数据证伪停损、跨团队标准对齐 | 日常训练与薄弱项专项复练 |
+
+---
+
+## 离线研究导出与统计工具（`research/`）
+
+所有研究脚本仅依赖 Python 3.12 标准库，不存储也不向仓库提交任何真人数据：
+
+```bash
+# 1. 校验桌面端导出的脱敏研究回执包（RFC 8785 JCS SHA-256 防篡改 + PII 泄露拦截）
+python research/receipt_importer.py verify --input <receipts_dir_or_zip>
+python research/receipt_importer.py import --input <receipts_dir_or_zip> --out-dir <exported_csvs>
+
+# 2. 生成双盲专家评分包（剥离身份/分组/时间点/AI 分数并乱序）与多评委评分回收对账
+python research/blind_packet.py generate --input <receipts_dir_or_zip> --out-dir <blind_pkt> --key-map <private_key_map.json>
+python research/blind_packet.py collect --key-map <private_key_map.json> --raters rater1.csv rater2.csv --out reconciled.json
+
+# 3. 端到端离线研究汇总（逐维 Cronbach's α + CI、ICC(A,1) + CI、ANCOVA p 值/d/CI、Holm 校正）
+python research/study_summary.py --receipts <receipts_dir_or_zip> --key-map <private_key_map.json> --raters rater1.csv rater2.csv --out summary.json
+```
+
+更多统计口径与 CLI 参数说明见 [`research/README.md`](research/README.md) 与 [`research/analysis_plan.md`](research/analysis_plan.md)。
+
+---
+
+## 质量门与测试验证
+
+以下全部门禁命令均在仓库根目录执行，退出码 `0` 为通过：
+
+```bash
+# 1. 契约校验（OpenAPI 3.1 + 12 份 Schema + 枚举 + 响应示例，42 项检查）
 python contracts/tools/validate_contracts.py
-```
 
-内容（含 9 组合成样例、230 条负例）：
-
-```bash
+# 2. 内容校验（18 题发布包 + Form A/B 18 指标覆盖 + 162 组样例 + 230 条负例，约 0.6s）
 python content/tools/validate_content.py --self-test --check-fixture
-```
+python -m unittest discover -s content/tests -p "test_*.py" -v
 
-完整后端：使用独立临时 PostgreSQL，退出时自动停止，不接触应用数据库。
-缺少 PostgreSQL 工具或 PG 不可用会失败；本机工具来源见 [QA 说明](qa/README.md)。
+# 3. 离线研究与统计回归（167 项纯标准库测试）
+python -B -I -S -X utf8 -m unittest discover -s research -p "test_*.py" -v
 
-```bash
-python qa/run_postgres_checks.py -ra
-```
-
-完整交叉校验还需要 `services/platform/pyproject.toml` 已声明的开发依赖 `jsonschema`；
-缺少它时相关测试会明确跳过，不能计入通过。本轮完整依赖路径可这样复现：
-
-```bash
-uv run --no-project --with 'jsonschema>=4.21' python qa/run_postgres_checks.py -ra
-```
-
-后端类型与前端质量门：
-
-```bash
+# 4. 后端静态检查与完整临时 PostgreSQL 回归（自动启停隔离临时实例，不触碰业务库）
 python services/platform/scripts/typecheck.py
-```
+python qa/run_postgres_checks.py -ra
 
-```bash
+# 5. 前端静态构建、无障碍对比度（130 对）与 UI 回归（137 项）
 pnpm --dir apps/desktop verify
+
+# 6. Tauri Rust 编译与单元测试（7 项）
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --offline
+
+# 7. 冻结后端与桌面包新鲜度检查
+python services/platform/packaging/build.py --check-freshness
+node apps/desktop/scripts/check-backend-freshness.mjs
+
+# 8. 四层黑盒端到端测试套件（Tier 0 自检 + Tiers 1–4 全链路，含本地 OpenAI 模拟桩）
+python qa/e2e_suite/run_e2e.py --tier 0 -v
+python qa/e2e_suite/run_e2e.py --tier all --require-ready -v
 ```
 
-Tauri 源码检查（不是安装包验收）：
+---
 
-```bash
-cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --offline
-```
+## 设计文档入口
 
-联合验收（docs/delivery-and-study.md §1）与浏览器端到端见 [qa/README.md](qa/README.md)；
-验收结论见 [qa/ACCEPTANCE.md](qa/ACCEPTANCE.md)。
+| 文档 | 内容说明 |
+| :--- | :--- |
+| [`design.md`](design.md) | 视觉令牌、组件规范、布局与 WCAG 2.2 AA 无障碍验收基准 |
+| [`VERSION.md`](VERSION.md) | 版本基线、迁移链、关键输入与 `0.1.1` 安装包 SHA-256 清单 |
+| [`docs/architecture.md`](docs/architecture.md) | 总体系统边界、模块化单体架构决策与组件职责 |
+| [`docs/domain-and-api.md`](docs/domain-and-api.md) | 会话/轮次状态机、PostgreSQL 数据模型、HTTP 契约与隐私留存边界 |
+| [`docs/ai-and-scoring.md`](docs/ai-and-scoring.md) | 18 题建模、双模型隔离编排、原文证据锚定、规则计分与声学观察口径 |
+| [`docs/delivery-and-study.md`](docs/delivery-and-study.md) | 交付里程碑、验收分层与四周前后测实证研究设计 |
 
-## 设计入口
+---
 
-| 交付物 | 回答的问题 |
-| --- | --- |
-| [总体架构与范围](docs/architecture.md) | 结题交付什么、怎么拆系统、为什么采用这套架构？ |
-| [领域模型与接口契约](docs/domain-and-api.md) | 一次练习如何流转、数据怎样存、API 与失败如何处理？ |
-| [任务内容、AI 与评分](docs/ai-and-scoring.md) | 18 个任务如何编写，双模型、证据、报告与趋势如何工作？ |
-| [交付、运维与实证](docs/delivery-and-study.md) | 团队按什么顺序开发，如何部署、测试和验证研究指标？ |
-| [交互式目标架构图](.archify/architecture-career-simulation-20261121-091417/career-simulation.html) | Web、模块化后端、异步任务、业务数据与外部模型怎样连接？ |
+## 已知边界与如实披露
 
-## 已知限制（如实披露，不是缺陷清单）
-
-1. **mock 适配器 ≠ 真实双模型**：`providerProfile.status=simulated`，扮演/评审/ASR 全是
-   离线确定性 mock。契约校验器每次都会提醒这条——**不得用于结题研究主分数**。
-2. **单题纵切 ≠ 18 题审定**：只做了 C01 一个发布包；其余 17 题的脚本、锚点与专家
-   两轮审核尚未开始。
-3. **语音未接入**：`/turns/{id}/audio` 按契约返回 `415` 占位；文字通道不依赖录音权限。
-4. **隐私清除有边界**：已实现活跃数据库的账号/会话物理清理，并保留最小主体墓碑、
-   删除回执与审计元数据；用户已下载文件、备份和外部供应商副本不在此完成声明内。
-   备份恢复及删除水位回放尚未实现/验收，真实外发同意撤回的完整生命周期也尚未验收。
-5. **验收不是生产认证**：本轮仍使用合成数据与 mock；原生保存对话框的保存/取消/覆盖/
-   不可写路径、纯键盘/读屏完整流程、安装升级与干净机器未验收。匿名注册/登录/访客
-   请求不在本轮经认证 API 幂等范围内。
-6. **未配置 TLS 终止、备份任务与监控**；试点前按 docs/architecture.md ADR-02 补齐。
-7. **桌面分发侧**：安装包未做代码签名与自动更新，Windows 首启可能被 SmartScreen
-   拦截（需手动「仍要运行」）；内嵌 PostgreSQL 的数据目录不随应用卸载自动清除，
-   换机或重装前需自行导出。均为分发/环境说明，不是项目缺陷。
-
-## 版本控制
-
-当前工作目录已初始化为 Git 仓库（`main`），但当前源码尚无 Git 提交基线。源码输入、迁移 head、锁文件/契约/内容摘要及未验证边界见 [VERSION.md](VERSION.md)；该清单不代表安装包已重建或验收。原始立项申请书可能包含参与人员身份与联系方式，保留在本机且被 Git 忽略；只将去标识的设计、合成样例与必要代码纳入版本控制。设计中的技术栈、预算和服务目标是建议，不代表已采购、已部署或已验证。
+1. **自动化验证 ≠ 实证研究与专家审定结论**：多槽位真实模型与语音转写链路均已通过本地 OpenAI 兼容模拟桩完成全链路自动化验证；但 18 套题库的专家两轮德尔菲审定、真实外部商用 API 联调以及 60 人四周人类实证研究属于后续人工与科研实施环节，软件构建通过不代表信效度指标（α、ICC、效应量 d）已达成。
+2. **隐私清除边界**：应用已实现活跃本地数据库的账号/会话物理清理、作业租约吊销与审计回执；用户已主动导出到本地磁盘的文件、系统备份及已发送至第三方模型供应商的数据副本不在本机数据库清理追回范围内。
+3. **Windows 桌面分发提示**：当前安装包未附加商业代码签名证书与在线自动更新服务，Windows 首次运行可能触发 SmartScreen 提示（需手动选择「仍要运行」）。
+4. **个人材料隔离**：原始立项申请书及可能含个人信息的工作材料均通过 `.gitignore` 排除在 Git 仓库之外，仓库内仅保留去标识的代码、设计文档与合成样例。
