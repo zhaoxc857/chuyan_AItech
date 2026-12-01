@@ -74,7 +74,8 @@ def _redact_pii_text(value: str) -> str:
     ):
         return "[REDACTED_AUDIO]"
     cleaned = value
-    for _ in range(32):
+    max_passes = max(32, len(value) + 1)
+    for _ in range(max_passes):
         next_cleaned = _DATA_AUDIO_URI_RE.sub("[REDACTED_AUDIO_URI]", cleaned)
         next_cleaned = _FILE_URI_RE.sub("[REDACTED_FILE_URI]", next_cleaned)
         next_cleaned = _WIN_USER_PATH_RE.sub("[REDACTED_PATH]", next_cleaned)

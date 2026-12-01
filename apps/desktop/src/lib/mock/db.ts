@@ -433,7 +433,7 @@ export function revokeToken(token: string | null): void {
 /* ---------------- 会话 ---------------- */
 
 export function pendingTurnOf(session: MockSession): MockTurn | null {
-  return session.turns.find((t) => t.state !== "COMPLETE" && t.state !== "DISCARDED" && t.state !== "FAILED") ?? null;
+  return session.turns.find((t) => t.state !== "COMPLETE" && t.state !== "DISCARDED") ?? null;
 }
 
 export function completedTurnsOf(session: MockSession): MockTurn[] {
@@ -441,7 +441,7 @@ export function completedTurnsOf(session: MockSession): MockTurn[] {
 }
 
 export function hasScriptFallback(session: MockSession): boolean {
-  return session.turns.some((turn) => turn.state !== "DISCARDED" && turn.roleMode === "script_fallback");
+  return session.turns.some((turn) => turn.state === "COMPLETE" && turn.roleMode === "script_fallback");
 }
 
 function phaseOrder(code: string): number {
@@ -449,6 +449,7 @@ function phaseOrder(code: string): number {
 }
 
 export function canSubmit(session: MockSession): boolean {
+  if (pendingTurnOf(session)) return false;
   const completed = completedTurnsOf(session).length;
   if (completed < MIN_COMPLETED_TURNS) return false;
   if (completed >= MAX_COMPLETED_TURNS) return true;
@@ -1426,7 +1427,8 @@ export function redactPiiText(value: string): string {
     return "[REDACTED_AUDIO]";
   }
   let cleaned = value;
-  for (let pass = 0; pass < 32; pass += 1) {
+  const maxPasses = Math.max(32, value.length + 1);
+  for (let pass = 0; pass < maxPasses; pass += 1) {
     const next = cleaned
       .replace(/data:audio\/[^\s"']*/gi, "[REDACTED_AUDIO_URI]")
       .replace(/file:\/\/[^\s"']*/gi, "[REDACTED_FILE_URI]")

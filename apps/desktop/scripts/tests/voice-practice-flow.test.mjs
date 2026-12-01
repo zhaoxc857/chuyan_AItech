@@ -656,6 +656,22 @@ test("VoiceTurnPanel 与 mock db：非授权失败轮次隐藏 confirm_turn 且�
   mockTurn.failure = { code: "PROVIDER_TIMEOUT", message: "扮演超时", retryable: true, recoverableActions: ["discard_turn"] };
   const failedActorDetail = req("GET", `/sessions/${created.sessionId}/turns/${t1.turnId}`).body;
   assert.deepEqual(failedActorDetail.allowedActions, ["discard_turn", "view_status"]);
+  const sessionDuringFailed = req("GET", `/sessions/${created.sessionId}`).body;
+  assert.equal(sessionDuringFailed.progress.pendingTurn?.turnId, t1.turnId);
+  assert.equal(sessionDuringFailed.progress.pendingTurn?.state, "FAILED");
+  assert.equal(sessionDuringFailed.progress.canSubmit, false);
+  assert.equal(sessionDuringFailed.allowedActions.includes("create_turn"), false);
+  assert.equal(sessionDuringFailed.allowedActions.includes("submit"), false);
+  assert.throws(
+    () =>
+      req(
+        "POST",
+        `/sessions/${created.sessionId}/turns`,
+        { modality: "text", text: "并发轮次" },
+        { "if-match": `"${sessionDuringFailed.revision}"` },
+      ),
+    (err) => err instanceof MockHttpError && err.status === 409 && err.code === "TURN_PENDING",
+  );
   assert.throws(
     () =>
       req(

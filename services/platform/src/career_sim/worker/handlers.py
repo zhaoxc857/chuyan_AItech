@@ -177,7 +177,7 @@ class ActorTurnHandler:
                 actor_provider = self._actor
             if resolve_error is None:
                 consent = require_dispatch_consent(session, training, provider_name)
-                answers = confirmed_answers(session, training.id)
+                answers = confirmed_answers(session, training.id, include_turn_id=turn.id)
                 request = build_actor_request(
                     pack,
                     turn=turn,

@@ -1174,11 +1174,14 @@ test("redactPiiText 彻底脱敏嵌套 POSIX 与 Windows 用户路径", () => {
     "/home/alice/home/bob/report.log",
     "C:\\Users\\alice\\C:\\Users\\bob\\secret.txt",
     "/Users/alice/Users/bob/home/charlie/a.txt",
+    "/Users/seg".repeat(50),
+    "C:\\Users\\seg\\".repeat(40),
   ]) {
     const out = redactPiiText(sample);
     assert.equal(/(?:^|[^A-Za-z0-9_])\/(?:Users|home)\//.test(out), false, out);
     assert.equal(/[A-Za-z]:\\Users\\/i.test(out), false, out);
     assert.equal(out.includes("alice"), false, out);
     assert.equal(out.includes("bob"), false, out);
+    assert.equal(out.includes("seg"), false, out);
   }
 });

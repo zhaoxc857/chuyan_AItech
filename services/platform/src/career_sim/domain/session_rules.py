@@ -60,6 +60,7 @@ def allowed_actions(
     completed_turns: int = 0,
     min_completed_turns: int = 1,
     pending_turn: Turn | None = None,
+    can_confirm_pending: bool = True,
 ) -> list[str]:
     """服务端允许动作；前端只按此渲染按钮，不从本地计数推断权限。
 
@@ -69,12 +70,9 @@ def allowed_actions(
     """
     actions: list[str] = []
     if state == SessionState.OPEN.value:
-        actions.extend(
-            [
-                AllowedAction.VIEW_STATUS.value,
-                AllowedAction.CREATE_TURN.value,
-            ]
-        )
+        actions.append(AllowedAction.VIEW_STATUS.value)
+        if pending_turn is None:
+            actions.append(AllowedAction.CREATE_TURN.value)
         if can_submit(
             session_state=state,
             completed_turns=completed_turns,
@@ -82,11 +80,15 @@ def allowed_actions(
             has_pending_turn=pending_turn is not None,
         ):
             actions.append(AllowedAction.SUBMIT.value)
+        if pending_turn is not None and (
+            pending_turn.state == TurnState.TRANSCRIPT_REVIEW.value
+            or (pending_turn.state == TurnState.FAILED.value and can_confirm_pending)
+        ):
+            actions.append(AllowedAction.CONFIRM_TURN.value)
         if pending_turn is not None and pending_turn.state in {
             TurnState.TRANSCRIPT_REVIEW.value,
             TurnState.FAILED.value,
         }:
-            actions.append(AllowedAction.CONFIRM_TURN.value)
             actions.append(AllowedAction.DISCARD_TURN.value)
         actions.append(AllowedAction.ABANDON.value)
         actions.append(AllowedAction.DELETE_SESSION.value)

@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from career_sim.content.pack import ReleasePack
@@ -173,9 +173,23 @@ def load_turn(session: Session, turn_id: uuid.UUID) -> Turn:
 
 
 def confirmed_answers(
-    session: Session, training_session_id: uuid.UUID
+    session: Session,
+    training_session_id: uuid.UUID,
+    *,
+    include_turn_id: uuid.UUID | None = None,
 ) -> list[ConfirmedAnswer]:
     """按 ordinal 升序返回已确认学生作答（含服务端句段）。"""
+    state_filter = Turn.state.in_(
+        (TurnState.COMPLETE.value, TurnState.ROLE_PENDING.value)
+    )
+    if include_turn_id is not None:
+        state_filter = or_(
+            state_filter,
+            and_(
+                Turn.id == include_turn_id,
+                Turn.state == TurnState.FAILED.value,
+            ),
+        )
     rows = list(
         session.execute(
             select(Utterance)
@@ -184,7 +198,7 @@ def confirmed_answers(
                 Utterance.session_id == training_session_id,
                 Utterance.kind == UtteranceKind.STUDENT_CONFIRMED.value,
                 Utterance.speaker == UtteranceSpeaker.STUDENT.value,
-                Turn.state != TurnState.DISCARDED.value,
+                state_filter,
             )
             .order_by(Utterance.ordinal, Utterance.utterance_key)
         )

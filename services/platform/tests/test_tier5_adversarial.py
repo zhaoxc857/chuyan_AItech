@@ -1109,10 +1109,343 @@ def test_redact_pii_text_redacts_nested_posix_and_windows_paths() -> None:
         "/home/alice/home/bob/report.log",
         r"C:\Users\alice\C:\Users\bob\secret.txt",
         "/Users/alice/Users/bob/home/charlie/a.txt",
+        "/Users/seg" * 50,
+        r"C:\Users\seg\\" * 40,
     ]
     for sample in nested_samples:
         redacted = research._redact_pii_text(sample)
         assert "alice" not in redacted
         assert "bob" not in redacted
         assert "charlie" not in redacted
+        assert "seg" not in redacted
         assert receipt_importer.scan_pii({"transcript": redacted}) == []
+
+
+def test_undiscarded_failed_turn_blocked_from_submit_and_excluded_from_answers_and_acoustics(
+    pack, contracts
+) -> None:
+    """R3 Gap 1 (PROBE_A): 未放弃的 FAILED 轮次禁止提交/建新轮，且不得泄露到确认作答、声学指标或评审/研究回执。"""
+    engine = make_sqlite_engine()
+    try:
+        from sqlalchemy.orm import sessionmaker
+
+        factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+        now = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+        clock = FixedClock(now)
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Settings.from_env(
+                {
+                    "PLATFORM_DATABASE_URL": "sqlite+pysqlite:///:memory:",
+                    "PLATFORM_AUDIO_STAGING_DIR": tmp,
+                }
+            )
+            queue = JobQueue(
+                factory,
+                clock=clock,
+                backoff_base_seconds=0.0,
+                backoff_cap_seconds=0.0,
+                backoff_jitter_ratio=0.0,
+                default_max_attempts=1,
+            )
+            principal_id, session_id, _ = _setup_principal_and_session(
+                factory, pack, contracts, now=now, modality=Modality.VOICE
+            )
+
+            # 第 1 轮正常完成，使 completedTurns >= min_completed_turns (1)
+            ok_actor_worker = Worker(
+                settings,
+                queue=queue,
+                handlers={"training.actor_turn": ActorTurnHandler(factory, MockActorProvider(), clock=clock)},
+                clock=clock,
+            )
+            with factory() as session:
+                ts = session.get(TrainingSession, session_id)
+                assert ts is not None
+                training.create_text_turn(
+                    session,
+                    training=ts,
+                    text="第一轮已完成作答：先说明延期两天的直接影响并给出核心流程替代方案。",
+                    now=now,
+                    queue=queue,
+                )
+                session.commit()
+            assert ok_actor_worker.run_once() == 1
+
+            # 第 2 轮语音转写并确认，随后 Actor 失败进入 FAILED（不调用 discard_turn）
+            with factory() as session:
+                ts = session.get(TrainingSession, session_id)
+                assert ts is not None
+                turn2 = training.create_voice_turn(session, training=ts, now=now)
+                training.attach_turn_audio(
+                    session,
+                    training=ts,
+                    turn=turn2,
+                    file_bytes=_make_wav_bytes(),
+                    declared_mime="audio/wav",
+                    duration_ms=1000,
+                    now=now,
+                    queue=queue,
+                    settings=settings,
+                )
+                turn2_id = turn2.id
+                session.commit()
+
+            asr_worker = Worker(
+                settings,
+                queue=queue,
+                handlers={
+                    "training.asr_transcribe": AsrTranscribeHandler(
+                        factory,
+                        MockAsrProvider(text="第二轮未放弃失败作答。"),
+                        clock=clock,
+                        settings=settings,
+                    )
+                },
+                clock=clock,
+            )
+            assert asr_worker.run_once() == 1
+
+            with factory() as session:
+                ts = session.get(TrainingSession, session_id)
+                turn2 = session.get(Turn, turn2_id)
+                assert ts is not None and turn2 is not None
+                training.confirm_turn(
+                    session,
+                    training=ts,
+                    turn=turn2,
+                    text="第二轮已确认但随后扮演失败且未放弃的语音作答。",
+                    source="corrected_asr",
+                    now=now,
+                    queue=queue,
+                )
+                session.commit()
+
+            class _TimeoutActor:
+                def generate(self, request):
+                    raise ProviderTimeout("actor timeout")
+
+            failing_actor_worker = Worker(
+                settings,
+                queue=queue,
+                handlers={"training.actor_turn": ActorTurnHandler(factory, _TimeoutActor(), clock=clock)},
+                clock=clock,
+            )
+            assert failing_actor_worker.run_once() == 1
+
+            with factory() as session:
+                ts = session.get(TrainingSession, session_id)
+                turn2 = session.get(Turn, turn2_id)
+                assert ts is not None and turn2 is not None
+                assert turn2.state == TurnState.FAILED.value
+
+                detail = training.session_detail(session, ts, PrincipalKind.ACCOUNT.value)
+                assert detail["progress"]["completedTurns"] == 1
+                assert detail["progress"]["canSubmit"] is False
+                assert detail["progress"]["pendingTurn"] == {
+                    "turnId": str(turn2_id),
+                    "state": TurnState.FAILED.value,
+                }
+                assert "submit" not in detail["allowedActions"]
+                assert "create_turn" not in detail["allowedActions"]
+                assert "discard_turn" in detail["allowedActions"]
+
+                with pytest.raises(training.TrainingError) as exc_submit:
+                    training.submit_session(session, training=ts, now=now, queue=queue)
+                assert exc_submit.value.code == ErrorCode.TURN_PENDING
+
+                assert [ans.utterance_id for ans in confirmed_answers(session, session_id)] == ["answer-01"]
+                assert evaluation._aggregate_session_acoustic(session, session_id) is None
+
+                # 放弃未决 FAILED 轮次后恢复可提交，且后续快照/报告/研究回执不含 answer-02 或声学残留
+                training.discard_turn(session, training=ts, turn=turn2, now=now, queue=queue)
+                session.commit()
+                detail_after = training.session_detail(session, ts, PrincipalKind.ACCOUNT.value)
+                assert detail_after["progress"]["canSubmit"] is True
+                assert detail_after["progress"]["pendingTurn"] is None
+                assert "submit" in detail_after["allowedActions"]
+                assert "create_turn" in detail_after["allowedActions"]
+
+                training.submit_session(session, training=ts, now=now, queue=queue)
+                session.commit()
+
+            seen_utterance_ids: list[str] = []
+
+            class _RecordingJudge:
+                def review(self, request):
+                    seen_utterance_ids[:] = [ans.utterance_id for ans in request.confirmed_answers]
+                    first = request.confirmed_answers[0]
+                    seg_id = first.segments[0][0]
+                    quote = first.text[:10]
+                    criteria = [
+                        JudgeCriterion(
+                            code=code,
+                            status="observed",
+                            level=4,
+                            evidence=[
+                                JudgeEvidence(
+                                    utterance_id=first.utterance_id,
+                                    segment_id=seg_id,
+                                    quote=quote,
+                                )
+                            ],
+                            finding="表现稳定",
+                            action="保持",
+                        )
+                        for code in request.issued_criteria
+                    ]
+                    return JudgeOutput(
+                        schema_version="1.0.0",
+                        sample_id=f"sample-{uuid.uuid4().hex[:8]}",
+                        kind="primary",
+                        snapshot_id=request.snapshot_id,
+                        scenario_stable_key=request.scenario_stable_key,
+                        judge=request.judge
+                        or JudgeConfig(provider="mock", model_id="mock-judge-v1", temperature=0.0),
+                        issued_criteria=request.issued_criteria,
+                        criteria=criteria,
+                        rejected=[],
+                        usage=Usage(input_tokens=10, output_tokens=10, latency_ms=1),
+                        request_key=request.request_key,
+                    )
+
+            judge_worker = Worker(
+                settings,
+                queue=queue,
+                handlers={
+                    "assessment.judge_score": JudgeScoreHandler(factory, _RecordingJudge(), clock=clock),
+                    "assessment.report_build": ReportBuildHandler(factory, clock=clock),
+                },
+                clock=clock,
+            )
+            for _ in range(10):
+                if judge_worker.run_once() == 0:
+                    break
+
+            with factory() as session:
+                snapshot = session.execute(
+                    select(AssessmentSnapshot).where(AssessmentSnapshot.session_id == session_id)
+                ).scalar_one()
+                report = session.execute(
+                    select(Report).where(Report.session_id == session_id)
+                ).scalar_one()
+                assert seen_utterance_ids == ["answer-01"]
+                assert snapshot.answer_utterance_ids == ["answer-01"]
+                assert report.auxiliary_metrics is None
+                receipt = research.build_research_receipt(
+                    session, principal_id=principal_id, session_ids=[str(session_id)], now=now
+                )
+                sess_entry = receipt["payload"]["sessions"][0]
+                assert len(sess_entry["transcriptTurns"]) == 1
+                assert "auxiliaryAcoustic" not in sess_entry
+    finally:
+        engine.dispose()
+
+
+def test_retryable_actor_timeout_blocks_concurrent_turns_and_retries_with_own_answer(
+    pack, contracts
+) -> None:
+    """R3 Gap 1 (PROBE_B): 可重试 Actor 超时将轮次标为 FAILED 且作业仍为 PENDING 时，禁止并发新建轮次或提交，并在重试时保留本轮作答。"""
+    engine = make_sqlite_engine()
+    try:
+        from sqlalchemy.orm import sessionmaker
+
+        factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+        now = datetime(2026, 12, 1, 9, 10, tzinfo=UTC)
+        clock = FixedClock(now)
+        settings = Settings.from_env({"PLATFORM_DATABASE_URL": "sqlite+pysqlite:///:memory:"})
+        queue = JobQueue(
+            factory,
+            clock=clock,
+            backoff_base_seconds=0.0,
+            backoff_cap_seconds=0.0,
+            backoff_jitter_ratio=0.0,
+            default_max_attempts=3,
+        )
+        _, session_id, _ = _setup_principal_and_session(
+            factory, pack, contracts, now=now, modality=Modality.VOICE
+        )
+        answer1_text = "第一轮超时重试作答：先核对阻塞范围，周五前交付核心流程并同步排期。"
+        with factory() as session:
+            ts = session.get(TrainingSession, session_id)
+            assert ts is not None
+            turn1 = training.create_text_turn(
+                session, training=ts, text=answer1_text, now=now, queue=queue
+            )
+            turn1_id = turn1.id
+            session.commit()
+
+        class _TimeoutActor:
+            def generate(self, request):
+                raise ProviderTimeout("transient timeout")
+
+        timeout_worker = Worker(
+            settings,
+            queue=queue,
+            handlers={"training.actor_turn": ActorTurnHandler(factory, _TimeoutActor(), clock=clock)},
+            clock=clock,
+        )
+        assert timeout_worker.run_once() == 1
+
+        with factory() as session:
+            ts = session.get(TrainingSession, session_id)
+            turn1 = session.get(Turn, turn1_id)
+            job1 = session.execute(
+                select(Job).where(Job.job_type == "training.actor_turn", Job.logical_key == f"turn:{turn1_id}")
+            ).scalar_one()
+            assert ts is not None and turn1 is not None
+            assert turn1.state == TurnState.FAILED.value
+            assert job1.state == JobState.PENDING.value
+
+            # 禁止在未决/重试 FAILED 轮次存在时并发开新轮或提交
+            with pytest.raises(training.TrainingError) as exc_text:
+                training.create_text_turn(
+                    session, training=ts, text="并发第2轮", now=now, queue=queue
+                )
+            assert exc_text.value.code == ErrorCode.TURN_PENDING
+
+            with pytest.raises(training.TrainingError) as exc_voice:
+                training.create_voice_turn(session, training=ts, now=now)
+            assert exc_voice.value.code == ErrorCode.TURN_PENDING
+
+            with pytest.raises(training.TrainingError) as exc_submit:
+                training.submit_session(session, training=ts, now=now, queue=queue)
+            assert exc_submit.value.code == ErrorCode.TURN_PENDING
+
+        seen_answers_on_retry: list[tuple[str, ...]] = []
+        mock_actor = MockActorProvider()
+
+        class _RecordingActor:
+            def generate(self, request):
+                seen_answers_on_retry.append(request.confirmed_answers)
+                return mock_actor.generate(request)
+
+        retry_worker = Worker(
+            settings,
+            queue=queue,
+            handlers={"training.actor_turn": ActorTurnHandler(factory, _RecordingActor(), clock=clock)},
+            clock=clock,
+        )
+        assert retry_worker.run_once() == 1
+        assert seen_answers_on_retry == [(answer1_text,)]
+
+        with factory() as session:
+            ts = session.get(TrainingSession, session_id)
+            turn1 = session.get(Turn, turn1_id)
+            job1 = session.execute(
+                select(Job).where(Job.job_type == "training.actor_turn", Job.logical_key == f"turn:{turn1_id}")
+            ).scalar_one()
+            assert ts is not None and turn1 is not None
+            assert turn1.state == TurnState.COMPLETE.value
+            assert job1.state == JobState.SUCCEEDED.value
+
+            # 第 1 轮重试完成后可以正常开启第 2 轮
+            turn2 = training.create_text_turn(
+                session,
+                training=ts,
+                text="第二轮正常推进：明确周四16点同步风险清单。",
+                now=now,
+                queue=queue,
+            )
+            assert turn2.ordinal == 2
+    finally:
+        engine.dispose()

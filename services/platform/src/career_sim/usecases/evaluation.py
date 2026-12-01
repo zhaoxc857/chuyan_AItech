@@ -279,6 +279,7 @@ def _script_fallback_used(session: Session, training: TrainingSession) -> bool:
         select(Turn.id)
         .where(
             Turn.session_id == training.id,
+            Turn.state == TurnState.COMPLETE.value,
             Turn.role_mode == "script_fallback",
         )
         .limit(1)
@@ -502,7 +503,7 @@ def _aggregate_session_acoustic(
         .where(
             Utterance.session_id == training_id,
             Utterance.kind == UtteranceKind.STUDENT_CONFIRMED.value,
-            Turn.state != TurnState.DISCARDED.value,
+            Turn.state == TurnState.COMPLETE.value,
         )
         .order_by(Utterance.ordinal.asc())
     )

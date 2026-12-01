@@ -125,21 +125,26 @@ def _session_title(session: Session, training: TrainingSession) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _pending_turn(session: Session, training_session_id) -> Turn | None:
-    return session.execute(
-        select(Turn)
-        .where(
-            Turn.session_id == training_session_id,
-            Turn.state.in_(
-                (
-                    TurnState.ASR_PENDING.value,
-                    TurnState.TRANSCRIPT_REVIEW.value,
-                    TurnState.ROLE_PENDING.value,
-                )
-            ),
-        )
-        .limit(1)
-    ).scalar_one_or_none()
+def _pending_turn(
+    session: Session,
+    training_session_id,
+    *,
+    exclude_turn_id: uuid.UUID | None = None,
+) -> Turn | None:
+    stmt = select(Turn).where(
+        Turn.session_id == training_session_id,
+        Turn.state.in_(
+            (
+                TurnState.ASR_PENDING.value,
+                TurnState.TRANSCRIPT_REVIEW.value,
+                TurnState.ROLE_PENDING.value,
+                TurnState.FAILED.value,
+            )
+        ),
+    )
+    if exclude_turn_id is not None:
+        stmt = stmt.where(Turn.id != exclude_turn_id)
+    return session.execute(stmt.order_by(Turn.ordinal.desc()).limit(1)).scalar_one_or_none()
 
 
 def _completed_turn_count(session: Session, training_session_id) -> int:
@@ -237,6 +242,20 @@ def session_detail(session: Session, training: TrainingSession, principal_kind: 
     granted = {purpose for purpose, item in states.items() if item["granted"]}
     missing = [p for p in REQUIRED_CONSENT_PURPOSES if p not in granted]
 
+    can_confirm_pending = True
+    if pending is not None and pending.state == TurnState.FAILED.value:
+        pending_utterances = list(
+            session.execute(select(Utterance).where(Utterance.turn_id == pending.id))
+            .scalars()
+            .all()
+        )
+        can_confirm_pending = _can_confirm_failed_turn(
+            session,
+            training_id=training.id,
+            turn=pending,
+            utterances=pending_utterances,
+        )
+
     detail: dict = {
         "schemaVersion": "1.0.0",
         "sessionId": str(training.id),
@@ -258,6 +277,7 @@ def session_detail(session: Session, training: TrainingSession, principal_kind: 
             completed_turns=completed,
             min_completed_turns=pack.min_completed_turns,
             pending_turn=pending,
+            can_confirm_pending=can_confirm_pending,
         ),
         "progress": {
             "completedTurns": completed,
@@ -810,6 +830,8 @@ def confirm_turn(
         raise TrainingError(
             E.TURN_NOT_CONFIRMABLE, "只有失败的轮次可以用文字恢复"
         )
+    if _pending_turn(session, training.id, exclude_turn_id=turn.id) is not None:
+        raise TrainingError(E.TURN_PENDING, "其他轮次尚未结束，不能确认本轮")
     code_points = count_code_points(text)
     if code_points > 1500:
         raise TrainingError(
@@ -960,7 +982,7 @@ def _retry_consent_actor(
     ).scalar_one_or_none()
     if last is None or last.state != "dead" or last.last_error_code != "consent_required":
         raise TrainingError(E.TURN_NOT_CONFIRMABLE, "只有授权失败且已终止的扮演作业可以显式恢复")
-    if _pending_turn(session, training.id) is not None:
+    if _pending_turn(session, training.id, exclude_turn_id=turn.id) is not None:
         raise TrainingError(E.TURN_PENDING, "其他轮次尚未结束，不能恢复本轮")
     pack = _pack(session, training)
     actor_provider_name = str(pack.actor_config.get("provider", "mock"))
@@ -1085,7 +1107,7 @@ def submit_session(
             .where(
                 Utterance.session_id == training.id,
                 Utterance.kind == UtteranceKind.STUDENT_CONFIRMED.value,
-                Turn.state != TurnState.DISCARDED.value,
+                Turn.state == TurnState.COMPLETE.value,
             )
             .order_by(Utterance.ordinal.asc())
         )

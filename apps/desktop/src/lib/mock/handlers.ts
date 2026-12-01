@@ -749,6 +749,12 @@ route("PUT", "/sessions/:sessionId/turns/:turnId/confirm", (req, params) => {
   if (!turn) {
     throw new MockHttpError(404, "RESOURCE_NOT_FOUND", "未找到对应资源。");
   }
+  const otherPending = session.turns.find(
+    (t) => t.turnId !== turn.turnId && t.state !== "COMPLETE" && t.state !== "DISCARDED",
+  );
+  if (otherPending) {
+    throw new MockHttpError(409, "TURN_PENDING", "其他轮次尚未结束，不能确认本轮。");
+  }
   const body = (req.body ?? {}) as Record<string, unknown>;
   const source = body.source as ConfirmSource | undefined;
   const text = typeof body.text === "string" ? body.text : "";
