@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -42,9 +41,7 @@ from tier3_cross_feature import (
     put_byok_slot,
     register_account,
     run_text_turn,
-    start_stubbed_stack,
     submit_and_wait_report,
-    probe_byok_slot,
 )
 
 DEFAULT_DIM_WEIGHTS: dict[str, float] = {

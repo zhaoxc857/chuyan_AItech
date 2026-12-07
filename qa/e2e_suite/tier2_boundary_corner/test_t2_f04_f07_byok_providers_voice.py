@@ -9,6 +9,7 @@ import urllib.error
 import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
 import psycopg
@@ -28,8 +29,6 @@ from fixtures.audio_fixtures import (
 )
 from fixtures.pg_harness import IsolatedPostgres
 from stubs.openai_stub import OpenAIStubServer
-
-_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 from tier2_boundary_corner import (
     SAMPLE_TEXT_ANSWERS,
     cleanup_byok_slots,
@@ -42,6 +41,8 @@ from tier2_boundary_corner import (
     register_with_consents,
     submit_and_poll_report,
 )
+
+_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def _setup_actor_judge(

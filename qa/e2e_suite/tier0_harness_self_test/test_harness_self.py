@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import http.client
 import importlib.util
 import json
 import os
@@ -50,7 +49,6 @@ from fixtures.pg_harness import (
     IsolatedPostgres,
     _assemble_manifest_if_needed,
     _resolve_catalog_pack_paths,
-    find_pg_binaries,
 )
 from fixtures.ports import is_port_open, pick_free_port, pick_free_ports, wait_port_open
 from fixtures.receipt_tamper import (
@@ -1150,7 +1148,6 @@ def test_openai_stub_timeout_disconnect_clean_stderr(
         _http_post_json(f"{openai_stub.base_url}/chat/completions", probe_payload, timeout=0.05)
 
     openai_stub.set_asr_mode("timeout", delay_sec=0.35)
-    client = ApiClient(openai_stub.base_url.removesuffix("/v1"))
     wav = make_speech_wav(speech_sec=0.5, pause_count=0)
     with pytest.raises((urllib.error.URLError, TimeoutError, socket.timeout, OSError)):
         req = urllib.request.Request(

@@ -21,7 +21,6 @@ from fixtures.receipt_tamper import (
 from tier4_real_world import (
     ALL_18_INDICATORS,
     C01_EIGHT_TURN_ANSWERS,
-    REPO_ROOT,
     RESEARCH_DIR,
     STANDARD_DIMENSIONS,
     cleanup_byok_slots,
@@ -32,7 +31,6 @@ from tier4_real_world import (
     ensure_research_on_sys_path,
     export_research_receipt,
     get_release_id,
-    get_scenario_detail,
     get_session,
     grant_consents,
     list_scenarios,

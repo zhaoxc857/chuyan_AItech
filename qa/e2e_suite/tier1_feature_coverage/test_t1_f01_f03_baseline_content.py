@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from fixtures.app_harness import ApiClient, PlatformProcessHarness
+from fixtures.app_harness import ApiClient
 from fixtures.capability import check_git_baseline_cleanliness
 from fixtures.pg_harness import IsolatedPostgres
 from fixtures.receipt_tamper import compute_jcs_sha256

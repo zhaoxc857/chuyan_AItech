@@ -27,7 +27,6 @@ from tier4_real_world import (
     C01_EIGHT_TURN_ANSWERS,
     CONTENT_DIR,
     DEFAULT_TEST_PASSWORD,
-    REPO_ROOT,
     RESEARCH_DIR,
     cleanup_byok_slots,
     cleanup_new_cmdkey_targets,

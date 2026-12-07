@@ -318,7 +318,7 @@ def test_windows_tts_winrt_script_sets_utf8_console_encoding_before_io(
         idx = cmd.index("-EncodedCommand") + 1
         decoded_script = base64.b64decode(cmd[idx]).decode("utf-16-le")
         captured_scripts.append(decoded_script)
-        assert kwargs["input"] == "你好，请问项目何时交付？".encode("utf-8")
+        assert kwargs["input"] == "你好，请问项目何时交付？".encode()
         payload = f"VOICE:Microsoft Huihui\n{base64.b64encode(sample_wav).decode('ascii')}"
         return subprocess.CompletedProcess(cmd, 0, stdout=payload.encode("utf-8"), stderr=b"")
 

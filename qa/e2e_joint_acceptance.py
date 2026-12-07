@@ -1516,7 +1516,7 @@ def run_misquote(base_url: str, database_url: str) -> None:
 
             poll_until(_poll, timeout=60)
         _s, _h, current = client.request("GET", f"/api/v1/sessions/{session_id}")
-        _s, _h, submitted = client.write(
+        _s, _h, _ = client.write(
             "POST",
             f"/api/v1/sessions/{session_id}/submit",
             {},
@@ -1524,7 +1524,6 @@ def run_misquote(base_url: str, database_url: str) -> None:
             idempotency_key=ApiClient.new_key(),
             csrf_token=csrf,
         )
-        snapshot_id = submitted.get("snapshotId")
 
         def _poll_ready():
             st, _hh, data_ = client.request("GET", f"/api/v1/sessions/{session_id}")

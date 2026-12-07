@@ -2184,13 +2184,15 @@ class HarnessTests(unittest.TestCase):
                 self.assertTrue(self.run_full_chain_evidence_case(transform))
 
     def test_evidence_rejects_empty_missing_and_ambiguous_quotes(self):
-        for quote in ("", "原文不存在的合成短引", "哈哈"):
-            with self.subTest(quote=quote):
+        for bad_quote in ("", "原文不存在的合成短引", "哈哈"):
+            with self.subTest(quote=bad_quote):
                 def transform(path, data):
                     if path.endswith("/report"):
-                        data["criteria"][0]["evidence"][0].update(quote=quote, startCp=0, endCp=len(quote))
+                        data["criteria"][0]["evidence"][0].update(
+                            quote=bad_quote, startCp=0, endCp=len(bad_quote)
+                        )
                 answers = (patch.object(harness, "answers_for", return_value=["哈哈哈"] * 6)
-                           if quote == "哈哈" else contextlib.nullcontext())
+                           if bad_quote == "哈哈" else contextlib.nullcontext())
                 with answers:
                     self.assertTrue(self.run_full_chain_evidence_case(transform))
 
@@ -4607,8 +4609,8 @@ class HarnessTests(unittest.TestCase):
             worker.start.assert_called_once()
             worker.stop.assert_called_once()
         self.assertEqual(4, self.make_engine.call_count)
-        for call in self.make_engine.call_args_list:
-            self.assertEqual((CLI_DATABASE,), call.args)
+        for mock_call in self.make_engine.call_args_list:
+            self.assertEqual((CLI_DATABASE,), mock_call.args)
         self.assert_no_cli_secrets(output.getvalue())
 
     def test_cli_runtime_errors_do_not_echo_database_or_query_secrets(self):

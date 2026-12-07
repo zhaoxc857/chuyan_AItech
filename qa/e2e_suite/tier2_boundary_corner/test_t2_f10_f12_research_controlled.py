@@ -27,7 +27,6 @@ from fixtures.receipt_tamper import (
 )
 from stubs.openai_stub import OpenAIStubServer
 from tier2_boundary_corner import (
-    BOUND_C01_CRITERIA,
     SAMPLE_TEXT_ANSWERS,
     build_valid_receipt,
     cleanup_byok_slots,
