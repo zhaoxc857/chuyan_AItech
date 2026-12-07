@@ -19,6 +19,7 @@ from career_sim.providers.base import (
     ProviderError,
     ProviderErrorKind,
     ProviderUnavailable,
+    TtsProvider,
 )
 from career_sim.providers.credentials import (
     CredentialError,
@@ -26,11 +27,18 @@ from career_sim.providers.credentials import (
     WindowsCredentialStore,
 )
 from career_sim.providers.faults import FaultSpec
+from career_sim.providers.local_asr import LocalAsrProvider
 from career_sim.providers.mock import MockActorProvider, MockAsrProvider, MockJudgeProvider
 from career_sim.providers.openai_compatible import (
     OpenAIActorProvider,
     OpenAIAsrProvider,
     OpenAIJudgeProvider,
+)
+from career_sim.providers.tts import (
+    MockTtsProvider,
+    UnavailableTtsProvider,
+    WindowsLocalTtsProvider,
+    parse_env_tts_faults,
 )
 
 
@@ -72,6 +80,24 @@ class ProviderResolver:
         self._mock_asr: AsrProvider = self._overrides.get("asr") or MockAsrProvider(
             faults=fault_list
         )
+        self._local_asr: LocalAsrProvider = LocalAsrProvider(
+            audio_loader=self.audio_loader,
+            model_dir=settings.asr_model_dir,
+            auto_download=settings.asr_auto_download,
+            num_threads=settings.asr_num_threads,
+            language=settings.asr_language,
+        )
+        tts_faults: list[FaultSpec | str] = [
+            *parse_env_tts_faults(settings.mock_tts_fault),
+            *fault_list,
+        ]
+        self._mock_tts: TtsProvider = self._overrides.get("tts") or MockTtsProvider(
+            faults=tts_faults
+        )
+        self._local_tts: WindowsLocalTtsProvider = WindowsLocalTtsProvider(
+            timeout_ms=settings.tts_timeout_ms
+        )
+        self._unavailable_tts: UnavailableTtsProvider = UnavailableTtsProvider()
 
     @property
     def allow_local(self) -> bool:
@@ -119,12 +145,24 @@ class ProviderResolver:
             "judge": dict(pack.judge_config),
             "asr": dict(pack.asr_config),
         }
+        asr_pref = (self.settings.provider_asr or "auto").lower()
         resolved_slots: dict[str, dict[str, Any]] = {}
         any_byok = False
         any_http = False
 
         for slot in ("actor", "judge", "asr"):
             base_cfg = pack_slots[slot]
+            if slot == "asr" and asr_pref == "mock":
+                resolved_slots[slot] = {**base_cfg, "provider": "mock"}
+                continue
+            if slot == "asr" and asr_pref == "local":
+                resolved_slots[slot] = {
+                    **base_cfg,
+                    "provider": "local-sherpa",
+                    "modelId": self._local_asr.model_id,
+                    "timeoutMs": int(base_cfg.get("timeoutMs", 15000)),
+                }
+                continue
             byok = (
                 self._byok_slot(session, principal_id, slot)
                 if mode in {"byok", "auto"} and session is not None and principal_id is not None
@@ -154,11 +192,21 @@ class ProviderResolver:
                     f"请先在账号设置中配置 {slot} 模型连接与 API Key。",
                     detail=f"missing_byok_slot:{slot}",
                 )
+            elif slot == "asr" and mode == "auto":
+                resolved_slots[slot] = {
+                    **base_cfg,
+                    "provider": "local-sherpa",
+                    "modelId": self._local_asr.model_id,
+                    "timeoutMs": int(base_cfg.get("timeoutMs", 15000)),
+                }
             else:
                 resolved_slots[slot] = base_cfg
 
         if not any_byok and not any_http:
-            return dict(pack.provider_profile)
+            profile = dict(pack.provider_profile)
+            if asr_pref in {"local", "mock"}:
+                profile["asr"] = resolved_slots["asr"]
+            return profile
 
         source = "byok" if any_byok else "http"
         return {
@@ -298,32 +346,186 @@ class ProviderResolver:
         pack: ReleasePack,
         profile: dict[str, Any] | None = None,
     ) -> tuple[str, AsrProvider, dict[str, Any]]:
-        effective = profile if profile is not None else self.resolve_runtime_profile(
-            session, principal_id=principal_id, pack=pack, require_asr=True
+        mode = (self.settings.provider_mode or "mock").lower()
+        asr_pref = (self.settings.provider_asr or "auto").lower()
+        if profile is not None:
+            asr_cfg = dict(profile.get("asr") or pack.asr_config)
+            provider_name = str(asr_cfg.get("provider", "mock"))
+            if "asr" in self._overrides:
+                return provider_name, self._overrides["asr"], asr_cfg
+            if provider_name == "mock":
+                return "mock", self._mock_asr, asr_cfg
+            if provider_name == "local-sherpa":
+                return "local-sherpa", self._local_asr, asr_cfg
+            base_url, model_id, api_key = self._slot_credentials(
+                session,
+                principal_id=principal_id,
+                slot="asr",
+                slot_cfg=asr_cfg,
+                source=profile.get("source"),
+                strict_frozen=False,
+            )
+            provider = OpenAIAsrProvider(
+                base_url=base_url,
+                model_id=model_id,
+                api_key=api_key,
+                audio_loader=self.audio_loader,
+                allow_local=self.allow_local,
+                timeout_ms=int(asr_cfg.get("timeoutMs", 15000)),
+            )
+            return provider_name, provider, asr_cfg
+
+        if mode == "http" and not self.settings.provider_http_base_url:
+            raise RuntimeError(
+                "PLATFORM_PROVIDER_MODE=http 未配置 PLATFORM_PROVIDER_HTTP_BASE_URL 或 PLATFORM_OPENAI_BASE_URL。"
+            )
+        if mode not in {"mock", "byok", "http", "auto"}:
+            raise RuntimeError(f"不支持的 PLATFORM_PROVIDER_MODE={mode}")
+
+        base_cfg = dict(pack.asr_config)
+        override = self._overrides.get("asr")
+
+        if mode == "mock" or asr_pref == "mock":
+            return "mock", override or self._mock_asr, base_cfg
+
+        if asr_pref == "local":
+            local_cfg = {
+                **base_cfg,
+                "provider": "local-sherpa",
+                "modelId": self._local_asr.model_id,
+                "timeoutMs": int(base_cfg.get("timeoutMs", 15000)),
+            }
+            return "local-sherpa", override or self._local_asr, local_cfg
+
+        byok = (
+            self._byok_slot(session, principal_id, "asr")
+            if mode in {"byok", "auto"} and session is not None and principal_id is not None
+            else None
         )
-        asr_cfg = dict(effective.get("asr") or pack.asr_config)
-        provider_name = str(asr_cfg.get("provider", "mock"))
-        if "asr" in self._overrides:
-            return provider_name, self._overrides["asr"], asr_cfg
-        if provider_name == "mock":
-            return "mock", self._mock_asr, asr_cfg
-        base_url, model_id, api_key = self._slot_credentials(
-            session,
-            principal_id=principal_id,
-            slot="asr",
-            slot_cfg=asr_cfg,
-            source=effective.get("source"),
-            strict_frozen=False,
-        )
-        provider = OpenAIAsrProvider(
-            base_url=base_url,
-            model_id=model_id,
-            api_key=api_key,
-            audio_loader=self.audio_loader,
-            allow_local=self.allow_local,
-            timeout_ms=int(asr_cfg.get("timeoutMs", 15000)),
-        )
-        return provider_name, provider, asr_cfg
+        if byok is not None:
+            row, secret = byok
+            byok_cfg = {
+                **base_cfg,
+                "provider": "openai-compatible",
+                "modelId": row.model_id,
+                "baseUrl": row.base_url,
+                "connectionId": str(row.id),
+            }
+            if override is not None:
+                return "openai-compatible", override, byok_cfg
+            provider = OpenAIAsrProvider(
+                base_url=row.base_url,
+                model_id=row.model_id,
+                api_key=secret,
+                audio_loader=self.audio_loader,
+                allow_local=self.allow_local,
+                timeout_ms=int(byok_cfg.get("timeoutMs", 15000)),
+            )
+            return "openai-compatible", provider, byok_cfg
+
+        if mode in {"http", "auto"} and self.settings.provider_http_base_url:
+            http_cfg = {
+                **base_cfg,
+                "provider": "openai-compatible",
+                "modelId": self.settings.provider_asr_model or str(base_cfg.get("modelId", "")),
+                "baseUrl": self.settings.provider_http_base_url,
+            }
+            if override is not None:
+                return "openai-compatible", override, http_cfg
+            provider = OpenAIAsrProvider(
+                base_url=self.settings.provider_http_base_url,
+                model_id=str(http_cfg["modelId"]),
+                api_key=self.settings.provider_http_api_key or "sk-local-stub",
+                audio_loader=self.audio_loader,
+                allow_local=self.allow_local,
+                timeout_ms=int(http_cfg.get("timeoutMs", 15000)),
+            )
+            return "openai-compatible", provider, http_cfg
+
+        if mode == "byok":
+            if override is not None:
+                return "openai-compatible", override, base_cfg
+            raise ProviderUnavailable(
+                "请先在账号设置中配置 asr 模型连接与 API Key。",
+                detail="missing_byok_slot:asr",
+            )
+
+        local_cfg = {
+            **base_cfg,
+            "provider": "local-sherpa",
+            "modelId": self._local_asr.model_id,
+            "timeoutMs": int(base_cfg.get("timeoutMs", 15000)),
+        }
+        return "local-sherpa", override or self._local_asr, local_cfg
+
+    def resolve_tts(self) -> tuple[str, TtsProvider]:
+        if "tts" in self._overrides:
+            override = self._overrides["tts"]
+            return str(getattr(override, "provider_id", "override")), override
+        mode = (self.settings.provider_mode or "mock").lower()
+        tts_pref = (self.settings.provider_tts or "auto").lower()
+        if tts_pref == "unavailable":
+            return "unavailable", self._unavailable_tts
+        if mode == "mock" or tts_pref == "mock":
+            return "mock", self._mock_tts
+        return "local-windows", self._local_tts
+
+    def active_asr_mode(
+        self, session: Session | None, *, principal_id: uuid.UUID | None
+    ) -> str:
+        mode = (self.settings.provider_mode or "mock").lower()
+        asr_pref = (self.settings.provider_asr or "auto").lower()
+        if mode == "mock" or asr_pref == "mock":
+            return "mock"
+        if asr_pref == "local":
+            return "local"
+        if mode in {"byok", "auto"} and session is not None and principal_id is not None:
+            try:
+                if self._byok_slot(session, principal_id, "asr") is not None:
+                    return "byok"
+            except ProviderUnavailable:
+                row = session.execute(
+                    select(ModelConnection).where(
+                        ModelConnection.principal_id == principal_id,
+                        ModelConnection.slot == "asr",
+                    )
+                ).scalar_one_or_none()
+                if row is not None:
+                    return "byok"
+        if mode in {"http", "auto"} and self.settings.provider_http_base_url:
+            return "http"
+        if mode == "byok":
+            return "byok"
+        return "local"
+
+    def asr_requires_egress_consent(
+        self, session: Session | None, *, principal_id: uuid.UUID | None
+    ) -> bool:
+        return self.active_asr_mode(session, principal_id=principal_id) in {"byok", "http"}
+
+    def voice_capabilities(
+        self, session: Session | None, *, principal_id: uuid.UUID | None
+    ) -> dict[str, Any]:
+        ready, err = self._local_asr.is_model_ready()
+        active_mode = self.active_asr_mode(session, principal_id=principal_id)
+        tts_name, _ = self.resolve_tts()
+        local_tts_name = "mock" if tts_name == "mock" else "local-windows"
+        if tts_name == "unavailable":
+            local_tts_available = False
+        elif local_tts_name == "mock":
+            local_tts_available = True
+        else:
+            local_tts_available = self._local_tts.is_available()
+        return {
+            "local_asr_available": not (err or "").startswith("sherpa_onnx_missing"),
+            "local_asr_ready": ready,
+            "local_asr_provider": "mock" if active_mode == "mock" else self._local_asr.provider_id,
+            "local_asr_error": err,
+            "active_asr_mode": active_mode,
+            "asr_requires_egress_consent": active_mode in {"byok", "http"},
+            "local_tts_available": local_tts_available,
+            "local_tts_provider": local_tts_name,
+        }
 
 
 __all__ = ["ProviderProfileDriftError", "ProviderResolver"]

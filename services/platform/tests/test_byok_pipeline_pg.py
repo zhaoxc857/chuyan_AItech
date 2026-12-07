@@ -299,6 +299,7 @@ def test_byok_3slot_full_pipeline_adjudication_and_report_pg(pg_engine, pg_url, 
         assert report["generatedBy"]["providerProfileId"] == "byok-openai-compatible"
         assert report["generatedBy"]["actorModelId"] == "stub-actor-model"
         assert report["generatedBy"]["judgeModelId"] == "stub-judge-model"
+        assert report["generatedBy"]["samples"] == 3
 
         report_schema = json.loads((CONTRACTS / "schemas" / "report.schema.json").read_text(encoding="utf-8"))
         Draft202012Validator(report_schema, registry=_schema_registry()).validate(report)

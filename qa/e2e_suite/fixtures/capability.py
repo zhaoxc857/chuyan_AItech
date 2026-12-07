@@ -7,8 +7,10 @@ probe bugs (which raise rather than silently marking unavailable).
 
 from __future__ import annotations
 
+import fnmatch
 import importlib
 import importlib.util
+import inspect
 import json
 import os
 import re
@@ -69,30 +71,113 @@ def _get_openapi() -> dict[str, Any]:
     return _OPENAPI_CACHE
 
 
-def _probe_has_git_baseline() -> ProbeResult:
+_FORBIDDEN_UNTRACKED_NAMES = (
+    ".write-probe*",
+    "pip-unpack-*",
+    "pytest-of-*",
+    "debug.log",
+    "career-sim-tests",
+    ".pytest-scratch",
+    "tmp*",
+    "pytest-cache-files-*",
+)
+_FORBIDDEN_UNTRACKED_SUFFIXES = (".tmp", ".bak", ".orig", ".rej", ".swp", ".bat")
+_ALLOWED_TRACKED_ROOT_DIRS = frozenset({"apps", "content", "contracts", "docs", "qa", "research", "services"})
+
+
+def _is_forbidden_untracked(entry: str) -> bool:
+    norm = entry.strip().strip('"').replace("\\", "/").rstrip("/")
+    if not norm:
+        return False
+    parts = norm.split("/")
+    if ".agents" in parts:
+        return True
+    name = parts[-1]
+    low = name.lower()
+    if any(low.endswith(sfx) for sfx in _FORBIDDEN_UNTRACKED_SUFFIXES):
+        return True
+    if any(fnmatch.fnmatch(name, pat) for pat in _FORBIDDEN_UNTRACKED_NAMES):
+        return True
+    # Any untracked scratch file or non-project folder directly at repo root is forbidden
+    if len(parts) == 1:
+        return True
+    if len(parts) > 1 and parts[0] not in _ALLOWED_TRACKED_ROOT_DIRS:
+        return True
+    return False
+
+
+def check_git_baseline_cleanliness(repo_root: Path) -> tuple[bool, str, list[str]]:
+    """Verify HEAD exists, tracked files are clean, and no forbidden untracked artifacts exist."""
     head = subprocess.run(
         ["git", "rev-parse", "--verify", "HEAD"],
-        cwd=REPO_ROOT,
+        cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=5,
         check=False,
     )
     if head.returncode != 0:
-        return ProbeResult("has_git_baseline", False, "Git baseline not committed (unborn HEAD)")
-    status = subprocess.run(
-        ["git", "status", "--porcelain"],
-        cwd=REPO_ROOT,
+        return False, "Git baseline not committed (unborn HEAD)", []
+
+    tracked = subprocess.run(
+        ["git", "-c", "core.quotepath=false", "status", "--porcelain", "--untracked-files=no"],
+        cwd=repo_root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=5,
         check=False,
     )
-    if status.returncode != 0:
-        return ProbeResult("has_git_baseline", False, f"git status failed: {status.stderr.strip()}")
-    if status.stdout.strip():
-        return ProbeResult("has_git_baseline", False, "Working tree is not clean (git status --porcelain non-empty)")
-    return ProbeResult("has_git_baseline", True, "Committed Git baseline with clean working tree")
+    if tracked.returncode != 0:
+        return False, f"git status failed: {tracked.stderr.strip()}", []
+    if tracked.stdout.strip():
+        return (
+            False,
+            f"Tracked files in working tree are not clean:\n{tracked.stdout.strip()}",
+            [],
+        )
+
+    full = subprocess.run(
+        ["git", "-c", "core.quotepath=false", "status", "--porcelain", "-uall"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=5,
+        check=False,
+    )
+    if full.returncode != 0:
+        return False, f"git status failed: {full.stderr.strip()}", []
+
+    untracked = sorted(
+        line[3:].strip().strip('"')
+        for line in full.stdout.splitlines()
+        if line.startswith("?? ")
+    )
+    if untracked:
+        if os.environ.get("CAREER_SIM_E2E_STRICT_UNTRACKED") == "1":
+            return (
+                False,
+                f"Strict untracked check failed (CAREER_SIM_E2E_STRICT_UNTRACKED=1): {untracked[:5]}",
+                untracked,
+            )
+        forbidden = [entry for entry in untracked if _is_forbidden_untracked(entry)]
+        if forbidden:
+            return (
+                False,
+                f"Forbidden untracked/temp artifacts present: {forbidden[:5]}",
+                untracked,
+            )
+    return True, "Committed Git baseline with clean tracked working tree", untracked
+
+
+def _probe_has_git_baseline() -> ProbeResult:
+    ok, reason, _ = check_git_baseline_cleanliness(REPO_ROOT)
+    return ProbeResult("has_git_baseline", ok, reason)
 
 
 def _probe_has_root_cleanup() -> ProbeResult:
@@ -389,6 +474,166 @@ def _probe_has_chrome_cdp() -> ProbeResult:
     return ProbeResult("has_chrome_cdp", True, f"Chrome ({chrome_path.name}) + Node {ver.stdout.strip()} ready")
 
 
+def _probe_has_local_asr() -> ProbeResult:
+    _ensure_import_paths()
+    try:
+        providers_pkg = importlib.import_module("career_sim.providers")
+        config_mod = importlib.import_module("career_sim.config")
+    except Exception as exc:
+        return ProbeResult("has_local_asr", False, f"Failed to import career_sim.providers: {exc}")
+
+    local_cls = getattr(providers_pkg, "LocalAsrProvider", None)
+    if local_cls is None:
+        try:
+            local_asr_mod = importlib.import_module("career_sim.providers.local_asr")
+            local_cls = getattr(local_asr_mod, "LocalAsrProvider", None)
+        except Exception as exc:
+            return ProbeResult("has_local_asr", False, f"Failed to import LocalAsrProvider: {exc}")
+
+    resolver_cls = getattr(providers_pkg, "ProviderResolver", None)
+    if resolver_cls is None:
+        try:
+            resolver_mod = importlib.import_module("career_sim.providers.resolver")
+            resolver_cls = getattr(resolver_mod, "ProviderResolver", None)
+        except Exception as exc:
+            return ProbeResult("has_local_asr", False, f"Failed to import ProviderResolver: {exc}")
+
+    settings_cls = getattr(config_mod, "Settings", None)
+    if local_cls is None or resolver_cls is None or settings_cls is None:
+        return ProbeResult(
+            "has_local_asr",
+            False,
+            "LocalAsrProvider, ProviderResolver, or Settings not available",
+        )
+
+    settings = settings_cls(provider_mode="auto")
+    try:
+        sig = inspect.signature(local_cls)
+        takes_settings = "settings" in sig.parameters
+    except (TypeError, ValueError):
+        takes_settings = False
+    local_instance = local_cls(settings=settings) if takes_settings else local_cls()
+
+    ready_fn = getattr(local_instance, "is_model_ready", None)
+    if not callable(ready_fn):
+        return ProbeResult("has_local_asr", False, "LocalAsrProvider missing is_model_ready()")
+    ready_res = ready_fn()
+    if isinstance(ready_res, tuple):
+        ready_ok = bool(ready_res[0])
+        ready_err = ready_res[1] if len(ready_res) > 1 else None
+    else:
+        ready_ok = bool(ready_res)
+        ready_err = None
+    if not ready_ok:
+        return ProbeResult(
+            "has_local_asr",
+            False,
+            f"LocalAsrProvider model/runtime not ready: {ready_err or 'unavailable'}",
+        )
+
+    resolver = resolver_cls(settings)
+    voice_caps_fn = getattr(resolver, "voice_capabilities", None)
+    if not callable(voice_caps_fn):
+        return ProbeResult("has_local_asr", False, "ProviderResolver missing voice_capabilities()")
+    caps = voice_caps_fn(None, principal_id=None)
+    if not isinstance(caps, dict):
+        return ProbeResult("has_local_asr", False, f"Invalid voice_capabilities payload: {caps!r}")
+
+    active_mode = caps.get("active_asr_mode")
+    local_avail = bool(caps.get("local_asr_available"))
+    local_ready = bool(caps.get("local_asr_ready"))
+    local_err = caps.get("local_asr_error")
+    if active_mode != "local" or not local_avail or not local_ready:
+        return ProbeResult(
+            "has_local_asr",
+            False,
+            f"Local ASR not active/ready (active_asr_mode={active_mode!r}, available={local_avail}, ready={local_ready}, error={local_err!r})",
+        )
+    return ProbeResult("has_local_asr", True, "LocalAsrProvider ready and auto-routed")
+
+
+def _probe_has_local_tts() -> ProbeResult:
+    openapi = _get_openapi()
+    paths = openapi.get("paths", {})
+    if "/api/v1/sessions/{sessionId}/tts" not in paths and "/api/v1/sessions/{session_id}/tts" not in paths:
+        return ProbeResult("has_local_tts", False, "OpenAPI missing /api/v1/sessions/{sessionId}/tts")
+    _ensure_import_paths()
+    try:
+        providers_pkg = importlib.import_module("career_sim.providers")
+        config_mod = importlib.import_module("career_sim.config")
+    except Exception as exc:
+        return ProbeResult("has_local_tts", False, f"Failed to import career_sim.providers: {exc}")
+
+    tts_base = getattr(providers_pkg, "TtsProvider", None)
+    if tts_base is None:
+        try:
+            base_mod = importlib.import_module("career_sim.providers.base")
+            tts_base = getattr(base_mod, "TtsProvider", None)
+        except Exception:
+            tts_base = None
+
+    win_tts = getattr(providers_pkg, "WindowsLocalTtsProvider", None)
+    if win_tts is None:
+        try:
+            tts_mod = importlib.import_module("career_sim.providers.tts")
+            win_tts = getattr(tts_mod, "WindowsLocalTtsProvider", None)
+        except Exception:
+            win_tts = None
+
+    if tts_base is None or win_tts is None:
+        return ProbeResult(
+            "has_local_tts",
+            False,
+            "TtsProvider or WindowsLocalTtsProvider not available in career_sim.providers",
+        )
+
+    try:
+        win_instance = win_tts()
+        avail_fn = getattr(win_instance, "is_available", None)
+        if callable(avail_fn) and not avail_fn():
+            return ProbeResult("has_local_tts", False, "WindowsLocalTtsProvider reports unavailable")
+    except Exception as exc:
+        return ProbeResult("has_local_tts", False, f"WindowsLocalTtsProvider availability check failed: {exc}")
+
+    resolver_cls = getattr(providers_pkg, "ProviderResolver", None)
+    if resolver_cls is None:
+        try:
+            resolver_mod = importlib.import_module("career_sim.providers.resolver")
+            resolver_cls = getattr(resolver_mod, "ProviderResolver", None)
+        except Exception:
+            resolver_cls = None
+    settings_cls = getattr(config_mod, "Settings", None)
+    if resolver_cls is not None and settings_cls is not None:
+        resolver = resolver_cls(settings_cls(provider_mode="auto"))
+        voice_caps_fn = getattr(resolver, "voice_capabilities", None)
+        if callable(voice_caps_fn):
+            caps = voice_caps_fn(None, principal_id=None)
+            if not isinstance(caps, dict) or not bool(caps.get("local_tts_available")):
+                val = caps.get("local_tts_available") if isinstance(caps, dict) else caps
+                return ProbeResult(
+                    "has_local_tts",
+                    False,
+                    f"ProviderResolver.voice_capabilities reports local_tts_available={val!r}",
+                )
+    return ProbeResult("has_local_tts", True, "TTS endpoint and WindowsLocalTtsProvider available")
+
+
+def _probe_has_desktop_out() -> ProbeResult:
+    out_dir = DESKTOP_ROOT / "out"
+    index_html = out_dir / "index.html"
+    practice_html = out_dir / "practice" / "index.html"
+    practice_flat = out_dir / "practice.html"
+    if not index_html.is_file():
+        return ProbeResult("has_desktop_out", False, "apps/desktop/out/index.html missing")
+    if not practice_html.is_file() and not practice_flat.is_file():
+        return ProbeResult(
+            "has_desktop_out",
+            False,
+            "apps/desktop/out/practice/index.html (or practice.html) missing",
+        )
+    return ProbeResult("has_desktop_out", True, "Desktop static export (out/index.html + practice) present")
+
+
 _PROBES: dict[str, Callable[[], ProbeResult]] = {
     "has_git_baseline": _probe_has_git_baseline,
     "has_root_cleanup": _probe_has_root_cleanup,
@@ -397,6 +642,9 @@ _PROBES: dict[str, Callable[[], ProbeResult]] = {
     "has_provider_resolver": _probe_has_provider_resolver,
     "has_openai_providers": _probe_has_openai_providers,
     "has_voice_asr": _probe_has_voice_asr,
+    "has_local_asr": _probe_has_local_asr,
+    "has_local_tts": _probe_has_local_tts,
+    "has_desktop_out": _probe_has_desktop_out,
     "has_18_scenarios": _probe_has_18_scenarios,
     "has_weak_point_linkage": _probe_has_weak_point_linkage,
     "has_research_receipt_cli": _probe_has_research_receipt_cli,
@@ -443,6 +691,7 @@ def probe_all() -> dict[str, ProbeResult]:
 
 __all__ = [
     "ProbeResult",
+    "check_git_baseline_cleanliness",
     "clear_capability_cache",
     "has_capability",
     "probe_all",

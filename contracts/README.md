@@ -17,7 +17,7 @@ contracts/
 ├── README.md                     本文件
 ├── enums.json                    机器可读枚举基线（会话/轮次状态、roleMode、quality、指标状态、错误码…）
 ├── openapi/
-│   └── v1.json                   OpenAPI 3.1（前缀 /api/v1，24 个操作，统一错误体）
+│   └── v1.json                   OpenAPI 3.1（前缀 /api/v1，37 个操作，统一错误体）
 ├── schemas/
 │   ├── common.schema.json        共享原语（UUID/版本/时间/文本/错误体/状态 URL/分页）
 │   ├── release-pack.schema.json  发布包（含角色卡、提示包、评分策略、供应商配置）
@@ -54,7 +54,7 @@ python contracts/tools/validate_contracts.py
 2. **枚举**：`enums.json` 结构自洽（16 组枚举 + 1 个版本标记）；OpenAPI 组件枚举与 `enums.json`
    完全一致（防两处漂移）；`info.version` 与 `enums.json` 的 `schemaVersion` 同步。
 3. **Schema**：6 个 golden fixtures 全部通过对应 Schema；发布包会递归校验内嵌 scenario / rubric / prompt / scorerPolicy。
-4. **OpenAPI**：3.1、`/api/v1` 前缀、覆盖 §4 全部 24 个端点且无清单外端点、每个操作有 `operationId`
+4. **OpenAPI**：3.1、`/api/v1` 前缀、覆盖 §4 全部 37 个端点且无清单外端点、每个操作有 `operationId`
    与 2xx、4xx/5xx 一律为统一错误体、文档内 `$ref` 全部可解析。
 5. **口径对齐（防漂移）**：OpenAPI `components/schemas` 与 `schemas/*.schema.json` 描述同一份回执时，
    校验语义必须逐字段相同（`$ref` 内联后比对 `required`/`properties`/`additionalProperties`/各约束关键字/
@@ -79,7 +79,7 @@ python contracts/tools/validate_contracts.py
 
 1. 枚举值只能**追加**，不能改语义；追加必须升 minor 并在本文件登记。
    **登记簿：** `1.0.0`（初版基线）→ `1.1.0`（2026-11-22，`judgeRejectionReason` 增补
-   `quote_not_in_segment`，见 [tools/README.md](tools/README.md) R3；OpenAPI `info.version` 同步）。
+   `quote_not_in_segment`，见 [tools/README.md](tools/README.md) R3；OpenAPI `info.version` 同步）→ `1.2.0`（`errorCode` 增补 `TTS_TEXT_UNAVAILABLE`、`TTS_UNAVAILABLE`，新增 `/sessions/{id}/tts` 与 `/me/model-connection/capabilities`）。
 2. 端点、错误码、状态机的任何变更都需要同步改 `tools/expected-endpoints.json` / `enums.json` /
    `openapi/v1.json` 三处，并让 `validate_contracts.py` 保持绿色。
 3. `additionalProperties: false` 是有意的：v1 用严格冻结换取联调期早发现字段漂移；新增字段走 minor 版本。

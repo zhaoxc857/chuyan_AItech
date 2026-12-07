@@ -65,6 +65,8 @@ ERROR_STATUS: dict[ErrorCode, int] = {
     ErrorCode.INVALID_CREDENTIALS: 401,
     ErrorCode.RATE_LIMITED: 429,
     ErrorCode.PROVIDER_UNAVAILABLE: 503,
+    ErrorCode.TTS_TEXT_UNAVAILABLE: 422,
+    ErrorCode.TTS_UNAVAILABLE: 503,
     ErrorCode.INTERNAL_ERROR: 500,
 }
 
@@ -72,6 +74,7 @@ ERROR_STATUS: dict[ErrorCode, int] = {
 _RETRYABLE: frozenset[ErrorCode] = frozenset(
     {
         ErrorCode.PROVIDER_UNAVAILABLE,
+        ErrorCode.TTS_UNAVAILABLE,
         ErrorCode.RATE_LIMITED,
         ErrorCode.SCORE_RETRY_TOO_SOON,
     }

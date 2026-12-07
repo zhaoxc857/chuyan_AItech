@@ -209,6 +209,24 @@ const TOKEN_KEY = "career-sim.mock.session-token";
 const SPEED_KEY = "career-sim.mock.speed";
 const SCORE_FAIL_KEY = "career-sim.mock.scorefail";
 const FALLBACK_KEY = "career-sim.mock.fallback";
+const ASR_EGRESS_KEY = "career-sim.mock.asr_egress";
+const TTS_FAULT_KEY = "career-sim.mock.tts_fault";
+
+export function mockAsrRequiresEgress(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(ASR_EGRESS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function mockTtsFault(): string | null {
+  try {
+    return globalThis.localStorage?.getItem(TTS_FAULT_KEY) ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /** 演示调速：localStorage career-sim.mock.speed=fast 时压缩等待时长。 */
 export function speedFactor(): number {
@@ -797,15 +815,41 @@ export function discardVoiceTurn(session: MockSession, turn: MockTurn): void {
   saveState();
 }
 
-/** Worker：轮次完成 → 固化学生作答、推进阶段。 */
+function buildMockRoleReply(phaseCode: string, ordinal: number, roleMode: RoleMode): string {
+  if (roleMode === "script_fallback") {
+    return FALLBACK_PROBES[phaseCode]?.text ?? `第 ${ordinal} 轮预审固定追问：请补充可核验的时间与范围条件。`;
+  }
+  const byPhase: Record<string, string> = {
+    impact_ack: "听您说明了初步影响，请再具体交代这次延期会影响哪些验收节点，以及目前哪些部分仍待核实。",
+    deadline_probe: "我这边希望周五先保核心流程可试，制定补救安排前您还要向我核实哪些时间和范围限制？",
+    options_compare: "请比较至少两种补救方案的收益、成本与适用条件，并说明您建议如何选择。",
+    next_update: "请最后确认谁在何时交付哪些可验证材料、下次何时同步以及超时升级机制。",
+  };
+  return byPhase[phaseCode] ?? `已收到您第 ${ordinal} 轮的说明，请继续明确后续可验证节点与待核实事项。`;
+}
+
+/** Worker：轮次完成 → 固化学生作答、生成角色回复、推进阶段。 */
 export function completeTurn(sessionId: string, turnId: string): void {
   const state = getState();
   const session = state.sessions[sessionId];
   if (!session) return;
   const turn = session.turns.find((t) => t.turnId === turnId);
   if (!turn || turn.state === "COMPLETE") return;
+  const now = nowIso();
+  const replyText = buildMockRoleReply(turn.phaseCode, turn.ordinal, turn.roleMode);
+  const replySource = turn.roleMode === "script_fallback" ? "role_script_fallback" : "role_model";
+  const existingRoleIdx = turn.utterances.findIndex((u) => u.role === "role");
+  const roleUtterance: MockUtterance = {
+    utteranceId: `role-${pad2(turn.ordinal)}`,
+    role: "role",
+    text: replyText,
+    source: replySource,
+    createdAt: now,
+  };
+  if (existingRoleIdx >= 0) turn.utterances[existingRoleIdx] = roleUtterance;
+  else turn.utterances.unshift(roleUtterance);
   turn.state = "COMPLETE";
-  turn.updatedAt = nowIso();
+  turn.updatedAt = now;
   turn.completeAt = null;
   if (turn.question.probeKey && !session.answeredProbes.includes(turn.question.probeKey)) {
     session.answeredProbes.push(turn.question.probeKey);
@@ -1117,10 +1161,10 @@ export function buildReport(session: MockSession): Report {
 /* ---------------- DTO 映射 ---------------- */
 
 export function consentSummary(principal: MockPrincipal, modality: Modality = "text"): SessionDetail["consent"] {
-  const purposes: ConsentPurpose[] =
-    modality === "voice"
-      ? ["training_notice", "text_egress", "voice_asr_egress"]
-      : ["training_notice", "text_egress"];
+  const needsVoiceEgress = modality === "voice" && mockAsrRequiresEgress();
+  const purposes: ConsentPurpose[] = needsVoiceEgress
+    ? ["training_notice", "text_egress", "voice_asr_egress"]
+    : ["training_notice", "text_egress"];
   const required = purposes;
   const granted = required.filter((p) => principal.consents[p]?.granted);
   return {
@@ -1133,6 +1177,11 @@ export function consentSummary(principal: MockPrincipal, modality: Modality = "t
 
 export function toTurnSummary(turn: MockTurn): TurnSummary {
   const student = turn.utterances.find((u) => u.role === "student");
+  const role = turn.utterances.find(
+    (u) =>
+      u.role === "role" &&
+      (u.source === undefined || u.source === "role_model" || u.source === "role_script_fallback"),
+  );
   return {
     turnId: turn.turnId,
     ordinal: turn.ordinal,
@@ -1141,6 +1190,16 @@ export function toTurnSummary(turn: MockTurn): TurnSummary {
     roleMode: turn.roleMode,
     phaseCode: turn.phaseCode,
     question: { probeKey: turn.question.probeKey, text: turn.question.text },
+    roleReply:
+      turn.state === "COMPLETE" && role && role.text.trim()
+        ? {
+            utteranceId: role.utteranceId,
+            text: role.text,
+            source: (role.source === "role_script_fallback" ? "role_script_fallback" : "role_model") as
+              | "role_model"
+              | "role_script_fallback",
+          }
+        : null,
     studentAnswer:
       turn.state === "COMPLETE" && student
         ? {
@@ -1199,7 +1258,7 @@ function consentSummaryFromSession(session: MockSession): SessionDetail["consent
   const principal = getState().principals[session.principalId];
   if (!principal) {
     const req: ConsentPurpose[] =
-      session.modality === "voice"
+      session.modality === "voice" && mockAsrRequiresEgress()
         ? ["training_notice", "text_egress", "voice_asr_egress"]
         : ["training_notice", "text_egress"];
     return { requiredPurposes: req, grantedPurposes: [], missingPurposes: req, noticeVersion: NOTICE_VERSION };
@@ -1235,7 +1294,7 @@ export function toTurnDetail(session: MockSession, turn: MockTurn): TurnDetail {
     failure: turn.state === "FAILED" ? turn.failure : null,
     allowedActions: canConfirmTurn
       ? ["confirm_turn", "discard_turn", "view_status"]
-      : turn.state === "FAILED"
+      : turn.state === "FAILED" || turn.state === "ASR_PENDING"
         ? ["discard_turn", "view_status"]
         : ["view_status"],
     revision: session.revision,
@@ -1304,7 +1363,7 @@ export function scenarioDetail() {
     consentRequirements: [
       { purpose: "training_notice" as ConsentPurpose, noticeVersion: NOTICE_VERSION },
       { purpose: "text_egress" as ConsentPurpose, noticeVersion: NOTICE_VERSION },
-      ...(scenario.modalitySupport.voice
+      ...(scenario.modalitySupport.voice && mockAsrRequiresEgress()
         ? [{ purpose: "voice_asr_egress" as ConsentPurpose, noticeVersion: NOTICE_VERSION }]
         : []),
     ],

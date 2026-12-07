@@ -15,6 +15,9 @@ def provider_profile_digest(profile: dict[str, Any]) -> str:
     return "sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+_LOCAL_OR_MOCK_ASR_PROVIDERS = frozenset({"local-sherpa", "mock"})
+
+
 def is_snapshot_profile_valid(
     snapshot_profile: Any,
     pack_profile: dict[str, Any],
@@ -23,12 +26,15 @@ def is_snapshot_profile_valid(
 ) -> bool:
     """校验提交快照冻结的 provider_profile 是否完整且未发生非法漂移。
 
-    - 快照必须包含非空的 ``profileId``、``actor`` 与 ``judge`` 字典；
+    - 快照必须包含非空的 ``profileId``、``actor`` 与 ``judge`` 字典，且 ``pack_profile`` 非空；
     - 写回阶段还必须与派发前读取到的副本完全一致；
     - 当 ``source`` 为 ``"byok"`` 或 ``"http"``（运行时解析）时，允许与发布包默认配置不同；
-      否则（pack/mock 基线）仍要求与 ``pack_profile`` 完全一致。
+    - 否则（pack / 本地 ASR 覆盖基线）要求除 ``asr`` 外的全部字段与 ``pack_profile`` 完全一致，
+      且 ``asr`` 与 ``pack_profile["asr"]`` 一致或为合法的 ``local-sherpa`` / ``mock`` 槽位覆盖。
     """
     if not isinstance(snapshot_profile, dict) or not snapshot_profile:
+        return False
+    if not isinstance(pack_profile, dict) or not pack_profile:
         return False
     profile_id = snapshot_profile.get("profileId")
     if not isinstance(profile_id, str) or not profile_id.strip():
@@ -41,4 +47,20 @@ def is_snapshot_profile_valid(
         return False
     if snapshot_profile.get("source") in {"byok", "http"}:
         return True
-    return snapshot_profile == pack_profile
+    if snapshot_profile == pack_profile:
+        return True
+    if not isinstance(pack_profile.get("actor"), dict) or not isinstance(
+        pack_profile.get("judge"), dict
+    ):
+        return False
+    snapshot_without_asr = {k: v for k, v in snapshot_profile.items() if k != "asr"}
+    pack_without_asr = {k: v for k, v in pack_profile.items() if k != "asr"}
+    if snapshot_without_asr != pack_without_asr:
+        return False
+    snapshot_asr = snapshot_profile.get("asr")
+    if snapshot_asr == pack_profile.get("asr"):
+        return True
+    return (
+        isinstance(snapshot_asr, dict)
+        and snapshot_asr.get("provider") in _LOCAL_OR_MOCK_ASR_PROVIDERS
+    )

@@ -68,6 +68,8 @@ PG_BIN_ENV = "CAREER_SIM_PG_BIN"
 PG_PORT_ENV = "CAREER_SIM_PG_PORT"
 #: 关闭指令（Rust 写入 supervisor 的 stdin）。
 SHUTDOWN_COMMAND = "shutdown"
+#: 回环健康检查专用无代理 opener（绕过 HTTP_PROXY 与 Windows 系统代理）。
+_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 @dataclass(frozen=True)
@@ -422,8 +424,10 @@ class Supervisor:
             env["PLATFORM_UI_DIR"] = str(self.ui_dir)
         else:
             env.pop("PLATFORM_UI_DIR", None)
-        # 桌面端永远只监听回环；默认 auto，按账号 BYOK 槽位优先解析真实供应商，未配置时回落 mock。
+        # 桌面端永远只监听回环；默认 auto，按账号 BYOK 槽位优先解析真实供应商，未配置时使用本地/内置能力。
         env.setdefault("PLATFORM_PROVIDER_MODE", "auto")
+        env.setdefault("PLATFORM_PROVIDER_ASR", "auto")
+        env.setdefault("PLATFORM_PROVIDER_TTS", "auto")
         env.setdefault("PLATFORM_AUDIO_STAGING_DIR", str(self.data_dir / "audio_staging"))
         env["CAREER_SIM_DATA_DIR"] = str(self.data_dir)
         if self._data_dir_fallback:
@@ -721,7 +725,7 @@ class Supervisor:
                         f"见 {self.logs_dir / (name + '.log')}"
                     )
             try:
-                with urllib.request.urlopen(url, timeout=3) as response:
+                with _NO_PROXY_OPENER.open(url, timeout=3) as response:
                     if response.status == 200:
                         self.log("api 就绪：%s", url)
                         return

@@ -12,20 +12,24 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
 
 from career_sim import __version__
-from career_sim.api.deps import database_ok, get_engine, get_settings
+from career_sim.api.deps import database_ok, get_engine, get_provider_resolver, get_settings
 from career_sim.config import Settings
 
 router = APIRouter(tags=["ops"])
 
 
 @router.get("/healthz")
-def healthz(settings: Settings = Depends(get_settings)) -> dict[str, object]:
+def healthz(
+    settings: Settings = Depends(get_settings),
+    resolver=Depends(get_provider_resolver),
+) -> dict[str, object]:
     """存活探测：不触库，供部署 liveness / supervisor 就绪判断使用。"""
     return {
         "status": "ok",
         "service": "platform-api",
         "version": __version__,
         "environment": settings.environment,
+        "voice_capabilities": resolver.voice_capabilities(None, principal_id=None),
     }
 
 

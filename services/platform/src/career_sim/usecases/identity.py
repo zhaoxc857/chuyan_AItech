@@ -9,10 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, cast
 
 from sqlalchemy import select, update
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -96,7 +94,7 @@ def _audit(session: Session, action: str, principal_id, *, now: datetime) -> Non
             resource_kind="principal",
             resource_id=principal_id,
             severity="info",
-            metadata={},
+            event_metadata={},
         )
     )
 
@@ -441,24 +439,21 @@ def cancel_session_jobs(session: Session, training_session_id, *, now: datetime)
     ``target_kind`` 由训练用例在入队时统一写成 ``training_session``，
     因此这里按 target 维度取消，而不是猜 logical_key 的拼法。
     """
-    result = cast(
-        CursorResult[Any],
-        session.execute(
-            update(Job)
-            .where(
-                Job.state.in_((JobState.PENDING.value, JobState.LEASED.value)),
-                Job.target_kind == TARGET_KIND,
-                Job.target_id == training_session_id,
-            )
-            .values(
-                state=JobState.CANCELLED.value,
-                lease_token=None,
-                lease_until=None,
-                last_error_code="session_deleted",
-                finished_at=now,
-                updated_at=now,
-            )
-        ),
+    result = session.execute(
+        update(Job)
+        .where(
+            Job.state.in_((JobState.PENDING.value, JobState.LEASED.value)),
+            Job.target_kind == TARGET_KIND,
+            Job.target_id == training_session_id,
+        )
+        .values(
+            state=JobState.CANCELLED.value,
+            lease_token=None,
+            lease_until=None,
+            last_error_code="session_deleted",
+            finished_at=now,
+            updated_at=now,
+        )
     )
     return int(result.rowcount or 0)
 
@@ -473,24 +468,21 @@ def _cancel_principal_jobs(session: Session, principal_id, *, now: datetime) -> 
     ]
     if not session_ids:
         return 0
-    result = cast(
-        CursorResult[Any],
-        session.execute(
-            update(Job)
-            .where(
-                Job.state.in_((JobState.PENDING.value, JobState.LEASED.value)),
-                Job.target_kind == TARGET_KIND,
-                Job.target_id.in_(session_ids),
-            )
-            .values(
-                state=JobState.CANCELLED.value,
-                lease_token=None,
-                lease_until=None,
-                last_error_code="principal_deleted",
-                finished_at=now,
-                updated_at=now,
-            )
-        ),
+    result = session.execute(
+        update(Job)
+        .where(
+            Job.state.in_((JobState.PENDING.value, JobState.LEASED.value)),
+            Job.target_kind == TARGET_KIND,
+            Job.target_id.in_(session_ids),
+        )
+        .values(
+            state=JobState.CANCELLED.value,
+            lease_token=None,
+            lease_until=None,
+            last_error_code="principal_deleted",
+            finished_at=now,
+            updated_at=now,
+        )
     )
     return int(result.rowcount or 0)
 

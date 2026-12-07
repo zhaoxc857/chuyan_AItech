@@ -43,7 +43,10 @@ _MIME_INFO: dict[str, tuple[str, str, str]] = {
     "audio/webm": ("audio/webm", "webm", "webm"),
     "audio/ogg": ("audio/ogg", "ogg", "ogg"),
     "audio/mp4": ("audio/mp4", "mp4", "m4a"),
+    "audio/x-m4a": ("audio/mp4", "mp4", "m4a"),
+    "audio/m4a": ("audio/mp4", "mp4", "m4a"),
     "audio/mpeg": ("audio/mpeg", "mpeg", "mp3"),
+    "audio/mp3": ("audio/mpeg", "mpeg", "mp3"),
 }
 
 _FILLER_RE = re.compile(
@@ -86,6 +89,28 @@ class InspectedAudio:
     duration_ms: int
     known_duration_ms: int | None
     audio_features: AudioFeatures
+
+
+@dataclass(frozen=True)
+class DecodedPcmAudio:
+    """统一解码后的 16 kHz 单声道 float32 PCM 波形（归一化至 [-1.0, 1.0]）。"""
+
+    samples: list[float]
+    sample_rate: int
+    duration_ms: int
+    fmt: str
+    rms: float
+    peak: float
+
+
+class AudioDecodeError(ValueError):
+    """音频解码或异常音频边界检查失败。"""
+
+    def __init__(self, code: str, message: str, *, detail: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.detail = detail or code
 
 
 # ---------------------------------------------------------------------------
@@ -253,7 +278,9 @@ def validate_and_inspect_audio(
                 retryable=False,
             )
 
+    known_duration_ms: int | None = None
     if fmt == "wav":
+        wav_parsed = False
         try:
             with wave.open(io.BytesIO(data), "rb") as wf:
                 nchannels = wf.getnchannels()
@@ -262,52 +289,80 @@ def validate_and_inspect_audio(
                 nframes = wf.getnframes()
                 comptype = wf.getcomptype()
                 raw_frames = wf.readframes(nframes)
-        except (wave.Error, EOFError, ValueError):
+            wav_parsed = True
+        except wave.Error:
+            wav_parsed = False
+        except (EOFError, ValueError):
             raise ApiError(
                 E.AUDIO_FORMAT_UNSUPPORTED,
                 "无效的 WAV 音频文件。",
                 retryable=False,
             ) from None
 
-        if (
-            nchannels < 1
-            or sampwidth not in {1, 2, 3, 4}
-            or framerate <= 0
-            or nframes <= 0
-            or len(raw_frames) < nchannels * sampwidth
-        ):
-            raise ApiError(
-                E.AUDIO_FORMAT_UNSUPPORTED,
-                "WAV 音频参数不支持或内容损坏。",
-                retryable=False,
-            )
-
-        actual_frames = min(nframes, len(raw_frames) // (nchannels * sampwidth))
-        if actual_frames <= 0:
-            raise ApiError(
-                E.AUDIO_FORMAT_UNSUPPORTED,
-                "WAV 音频帧数据为空。",
-                retryable=False,
-            )
-        if actual_frames > framerate * 120:
-            raise ApiError(
-                E.AUDIO_TOO_LONG,
-                "单段录音最长 120 秒，请分段录制或改用文字作答。",
-                retryable=False,
-            )
-        measured_ms = max(1, min(MAX_AUDIO_DURATION_MS, int(round((actual_frames / framerate) * 1000.0))))
-        known_duration_ms: int | None = measured_ms
-        staging_duration_ms = measured_ms
-        if comptype == "NONE":
-            features = _extract_wav_pcm_features(
-                raw_frames=raw_frames,
-                nchannels=nchannels,
-                sampwidth=sampwidth,
-                framerate=framerate,
-                actual_frames=actual_frames,
-            )
+        if not wav_parsed:
+            try:
+                decoded = decode_audio_to_pcm16k(
+                    data,
+                    declared_mime=declared_mime,
+                    reject_silence=False,
+                    min_duration_ms=1,
+                )
+            except AudioDecodeError as exc:
+                if exc.code == "audio_too_long":
+                    raise ApiError(
+                        E.AUDIO_TOO_LONG,
+                        exc.message,
+                        retryable=False,
+                    ) from None
+                raise ApiError(
+                    E.AUDIO_FORMAT_UNSUPPORTED,
+                    "无效的 WAV 音频文件。",
+                    retryable=False,
+                ) from None
+            measured_ms = max(1, min(MAX_AUDIO_DURATION_MS, decoded.duration_ms))
+            known_duration_ms = measured_ms
+            staging_duration_ms = measured_ms
+            features = _extract_mono_pcm_features(decoded.samples, decoded.sample_rate)
         else:
-            features = audio_features_from_duration(known_duration_ms, fmt)
+            if (
+                nchannels < 1
+                or sampwidth not in {1, 2, 3, 4}
+                or framerate <= 0
+                or nframes <= 0
+                or len(raw_frames) < nchannels * sampwidth
+            ):
+                raise ApiError(
+                    E.AUDIO_FORMAT_UNSUPPORTED,
+                    "WAV 音频参数不支持或内容损坏。",
+                    retryable=False,
+                )
+
+            actual_frames = min(nframes, len(raw_frames) // (nchannels * sampwidth))
+            if actual_frames <= 0:
+                raise ApiError(
+                    E.AUDIO_FORMAT_UNSUPPORTED,
+                    "WAV 音频帧数据为空。",
+                    retryable=False,
+                )
+            if actual_frames > framerate * 120:
+                raise ApiError(
+                    E.AUDIO_TOO_LONG,
+                    "单段录音最长 120 秒，请分段录制或改用文字作答。",
+                    retryable=False,
+                )
+            measured_ms = max(1, min(MAX_AUDIO_DURATION_MS, int(round((actual_frames / framerate) * 1000.0))))
+            known_duration_ms = measured_ms
+            staging_duration_ms = measured_ms
+            if comptype == "NONE":
+                features = _extract_wav_pcm_features(
+                    raw_frames=raw_frames,
+                    nchannels=nchannels,
+                    sampwidth=sampwidth,
+                    framerate=framerate,
+                    actual_frames=actual_frames,
+                )
+            else:
+                features = audio_features_from_duration(known_duration_ms, fmt)
     else:
         known_duration_ms = duration_ms if duration_ms is not None else None
         staging_duration_ms = duration_ms if duration_ms is not None else 1
@@ -464,6 +519,253 @@ def _extract_wav_pcm_features(
     )
 
 
+def _downmix_to_mono(samples: list[float], nchannels: int) -> list[float]:
+    if nchannels <= 1:
+        return samples
+    frame_count = len(samples) // nchannels
+    mono: list[float] = []
+    for idx in range(frame_count):
+        base = idx * nchannels
+        mono.append(sum(samples[base : base + nchannels]) / nchannels)
+    return mono
+
+
+def _resample_linear(samples: list[float], src_rate: int, dst_rate: int = 16000) -> list[float]:
+    if src_rate == dst_rate or not samples:
+        return samples
+    if len(samples) == 1:
+        return list(samples)
+    out_len = max(1, int(round(len(samples) * dst_rate / src_rate)))
+    if out_len == 1:
+        return [samples[0]]
+    scale = (len(samples) - 1) / (out_len - 1)
+    out: list[float] = []
+    max_idx = len(samples) - 1
+    for i in range(out_len):
+        pos = i * scale
+        lo = int(pos)
+        hi = min(max_idx, lo + 1)
+        frac = pos - lo
+        out.append(samples[lo] * (1.0 - frac) + samples[hi] * frac)
+    return out
+
+
+def decode_audio_to_pcm16k(
+    data: bytes,
+    *,
+    declared_mime: str | None = None,
+    max_bytes: int = MAX_AUDIO_BYTES,
+    max_duration_ms: int = MAX_AUDIO_DURATION_MS,
+    min_duration_ms: int = 50,
+    reject_silence: bool = True,
+) -> DecodedPcmAudio:
+    """严格解码 WAV / WebM / OGG / MP4 / MP3 至 16 kHz 单声道 float32 PCM。"""
+    if len(data) == 0:
+        raise AudioDecodeError("empty_audio", "录音文件不能为空。")
+    if len(data) > max_bytes:
+        raise AudioDecodeError("audio_too_large", "录音超过 8 MiB 上限，请缩短录制或改用文字作答。")
+
+    detected = _detect_container(data)
+    if detected is None:
+        raise AudioDecodeError("unsupported_format", "不支持的音频格式或文件头无效，请改用文字作答。")
+    _, fmt, _ = detected
+
+    norm_declared = _normalize_mime(declared_mime)
+    if norm_declared and norm_declared != "application/octet-stream":
+        declared_info = _MIME_INFO.get(norm_declared)
+        if declared_info is None or declared_info[1] != fmt:
+            raise AudioDecodeError(
+                "mime_mismatch",
+                "不支持的音频格式或文件头与声明类型不匹配。",
+            )
+
+    samples: list[float] = []
+    decoded_via_wav = False
+
+    if fmt == "wav":
+        wav_parsed = False
+        try:
+            with wave.open(io.BytesIO(data), "rb") as wf:
+                nchannels = wf.getnchannels()
+                sampwidth = wf.getsampwidth()
+                framerate = wf.getframerate()
+                nframes = wf.getnframes()
+                comptype = wf.getcomptype()
+                raw_frames = wf.readframes(nframes)
+            wav_parsed = True
+        except wave.Error:
+            wav_parsed = False
+        except (EOFError, ValueError):
+            raise AudioDecodeError("corrupt_audio", "无效的 WAV 音频文件。") from None
+
+        if wav_parsed and comptype == "NONE":
+            actual_frames = min(nframes, len(raw_frames) // max(1, nchannels * sampwidth))
+            if (
+                nchannels < 1
+                or sampwidth not in {1, 2, 3, 4}
+                or framerate <= 0
+                or nframes <= 0
+                or actual_frames <= 0
+            ):
+                raise AudioDecodeError("corrupt_audio", "WAV 音频参数不支持或帧数据为空。")
+            if (actual_frames / framerate) * 1000.0 > max_duration_ms:
+                raise AudioDecodeError(
+                    "audio_too_long",
+                    "单段录音最长 120 秒，请分段录制或改用文字作答。",
+                )
+            pcm = _decode_pcm_samples(
+                raw_frames,
+                nchannels=nchannels,
+                sampwidth=sampwidth,
+                actual_frames=actual_frames,
+            )
+            mono = _downmix_to_mono(pcm, nchannels)
+            samples = _resample_linear(mono, framerate, 16000)
+            decoded_via_wav = True
+
+    if not decoded_via_wav:
+        try:
+            import av
+        except ImportError as exc:
+            raise AudioDecodeError(
+                "decoder_unavailable",
+                "缺少音频解码组件 PyAV",
+                detail=f"av_missing:{exc}",
+            ) from None
+
+        max_samples = int(16000 * (max_duration_ms / 1000.0)) + 1600
+        try:
+            with av.open(io.BytesIO(data), mode="r") as container:
+                audio_stream = next((s for s in container.streams if s.type == "audio"), None)
+                if audio_stream is None:
+                    raise AudioDecodeError("corrupt_audio", "音频文件中未找到有效音频流。")
+                resampler = av.AudioResampler(format="flt", layout="mono", rate=16000)
+
+                def _append_resampled(resampled_frames: list[Any]) -> None:
+                    for out_frame in resampled_frames:
+                        expected_bytes = int(out_frame.samples) * 4
+                        raw_plane = bytes(out_frame.planes[0])[:expected_bytes]
+                        if not raw_plane:
+                            continue
+                        arr = array("f")
+                        arr.frombytes(raw_plane)
+                        if sys.byteorder == "big":
+                            arr.byteswap()
+                        samples.extend(arr)
+                        if len(samples) > max_samples:
+                            raise AudioDecodeError(
+                                "audio_too_long",
+                                "单段录音最长 120 秒，请分段录制或改用文字作答。",
+                            )
+
+                for frame in container.decode(audio_stream):
+                    if not isinstance(frame, av.AudioFrame):
+                        continue
+                    _append_resampled(resampler.resample(frame))
+                _append_resampled(resampler.resample(None))
+        except AudioDecodeError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise AudioDecodeError(
+                "corrupt_audio",
+                "音频文件损坏或无法解码",
+                detail=f"corrupt_audio:{type(exc).__name__}",
+            ) from None
+
+    if not samples:
+        raise AudioDecodeError("corrupt_audio", "音频解码结果为空。")
+
+    if not all(math.isfinite(sample) for sample in samples):
+        raise AudioDecodeError("corrupt_audio", "音频包含无效采样数据。")
+
+    duration_ms = max(1, int(round((len(samples) / 16000.0) * 1000.0)))
+    if duration_ms < min_duration_ms:
+        raise AudioDecodeError("audio_too_short", "录音时长过短，请重试或改用文字作答。")
+    if duration_ms > max_duration_ms:
+        raise AudioDecodeError("audio_too_long", "单段录音最长 120 秒，请分段录制或改用文字作答。")
+
+    peak = max(abs(sample) for sample in samples)
+    rms = math.sqrt(sum(sample * sample for sample in samples) / len(samples))
+    if not math.isfinite(peak) or not math.isfinite(rms):
+        raise AudioDecodeError("corrupt_audio", "音频包含无效采样数据。")
+    if reject_silence and (peak < 1e-4 or rms < 1e-4):
+        raise AudioDecodeError("silent_audio", "未检测到有效语音，请重试或改用文字作答。")
+
+    return DecodedPcmAudio(
+        samples=samples,
+        sample_rate=16000,
+        duration_ms=duration_ms,
+        fmt=fmt,
+        rms=rms,
+        peak=peak,
+    )
+
+
+def _extract_mono_pcm_features(samples: list[float], framerate: int) -> AudioFeatures:
+    frame_samples = max(1, int(round(framerate * FRAME_WINDOW_SEC)))
+    frame_rms: list[float] = []
+    frame_durs: list[float] = []
+    for start in range(0, len(samples), frame_samples):
+        end = min(len(samples), start + frame_samples)
+        chunk = samples[start:end]
+        rms = math.sqrt(sum(sample * sample for sample in chunk) / len(chunk))
+        frame_rms.append(rms)
+        frame_durs.append((end - start) / framerate)
+
+    if not frame_rms:
+        return AudioFeatures(
+            pause_count=0,
+            total_pause_sec=0.0,
+            mean_pause_sec=0.0,
+            effective_speech_sec=0.0,
+            notice="录音中未检测到有效语音能量。",
+        )
+
+    sorted_rms = sorted(frame_rms)
+    p95_index = min(len(sorted_rms) - 1, int(0.95 * (len(sorted_rms) - 1)))
+    p95_rms = sorted_rms[p95_index]
+    threshold = max(0.003, min(0.015, 0.15 * p95_rms))
+
+    is_active = [rms >= threshold for rms in frame_rms]
+    active_indices = [idx for idx, active in enumerate(is_active) if active]
+    if not active_indices:
+        return AudioFeatures(
+            pause_count=0,
+            total_pause_sec=0.0,
+            mean_pause_sec=0.0,
+            effective_speech_sec=0.0,
+            notice="录音中未检测到有效语音能量。",
+        )
+
+    first = active_indices[0]
+    last = active_indices[-1]
+    span_sec = sum(frame_durs[first : last + 1])
+
+    pauses: list[float] = []
+    silent_run_sec = 0.0
+    for idx in range(first + 1, last):
+        if not is_active[idx]:
+            silent_run_sec += frame_durs[idx]
+        elif silent_run_sec > 0.0:
+            if silent_run_sec >= PAUSE_MIN_SEC:
+                pauses.append(silent_run_sec)
+            silent_run_sec = 0.0
+    if silent_run_sec >= PAUSE_MIN_SEC:
+        pauses.append(silent_run_sec)
+
+    pause_count = len(pauses)
+    total_pause_sec = sum(pauses)
+    mean_pause_sec = (total_pause_sec / pause_count) if pause_count > 0 else 0.0
+    effective_speech_sec = max(0.0, span_sec - total_pause_sec)
+    return AudioFeatures(
+        pause_count=pause_count,
+        total_pause_sec=round(total_pause_sec, 3),
+        mean_pause_sec=round(mean_pause_sec, 3),
+        effective_speech_sec=round(effective_speech_sec, 3),
+        notice=None,
+    )
+
+
 def extract_audio_features(
     data: bytes,
     fmt: str,
@@ -495,6 +797,16 @@ def extract_audio_features(
                     actual_frames=actual_frames,
                 )
         except (wave.Error, EOFError, ValueError):
+            pass
+    if data:
+        try:
+            decoded = decode_audio_to_pcm16k(
+                data,
+                reject_silence=False,
+                min_duration_ms=1,
+            )
+            return _extract_mono_pcm_features(decoded.samples, decoded.sample_rate)
+        except (AudioDecodeError, ImportError):
             pass
     return audio_features_from_duration(known_duration_ms, fmt)
 
@@ -570,11 +882,14 @@ __all__ = [
     "MAX_AUDIO_BYTES",
     "MAX_AUDIO_DURATION_MS",
     "PAUSE_MIN_SEC",
+    "AudioDecodeError",
     "AudioFeatures",
+    "DecodedPcmAudio",
     "InspectedAudio",
     "audio_features_from_duration",
     "compute_acoustic_metrics",
     "count_spoken_chars",
+    "decode_audio_to_pcm16k",
     "delete_audio",
     "extract_audio_features",
     "load_audio",

@@ -197,6 +197,29 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _ensure_loopback_no_proxy() -> None:
+    existing: list[str] = []
+    seen: set[str] = set()
+    for key, raw in os.environ.items():
+        if key.lower() != "no_proxy":
+            continue
+        for part in raw.split(","):
+            token = part.strip()
+            if token and token.lower() not in seen:
+                seen.add(token.lower())
+                existing.append(token)
+    if "*" in seen:
+        merged = "*"
+    else:
+        for host in ("127.0.0.1", "localhost", "::1"):
+            if host.lower() not in seen:
+                seen.add(host.lower())
+                existing.append(host)
+        merged = ",".join(existing)
+    os.environ["NO_PROXY"] = merged
+    os.environ["no_proxy"] = merged
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -206,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
 
     os.environ.setdefault("PYTHONUTF8", "1")
     os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
+    _ensure_loopback_no_proxy()
     os.chdir(REPO_ROOT)
 
     try:
@@ -215,8 +239,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     temp_root = Path(tempfile.gettempdir()).resolve()
-    basetemp = temp_root / f"cs_e2e_pytest_{uuid.uuid4().hex[:10]}"
+    if not str(temp_root).isascii():
+        print(f"[run_e2e] Temporary directory must be ASCII: {temp_root}", file=sys.stderr)
+        return 2
+    basetemp_parent = Path(tempfile.mkdtemp(prefix=f"cs_e2e_pytest_{os.getpid()}_", dir=temp_root))
+    basetemp = basetemp_parent / f"work_{uuid.uuid4().hex[:6]}"
     if not str(basetemp).isascii():
+        shutil.rmtree(basetemp_parent, ignore_errors=True)
         print(f"[run_e2e] Temporary directory must be ASCII: {basetemp}", file=sys.stderr)
         return 2
 
@@ -248,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         exit_code = int(pytest.main(pytest_args, plugins=[collector]))
     finally:
-        shutil.rmtree(basetemp, ignore_errors=True)
+        shutil.rmtree(basetemp_parent, ignore_errors=True)
     duration_sec = round(time.monotonic() - started, 4)
 
     if args.require_ready and collector.capability_skips:

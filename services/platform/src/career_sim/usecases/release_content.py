@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.orm import Session
 
 from career_sim.content.pack import ReleasePack
@@ -179,7 +179,7 @@ def confirmed_answers(
     include_turn_id: uuid.UUID | None = None,
 ) -> list[ConfirmedAnswer]:
     """按 ordinal 升序返回已确认学生作答（含服务端句段）。"""
-    state_filter = Turn.state.in_(
+    state_filter: ColumnElement[bool] = Turn.state.in_(
         (TurnState.COMPLETE.value, TurnState.ROLE_PENDING.value)
     )
     if include_turn_id is not None:

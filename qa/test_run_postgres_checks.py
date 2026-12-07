@@ -493,6 +493,21 @@ class PostgresRunnerTests(unittest.TestCase):
         self.assertEqual(env["PLATFORM_REQUIRE_POSTGRES"], "1")
         self.assertFalse(self.running)
 
+    def test_child_environment_merges_loopback_no_proxy_preserving_existing_entries(self):
+        with patch.dict(os.environ, {"NO_PROXY": "corp.internal, 10.0.0.0/8,localhost"}, clear=True):
+            env = runner.child_environment(self.runtime, 55439, safe_copy=False)
+        for key in ("NO_PROXY", "no_proxy"):
+            tokens = [item.strip() for item in env[key].split(",") if item.strip()]
+            self.assertEqual(tokens, ["corp.internal", "10.0.0.0/8", "localhost", "127.0.0.1", "::1"])
+
+    def test_child_environment_preserves_no_proxy_wildcard(self):
+        for raw_value in ("*", "*, corp.internal"):
+            with self.subTest(no_proxy=raw_value):
+                with patch.dict(os.environ, {"NO_PROXY": raw_value}, clear=True):
+                    env = runner.child_environment(self.runtime, 55439, safe_copy=False)
+                self.assertEqual(env["NO_PROXY"], "*")
+                self.assertEqual(env["no_proxy"], "*")
+
 
 if __name__ == "__main__":
     unittest.main()

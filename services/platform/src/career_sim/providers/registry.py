@@ -15,6 +15,7 @@ from career_sim.providers.base import (
     ActorProvider,
     AsrProvider,
     JudgeProvider,
+    TtsProvider,
 )
 from career_sim.providers.faults import FaultSpec
 from career_sim.providers.resolver import ProviderResolver
@@ -28,6 +29,7 @@ class ProviderBundle:
     judge: JudgeProvider
     asr: AsrProvider
     mode: str = "mock"
+    tts: TtsProvider | None = None
 
 
 def build_providers(
@@ -47,14 +49,35 @@ def build_providers(
     if mode not in {"mock", "http", "byok", "auto"}:
         raise RuntimeError(f"不支持的 PLATFORM_PROVIDER_MODE={mode}")
 
+    from career_sim.providers.local_asr import LocalAsrProvider
     from career_sim.providers.mock import MockActorProvider, MockAsrProvider, MockJudgeProvider
     from career_sim.providers.openai_compatible import (
         OpenAIActorProvider,
         OpenAIAsrProvider,
         OpenAIJudgeProvider,
     )
+    from career_sim.providers.tts import (
+        MockTtsProvider,
+        UnavailableTtsProvider,
+        WindowsLocalTtsProvider,
+        parse_env_tts_faults,
+    )
 
     fault_list = list(faults or [])
+    tts_pref = (settings.provider_tts or "auto").lower()
+    tts_faults: list[FaultSpec | str] = [
+        *parse_env_tts_faults(settings.mock_tts_fault),
+        *fault_list,
+    ]
+    tts: TtsProvider
+    if "tts" in overrides:
+        tts = overrides["tts"]
+    elif tts_pref == "unavailable":
+        tts = UnavailableTtsProvider()
+    elif mode == "mock" or tts_pref == "mock":
+        tts = MockTtsProvider(faults=tts_faults)
+    else:
+        tts = WindowsLocalTtsProvider(timeout_ms=settings.tts_timeout_ms)
     if mode in {"http", "auto"} and settings.provider_http_base_url:
         allow_local = bool(settings.is_local and settings.allow_local_provider_urls)
         api_key = settings.provider_http_api_key or "sk-local-stub"
@@ -80,12 +103,23 @@ def build_providers(
             allow_local=allow_local,
             timeout_ms=timeout_ms,
         )
-        return ProviderBundle(actor=actor, judge=judge, asr=asr, mode=mode)
+        return ProviderBundle(actor=actor, judge=judge, asr=asr, mode=mode, tts=tts)
 
     actor = overrides.get("actor") or MockActorProvider(faults=fault_list)
     judge = overrides.get("judge") or MockJudgeProvider(faults=fault_list)
-    asr = overrides.get("asr") or MockAsrProvider(faults=fault_list)
-    return ProviderBundle(actor=actor, judge=judge, asr=asr, mode=mode)
+    asr_pref = (settings.provider_asr or "auto").lower()
+    if "asr" in overrides:
+        asr = overrides["asr"]
+    elif mode == "mock" or asr_pref == "mock":
+        asr = MockAsrProvider(faults=fault_list)
+    else:
+        asr = LocalAsrProvider(
+            model_dir=settings.asr_model_dir,
+            auto_download=settings.asr_auto_download,
+            num_threads=settings.asr_num_threads,
+            language=settings.asr_language,
+        )
+    return ProviderBundle(actor=actor, judge=judge, asr=asr, mode=mode, tts=tts)
 
 
 __all__ = ["ProviderBundle", "ProviderResolver", "build_providers"]

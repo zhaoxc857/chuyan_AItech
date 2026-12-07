@@ -20,6 +20,27 @@ export class MockResponse {
     return Promise.resolve(this.body);
   }
 
+  text(): Promise<string> {
+    if (this.body instanceof Blob) return this.body.text();
+    return Promise.resolve(typeof this.body === "string" ? this.body : JSON.stringify(this.body ?? null));
+  }
+
+  blob(): Promise<Blob> {
+    if (this.body instanceof Blob) return Promise.resolve(this.body);
+    if (this.body instanceof Uint8Array) {
+      const copy = new Uint8Array(this.body.byteLength);
+      copy.set(this.body);
+      return Promise.resolve(
+        new Blob([copy], { type: this.header("Content-Type") ?? "application/octet-stream" }),
+      );
+    }
+    return Promise.resolve(
+      new Blob([typeof this.body === "string" ? this.body : JSON.stringify(this.body ?? null)], {
+        type: this.header("Content-Type") ?? "application/json",
+      }),
+    );
+  }
+
   header(name: string): string | null {
     return this.headers[name] ?? this.headers[name.toLowerCase()] ?? null;
   }

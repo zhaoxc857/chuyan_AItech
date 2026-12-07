@@ -55,6 +55,8 @@ Options:
   --runtime-json <path>      Optional runtime.json file to inject as __CAREER_SIM_RUNTIME__
   --handle <str>             Optional account handle for authenticated scenarios
   --password <str>           Optional account password for authenticated scenarios
+  --mic-mode <deny|fake>     Microphone stub mode (default: deny)
+  --audio-file <path>        Optional audio file path for upload scenarios
   --timeout-ms <ms>          Default wait timeout in ms (default: 60000)
   --help, -h                 Show this help text
 `)
@@ -73,6 +75,8 @@ function parseArgs(argv) {
     runtimeJson: undefined,
     handle: undefined,
     password: undefined,
+    micMode: 'deny',
+    audioFile: undefined,
     timeoutMs: 60000,
   }
   for (let i = 0; i < argv.length; i += 1) {
@@ -88,8 +92,13 @@ function parseArgs(argv) {
     else if (arg === '--runtime-json') opts.runtimeJson = argv[++i]
     else if (arg === '--handle') opts.handle = argv[++i]
     else if (arg === '--password') opts.password = argv[++i]
+    else if (arg === '--mic-mode') opts.micMode = argv[++i]
+    else if (arg === '--audio-file') opts.audioFile = argv[++i]
     else if (arg === '--timeout-ms') opts.timeoutMs = Number(argv[++i])
     else throw new Error(`Unknown CLI option: ${arg}`)
+  }
+  if (!['deny', 'fake'].includes(opts.micMode)) {
+    throw new Error(`Invalid --mic-mode: ${opts.micMode} (expected deny or fake)`)
   }
   return opts
 }
@@ -159,6 +168,7 @@ class Cdp {
     const cdp = await Cdp.connect(pageTarget.webSocketDebuggerUrl)
     try {
       await cdp.send('Page.enable')
+      await cdp.send('DOM.enable')
       await cdp.send('Runtime.enable')
       await cdp.send('Network.enable')
       return cdp
@@ -224,6 +234,22 @@ async function evaluate(cdp, expression, awaitPromise = true) {
     throw new Error(`Page eval error: ${result.exceptionDetails.exception?.description ?? 'unknown'}`)
   }
   return result.result.value
+}
+
+async function uploadFile(cdp, selector, absPath) {
+  const resolved = resolve(absPath)
+  assert(existsSync(resolved), `Upload file does not exist: ${resolved}`)
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1 })
+  const { nodeId } = await cdp.send('DOM.querySelector', {
+    nodeId: root.nodeId,
+    selector,
+  })
+  assert(nodeId && nodeId > 0, `Element not found for uploadFile: ${selector}`)
+  await cdp.send('DOM.setFileInputFiles', {
+    nodeId,
+    files: [resolved],
+  })
+  return resolved
 }
 
 async function waitFor(cdp, expression, { timeout = 30000, interval = 250 } = {}) {
@@ -826,12 +852,47 @@ async function main() {
         })();
       `
       : ''
-    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
-      source: `
-        ${tauriStub}
-        ${runtimeInject}
-        try { localStorage.setItem('career-sim.desktop.settings', JSON.stringify({ version: 2, theme: 'system', mode: 'live', apiBaseUrl: '' })); } catch {}
-        window.__qaMediaCalls = 0;
+    const micInitScript = opts.micMode === 'fake'
+      ? `
+        try {
+          Object.defineProperty(navigator, 'mediaDevices', {
+            configurable: true,
+            value: {
+              getUserMedia: async () => {
+                window.__qaMediaCalls += 1;
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                const ctx = new AudioCtx({ sampleRate: 16000 });
+                if (ctx.state === 'suspended') {
+                  await ctx.resume().catch(() => {});
+                }
+                const dest = ctx.createMediaStreamDestination();
+                const osc = ctx.createOscillator();
+                osc.frequency.value = 440;
+                const gain = ctx.createGain();
+                gain.gain.value = 0.25;
+                osc.connect(gain);
+                gain.connect(dest);
+                osc.start();
+                const stream = dest.stream;
+                const tracks = stream.getTracks();
+                if (tracks.length > 0 && typeof tracks[0].stop === 'function') {
+                  const origStop = tracks[0].stop.bind(tracks[0]);
+                  tracks[0].stop = () => {
+                    try { osc.stop(); } catch {}
+                    try { ctx.close(); } catch {}
+                    origStop();
+                  };
+                }
+                return stream;
+              },
+              enumerateDevices: () => Promise.resolve([
+                { deviceId: 'qa-fake-mic', kind: 'audioinput', label: 'QA Fake Mic', groupId: 'qa-group' },
+              ]),
+            },
+          });
+        } catch {}
+      `
+      : `
         try {
           Object.defineProperty(navigator, 'mediaDevices', {
             configurable: true,
@@ -841,6 +902,70 @@ async function main() {
             },
           });
         } catch {}
+      `
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `
+        ${tauriStub}
+        ${runtimeInject}
+        try { localStorage.setItem('career-sim.desktop.settings', JSON.stringify({ version: 2, theme: 'system', mode: 'live', apiBaseUrl: '' })); } catch {}
+        window.__qaMediaCalls = 0;
+        ${micInitScript}
+        window.__qaAudioState = {
+          playCalls: 0,
+          pauseCalls: 0,
+          lastSrc: '',
+          endedCount: 0,
+          errorCount: 0,
+          activeCount: 0,
+        };
+        (function installAudioSpy() {
+          const state = window.__qaAudioState;
+          const OrigAudio = window.Audio;
+          const protoPlay = HTMLMediaElement.prototype.play;
+          const protoPause = HTMLMediaElement.prototype.pause;
+          const attach = (el) => {
+            if (!el || el.__qaTracked) return;
+            el.__qaTracked = true;
+            el.addEventListener('ended', () => {
+              state.endedCount += 1;
+              if (state.activeCount > 0) state.activeCount -= 1;
+            });
+            el.addEventListener('error', () => {
+              state.errorCount += 1;
+              if (state.activeCount > 0) state.activeCount -= 1;
+            });
+          };
+          HTMLMediaElement.prototype.play = function () {
+            attach(this);
+            state.playCalls += 1;
+            state.activeCount += 1;
+            state.lastSrc = this.currentSrc || this.src || state.lastSrc;
+            try {
+              const res = protoPlay.apply(this, arguments);
+              if (res && typeof res.catch === 'function') {
+                return res.catch(() => {});
+              }
+              return res;
+            } catch {
+              return Promise.resolve();
+            }
+          };
+          HTMLMediaElement.prototype.pause = function () {
+            attach(this);
+            state.pauseCalls += 1;
+            if (state.activeCount > 0) state.activeCount -= 1;
+            return protoPause.apply(this, arguments);
+          };
+          if (typeof OrigAudio === 'function') {
+            window.Audio = function (src) {
+              const el = new OrigAudio(src);
+              attach(el);
+              if (src) state.lastSrc = String(src);
+              return el;
+            };
+            window.Audio.prototype = OrigAudio.prototype;
+          }
+        })();
         window.__qaFocusState = function (needle) {
           const el = document.activeElement;
           if (needle === '@@answer@@') {

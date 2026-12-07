@@ -8,6 +8,7 @@ import json
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -40,6 +41,20 @@ def _unbind_criterion(bundle: dict, criterion_code: str) -> None:
             if behavior.get("code") == criterion_code:
                 behavior["bound"] = False
                 behavior["required"] = False
+
+
+def _cleanup_temp_dir(tmp: tempfile.TemporaryDirectory[str]) -> None:
+    path = Path(tmp.name)
+    for attempt in range(5):
+        try:
+            tmp.cleanup()
+            return
+        except PermissionError:
+            if not path.exists():
+                return
+            if attempt < 4:
+                time.sleep(0.05 * (attempt + 1))
+    shutil.rmtree(path, ignore_errors=True)
 
 
 class FormCoverageAndCatalogTests(unittest.TestCase):
@@ -150,13 +165,20 @@ class FormCoverageAndCatalogTests(unittest.TestCase):
         self.assertEqual(validator.NOTES, [])
 
     def test_cli_returns_1_on_form_a_missing_indicator(self) -> None:
-        tmp = tempfile.TemporaryDirectory(dir=CONTENT_ROOT, prefix="_tmp_form_cov_")
-        self.addCleanup(tmp.cleanup)
+        tmp = tempfile.TemporaryDirectory(prefix="career_sim_form_cov_")
+        self.addCleanup(_cleanup_temp_dir, tmp)
         tmp_content = Path(tmp.name) / "content"
         shutil.copytree(
             CONTENT_ROOT,
             tmp_content,
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "_tmp_form_cov_*"),
+            ignore=shutil.ignore_patterns(
+                "__pycache__",
+                "*.pyc",
+                "_tmp_form_cov_*",
+                ".test-targets-*",
+                ".pytest_cache",
+                "tests",
+            ),
         )
         for key in ("i01", "c01"):
             manifest_path = next((tmp_content / key).glob("release.*.json"))

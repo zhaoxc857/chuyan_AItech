@@ -15,12 +15,22 @@ from career_sim.api.deps import (
     current_principal,
     get_provider_resolver,
     get_session_factory,
+    get_settings,
+    require_csrf,
     require_if_match,
     write_context,
 )
-from career_sim.api.schemas import SessionCreateRequest
+from career_sim.api.schemas import SessionCreateRequest, TtsSynthesizeRequest
 from career_sim.clock import utcnow
-from career_sim.errors import not_found
+from career_sim.config import Settings
+from career_sim.errors import ApiError, not_found
+from career_sim.errors import ErrorCode as E
+from career_sim.providers.base import (
+    ProviderError,
+    ProviderInvalidOutput,
+    ProviderTimeout,
+    TtsRequest,
+)
 from career_sim.usecases import training
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
@@ -170,7 +180,7 @@ def post_abandon(
     session = ctx.session
     training_session = ctx.owned_session(sessionId)
     require_if_match(request, training_session.revision)
-    training.abandon_session(session, training=training_session, now=now)
+    training.abandon_session(session, training=training_session, now=now, queue=ctx.queue)
     response = Response(status_code=204)
     ctx.remember(response)
     return response
@@ -193,6 +203,82 @@ def delete_session(
     response = JSONResponse(status_code=202, content=payload)
     ctx.remember(response)
     return response
+
+
+@router.post("/{sessionId}/tts", operation_id="postSessionTts")
+def post_session_tts(
+    sessionId: str,
+    body: TtsSynthesizeRequest,
+    request: Request,
+    principal: PrincipalContext = Depends(current_principal),
+    factory=Depends(get_session_factory),
+    settings: Settings = Depends(get_settings),
+    resolver=Depends(get_provider_resolver),
+) -> Response:
+    """合成开场或本轮已审定角色可见台词语音（audio/wav）。"""
+    require_csrf(request, principal)
+    with factory() as session:
+        training_session = _owned(session, principal.principal_id, sessionId)
+        text, language, request_key = training.resolve_tts_target(
+            session,
+            training=training_session,
+            source=body.source,
+            turn_id=body.turn_id,
+        )
+
+    _provider_name, tts_provider = resolver.resolve_tts()
+    try:
+        result = tts_provider.synthesize(
+            TtsRequest(
+                request_key=request_key,
+                text=text,
+                language=language,
+                timeout_ms=settings.tts_timeout_ms,
+            )
+        )
+    except ProviderInvalidOutput as exc:
+        if exc.detail in {"empty_text", "text_too_long"}:
+            raise ApiError(
+                E.TTS_TEXT_UNAVAILABLE,
+                "当前台词过长或暂无可朗读文本。"
+                if exc.detail == "text_too_long"
+                else "当前台词暂无可朗读文本。",
+                retryable=False,
+            ) from None
+        raise ApiError(
+            E.TTS_UNAVAILABLE,
+            "本地语音合成暂不可用，请直接阅读文字内容。",
+            retryable=True,
+        ) from None
+    except (ProviderTimeout, ProviderError) as exc:
+        raise ApiError(
+            E.TTS_UNAVAILABLE,
+            "本地语音合成暂不可用，请直接阅读文字内容。",
+            retryable=bool(exc.retryable),
+        ) from None
+    except Exception:
+        raise ApiError(
+            E.TTS_UNAVAILABLE,
+            "本地语音合成暂不可用，请直接阅读文字内容。",
+            retryable=True,
+        ) from None
+
+    if not result.audio_bytes:
+        raise ApiError(
+            E.TTS_UNAVAILABLE,
+            "本地语音合成暂不可用，请直接阅读文字内容。",
+            retryable=True,
+        )
+
+    return Response(
+        content=result.audio_bytes,
+        status_code=200,
+        media_type="audio/wav",
+        headers={
+            "Cache-Control": "no-store",
+            "X-TTS-Provider": result.provider_id,
+        },
+    )
 
 
 __all__ = ["router"]

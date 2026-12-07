@@ -35,6 +35,8 @@ export interface AppSettings {
   mode: ApiMode;
   /** live 模式自定义基址；空 = 同源相对 `/api/v1`。 */
   apiBaseUrl: string;
+  /** 是否在角色发表新台词后自动朗读（默认关闭）。 */
+  ttsAutoPlay: boolean;
 }
 
 /** 契约公共前缀（contracts/openapi/v1.json servers[0]）。 */
@@ -47,6 +49,7 @@ const DEFAULTS: AppSettings = {
   theme: "system",
   mode: "mock",
   apiBaseUrl: "",
+  ttsAutoPlay: false,
 };
 
 /* -------------------------------------------------------------------------- */
@@ -78,17 +81,17 @@ export function resolveDefaultApiBaseUrl(mode: ApiMode = resolveApiMode()): stri
 
 function readSettings(): AppSettings {
   if (typeof window === "undefined") {
-    return { theme: DEFAULTS.theme, mode: resolveApiMode(), apiBaseUrl: "" };
+    return { theme: DEFAULTS.theme, mode: resolveApiMode(), apiBaseUrl: "", ttsAutoPlay: DEFAULTS.ttsAutoPlay };
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      return { theme: DEFAULTS.theme, mode: resolveApiMode(), apiBaseUrl: "" };
+      return { theme: DEFAULTS.theme, mode: resolveApiMode(), apiBaseUrl: "", ttsAutoPlay: DEFAULTS.ttsAutoPlay };
     }
     const parsed = JSON.parse(raw) as Partial<AppSettings> & { version?: number };
     if (parsed.version !== SETTINGS_VERSION) {
       // t4 旧版结构（无 version）或未来版本：丢弃旧值，按当前默认重新解析。
-      return { theme: DEFAULTS.theme, mode: resolveApiMode(), apiBaseUrl: "" };
+      return { theme: DEFAULTS.theme, mode: resolveApiMode(), apiBaseUrl: "", ttsAutoPlay: DEFAULTS.ttsAutoPlay };
     }
     return {
       theme:
@@ -100,9 +103,10 @@ function readSettings(): AppSettings {
         typeof parsed.apiBaseUrl === "string" && parsed.apiBaseUrl.trim().length > 0
           ? parsed.apiBaseUrl.trim()
           : "",
+      ttsAutoPlay: parsed.ttsAutoPlay === true,
     };
   } catch {
-    return { theme: DEFAULTS.theme, mode: resolveApiMode(), apiBaseUrl: "" };
+    return { theme: DEFAULTS.theme, mode: resolveApiMode(), apiBaseUrl: "", ttsAutoPlay: DEFAULTS.ttsAutoPlay };
   }
 }
 
@@ -206,13 +210,15 @@ export function useSettings(): {
   theme: ThemePreference;
   mode: ApiMode;
   apiBaseUrl: string;
+  ttsAutoPlay: boolean;
   setTheme: (theme: ThemePreference) => void;
   setMode: (mode: ApiMode) => void;
   setApiBaseUrl: (url: string) => void;
+  setTtsAutoPlay: (enabled: boolean) => void;
 } {
   const [settings, setSettings] = useState<AppSettings>(() =>
     typeof window === "undefined"
-      ? { theme: "system", mode: resolveApiMode(), apiBaseUrl: "" }
+      ? { theme: "system", mode: resolveApiMode(), apiBaseUrl: "", ttsAutoPlay: false }
       : readSettings(),
   );
 
@@ -234,12 +240,18 @@ export function useSettings(): {
     setSettings(updateSettings({ apiBaseUrl: apiBaseUrl.trim() }));
   }, []);
 
+  const setTtsAutoPlay = useCallback((ttsAutoPlay: boolean) => {
+    setSettings(updateSettings({ ttsAutoPlay }));
+  }, []);
+
   return {
     theme: settings.theme,
     mode: settings.mode,
     apiBaseUrl: settings.apiBaseUrl,
+    ttsAutoPlay: settings.ttsAutoPlay,
     setTheme,
     setMode,
     setApiBaseUrl,
+    setTtsAutoPlay,
   };
 }

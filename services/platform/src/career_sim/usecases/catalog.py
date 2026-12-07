@@ -93,8 +93,6 @@ def _summary(release: Release, scenario: ScenarioVersion, role: RoleVersion) -> 
 
 def _dimension_codes(session: Session, release: Release) -> list[str]:
     """从量规取维度编号（目录项只需要 D1..D6 这类编号）。"""
-    if session is None:
-        return []
     rubric = session.get(RubricVersion, release.rubric_version_id)
     if rubric is None:
         return []

@@ -86,6 +86,7 @@ def allowed_actions(
         ):
             actions.append(AllowedAction.CONFIRM_TURN.value)
         if pending_turn is not None and pending_turn.state in {
+            TurnState.ASR_PENDING.value,
             TurnState.TRANSCRIPT_REVIEW.value,
             TurnState.FAILED.value,
         }:

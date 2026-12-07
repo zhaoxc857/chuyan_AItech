@@ -37,7 +37,7 @@ const PURPOSE_TEXT: Record<ConsentPurpose, { title: string; detail: string }> = 
   voice_asr_egress: {
     title: "录音与语音识别外发同意",
     detail:
-      "我同意：录音会发送到已批准的语音识别服务转写；原音在转写完成后按策略清除。仅在使用语音作答时需要授权；拒绝或撤回不影响文字通道。",
+      "我同意：录音会发送到已配置的外部语音识别服务转写；原音在转写完成后按策略清除。仅在使用外部语音识别时需要授权；本机离线识别及文字通道不受此限制。",
   },
   research_participation: {
     title: "研究采集同意（可选）",

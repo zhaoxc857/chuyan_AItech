@@ -17,6 +17,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from career_sim.api.deps import (
     PrincipalContext,
     current_principal,
+    get_credential_store,
+    get_provider_resolver,
     get_session_factory,
     lock_principal,
     require_if_match,
@@ -26,7 +28,7 @@ from career_sim.clock import utcnow
 from career_sim.domain.models import IdempotencyRecord, ModelConnection
 from career_sim.errors import ApiError
 from career_sim.errors import ErrorCode as E
-from career_sim.providers.credentials import CredentialError, WindowsCredentialStore
+from career_sim.providers.credentials import CredentialError
 from career_sim.providers.openai_compatible import (
     OpenAIConnectionTester,
     ProviderTestError,
@@ -74,7 +76,7 @@ class ConnectionTest(BaseModel):
         return value
 
 
-def local_account(
+def local_principal(
     request: Request, principal: PrincipalContext = Depends(current_principal)
 ) -> PrincipalContext:
     try:
@@ -85,6 +87,13 @@ def local_account(
     forwarded = any(name in request.headers for name in ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip"))
     if forwarded or not client_local or hostname not in {"127.0.0.1", "localhost", "::1"}:
         raise ApiError(E.FORBIDDEN, "BYOK 只允许通过本机同源服务管理，不接受远程后端或代理请求。")
+    return principal
+
+
+def local_account(
+    request: Request, principal: PrincipalContext = Depends(current_principal)
+) -> PrincipalContext:
+    local_principal(request, principal)
     if principal.kind != "account":
         raise ApiError(E.FORBIDDEN, "请使用正式账号管理自己的模型 Key；访客不保存凭据。")
     return principal
@@ -96,11 +105,7 @@ def _allow_local(request: Request) -> bool:
 
 
 def get_store(request: Request):
-    store = getattr(request.app.state, "credential_store", None)
-    if store is None:
-        store = WindowsCredentialStore()
-        request.app.state.credential_store = store
-    return store
+    return get_credential_store(request)
 
 
 def get_tester(request: Request):
@@ -440,4 +445,24 @@ def test_connection_slot(
 ) -> JSONResponse:
     return _test_slot_connection(
         slot=slot, body=body, ctx=ctx, store=store, tester=tester, factory=factory
+    )
+
+
+@router.get("/model-connection/capabilities", operation_id="getModelConnectionCapabilities")
+def get_model_connection_capabilities(
+    principal: PrincipalContext = Depends(local_principal),
+    factory=Depends(get_session_factory),
+    store=Depends(get_store),
+    resolver=Depends(get_provider_resolver),
+) -> JSONResponse:
+    with factory() as session:
+        voice_caps = resolver.voice_capabilities(
+            session, principal_id=principal.principal_id
+        )
+    return JSONResponse(
+        status_code=200,
+        content={
+            "storageAvailable": bool(store.available),
+            "voice_capabilities": voice_caps,
+        },
     )

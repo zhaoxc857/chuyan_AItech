@@ -5,7 +5,7 @@ import { api, ApiError, canManageModelConnection } from "@/api/client";
 import { announce } from "@/lib/announcer";
 import { cn } from "@/lib/cn";
 import type { ByokProtocol, ByokSlot, ModelConnection, ModelConnectionTestResult } from "@/types/models";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Dialog } from "@/components/ui/Dialog";
@@ -109,6 +109,21 @@ function badgeLabel(conn: ModelConnection | null): string {
   if (conn.testStatus === "testing") return "测试中";
   if (conn.testStatus === "untested") return "已保存";
   return STATUS_LABELS[conn.testStatus] ?? "已保存";
+}
+
+function statusBadgeVariant(status: string | undefined | null): BadgeVariant {
+  if (!status || status === "untested") return "neutral";
+  if (status === "connected") return "success";
+  if (status === "testing") return "info";
+  if (
+    status === "rate_limited" ||
+    status === "timeout" ||
+    status === "interrupted" ||
+    status === "superseded"
+  ) {
+    return "warning";
+  }
+  return "danger";
 }
 
 /** 明文 Key 仅保留在此表单内存；账号/后端切换时父组件重挂载。 */
@@ -399,7 +414,7 @@ export function ByokSettings({ guest }: { guest: boolean }): React.JSX.Element {
   }
 
   return (
-    <Card title="模型连接 · 自备 Key" subtitle="开发者不提供密钥或调用额度；费用由你的模型服务账户承担。">
+    <Card title="模型连接 · 自备 Key（可选）" subtitle="内置本机语音识别与播报开箱可用；自备 Key 为可选配置，费用由你的模型服务账户承担。">
       {!enabled ? (
         <Notice variant="info" title={guest ? "正式账号可管理模型连接" : "请先连接同源本机服务"}>
           {guest ? "访客不保存 Key。登录正式账号后，可配置自己的 OpenAI 兼容服务。" :
@@ -408,7 +423,7 @@ export function ByokSettings({ guest }: { guest: boolean }): React.JSX.Element {
       ) : (
         <div className="space-y-5">
           <Notice variant="info" title="多槽位自备 Key 配置">
-            可分别为扮演角色（Actor）、独立评审（Judge）与语音转写（ASR）配置模型服务；同地址槽位可复用已保存 Key。保存和启动不会调用模型，连接测试仅发送合成短文本或极短静音合成音频，不发送练习记录。
+            可分别为扮演角色（Actor）、独立评审（Judge）与可选外部语音转写（ASR）配置模型服务；同地址槽位可复用已保存 Key。未配置外部 ASR 时默认使用内置本机离线语音识别（免外发授权）；配置外部 ASR 后需授予「语音识别外发」授权。保存和启动不会调用模型，连接测试仅发送合成短文本或极短静音合成音频，不发送练习记录。
           </Notice>
 
           <div role="tablist" aria-label="模型角色槽位" className="flex flex-wrap gap-2">
@@ -437,7 +452,7 @@ export function ByokSettings({ guest }: { guest: boolean }): React.JSX.Element {
                   )}
                 >
                   <span>{slotMeta.label}</span>
-                  <Badge variant={conn?.testStatus === "connected" ? "success" : "neutral"}>
+                  <Badge variant={statusBadgeVariant(conn?.testStatus)}>
                     {badgeLabel(conn)}
                   </Badge>
                 </button>
@@ -465,7 +480,7 @@ export function ByokSettings({ guest }: { guest: boolean }): React.JSX.Element {
           <div role="tabpanel" aria-label={meta.label} className="space-y-5">
             <p className="text-help text-ink-soft">{meta.description}</p>
             <div className="flex flex-wrap items-center gap-3">
-              <Badge variant={status === "connected" ? "success" : "neutral"}>
+              <Badge variant={statusBadgeVariant(status)}>
                 {STATUS_LABELS[status] ?? "尚未测试"}
               </Badge>
               <span className="text-help text-ink-soft">协议：{meta.protocolLabel}</span>
@@ -585,7 +600,7 @@ export function ByokSettings({ guest }: { guest: boolean }): React.JSX.Element {
             </form>
 
             {dirty && connection ? <p className="text-help text-ink-soft">有未保存的更改；保存后才能测试。</p> : null}
-            {error ? <Notice variant="danger" title="操作未完成">{error} 如配置版本已变化，请重新读取后再操作。</Notice> : null}
+            {error ? <Notice variant="danger" assertive title="操作未完成">{error} 如配置版本已变化，请重新读取后再操作。</Notice> : null}
             {notice ? <Notice variant="success" title="操作完成">{notice}</Notice> : null}
             {result ? (
               <Notice variant={result.status === "connected" ? "success" : "warning"} title={STATUS_LABELS[result.status] ?? "测试结果"}>

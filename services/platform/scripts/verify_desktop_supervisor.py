@@ -42,6 +42,7 @@ FROZEN_DIR = PLATFORM / "packaging" / "dist" / "career-sim"
 
 FAILURES: list[str] = []
 _SUBST_DRIVE = "Z:"
+_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def check(name: str, ok: bool, detail: str = "") -> None:
@@ -55,7 +56,7 @@ def http(url: str, method: str = "GET", payload: dict | None = None, timeout: fl
     request = urllib.request.Request(
         url, data=data, method=method, headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with _NO_PROXY_OPENER.open(request, timeout=timeout) as response:
         return response.status, response.read().decode("utf-8", "replace")
 
 

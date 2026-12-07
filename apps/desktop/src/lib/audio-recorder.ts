@@ -3,10 +3,12 @@ import { AUDIO_MAX_BYTES, AUDIO_MAX_SECONDS } from "@/constants";
 export const SUPPORTED_AUDIO_MIME_TYPES = [
   "audio/wav",
   "audio/x-wav",
+  "audio/wave",
   "audio/webm",
   "audio/ogg",
   "audio/mp4",
   "audio/x-m4a",
+  "audio/m4a",
   "audio/mpeg",
   "audio/mp3",
 ] as const;
@@ -55,6 +57,7 @@ export function parseWavDurationMs(buffer: ArrayBuffer): number | null {
   let offset = 12;
   let byteRate = 0;
   let dataSize: number | null = null;
+  let dataBodyStart = -1;
   while (offset + 8 <= buffer.byteLength) {
     const chunkId = tag(offset);
     const chunkSize = view.getUint32(offset + 4, true);
@@ -62,40 +65,56 @@ export function parseWavDurationMs(buffer: ArrayBuffer): number | null {
     if (chunkId === "fmt " && chunkSize >= 16 && bodyStart + 16 <= buffer.byteLength) {
       byteRate = view.getUint32(bodyStart + 8, true);
     } else if (chunkId === "data") {
+      dataBodyStart = bodyStart;
       dataSize = chunkSize === 0xffffffff ? Math.max(0, buffer.byteLength - bodyStart) : chunkSize;
       break;
     }
     offset = bodyStart + chunkSize + (chunkSize % 2);
   }
-  if (!byteRate || dataSize === null) return null;
-  return Math.max(1, Math.round((dataSize / byteRate) * 1000));
+  if (!byteRate || dataSize === null || dataSize <= 0 || dataBodyStart < 0) return null;
+  const availableBytes = Math.min(dataSize, Math.max(0, buffer.byteLength - dataBodyStart));
+  if (availableBytes <= 0) return null;
+  return Math.max(1, Math.round((availableBytes / byteRate) * 1000));
 }
 
-async function probeMediaElementDurationMs(file: File): Promise<number | null> {
+type MediaProbeResult =
+  | { status: "ok"; durationMs: number }
+  | { status: "unprobed" }
+  | { status: "invalid" };
+
+async function probeMediaElementDurationMs(file: File): Promise<MediaProbeResult> {
   if (typeof document === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
-    return null;
+    return { status: "unprobed" };
   }
   const objectUrl = URL.createObjectURL(file);
   try {
-    return await new Promise<number | null>((resolve) => {
+    return await new Promise<MediaProbeResult>((resolve) => {
       const audio = document.createElement("audio");
       let settled = false;
-      const finish = (value: number | null): void => {
+      const finish = (value: MediaProbeResult): void => {
         if (settled) return;
         settled = true;
         audio.onloadedmetadata = null;
         audio.onerror = null;
         resolve(value);
       };
-      const timer = setTimeout(() => finish(null), 2500);
+      const timer = setTimeout(() => finish({ status: "invalid" }), 2500);
       audio.preload = "metadata";
       audio.onloadedmetadata = () => {
         clearTimeout(timer);
-        finish(Number.isFinite(audio.duration) && audio.duration > 0 ? Math.round(audio.duration * 1000) : null);
+        if (audio.duration === Infinity) {
+          finish({ status: "unprobed" });
+          return;
+        }
+        finish(
+          Number.isFinite(audio.duration) && audio.duration > 0
+            ? { status: "ok", durationMs: Math.round(audio.duration * 1000) }
+            : { status: "invalid" },
+        );
       };
       audio.onerror = () => {
         clearTimeout(timer);
-        finish(null);
+        finish({ status: "invalid" });
       };
       audio.src = objectUrl;
     });
@@ -116,7 +135,7 @@ export async function validateAudioFile(file: File): Promise<AudioValidationResu
   }
   const mime = (file.type || "").split(";")[0].trim().toLowerCase();
   const ext = extensionOf(file.name || "");
-  if (mime === "audio/wav" || mime === "audio/x-wav" || ext === "wav") {
+  if (mime === "audio/wav" || mime === "audio/x-wav" || mime === "audio/wave" || ext === "wav") {
     const buffer = await file.arrayBuffer();
     const durationMs = parseWavDurationMs(buffer);
     if (durationMs === null) {
@@ -128,11 +147,14 @@ export async function validateAudioFile(file: File): Promise<AudioValidationResu
     return { ok: true, durationMs };
   }
 
-  const probedMs = await probeMediaElementDurationMs(file);
-  if (probedMs !== null && probedMs > AUDIO_MAX_SECONDS * 1000) {
+  const probed = await probeMediaElementDurationMs(file);
+  if (probed.status === "invalid") {
+    return { ok: false, message: "音频文件无法解析或已损坏，请重新录制或选择其他音频文件。" };
+  }
+  if (probed.status === "ok" && probed.durationMs > AUDIO_MAX_SECONDS * 1000) {
     return { ok: false, message: `录音超过 ${AUDIO_MAX_SECONDS} 秒上限，请缩短后重传。` };
   }
-  return { ok: true, durationMs: probedMs ?? 0 };
+  return { ok: true, durationMs: probed.status === "ok" ? probed.durationMs : 0 };
 }
 
 function sanitizePcmSample(value: number): number {
@@ -222,8 +244,11 @@ export function createVoiceRecorder(options: {
   let chunks: Float32Array[] = [];
   let startedAt = 0;
   let active = false;
+  let stopPromise: Promise<RecordedAudio> | null = null;
+  let opGen = 0;
 
   function cleanup(): void {
+    opGen += 1;
     if (tickTimer !== null) {
       clearInterval(tickTimer);
       tickTimer = null;
@@ -252,26 +277,33 @@ export function createVoiceRecorder(options: {
   }
 
   async function stop(): Promise<RecordedAudio> {
-    const elapsedMs = startedAt > 0 ? Math.max(1, Date.now() - startedAt) : 0;
-    const sampleRate = audioCtx?.sampleRate ?? 16000;
-    const collected = chunks;
-    chunks = [];
-    cleanup();
+    if (stopPromise) return stopPromise;
+    stopPromise = (async () => {
+      const elapsedMs = startedAt > 0 ? Math.max(1, Date.now() - startedAt) : 0;
+      const sampleRate = audioCtx?.sampleRate ?? 16000;
+      const collected = chunks;
+      chunks = [];
+      cleanup();
 
-    const totalLen = collected.reduce((sum, c) => sum + c.length, 0);
-    const merged = new Float32Array(totalLen);
-    let offset = 0;
-    for (const chunk of collected) {
-      merged.set(chunk, offset);
-      offset += chunk.length;
-    }
-    const blob = encodePcm16Wav(merged, sampleRate, 16000);
-    if (blob.size > AUDIO_MAX_BYTES) {
-      throw new Error("录音超过 8 MiB 上限，请缩短录音后重试。");
-    }
-    const durationMs = Math.min(AUDIO_MAX_SECONDS * 1000, Math.max(elapsedMs, Math.round((merged.length / sampleRate) * 1000)));
-    const file = new File([blob], "recording.wav", { type: "audio/wav" });
-    return { blob, file, durationMs, mimeType: "audio/wav" };
+      const totalLen = collected.reduce((sum, c) => sum + c.length, 0);
+      if (totalLen === 0) {
+        throw new Error("未采集到有效音频数据，请确认麦克风权限与设备后重试。");
+      }
+      const merged = new Float32Array(totalLen);
+      let offset = 0;
+      for (const chunk of collected) {
+        merged.set(chunk, offset);
+        offset += chunk.length;
+      }
+      const blob = encodePcm16Wav(merged, sampleRate, 16000);
+      if (blob.size > AUDIO_MAX_BYTES) {
+        throw new Error("录音超过 8 MiB 上限，请缩短录音后重试。");
+      }
+      const durationMs = Math.min(AUDIO_MAX_SECONDS * 1000, Math.max(elapsedMs, Math.round((merged.length / sampleRate) * 1000)));
+      const file = new File([blob], "recording.wav", { type: "audio/wav" });
+      return { blob, file, durationMs, mimeType: "audio/wav" };
+    })();
+    return stopPromise;
   }
 
   return {
@@ -287,9 +319,27 @@ export function createVoiceRecorder(options: {
       if (!Ctx) {
         throw new Error("当前浏览器不支持音频采集上下文，请直接上传音频文件。");
       }
+      const myGen = ++opGen;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stopPromise = null;
+        const acquiredStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (myGen !== opGen) {
+          for (const track of acquiredStream.getTracks()) {
+            try { track.stop(); } catch { /* ignore */ }
+          }
+          return;
+        }
+        stream = acquiredStream;
         audioCtx = new Ctx();
+        if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
+          await audioCtx.resume();
+          if (myGen !== opGen) {
+            return;
+          }
+        }
+        if (myGen !== opGen) {
+          return;
+        }
         sourceNode = audioCtx.createMediaStreamSource(stream);
         processorNode = audioCtx.createScriptProcessor(4096, 1, 1);
         chunks = [];
@@ -305,7 +355,7 @@ export function createVoiceRecorder(options: {
         tickTimer = setInterval(() => {
           const elapsed = Date.now() - startedAt;
           options.onTick?.(elapsed);
-          if (elapsed >= AUDIO_MAX_SECONDS * 1000) {
+          if (elapsed >= AUDIO_MAX_SECONDS * 1000 && !stopPromise && active) {
             void stop().then(
               (recorded) => options.onMaxDuration?.(recorded),
               (cause) => options.onError?.(mapRecorderError(cause)),
@@ -313,11 +363,16 @@ export function createVoiceRecorder(options: {
           }
         }, 250);
       } catch (cause) {
-        cleanup();
+        if (myGen === opGen) {
+          cleanup();
+        }
         throw new Error(mapRecorderError(cause));
       }
     },
     stop,
-    dispose: cleanup,
+    dispose: () => {
+      chunks = [];
+      cleanup();
+    },
   };
 }

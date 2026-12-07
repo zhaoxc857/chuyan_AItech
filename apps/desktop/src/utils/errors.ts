@@ -10,7 +10,7 @@ const GUIDANCE: Partial<Record<ErrorCode, string>> = {
   CSRF_TOKEN_INVALID: '页面已打开较久，请刷新后重试。',
   FORBIDDEN: '当前账号没有该操作的权限。',
   RESOURCE_NOT_FOUND: '该资源可能已被删除，或不属于当前账号。',
-  CONSENT_REQUIRED: '请先完成所需的授权同意；语音作答另需「语音识别外发」同意，文字通道不受影响。',
+  CONSENT_REQUIRED: '请先完成所需的授权同意；文字通道需「训练告知」与「文本外发」，使用外部语音识别时另需「语音识别外发」。',
   VALIDATION_FAILED: '请检查输入内容后重试。',
   TEXT_TOO_LONG: '请把作答压缩到 1,500 码点以内，可分多轮表达。',
   AUDIO_TOO_LARGE: '请缩短录音，或改用文字作答。',
@@ -35,6 +35,8 @@ const GUIDANCE: Partial<Record<ErrorCode, string>> = {
   INVALID_CREDENTIALS: '账号名或口令不正确。',
   RATE_LIMITED: '操作过于频繁，请稍后再试。',
   PROVIDER_UNAVAILABLE: '评分服务暂不可用，你的作答已保留，可稍后重试。',
+  TTS_TEXT_UNAVAILABLE: '当前仅支持朗读已完成的角色台词，请等待角色回复后再试。',
+  TTS_UNAVAILABLE: '本地语音合成暂不可用，角色台词文字仍可正常阅读。',
   INTERNAL_ERROR: '服务暂时出错，你的作答已保留，请稍后重试。',
 }
 

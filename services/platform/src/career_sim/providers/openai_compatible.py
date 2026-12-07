@@ -1100,6 +1100,9 @@ class OpenAIJudgeProvider:
 class OpenAIAsrProvider:
     """OpenAI 兼容语音转写适配器（``POST /audio/transcriptions``）。"""
 
+    provider_id: str = "openai-compatible"
+    egress: bool = True
+
     def __init__(
         self,
         *,
@@ -1131,7 +1134,15 @@ class OpenAIAsrProvider:
                 retryable=False,
                 detail="audio_loader_missing",
             )
-        audio_bytes = self._audio_loader(request.storage_key)
+        try:
+            audio_bytes = self._audio_loader(request.storage_key)
+        except (OSError, ValueError) as exc:
+            raise ProviderError(
+                "音频暂存内容为空或不存在",
+                kind=ProviderErrorKind.UNAVAILABLE,
+                retryable=False,
+                detail=f"audio_load_failed:{type(exc).__name__}",
+            ) from None
         if not audio_bytes:
             raise ProviderError(
                 "音频暂存内容为空或不存在",

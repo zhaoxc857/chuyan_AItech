@@ -72,7 +72,7 @@ class ApiClient:
     def new_key() -> str:
         return uuid.uuid4().hex
 
-    def request(
+    def request_raw(
         self,
         method: str,
         path: str,
@@ -82,10 +82,10 @@ class ApiClient:
         raw_body: bytes | None = None,
         timeout: float = 30.0,
         omit_cookies: bool = False,
-    ) -> tuple[int, dict[str, str], Any]:
+    ) -> tuple[int, dict[str, str], bytes]:
         conn_cls = http.client.HTTPSConnection if self.scheme == "https" else http.client.HTTPConnection
         conn = conn_cls(self.host, self.port, timeout=timeout)
-        request_headers: dict[str, str] = {"Accept": "application/json", "Origin": self.origin}
+        request_headers: dict[str, str] = {"Accept": "*/*", "Origin": self.origin}
         payload: bytes | None = raw_body
         if payload is None and body is not None:
             payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -128,12 +128,37 @@ class ApiClient:
             else:
                 self.cookies[cookie_name] = cookie_value
 
+        return response.status, resp_headers, raw
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        *,
+        headers: dict[str, str] | None = None,
+        raw_body: bytes | None = None,
+        timeout: float = 30.0,
+        omit_cookies: bool = False,
+    ) -> tuple[int, dict[str, str], Any]:
+        merged_headers = {"Accept": "application/json"}
+        if headers:
+            merged_headers.update(headers)
+        status, resp_headers, raw = self.request_raw(
+            method,
+            path,
+            body=body,
+            headers=merged_headers,
+            raw_body=raw_body,
+            timeout=timeout,
+            omit_cookies=omit_cookies,
+        )
         text = raw.decode("utf-8", errors="replace")
         try:
             data = json.loads(text) if text else None
         except json.JSONDecodeError:
             data = text
-        return response.status, resp_headers, data
+        return status, resp_headers, data
 
     def csrf(self) -> str:
         status, _headers, data = self.request("GET", "/api/v1/auth/csrf")
@@ -204,14 +229,16 @@ class ApiClient:
             self.csrf()
         return res
 
-    def grant_consents(self, *purposes: str) -> list[tuple[int, dict[str, str], Any]]:
+    def grant_consents(
+        self, *purposes: str, notice_version: str = "1.0.0"
+    ) -> list[tuple[int, dict[str, str], Any]]:
         results: list[tuple[int, dict[str, str], Any]] = []
         for purpose in purposes:
             token = self.csrf()
             res = self.write(
                 "PUT",
                 f"/api/v1/me/consents/{purpose}",
-                {"granted": True},
+                {"granted": True, "noticeVersion": notice_version},
                 idempotency_key=self.new_key(),
                 csrf_token=token,
             )
@@ -342,6 +369,29 @@ def _kill_process_tree(proc: subprocess.Popen[Any] | None, *, timeout: float = 1
         pass
 
 
+def _merge_loopback_no_proxy(env: dict[str, str]) -> None:
+    existing: list[str] = []
+    seen: set[str] = set()
+    for key, raw in env.items():
+        if key.lower() != "no_proxy":
+            continue
+        for part in raw.split(","):
+            token = part.strip()
+            if token and token.lower() not in seen:
+                seen.add(token.lower())
+                existing.append(token)
+    if "*" in seen:
+        merged = "*"
+    else:
+        for host in ("127.0.0.1", "localhost", "::1"):
+            if host.lower() not in seen:
+                seen.add(host.lower())
+                existing.append(host)
+        merged = ",".join(existing)
+    env["NO_PROXY"] = merged
+    env["no_proxy"] = merged
+
+
 def _sanitized_base_env() -> dict[str, str]:
     removed = {"DATABASE_URL", "PYTHONPATH", "PYTHONHOME", "PYTHONPYCACHEPREFIX"}
     env = {
@@ -354,6 +404,7 @@ def _sanitized_base_env() -> dict[str, str]:
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["PYTHONNOUSERSITE"] = "1"
+    _merge_loopback_no_proxy(env)
     return env
 
 

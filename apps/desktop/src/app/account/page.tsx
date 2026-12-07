@@ -76,6 +76,12 @@ export default function AccountPage(): React.JSX.Element {
   const [consentBusy, setConsentBusy] = useState<ConsentPurpose | null>(null);
   const [runtime, setRuntime] = useState<CareerSimRuntime | null>(null);
   const { data, loading, error, reload } = useAsyncResource(() => api.me(), []);
+  const capsResource = useAsyncResource(
+    () => api.modelConnectionCapabilities().catch(() => null),
+    ["capabilities", mode, apiBaseUrl],
+  );
+  const voiceCaps = capsResource.data?.voice_capabilities ?? null;
+  const asrRequiresEgress = voiceCaps?.asr_requires_egress_consent === true;
 
   // 本地服务信息：桌面壳注入的 runtime.json（可能晚于挂载，故订阅事件）
   useEffect(() => subscribeRuntimeInfo(setRuntime), []);
@@ -319,6 +325,21 @@ export default function AccountPage(): React.JSX.Element {
 
         {data ? (
           <Card title="授权与留存" subtitle={`告知版本 ${NOTICE_VERSION}；可随时授予或撤回`}>
+            {voiceCaps ? (
+              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-line bg-sunken px-3 py-2 text-help text-ink-soft">
+                <Badge variant={voiceCaps.local_asr_ready ? "success" : "warning"}>
+                  {voiceCaps.local_asr_ready ? "本机离线识别就绪" : "本机离线识别未就绪"}
+                </Badge>
+                <Badge variant={voiceCaps.local_tts_available ? "success" : "neutral"}>
+                  {voiceCaps.local_tts_available ? "本机语音播报可用" : "本机语音播报不可用"}
+                </Badge>
+                <span>
+                  {asrRequiresEgress
+                    ? "当前使用外部语音识别（BYOK/HTTP），语音作答需授予「语音识别外发」。"
+                    : "当前使用本机离线语音识别（免外发授权），开箱即可语音练习。"}
+                </span>
+              </div>
+            ) : null}
             <dl className="space-y-4">
               {data.consents.map((consent) => (
                 <div
@@ -326,9 +347,16 @@ export default function AccountPage(): React.JSX.Element {
                   className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4 last:border-0 last:pb-0"
                 >
                   <div className="min-w-0">
-                    <dt className="text-ink">{CONSENT_LABEL[consent.purpose]}</dt>
+                    <dt className="flex flex-wrap items-center gap-2 text-ink">
+                      <span>{CONSENT_LABEL[consent.purpose]}</span>
+                      {consent.purpose === "voice_asr_egress" && voiceCaps && !asrRequiresEgress ? (
+                        <Badge variant="info">本机免外发</Badge>
+                      ) : null}
+                    </dt>
                     <dd className="m-0 text-help text-ink-soft">
-                      {CONSENT_HELP[consent.purpose]}
+                      {consent.purpose === "voice_asr_egress" && voiceCaps && !asrRequiresEgress
+                        ? "当前使用本机离线语音识别（免外发授权）；仅在配置外部 BYOK 语音识别服务时需要此授权。"
+                        : CONSENT_HELP[consent.purpose]}
                       {consent.grantedAt ? (
                         <>
                           {" · 授予于 "}
@@ -360,7 +388,7 @@ export default function AccountPage(): React.JSX.Element {
               ))}
             </dl>
             <p className="mt-5 text-help text-ink-soft">
-              拒绝研究不阻碍练习；拒绝语音识别外发不影响文字通道；
+              拒绝研究不阻碍练习；未配置外部语音识别时，本机离线语音识别无需「语音识别外发」授权；
               撤回训练 / 外发授权会停止后续相应处理，可继续读取与删除自己的既有记录。
             </p>
           </Card>

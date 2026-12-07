@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 
 from fixtures.app_harness import ApiClient, _candidate_runtime_paths, _sanitized_base_env
+from fixtures.audio_fixtures import make_spoken_zh_wav
 from fixtures.capability import has_capability
 from fixtures.ports import pick_free_port
 from fixtures.receipt_tamper import verify_receipt
@@ -680,7 +681,7 @@ def test_t4_07_browser_full_accessibility_and_resilience_cdp(
     """T4-07: Keyboard-only CDP journey (/register -> /account -> 18-catalog -> C01 8 turns + Escape + reload -> /report mark -> /progress)."""
     ui_dir = repo_root / "apps" / "desktop" / "out"
     if not (ui_dir / "index.html").is_file():
-        pytest.skip("[capability:has_ui_out] apps/desktop/out/index.html missing")
+        pytest.skip("[capability:has_desktop_out] apps/desktop/out/index.html missing")
 
     before_targets = snapshot_byok_cmdkey_targets()
     harness, _base = start_stubbed_stack(
@@ -814,12 +815,10 @@ def test_t4_07_browser_full_accessibility_and_resilience_cdp(
 def test_t4_08_full_baseline_quality_gate_and_release_parity(repo_root: Path, tmp_path: Path) -> None:
     """T4-08: Full 8-gate release parity verification (Git, VERSION/alembic, contracts, <10s content, research, PG, pnpm, cargo)."""
     # Gate 1: Clean Git baseline on main
-    head = run_cli(["git", "rev-parse", "--verify", "HEAD"], cwd=repo_root)
-    assert head.returncode == 0 and len(head.stdout.strip()) == 40
-    status_before = run_cli(["git", "status", "--porcelain"], cwd=repo_root)
-    assert status_before.returncode == 0 and not status_before.stdout.strip(), (
-        f"Dirty git tree before gate run:\n{status_before.stdout}"
-    )
+    from fixtures.capability import check_git_baseline_cleanliness
+
+    ok_before, reason_before, untracked_before = check_git_baseline_cleanliness(repo_root)
+    assert ok_before, f"Dirty git tree before gate run: {reason_before}"
 
     # Gate 2: VERSION.md migration head matches alembic heads & highest migration file
     from alembic.config import Config
@@ -908,7 +907,83 @@ def test_t4_08_full_baseline_quality_gate_and_release_parity(repo_root: Path, tm
     )
     assert pkg_ver and pkg_ver == tauri_ver and str(pkg_ver) in version_text
 
-    status_after = run_cli(["git", "status", "--porcelain"], cwd=repo_root)
-    assert status_after.returncode == 0 and not status_after.stdout.strip(), (
-        f"Quality gates dirtied git tree:\n{status_after.stdout}"
+    ok_after, reason_after, untracked_after = check_git_baseline_cleanliness(repo_root)
+    assert ok_after, f"Quality gates dirtied git tree: {reason_after}"
+    assert untracked_after == untracked_before, (
+        f"Quality gates added/removed untracked files: before={untracked_before!r}, after={untracked_after!r}"
     )
+
+
+@pytest.mark.tier4
+@pytest.mark.feature("F05")
+@pytest.mark.feature("F07")
+@pytest.mark.feature("F15")
+@pytest.mark.browser
+@pytest.mark.postgres
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_local_asr")
+@pytest.mark.requires_capability("has_local_tts")
+@pytest.mark.requires_capability("has_voice_asr")
+@pytest.mark.requires_capability("has_pg_binaries")
+@pytest.mark.requires_capability("has_c01_v4")
+@pytest.mark.requires_capability("has_chrome_cdp")
+def test_t4_09_browser_zero_config_local_voice_tts_and_report_cdp(
+    repo_root: Path, pg_instance, app_server_factory, tmp_path: Path
+) -> None:
+    """T4-09: Full browser CDP journey with zero-config local ASR, opt-in local TTS, AcousticMetricsCard, and report export."""
+    ui_dir = repo_root / "apps" / "desktop" / "out"
+    if not (ui_dir / "index.html").is_file():
+        pytest.skip("[capability:has_desktop_out] apps/desktop/out/index.html missing")
+
+    harness, _client = start_stubbed_stack(
+        pg_instance,
+        app_server_factory,
+        None,
+        db_name="t4_09",
+        seed_mode="default",
+        provider_mode="auto",
+        set_stub_base_url=False,
+        ui_dir=ui_dir,
+    )
+
+    audio_path = tmp_path / "spoken_zh_t409.wav"
+    audio_path.write_bytes(make_spoken_zh_wav())
+    chrome_dir = tmp_path / "chrome_t409"
+    chrome_dir.mkdir(parents=True, exist_ok=True)
+    download_dir = tmp_path / "dl_t409"
+    download_dir.mkdir(parents=True, exist_ok=True)
+
+    handle = f"t409_{uuid.uuid4().hex[:8]}"
+    cdp_script = Path(__file__).resolve().parent / "cdp_accessibility_journey.mjs"
+    proc = subprocess.run(
+        [
+            "node",
+            str(cdp_script),
+            "--scenario",
+            "t4_09_voice_local_tts",
+            "--url",
+            harness.base_url,
+            "--handle",
+            handle,
+            "--password",
+            DEFAULT_TEST_PASSWORD,
+            "--user-data-dir",
+            str(chrome_dir),
+            "--download-dir",
+            str(download_dir),
+            "--audio-file",
+            str(audio_path),
+        ],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=180.0,
+        check=False,
+    )
+    assert proc.returncode == 0, f"T4-09 CDP failed:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+    lines = [ln for ln in proc.stdout.strip().splitlines() if ln.strip()]
+    assert lines, f"Missing final JSON from T4-09 CDP: stderr={proc.stderr}"
+    result = json.loads(lines[-1])
+    assert result.get("ok") is True, f"T4-09 CDP checks failed: {result}"

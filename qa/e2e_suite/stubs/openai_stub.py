@@ -13,6 +13,7 @@ import email.parser
 import email.policy
 import json
 import re
+import sys
 import threading
 import time
 import unicodedata
@@ -224,6 +225,19 @@ def _parse_multipart(content_type: str, body: bytes) -> tuple[dict[str, str], di
     return fields, files
 
 
+_DISCONNECT_ERRORS = (BrokenPipeError, ConnectionAbortedError, ConnectionResetError)
+
+
+class _QuietThreadingHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer that ignores expected client disconnect errors during timeout tests."""
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        _, exc, _ = sys.exc_info()
+        if isinstance(exc, _DISCONNECT_ERRORS):
+            return
+        super().handle_error(request, client_address)
+
+
 class OpenAIStubServer:
     """Thread-safe local OpenAI-compatible HTTP stub server."""
 
@@ -363,7 +377,7 @@ class OpenAIStubServer:
             def do_GET(self) -> None:  # noqa: N802
                 stub._send_json(self, 200, {"status": "ok", "models": ["stub-actor", "stub-judge", "stub-asr"]})
 
-        self._server = ThreadingHTTPServer((self.host, self._requested_port), _Handler)
+        self._server = _QuietThreadingHTTPServer((self.host, self._requested_port), _Handler)
         self._server.daemon_threads = True
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self._thread.start()
@@ -385,13 +399,16 @@ class OpenAIStubServer:
         self.stop()
 
     def _send_raw(self, handler: BaseHTTPRequestHandler, status: int, body: bytes, content_type: str = "application/json; charset=utf-8") -> None:
-        handler.send_response(status)
-        handler.send_header("Content-Type", content_type)
-        handler.send_header("Content-Encoding", "identity")
-        handler.send_header("Content-Length", str(len(body)))
-        handler.send_header("Connection", "close")
-        handler.end_headers()
-        handler.wfile.write(body)
+        try:
+            handler.send_response(status)
+            handler.send_header("Content-Type", content_type)
+            handler.send_header("Content-Encoding", "identity")
+            handler.send_header("Content-Length", str(len(body)))
+            handler.send_header("Connection", "close")
+            handler.end_headers()
+            handler.wfile.write(body)
+        except _DISCONNECT_ERRORS:
+            handler.close_connection = True
 
     def _send_json(self, handler: BaseHTTPRequestHandler, status: int, payload: Any) -> None:
         body = json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
@@ -403,7 +420,11 @@ class OpenAIStubServer:
 
     def _handle_post(self, handler: BaseHTTPRequestHandler) -> None:
         content_len = int(handler.headers.get("Content-Length", "0") or "0")
-        raw_body = handler.rfile.read(content_len) if content_len > 0 else b""
+        try:
+            raw_body = handler.rfile.read(content_len) if content_len > 0 else b""
+        except _DISCONNECT_ERRORS:
+            handler.close_connection = True
+            return
         headers = {k.lower(): v for k, v in handler.headers.items()}
         auth = headers.get("authorization", "")
         path = handler.path.split("?", 1)[0]

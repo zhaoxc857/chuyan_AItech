@@ -137,7 +137,7 @@ export async function openStaticBrowser(t, page) {
     "--headless=new", "--remote-debugging-pipe", `--user-data-dir=${join(temporary, "profile")}`,
     `--crash-dumps-dir=${temporary}`, "--no-first-run", "--no-default-browser-check", "--disable-gpu",
     "--disable-extensions", "--disable-background-networking", "--disable-component-update",
-    "--disable-sync", "--disable-breakpad", "--disable-crash-reporter", "--no-pings",
+    "--disable-sync", "--disable-breakpad", "--disable-crash-reporter", "--no-pings", "--no-proxy-server",
     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "about:blank",
   ], {
     stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],

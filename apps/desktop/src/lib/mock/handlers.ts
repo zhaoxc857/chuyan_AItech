@@ -44,6 +44,8 @@ import {
   isCsrfValid,
   isPiiOrCallerIdentity,
   issueToken,
+  mockAsrRequiresEgress,
+  mockTtsFault,
   nowIso,
   pendingTurnOf,
   principalFromToken,
@@ -446,6 +448,28 @@ route("GET", "/me", (req) => {
   return { status: 200, body: meBody(principal) };
 });
 
+route("GET", "/me/model-connection/capabilities", (req) => {
+  requireAuth(req);
+  const egress = mockAsrRequiresEgress();
+  const ttsFault = mockTtsFault();
+  return {
+    status: 200,
+    body: {
+      storageAvailable: false,
+      voice_capabilities: {
+        local_asr_available: true,
+        local_asr_ready: true,
+        local_asr_provider: "mock",
+        local_asr_error: null,
+        active_asr_mode: egress ? "byok" : "mock",
+        asr_requires_egress_consent: egress,
+        local_tts_available: ttsFault !== "unavailable",
+        local_tts_provider: "mock",
+      },
+    },
+  };
+});
+
 route("PUT", "/me/consents/:purpose", (req, params) => {
   requireCsrf(req);
   const principal = requireAuth(req);
@@ -545,7 +569,7 @@ route("POST", "/sessions", (req) => {
     throw new MockHttpError(
       403,
       "CONSENT_REQUIRED",
-      modality === "voice"
+      modality === "voice" && mockAsrRequiresEgress()
         ? "语音练习需要训练告知、文本外发与语音识别外发同意。"
         : "正式评分练习需要训练告知与文本外发同意；你也可以使用固定脚本演示。",
     );
@@ -569,9 +593,23 @@ route("GET", "/sessions", (req) => {
     .filter((s) => s.principalId === principal.id && s.state !== "DELETING")
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || (a.sessionId < b.sessionId ? 1 : -1))
     .map(toSessionListItem);
-  const limit = Number(req.query.get("limit") ?? "20");
-  const page = Number.isFinite(limit) && limit > 0 ? items.slice(0, Math.min(limit, 100)) : items.slice(0, 20);
-  return { status: 200, body: { items: page, nextCursor: null } };
+  const rawLimit = Number(req.query.get("limit") ?? "20");
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 100) : 20;
+  const cursor = req.query.get("cursor");
+  let startIndex = 0;
+  if (cursor) {
+    const idx = items.findIndex((item) => item.sessionId === cursor);
+    if (idx >= 0) {
+      startIndex = idx + 1;
+    } else {
+      const parsedOffset = Number(cursor);
+      if (Number.isInteger(parsedOffset) && parsedOffset >= 0) startIndex = parsedOffset;
+    }
+  }
+  const page = items.slice(startIndex, startIndex + limit);
+  const hasMore = startIndex + page.length < items.length;
+  const nextCursor = hasMore && page.length > 0 ? page[page.length - 1].sessionId : null;
+  return { status: 200, body: { items: page, nextCursor } };
 });
 
 route("GET", "/sessions/:sessionId", (req, params) => {
@@ -622,7 +660,7 @@ route("POST", "/sessions/:sessionId/turns", (req, params) => {
   }
 
   if (modality === "voice") {
-    if (!principal.consents.voice_asr_egress?.granted) {
+    if (mockAsrRequiresEgress() && !principal.consents.voice_asr_egress?.granted) {
       throw new MockHttpError(403, "CONSENT_REQUIRED", "语音作答需要授予语音识别外发同意。");
     }
     const replay = checkIdempotency(req);
@@ -685,7 +723,7 @@ route("POST", "/sessions/:sessionId/turns/:turnId/audio", (req, params) => {
   if (turn.modality !== "voice" || turn.state !== "ASR_PENDING") {
     throw new MockHttpError(409, "TURN_NOT_CONFIRMABLE", "该轮次当前不接受音频上传。");
   }
-  if (!principal.consents.voice_asr_egress?.granted) {
+  if (mockAsrRequiresEgress() && !principal.consents.voice_asr_egress?.granted) {
     throw new MockHttpError(403, "CONSENT_REQUIRED", "上传语音需要语音识别外发同意。");
   }
   const replay = checkIdempotency(req);
@@ -702,15 +740,29 @@ route("POST", "/sessions/:sessionId/turns/:turnId/audio", (req, params) => {
   }
   const mime = (file.type || "").split(";")[0].trim().toLowerCase();
   const filename = typeof File !== "undefined" && file instanceof File ? file.name.toLowerCase() : "";
-  const allowedMimes = new Set(["audio/wav", "audio/x-wav", "audio/webm", "audio/ogg", "audio/mp4", "audio/x-m4a", "audio/mpeg", "audio/mp3"]);
+  const allowedMimes = new Set(["audio/wav", "audio/x-wav", "audio/wave", "audio/webm", "audio/ogg", "audio/mp4", "audio/x-m4a", "audio/m4a", "audio/mpeg", "audio/mp3"]);
   const allowedExts = [".wav", ".webm", ".ogg", ".m4a", ".mp4", ".mp3"];
   if (!allowedMimes.has(mime) && !allowedExts.some((ext) => filename.endsWith(ext))) {
     throw new MockHttpError(415, "AUDIO_FORMAT_UNSUPPORTED", "音频格式不受支持。");
   }
   const rawDuration = req.body.get("durationMs");
-  const parsedDuration = rawDuration !== null ? Number(rawDuration) : undefined;
-  if (parsedDuration !== undefined && Number.isFinite(parsedDuration) && parsedDuration > AUDIO_MAX_SECONDS * 1000) {
-    throw new MockHttpError(422, "AUDIO_TOO_LONG", "录音超过 120 秒上限。");
+  let parsedDuration: number | undefined;
+  if (typeof rawDuration === "string") {
+    const trimmed = rawDuration.trim();
+    if (trimmed.length > 0) {
+      if (!/^-?\d+$/.test(trimmed)) {
+        throw new MockHttpError(422, "VALIDATION_FAILED", "durationMs 必须为整数。");
+      }
+      parsedDuration = Number(trimmed);
+      if (!Number.isFinite(parsedDuration) || parsedDuration <= 0) {
+        throw new MockHttpError(422, "VALIDATION_FAILED", "录音时长必须大于 0。");
+      }
+      if (parsedDuration > AUDIO_MAX_SECONDS * 1000) {
+        throw new MockHttpError(422, "AUDIO_TOO_LONG", "录音超过 120 秒上限。");
+      }
+    }
+  } else if (rawDuration !== null) {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "durationMs 必须为整数。");
   }
   attachVoiceAudio(session, turn, parsedDuration);
   const response = {
@@ -806,7 +858,7 @@ route("POST", "/sessions/:sessionId/turns/:turnId/discard", (req, params) => {
   if (!turn) {
     throw new MockHttpError(404, "RESOURCE_NOT_FOUND", "未找到对应资源。");
   }
-  if (turn.state !== "TRANSCRIPT_REVIEW" && turn.state !== "FAILED") {
+  if (turn.state !== "ASR_PENDING" && turn.state !== "TRANSCRIPT_REVIEW" && turn.state !== "FAILED") {
     throw new MockHttpError(409, "TURN_NOT_DISCARDABLE", "该轮次已不能放弃。");
   }
   const replay = checkIdempotency(req);
@@ -814,6 +866,89 @@ route("POST", "/sessions/:sessionId/turns/:turnId/discard", (req, params) => {
   discardVoiceTurn(session, turn);
   rememberIdempotency(req, 204, null);
   return { status: 204 };
+});
+
+/* ----- tts ----- */
+
+function buildMockTtsWavBlob(text: string): Blob {
+  const sampleRate = 16000;
+  const samplesCount = Math.min(sampleRate * 2, Math.max(4000, text.length * 400));
+  const dataSize = samplesCount * 2;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+  const ascii = (offset: number, s: string) => {
+    for (let i = 0; i < s.length; i += 1) view.setUint8(offset + i, s.charCodeAt(i));
+  };
+  ascii(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  ascii(8, "WAVE");
+  ascii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  ascii(36, "data");
+  view.setUint32(40, dataSize, true);
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+route("POST", "/sessions/:sessionId/tts", (req, params) => {
+  requireCsrf(req);
+  const principal = requireAuth(req);
+  const session = ownSession(principal, params.sessionId);
+  const fault = mockTtsFault();
+  if (fault === "unavailable" || fault === "timeout") {
+    throw new MockHttpError(503, "TTS_UNAVAILABLE", "本地语音合成暂不可用，请直接阅读文字台词。");
+  }
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const source = body.source;
+  if (source !== "opening" && source !== "turn") {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "不支持的语音合成来源。", [
+      { field: "source", issue: "只能是 opening 或 turn" },
+    ]);
+  }
+  let text = "";
+  if (source === "opening") {
+    text = session.opening.roleText?.trim() ?? "";
+    if (!text) {
+      throw new MockHttpError(422, "TTS_TEXT_UNAVAILABLE", "当前开场暂无可朗读的角色台词。");
+    }
+  } else {
+    const turnId = typeof body.turn_id === "string" ? body.turn_id.trim() : "";
+    if (!turnId) {
+      throw new MockHttpError(422, "VALIDATION_FAILED", "缺少轮次 ID。", [
+        { field: "turn_id", issue: "source 为 turn 时必填" },
+      ]);
+    }
+    const turn = session.turns.find((t) => t.turnId === turnId);
+    if (!turn) {
+      throw new MockHttpError(404, "RESOURCE_NOT_FOUND", "未找到对应轮次。");
+    }
+    if (turn.state !== "COMPLETE") {
+      throw new MockHttpError(422, "TTS_TEXT_UNAVAILABLE", "当前轮次尚未完成角色回复，暂不可朗读。");
+    }
+    const roleUtterance = turn.utterances.find(
+      (u) =>
+        u.role === "role" &&
+        (u.source === undefined || u.source === "role_model" || u.source === "role_script_fallback"),
+    );
+    text = (roleUtterance?.text ?? "").trim();
+    if (!text) {
+      throw new MockHttpError(422, "TTS_TEXT_UNAVAILABLE", "该轮次暂无可朗读的角色台词。");
+    }
+  }
+  return {
+    status: 200,
+    body: buildMockTtsWavBlob(text),
+    headers: {
+      "Content-Type": "audio/wav",
+      "Cache-Control": "no-store",
+      "X-TTS-Provider": "mock",
+    },
+  };
 });
 
 /* ----- submit / retry / abandon ----- */

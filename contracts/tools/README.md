@@ -8,7 +8,7 @@
 
 | 文件 | 作用 | 用法 |
 | --- | --- | --- |
-| `expected-endpoints.json` | `docs/domain-and-api.md` §4 的端点清单（24 条，含成功状态码），供覆盖判定 | 被校验器读取，不单独运行 |
+| `expected-endpoints.json` | `docs/domain-and-api.md` §4 的端点清单（37 条，含成功状态码），供覆盖判定 | 被校验器读取，不单独运行 |
 | `validate_contracts.py` | 契约自检：JSON 语法、Schema 校验、OpenAPI 覆盖/枚举/`$ref`、**组件口径对齐（防漂移）**、跨 fixture 业务复算 | `python contracts/tools/validate_contracts.py` |
 | `pack_digest.py` | 发布包 digest 计算（JCS 等价规范化 + sha256）；只接受已组装（内联 `content`）的发布包 | `python contracts/tools/pack_digest.py <pack.json>`；加 `--write` 回写 |
 

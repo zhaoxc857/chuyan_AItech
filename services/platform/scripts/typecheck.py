@@ -23,8 +23,16 @@ def main(argv: list[str]) -> int:
     if deps.is_dir():
         sys.path.append(str(deps))
     os.chdir(ROOT)
-    if argv:
-        sys.argv = [sys.argv[0], *argv]
+    args = list(argv)
+    venv_python = ROOT / ".venv" / "Scripts" / "python.exe"
+    if (
+        venv_python.is_file()
+        and "--python-executable" not in args
+        and "--no-site-packages" not in args
+    ):
+        args = ["--python-executable", str(venv_python), *args]
+    if args:
+        sys.argv = [sys.argv[0], *args]
     from mypy.main import main as mypy_main
 
     return int(mypy_main())

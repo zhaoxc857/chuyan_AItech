@@ -67,6 +67,13 @@ function listMigrationFiles(dir) {
     .sort();
 }
 
+function hasMatchingFile(dir, prefix, suffix) {
+  if (!existsSync(dir)) return false;
+  return readdirSync(dir, { withFileTypes: true }).some(
+    (entry) => entry.isFile() && entry.name.startsWith(prefix) && entry.name.endsWith(suffix),
+  );
+}
+
 export function checkBackendFreshness(distDir = DEFAULT_DIST_DIR) {
   const issues = [];
   const exePath = path.join(distDir, "career-sim.exe");
@@ -116,6 +123,37 @@ export function checkBackendFreshness(distDir = DEFAULT_DIST_DIR) {
     issues.push(`stale: migrations parity mismatch (src=[${srcMigs.join(", ")}], dist=[${distMigs.join(", ")}])`);
   }
 
+  const internalDir = path.join(distDir, "_internal");
+  if (!existsSync(internalDir)) {
+    issues.push(`stale: missing PyInstaller runtime directory (${internalDir})`);
+  } else {
+    for (const rel of [
+      path.join("sherpa_onnx", "lib", "onnxruntime.dll"),
+      path.join("sherpa_onnx", "lib", "sherpa-onnx-c-api.dll"),
+      path.join("sherpa_onnx", "lib", "sherpa-onnx-cxx-api.dll"),
+    ]) {
+      const full = path.join(internalDir, rel);
+      if (!existsSync(full)) {
+        issues.push(`stale: missing bundled native ASR runtime (${full})`);
+      }
+    }
+    const nativePatterns = [
+      { dir: path.join(internalDir, "sherpa_onnx", "lib"), prefix: "_sherpa_onnx", suffix: ".pyd", desc: "sherpa_onnx native extension" },
+      { dir: path.join(internalDir, "av"), prefix: "_core", suffix: ".pyd", desc: "PyAV _core native extension" },
+      { dir: path.join(internalDir, "av.libs"), prefix: "avcodec-", suffix: ".dll", desc: "FFmpeg avcodec DLL" },
+      { dir: path.join(internalDir, "av.libs"), prefix: "avformat-", suffix: ".dll", desc: "FFmpeg avformat DLL" },
+      { dir: path.join(internalDir, "av.libs"), prefix: "avutil-", suffix: ".dll", desc: "FFmpeg avutil DLL" },
+      { dir: path.join(internalDir, "pywin32_system32"), prefix: "pythoncom", suffix: ".dll", desc: "pywin32 pythoncom DLL" },
+      { dir: path.join(internalDir, "pywin32_system32"), prefix: "pywintypes", suffix: ".dll", desc: "pywin32 pywintypes DLL" },
+      { dir: path.join(internalDir, "win32"), prefix: "win32api", suffix: ".pyd", desc: "pywin32 win32api extension" },
+    ];
+    for (const { dir, prefix, suffix, desc } of nativePatterns) {
+      if (!hasMatchingFile(dir, prefix, suffix)) {
+        issues.push(`stale: missing bundled ${desc} (${path.join(dir, `${prefix}*${suffix}`)})`);
+      }
+    }
+  }
+
   if (existsSync(exePath)) {
     const exeMtimeMs = statSync(exePath).mtimeMs;
     const watchTargets = [
@@ -123,6 +161,7 @@ export function checkBackendFreshness(distDir = DEFAULT_DIST_DIR) {
       path.join(PLATFORM_DIR, "migrations"),
       path.join(PLATFORM_DIR, "alembic.ini"),
       path.join(PLATFORM_DIR, "pyproject.toml"),
+      path.join(PLATFORM_DIR, "scripts", "prepare_offline_deps.py"),
       path.join(PLATFORM_DIR, "packaging", "build.py"),
       path.join(PLATFORM_DIR, "packaging", "career-sim.spec"),
       CONTRACTS_DIR,

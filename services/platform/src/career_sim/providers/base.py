@@ -65,11 +65,17 @@ class ProviderTimeout(ProviderError):
 
 
 class ProviderUnavailable(ProviderError):
-    def __init__(self, message: str = "供应商暂不可用", *, detail: str | None = None) -> None:
+    def __init__(
+        self,
+        message: str = "供应商暂不可用",
+        *,
+        detail: str | None = None,
+        retryable: bool = True,
+    ) -> None:
         super().__init__(
             message,
             kind=ProviderErrorKind.UNAVAILABLE,
-            retryable=True,
+            retryable=retryable,
             detail=detail,
         )
 
@@ -373,6 +379,41 @@ class AsrProvider(Protocol):
     def transcribe(self, request: AsrRequest) -> AsrResult: ...
 
 
+# ---------------------------------------------------------------------------
+# 语音合成（TTS）
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TtsRequest:
+    request_key: str
+    text: str
+    language: str = "zh-CN"
+    voice: str | None = None
+    rate: float = 1.0
+    timeout_ms: int = 10000
+    max_chars: int = 2000
+
+
+@dataclass(frozen=True)
+class TtsResult:
+    audio_bytes: bytes
+    content_type: str = "audio/wav"
+    provider_id: str = "local-windows"
+    voice_name: str = ""
+    sample_rate: int = 22050
+    duration_ms: int = 0
+    usage: Usage = field(default_factory=Usage)
+
+
+@runtime_checkable
+class TtsProvider(Protocol):
+    provider_id: str
+    egress: bool
+
+    def synthesize(self, request: TtsRequest) -> TtsResult: ...
+
+
 __all__ = [
     "ActorProvider",
     "ActorReply",
@@ -395,5 +436,8 @@ __all__ = [
     "ProviderSuspectedLeak",
     "ProviderTimeout",
     "ProviderUnavailable",
+    "TtsProvider",
+    "TtsRequest",
+    "TtsResult",
     "Usage",
 ]

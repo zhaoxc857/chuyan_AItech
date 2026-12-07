@@ -180,7 +180,7 @@ def test_t1_f13_04_desktop_ui_displays_fallback_notice(
     """T1-F13-04: Account page in WebView/browser renders fallback notice when runtime.json reports dataDirFallback=true."""
     ui_dir = repo_root / "apps" / "desktop" / "out"
     if not (ui_dir / "index.html").is_file():
-        pytest.skip("[capability:has_ui_out] apps/desktop/out/index.html missing")
+        pytest.skip("[capability:has_desktop_out] apps/desktop/out/index.html missing")
 
     orig_local = r"C:\Users\李明_UI测试\AppData\Local"
     env = _isolated_localappdata_env(tmp_path, Path(orig_local))

@@ -15,7 +15,10 @@ onefile 的 ``sys._MEIPASS`` 每个子进程都会重新解压，既慢又可能
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
+
+from PyInstaller.utils.hooks import collect_all, collect_dynamic_libs, collect_submodules
 
 # PyInstaller 执行 spec 时不注入 __file__，但会注入 SPECPATH（spec 所在目录）。
 # 不在 PyInstaller 里跑（例如被 lint / 静态检查 import）时退到 cwd。
@@ -31,8 +34,17 @@ DEPS = PLATFORM / ".deps"                       # 离线依赖（scripts/prepare
 CONTRACTS = REPO / "contracts"
 CONTENT = REPO / "content"
 
+for _extra_path in (str(DEPS), str(SRC)):
+    if _extra_path not in sys.path:
+        sys.path.insert(0, _extra_path)
+
 _CATALOG = json.loads((CONTENT / "catalog.json").read_text(encoding="utf-8"))
 _PACK_DIRS = sorted({Path(str(pack["path"])).parts[0] for pack in _CATALOG["packs"]})
+
+_SHERPA_DATAS, _SHERPA_BINARIES, _SHERPA_HIDDEN = collect_all("sherpa_onnx")
+_AV_DATAS, _AV_BINARIES, _AV_HIDDEN = collect_all("av")
+_WIN32COM_HIDDEN = collect_submodules("win32com")
+_CAREER_SIM_HIDDEN = collect_submodules("career_sim")
 
 block_cipher = None
 
@@ -44,7 +56,23 @@ DATAS = [
     (str(CONTRACTS), "contracts"),
     (str(CONTENT / "catalog.json"), "content"),
     *[(str(CONTENT / pack_dir), f"content/{pack_dir}") for pack_dir in _PACK_DIRS],
+    *_SHERPA_DATAS,
+    *_AV_DATAS,
 ]
+if (DEPS / "av.libs").is_dir():
+    DATAS.append((str(DEPS / "av.libs"), "av.libs"))
+if (PLATFORM / "models" / "sensevoice-small-int8").is_dir():
+    DATAS.append((str(PLATFORM / "models" / "sensevoice-small-int8"), "models/sensevoice-small-int8"))
+
+BINARIES = [
+    *_SHERPA_BINARIES,
+    *_AV_BINARIES,
+    *collect_dynamic_libs("sherpa_onnx"),
+]
+_SHERPA_LIB_DIR = DEPS / "sherpa_onnx" / "lib"
+if _SHERPA_LIB_DIR.is_dir():
+    for _pyd in sorted(_SHERPA_LIB_DIR.glob("*.pyd")):
+        BINARIES.append((str(_pyd), "sherpa_onnx/lib"))
 
 #: 实跑补出来的隐藏导入。uvicorn 的条件导入、psycopg 的二进制 wheel、
 #: alembic/pydantic 的动态导入路径，缺一个就是「本机能跑、冻完就崩」。
@@ -91,6 +119,26 @@ HIDDEN_IMPORTS = [
     # alembic 模板引擎
     "mako",
     "markupsafe",
+    # 本机离线语音识别与解码（sherpa-onnx + PyAV）
+    "sherpa_onnx",
+    "sherpa_onnx.lib._sherpa_onnx",
+    *_SHERPA_HIDDEN,
+    "av",
+    "fractions",
+    "dataclasses",
+    "uuid",
+    *_AV_HIDDEN,
+    # Windows 本机语音合成（pywin32 COM / SAPI5 / WinRT）
+    "win32com",
+    "win32com.client",
+    "win32com.client.dynamic",
+    "win32com.client.gencache",
+    "win32com.client.genpy",
+    "pythoncom",
+    "pywintypes",
+    "win32api",
+    *_WIN32COM_HIDDEN,
+    *_CAREER_SIM_HIDDEN,
 ]
 
 #: 开发/测试依赖：裁掉以缩小包体。jsonschema 被裁后 seed 会自动降级到内置紧凑
@@ -117,7 +165,7 @@ COLLECT_SUBMODULES = ["career_sim"]
 a = Analysis(  # noqa: F821 - PyInstaller 注入
     [str(SRC / "career_sim" / "__main__.py")],
     pathex=[str(SRC), str(DEPS)],
-    binaries=[],
+    binaries=BINARIES,
     datas=DATAS,
     hiddenimports=HIDDEN_IMPORTS,
     hookspath=[],

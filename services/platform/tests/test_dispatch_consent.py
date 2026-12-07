@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -15,7 +16,7 @@ from sqlalchemy import select
 
 from career_sim.api.app import create_app
 from career_sim.api.deps import current_principal
-from career_sim.clock import FixedClock
+from career_sim.clock import Clock, FixedClock
 from career_sim.config import Settings
 from career_sim.content.pack import digest_of
 from career_sim.content.seed import seed_release_pack
@@ -48,7 +49,8 @@ from career_sim.jobs.lease import LeaseLostError
 from career_sim.jobs.queue import EnqueueRequest, JobQueue
 from career_sim.jobs.worker import JobContext, Worker
 from career_sim.providers.mock import MockActorProvider, MockAsrProvider, MockJudgeProvider
-from career_sim.providers.profiles import provider_profile_digest
+from career_sim.providers.profiles import is_snapshot_profile_valid, provider_profile_digest
+from career_sim.providers.resolver import ProviderResolver
 from career_sim.textutil import segment_text, text_digest
 from career_sim.usecases.async_guard import require_dispatch_consent, require_writeback_consent
 from career_sim.usecases.identity import NOTICE_VERSION, update_consent
@@ -3413,3 +3415,242 @@ def test_actor_consent_failure_leaves_same_principal_other_session_untouched(dis
         assert session.get(TrainingSession, env.session_id).revision == 2
         assert session.get(Turn, other.turn_id).state == TurnState.ROLE_PENDING
         assert session.get(TrainingSession, other.session_id).revision == 1
+
+
+class _LoopbackAsgiClient:
+    def __init__(self, app, address: str = "127.0.0.1") -> None:
+        self.app = app
+        self.address = address
+
+    async def __call__(self, scope, receive, send) -> None:
+        scope["client"] = (self.address, 12345)
+        await self.app(scope, receive, send)
+
+
+def test_auto_local_asr_without_byok_or_http_completes_submission_and_report(
+    sqlite_session_factory, pack, contracts
+) -> None:
+    """GAP-16 端到端回归：PLATFORM_PROVIDER_MODE=auto + PLATFORM_PROVIDER_ASR=local（无 BYOK/HTTP）
+    下完整执行建会话 -> 对话轮次 -> submit_session -> 评分 -> 报告构建 -> GET /report 200。
+    """
+    with sqlite_session_factory() as session:
+        seeded = seed_release_pack(session, pack, contracts)
+        session.commit()
+        release_id = str(seeded.release_id)
+
+    settings = Settings.from_env(
+        {
+            "PLATFORM_PROVIDER_MODE": "auto",
+            "PLATFORM_PROVIDER_ASR": "local",
+        }
+    )
+    resolver = ProviderResolver(settings)
+    app = create_app(
+        settings,
+        session_factory=sqlite_session_factory,
+        provider_resolver=resolver,
+    )
+    client = TestClient(_LoopbackAsgiClient(app), base_url="http://127.0.0.1")
+
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"handle": "gap16-auto-local-user", "password": "gap16-passphrase-42"},
+        headers={"Idempotency-Key": "gap16-reg-1"},
+    )
+    assert reg.status_code == 201, reg.text
+
+    for purpose in ("training_notice", "text_egress"):
+        consent_res = client.put(
+            f"/api/v1/me/consents/{purpose}",
+            json={"granted": True, "noticeVersion": NOTICE_VERSION},
+            headers={"Idempotency-Key": f"gap16-consent-{purpose}"},
+        )
+        assert consent_res.status_code == 200, consent_res.text
+
+    csrf_token = client.get("/api/v1/auth/csrf").json()["csrfToken"]
+    sess_res = client.post(
+        "/api/v1/sessions",
+        json={"scenarioId": pack.scenario_stable_key, "releaseId": release_id, "modality": "text"},
+        headers={"X-CSRF-Token": csrf_token, "Idempotency-Key": "gap16-sess-1"},
+    )
+    assert sess_res.status_code == 201, sess_res.text
+    session_id = sess_res.json()["sessionId"]
+    rev = sess_res.json()["revision"]
+
+    clock = Clock()
+    queue = JobQueue(sqlite_session_factory, clock=clock)
+    worker = Worker(
+        settings,
+        queue=queue,
+        handlers={
+            ActorTurnHandler.job_type: ActorTurnHandler(
+                sqlite_session_factory, resolver=resolver, clock=clock
+            ),
+            JudgeScoreHandler.job_type: JudgeScoreHandler(
+                sqlite_session_factory, resolver=resolver, clock=clock
+            ),
+            ReportBuildHandler.job_type: ReportBuildHandler(sqlite_session_factory, clock=clock),
+        },
+        clock=clock,
+    )
+
+    for idx in range(pack.min_completed_turns):
+        csrf_token = client.get("/api/v1/auth/csrf").json()["csrfToken"]
+        turn_res = client.post(
+            f"/api/v1/sessions/{session_id}/turns",
+            json={
+                "modality": "text",
+                "text": f"第 {idx + 1} 轮沟通：先明确核心里程碑与风险边界，再同步备选交付方案。",
+            },
+            headers={
+                "X-CSRF-Token": csrf_token,
+                "Idempotency-Key": f"gap16-turn-{idx}",
+                "If-Match": f'"{rev}"',
+            },
+        )
+        assert turn_res.status_code == 202, turn_res.text
+        assert worker.run_once() == 1
+        detail = client.get(f"/api/v1/sessions/{session_id}").json()
+        rev = detail["revision"]
+
+    csrf_token = client.get("/api/v1/auth/csrf").json()["csrfToken"]
+    submit_res = client.post(
+        f"/api/v1/sessions/{session_id}/submit",
+        headers={
+            "X-CSRF-Token": csrf_token,
+            "Idempotency-Key": "gap16-submit-1",
+            "If-Match": f'"{rev}"',
+        },
+    )
+    assert submit_res.status_code == 202, submit_res.text
+
+    with sqlite_session_factory() as session:
+        snapshot = session.execute(select(AssessmentSnapshot)).scalar_one()
+        assert snapshot.provider_profile["asr"]["provider"] == "local-sherpa"
+        assert is_snapshot_profile_valid(snapshot.provider_profile, pack.provider_profile) is True
+
+    # 运行 primary / resample 评分作业与报告构建作业（至少 3 个作业，含可能触发的复评）
+    processed = 0
+    while worker.run_once() > 0:
+        processed += 1
+        assert processed <= 10
+
+    with sqlite_session_factory() as session:
+        training = session.get(TrainingSession, uuid.UUID(session_id))
+        assert training is not None
+        assert training.state == SessionState.REPORT_READY
+
+    report_res = client.get(f"/api/v1/sessions/{session_id}/report")
+    assert report_res.status_code == 200, report_res.text
+
+
+@pytest.mark.parametrize("slot", ["judge", "actor"])
+def test_auto_local_asr_snapshot_with_mutated_judge_or_actor_fails_mismatch(
+    sqlite_session_factory, pack, contracts, slot
+) -> None:
+    """GAP-16 负向回归：即使 asr.provider == local-sherpa，篡改 judge 或 actor 仍必须返回 False
+    并触发 provider_profile_mismatch。
+    """
+    with sqlite_session_factory() as session:
+        seeded = seed_release_pack(session, pack, contracts)
+        principal = Principal(kind=PrincipalKind.ACCOUNT)
+        session.add(principal)
+        session.flush()
+        _event(session, principal, "training_notice")
+        _event(session, principal, "text_egress")
+        training = TrainingSession(
+            principal_id=principal.id,
+            release_id=seeded.release_id,
+            state=SessionState.OPEN,
+            revision=1,
+            modality=Modality.TEXT,
+            phase_code=pack.opening_phase_code,
+            expires_at=NOW + timedelta(hours=1),
+        )
+        session.add(training)
+        session.flush()
+        for ordinal in range(1, pack.min_completed_turns + 1):
+            turn = Turn(
+                session_id=training.id,
+                ordinal=ordinal,
+                state=TurnState.COMPLETE,
+                modality=Modality.TEXT,
+                phase_code=pack.opening_phase_code,
+                question_kind=TurnQuestionKind.OPENING,
+                question_text="请说明当前安排。",
+            )
+            session.add(turn)
+            session.flush()
+            session.add(
+                Utterance(
+                    session_id=training.id,
+                    turn_id=turn.id,
+                    speaker=UtteranceSpeaker.STUDENT,
+                    utterance_key=f"answer-{ordinal:02d}",
+                    ordinal=ordinal,
+                    kind=UtteranceKind.STUDENT_CONFIRMED,
+                    source=UtteranceSource.TYPED,
+                    text=ANSWER,
+                    text_digest=text_digest(ANSWER),
+                    segments=[segment.as_dict() for segment in segment_text(ANSWER)],
+                )
+            )
+        session.commit()
+        session_id = training.id
+
+    settings = Settings.from_env(
+        {
+            "PLATFORM_PROVIDER_MODE": "auto",
+            "PLATFORM_PROVIDER_ASR": "local",
+        }
+    )
+    resolver = ProviderResolver(settings)
+    clock = FixedClock(NOW)
+    queue = JobQueue(sqlite_session_factory, clock=clock)
+
+    with sqlite_session_factory() as session:
+        training = session.get(TrainingSession, session_id)
+        assert training is not None
+        submit_session(session, training=training, now=NOW, queue=queue, resolver=resolver)
+        session.flush()
+        snapshot = session.execute(select(AssessmentSnapshot)).scalar_one()
+        assert snapshot.provider_profile["asr"]["provider"] == "local-sherpa"
+        assert is_snapshot_profile_valid(snapshot.provider_profile, pack.provider_profile) is True
+
+        tampered = dict(snapshot.provider_profile)
+        tampered[slot] = {**tampered[slot], "modelId": f"tampered-{slot}-model"}
+        snapshot.provider_profile = tampered
+        assert is_snapshot_profile_valid(snapshot.provider_profile, pack.provider_profile) is False
+        job = session.execute(
+            select(Job)
+            .where(
+                Job.job_type == JudgeScoreHandler.job_type,
+                Job.target_id == session_id,
+            )
+            .order_by(Job.run_after, Job.id)
+            .limit(1)
+        ).scalar_one()
+        job_id = job.id
+        session.commit()
+
+    worker = Worker(
+        settings,
+        queue=queue,
+        handlers={
+            JudgeScoreHandler.job_type: JudgeScoreHandler(
+                sqlite_session_factory, resolver=resolver, clock=clock
+            )
+        },
+        clock=clock,
+    )
+    assert worker.run_once() == 1
+    failed_job = queue.get(job_id)
+    assert failed_job is not None
+    assert failed_job.state == "dead"
+    assert failed_job.last_error_code == "provider_profile_mismatch"
+    with sqlite_session_factory() as session:
+        training = session.get(TrainingSession, session_id)
+        assert training is not None
+        assert training.state == SessionState.SCORE_FAILED
+        assert session.execute(select(Report.id)).first() is None
+

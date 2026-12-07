@@ -327,7 +327,7 @@ export interface paths {
         put?: never;
         /**
          * 放弃轮次
-         * @description `204`。确认前的 `TRANSCRIPT_REVIEW` / `FAILED` 可放弃；等待中的语音可选择放弃整个练习或待该轮状态可操作，不开始并行轮次。放弃释放轮次约束并触发暂存清除。
+         * @description `204`。确认前的 `ASR_PENDING`（含刚初始化尚未上传音频、或排队/执行中的语音轮次）、`TRANSCRIPT_REVIEW` / `FAILED` 均可放弃，不再阻塞用户重新开始。放弃释放轮次约束并触发暂存清除。
          */
         post: operations["postSessionTurnDiscard"];
         delete?: never;
@@ -390,6 +390,26 @@ export interface paths {
          * @description `204`。仅 `OPEN` 可用；`ABANDONED` 不生成报告。
          */
         post: operations["postSessionAbandon"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sessions/{sessionId}/tts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 合成开场或本轮角色可见台词语音（audio/wav）
+         * @description `200`。仅合成经过校验的可见角色台词（`source=opening` 为会话开场词；`source=turn` 为指定 `turn_id` 已完成的 `role_reply`），严禁合成学生作答或任意客户端文本。
+         */
+        post: operations["postSessionTts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -562,6 +582,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/model-connection/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取本机与外部语音/模型能力元数据
+         * @description 返回本机离线 ASR/TTS 就绪状态、当前激活模式及是否需要外部 ASR 出境同意；不触发网络下载。
+         */
+        get: operations["getModelConnectionCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/progress": {
         parameters: {
             query?: never;
@@ -627,6 +667,13 @@ export interface components {
         ModelConnectionUpdate: components["schemas"]["Update"];
         ModelConnectionTestRequest: components["schemas"]["TestRequest"];
         ModelConnectionTestResult: components["schemas"]["TestResult"];
+        ModelConnectionCapabilities: components["schemas"]["Capabilities"];
+        TtsSynthesizeRequest: {
+            /** @enum {string} */
+            source: "opening" | "turn";
+            /** Format: uuid */
+            turn_id?: string | null;
+        };
         /** 统一错误体 */
         ErrorEnvelope: {
             code: components["schemas"]["ErrorCode"];
@@ -642,7 +689,7 @@ export interface components {
          * 错误码
          * @enum {string}
          */
-        ErrorCode: "UNAUTHENTICATED" | "CSRF_TOKEN_INVALID" | "FORBIDDEN" | "RESOURCE_NOT_FOUND" | "CONSENT_REQUIRED" | "VALIDATION_FAILED" | "TEXT_TOO_LONG" | "AUDIO_TOO_LARGE" | "AUDIO_TOO_LONG" | "AUDIO_FORMAT_UNSUPPORTED" | "UNSUPPORTED_MEDIA_TYPE" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_CONFLICT" | "IF_MATCH_REQUIRED" | "STALE_REVISION" | "RELEASE_CHANGED" | "SCENARIO_UNAVAILABLE" | "SESSION_NOT_OPEN" | "TURN_PENDING" | "TURN_NOT_CONFIRMABLE" | "TURN_NOT_DISCARDABLE" | "SUBMIT_NOT_ALLOWED" | "SCORE_RETRY_TOO_SOON" | "REPORT_NOT_READY" | "REPORT_NOT_EXPORTABLE" | "HANDLE_TAKEN" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "PROVIDER_UNAVAILABLE" | "INTERNAL_ERROR";
+        ErrorCode: "UNAUTHENTICATED" | "CSRF_TOKEN_INVALID" | "FORBIDDEN" | "RESOURCE_NOT_FOUND" | "CONSENT_REQUIRED" | "VALIDATION_FAILED" | "TEXT_TOO_LONG" | "AUDIO_TOO_LARGE" | "AUDIO_TOO_LONG" | "AUDIO_FORMAT_UNSUPPORTED" | "UNSUPPORTED_MEDIA_TYPE" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_CONFLICT" | "IF_MATCH_REQUIRED" | "STALE_REVISION" | "RELEASE_CHANGED" | "SCENARIO_UNAVAILABLE" | "SESSION_NOT_OPEN" | "TURN_PENDING" | "TURN_NOT_CONFIRMABLE" | "TURN_NOT_DISCARDABLE" | "SUBMIT_NOT_ALLOWED" | "SCORE_RETRY_TOO_SOON" | "REPORT_NOT_READY" | "REPORT_NOT_EXPORTABLE" | "HANDLE_TAKEN" | "INVALID_CREDENTIALS" | "RATE_LIMITED" | "PROVIDER_UNAVAILABLE" | "TTS_TEXT_UNAVAILABLE" | "TTS_UNAVAILABLE" | "INTERNAL_ERROR";
         /**
          * 会话状态
          * @enum {string}
@@ -983,6 +1030,12 @@ export interface components {
                 probeKey?: string;
                 text: string;
             };
+            roleReply?: {
+                utteranceId: string;
+                text: string;
+                /** @enum {unknown} */
+                source: "role_model" | "role_script_fallback";
+            } | null;
             studentAnswer?: {
                 utteranceId: string;
                 text: string;
@@ -1412,6 +1465,7 @@ export interface components {
                     level: number | null;
                     weight: number;
                     evidenceQuotes: string[] | null;
+                    required?: boolean;
                 } & unknown;
                 /** 脱敏研究回执对话轮次 */
                 ResearchReceiptTurn: {
@@ -1479,8 +1533,34 @@ export interface components {
             inputTokens?: number | null;
             outputTokens?: number | null;
         };
+        VoiceCapabilities: {
+            local_asr_available: boolean;
+            local_asr_ready: boolean;
+            /** @enum {string} */
+            local_asr_provider: "local-sherpa" | "mock";
+            local_asr_error: string | null;
+            /** @enum {string} */
+            active_asr_mode: "local" | "byok" | "http" | "mock";
+            asr_requires_egress_consent: boolean;
+            local_tts_available: boolean;
+            /** @enum {string} */
+            local_tts_provider: "local-windows" | "mock";
+        };
+        Capabilities: {
+            storageAvailable?: boolean;
+            voice_capabilities: components["schemas"]["VoiceCapabilities"];
+        };
     };
     responses: {
+        /** @description 请求参数不合法 */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
         /** @description 未登录或会话已撤销 */
         Unauthorized: {
             headers: {
@@ -2286,6 +2366,46 @@ export interface operations {
             428: components["responses"]["PreconditionRequired"];
         };
     };
+    postSessionTts: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                /** @description 会话 UUID；非所有者返回 `404`。 */
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TtsSynthesizeRequest"];
+            };
+        };
+        responses: {
+            /** @description 标准 PCM WAV 音频字节流 */
+            200: {
+                headers: {
+                    /** @description 禁止缓存合成音频 */
+                    "Cache-Control"?: "no-store";
+                    /** @description 实际使用的合成器标识 */
+                    "X-TTS-Provider"?: "local-windows" | "mock";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/wav": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     getSessionReport: {
         parameters: {
             query?: never;
@@ -2654,6 +2774,28 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getModelConnectionCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 能力元数据 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Capabilities"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getMeProgress: {

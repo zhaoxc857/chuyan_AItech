@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -13,7 +12,6 @@ import uuid
 import wave
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -41,8 +39,6 @@ from career_sim.domain.models import (
     Turn,
     TurnFailureCode,
     TurnState,
-    Utterance,
-    UtteranceKind,
 )
 from career_sim.enums import ConsentPurpose, ErrorCode, JudgeRejectionReason
 from career_sim.jobs.queue import EnqueueRequest, JobQueue

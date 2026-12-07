@@ -253,7 +253,7 @@ def test_t1_f08_05_all_18_scenarios_playable_end_to_end(
 def _ensure_ui_out(repo_root: Path) -> Path:
     ui_dir = repo_root / "apps" / "desktop" / "out"
     if not (ui_dir / "index.html").is_file():
-        pytest.skip("[capability:has_ui_out] apps/desktop/out/index.html missing")
+        pytest.skip("[capability:has_desktop_out] apps/desktop/out/index.html missing")
     return ui_dir
 
 

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+import http.server
 import io
 import json
 import os
 import sys
 import tempfile
+import threading
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -267,3 +270,73 @@ def test_bundle_root_prefers_frozen_exe_parent_when_alembic_present(
         monkeypatch.setattr(sys, "executable", str(exe_path), raising=False)
         monkeypatch.setattr(sys, "_MEIPASS", str(root / "_internal"), raising=False)
         assert supervisor._bundle_root() == root.resolve()
+
+
+def test_child_env_sets_auto_provider_asr_and_tts_defaults_without_overriding(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    for key in ("PLATFORM_PROVIDER_MODE", "PLATFORM_PROVIDER_ASR", "PLATFORM_PROVIDER_TTS"):
+        monkeypatch.delenv(key, raising=False)
+
+    sup = supervisor.Supervisor(
+        data_dir=tmp_path / "data",
+        pg_bin=tmp_path / "pgbin",
+        ui_dir=None,
+        api_port=48080,
+        pg_port=55432,
+        log_stream=io.StringIO(),
+    )
+    env_default = sup.child_env()
+    assert env_default["PLATFORM_PROVIDER_MODE"] == "auto"
+    assert env_default["PLATFORM_PROVIDER_ASR"] == "auto"
+    assert env_default["PLATFORM_PROVIDER_TTS"] == "auto"
+
+    monkeypatch.setenv("PLATFORM_PROVIDER_ASR", "mock")
+    monkeypatch.setenv("PLATFORM_PROVIDER_TTS", "unavailable")
+    env_override = sup.child_env()
+    assert env_override["PLATFORM_PROVIDER_ASR"] == "mock"
+    assert env_override["PLATFORM_PROVIDER_TTS"] == "unavailable"
+
+
+def test_wait_api_ready_bypasses_http_proxy(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class _HealthHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path != "/healthz":
+                self.send_response(404)
+                self.end_headers()
+                return
+            body = b'{"status":"ok"}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _HealthHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = int(server.server_address[1])
+        monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
+        monkeypatch.setenv("http_proxy", "http://127.0.0.1:1")
+        monkeypatch.delenv("NO_PROXY", raising=False)
+        monkeypatch.delenv("no_proxy", raising=False)
+        monkeypatch.setattr(urllib.request, "_opener", None)
+
+        sup = supervisor.Supervisor(
+            data_dir=tmp_path / "data",
+            pg_bin=tmp_path / "pgbin",
+            ui_dir=None,
+            api_port=port,
+            pg_port=55432,
+            log_stream=io.StringIO(),
+        )
+        sup._wait_api_ready()
+    finally:
+        server.shutdown()
+        server.server_close()

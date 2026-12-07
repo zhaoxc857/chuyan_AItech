@@ -15,9 +15,21 @@ import psycopg
 import pytest
 
 from fixtures.app_harness import ApiClient
-from fixtures.audio_fixtures import make_long_wav, make_oversized_wav, make_speech_wav, make_spoofed_audio
+from fixtures.audio_fixtures import (
+    make_corrupt_mp3,
+    make_corrupt_wav,
+    make_empty_audio,
+    make_long_wav,
+    make_oversized_wav,
+    make_silence_wav,
+    make_speech_wav,
+    make_spoken_zh_wav,
+    make_spoofed_audio,
+)
 from fixtures.pg_harness import IsolatedPostgres
 from stubs.openai_stub import OpenAIStubServer
+
+_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 from tier2_boundary_corner import (
     SAMPLE_TEXT_ANSWERS,
     cleanup_byok_slots,
@@ -118,7 +130,7 @@ class _GatedOpenAIProxy:
                     method="POST",
                 )
                 try:
-                    with urllib.request.urlopen(req, timeout=20.0) as resp:
+                    with _NO_PROXY_OPENER.open(req, timeout=20.0) as resp:
                         resp_body = resp.read()
                         status = resp.status
                         ctype = resp.headers.get("Content-Type", "application/json")
@@ -1651,3 +1663,409 @@ def test_t2_f07_05_asr_timeout_and_empty_text_recover_via_typed_recovery(
         assert report is not None and report["state"] == "REPORT_READY"
     finally:
         cleanup_byok_slots(client)
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F07")
+@pytest.mark.postgres
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_local_asr")
+@pytest.mark.requires_capability("has_voice_asr")
+@pytest.mark.requires_capability("has_pg_binaries")
+@pytest.mark.requires_capability("has_c01_v4")
+def test_t2_f07_06_empty_corrupt_wav_and_spoofed_mp3_rejected(
+    pg_instance: IsolatedPostgres,
+    app_server_factory: Any,
+    api_client_factory: Any,
+) -> None:
+    """T2-F07-06: Empty, corrupt WAV, MIME-mismatched WAV-as-MP3, and corrupt MP3 are rejected without crashing worker."""
+    db_url = pg_instance.create_database(f"t2_f07_06_{uuid.uuid4().hex[:8]}", seed_mode="default")
+    srv = app_server_factory().start_api_worker(
+        database_url=db_url,
+        stub_base_url=None,
+        provider_mode="auto",
+    )
+    client: ApiClient = api_client_factory(srv.base_url)
+    register_with_consents(client, "t2f0706", "training_notice", "text_egress")
+
+    detail = get_scenario_detail(client, "c01")
+    sess = create_session(client, "c01", detail["releaseId"], modality="voice")
+    sid = str(sess["sessionId"])
+    rev = int(sess["revision"])
+
+    st_t, _, t_created = client.write(
+        "POST",
+        f"/api/v1/sessions/{sid}/turns",
+        {"modality": "voice"},
+        if_match=rev,
+        idempotency_key=client.new_key(),
+        csrf_token=client.csrf(),
+    )
+    assert st_t == 202
+    tid = str(t_created["turnId"])
+    _, _, sd = client.request("GET", f"/api/v1/sessions/{sid}")
+    cur_rev = int(sd["revision"])
+
+    # 1. Empty 0-byte upload
+    st_empty, _, _ = client.upload_multipart(
+        f"/api/v1/sessions/{sid}/turns/{tid}/audio",
+        field_name="file",
+        filename="empty.wav",
+        content_type="audio/wav",
+        data=make_empty_audio(),
+        if_match=cur_rev,
+        idempotency_key=client.new_key(),
+        csrf_token=client.csrf(),
+    )
+    assert st_empty in (400, 415, 422)
+
+    # 2. Corrupt WAV variants & WAV disguised as audio/mpeg
+    for fname, mime, payload in (
+        ("trunc.wav", "audio/wav", make_corrupt_wav("truncated_header")),
+        ("zero.wav", "audio/wav", make_corrupt_wav("zero_frames")),
+        ("badfmt.wav", "audio/wav", make_corrupt_wav("bad_fmt")),
+        ("fake.mp3", "audio/mpeg", make_corrupt_mp3("wav_as_mp3")),
+    ):
+        st_bad, _, err_bad = client.upload_multipart(
+            f"/api/v1/sessions/{sid}/turns/{tid}/audio",
+            field_name="file",
+            filename=fname,
+            content_type=mime,
+            data=payload,
+            if_match=cur_rev,
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_bad in (415, 422), f"{fname} -> {st_bad}: {err_bad}"
+
+    # 3. Corrupt MP3 headers that pass container sniff must fail cleanly in worker (or 415 at upload)
+    for idx, mp3_kind in enumerate(("id3_garbage", "mpeg_sync_garbage")):
+        _, _, sd_cur = client.request("GET", f"/api/v1/sessions/{sid}")
+        cur_rev = int(sd_cur["revision"])
+        st_mp3, _, _ = client.upload_multipart(
+            f"/api/v1/sessions/{sid}/turns/{tid}/audio",
+            field_name="file",
+            filename=f"corrupt_{idx}.mp3",
+            content_type="audio/mpeg",
+            data=make_corrupt_mp3(mp3_kind),  # type: ignore[arg-type]
+            if_match=cur_rev,
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_mp3 in (202, 415, 422)
+        if st_mp3 == 202:
+            td_fail = poll_turn_state(client, sid, tid, ("FAILED",), timeout=30.0)
+            assert (td_fail.get("failure") or {}).get("code") in {
+                "ASR_UNRECOGNIZED",
+                "AUDIO_FORMAT_UNSUPPORTED",
+                "ASR_FAILED",
+            }
+            _, _, sd_fail = client.request("GET", f"/api/v1/sessions/{sid}")
+            st_disc, _, _ = client.write(
+                "POST",
+                f"/api/v1/sessions/{sid}/turns/{tid}/discard",
+                {},
+                if_match=int(sd_fail["revision"]),
+                idempotency_key=client.new_key(),
+                csrf_token=client.csrf(),
+            )
+            assert st_disc == 204
+            _, _, sd_next = client.request("GET", f"/api/v1/sessions/{sid}")
+            st_t2, _, t2 = client.write(
+                "POST",
+                f"/api/v1/sessions/{sid}/turns",
+                {"modality": "voice"},
+                if_match=int(sd_next["revision"]),
+                idempotency_key=client.new_key(),
+                csrf_token=client.csrf(),
+            )
+            assert st_t2 == 202
+            tid = str(t2["turnId"])
+
+    # 4. Silence WAV fails recognition cleanly, and worker remains healthy for real spoken WAV
+    _, _, sd_sil = client.request("GET", f"/api/v1/sessions/{sid}")
+    st_sil, _, _ = client.upload_multipart(
+        f"/api/v1/sessions/{sid}/turns/{tid}/audio",
+        field_name="file",
+        filename="silence.wav",
+        content_type="audio/wav",
+        data=make_silence_wav(duration_sec=1.2),
+        if_match=int(sd_sil["revision"]),
+        idempotency_key=client.new_key(),
+        csrf_token=client.csrf(),
+    )
+    if st_sil == 202:
+        td_sil = poll_turn_state(client, sid, tid, ("FAILED", "TRANSCRIPT_REVIEW"), timeout=30.0)
+        assert td_sil["state"] == "FAILED", f"Pure silence WAV must transition to FAILED, got {td_sil}"
+        assert (td_sil.get("failure") or {}).get("code") in {
+            "ASR_UNRECOGNIZED",
+            "AUDIO_EMPTY",
+            "AUDIO_SILENT",
+            "AUDIO_FORMAT_UNSUPPORTED",
+            "VALIDATION_FAILED",
+        }, f"Unexpected silence WAV failure code: {td_sil}"
+        _, _, sd_after = client.request("GET", f"/api/v1/sessions/{sid}")
+        st_disc_sil, _, _ = client.write(
+            "POST",
+            f"/api/v1/sessions/{sid}/turns/{tid}/discard",
+            {},
+            if_match=int(sd_after["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_disc_sil == 204
+        _, _, sd_rec = client.request("GET", f"/api/v1/sessions/{sid}")
+        _, next_rev = play_text_turn(client, sid, int(sd_rec["revision"]), SAMPLE_TEXT_ANSWERS[0])
+        assert next_rev > int(sd_rec["revision"])
+
+        st_t_sp, _, t_sp = client.write(
+            "POST",
+            f"/api/v1/sessions/{sid}/turns",
+            {"modality": "voice"},
+            if_match=next_rev,
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_t_sp == 202
+        sp_tid = str(t_sp["turnId"])
+        _, _, sd_sp = client.request("GET", f"/api/v1/sessions/{sid}")
+        st_sp, _, _ = client.upload_multipart(
+            f"/api/v1/sessions/{sid}/turns/{sp_tid}/audio",
+            field_name="file",
+            filename="spoken.wav",
+            content_type="audio/wav",
+            data=make_spoken_zh_wav(),
+            if_match=int(sd_sp["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_sp == 202
+        td_sp = poll_turn_state(client, sid, sp_tid, ("TRANSCRIPT_REVIEW", "COMPLETE"), timeout=30.0)
+        assert td_sp["state"] in ("TRANSCRIPT_REVIEW", "COMPLETE")
+    else:
+        assert st_sil in (415, 422)
+        _, _, sd_rec = client.request("GET", f"/api/v1/sessions/{sid}")
+        st_sp, _, _ = client.upload_multipart(
+            f"/api/v1/sessions/{sid}/turns/{tid}/audio",
+            field_name="file",
+            filename="spoken.wav",
+            content_type="audio/wav",
+            data=make_spoken_zh_wav(),
+            if_match=int(sd_rec["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_sp == 202
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F07")
+@pytest.mark.postgres
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_local_asr")
+@pytest.mark.requires_capability("has_voice_asr")
+@pytest.mark.requires_capability("has_multislot_byok")
+@pytest.mark.requires_capability("has_provider_resolver")
+@pytest.mark.requires_capability("has_pg_binaries")
+@pytest.mark.requires_capability("has_c01_v4")
+def test_t2_f07_07_asr_pending_discard_and_late_job_fencing(
+    pg_instance: IsolatedPostgres,
+    openai_stub: OpenAIStubServer,
+    app_server_factory: Any,
+    api_client_factory: Any,
+) -> None:
+    """T2-F07-07: ASR_PENDING voice turns can be discarded pre-upload and mid-ASR with late job writeback fenced."""
+    db_url = pg_instance.create_database(f"t2_f07_07_{uuid.uuid4().hex[:8]}", seed_mode="default")
+    srv = app_server_factory().start_api_worker(
+        database_url=db_url,
+        stub_base_url=openai_stub.base_url,
+        provider_mode="byok",
+        extra_env={
+            "PLATFORM_ALLOW_LOCAL_PROVIDER_URLS": "1",
+            "PLATFORM_JOB_DEFAULT_MAX_ATTEMPTS": "1",
+        },
+    )
+    client: ApiClient = api_client_factory(srv.base_url)
+    register_with_consents(client, "t2f0707", "training_notice", "text_egress", "voice_asr_egress")
+
+    openai_stub.set_actor_mode("healthy", model="actor-f07-t2")
+    openai_stub.set_judge_mode("healthy", model="judge-f07-t2")
+
+    try:
+        _setup_voice_slots(client, openai_stub)
+        detail = get_scenario_detail(client, "c01")
+        sess = create_session(client, "c01", detail["releaseId"], modality="voice")
+        sid = str(sess["sessionId"])
+
+        # Part A: Discard unuploaded ASR_PENDING turn
+        st_t1, _, t1 = client.write(
+            "POST",
+            f"/api/v1/sessions/{sid}/turns",
+            {"modality": "voice"},
+            if_match=int(sess["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_t1 == 202
+        t1_id = str(t1["turnId"])
+        _, _, sd1 = client.request("GET", f"/api/v1/sessions/{sid}")
+        st_d1, _, _ = client.write(
+            "POST",
+            f"/api/v1/sessions/{sid}/turns/{t1_id}/discard",
+            {},
+            if_match=int(sd1["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_d1 == 204
+        _, _, td1_after = client.request("GET", f"/api/v1/sessions/{sid}/turns/{t1_id}")
+        assert td1_after["state"] == "DISCARDED"
+
+        # Part B: Discard uploaded ASR_PENDING turn while ASR is in flight
+        openai_stub.set_asr_mode("timeout", delay_sec=1.5)
+        _, _, sd2 = client.request("GET", f"/api/v1/sessions/{sid}")
+        st_t2, _, t2 = client.write(
+            "POST",
+            f"/api/v1/sessions/{sid}/turns",
+            {"modality": "voice"},
+            if_match=int(sd2["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_t2 == 202
+        t2_id = str(t2["turnId"])
+        _, _, sd3 = client.request("GET", f"/api/v1/sessions/{sid}")
+        st_up, _, _ = client.upload_multipart(
+            f"/api/v1/sessions/{sid}/turns/{t2_id}/audio",
+            field_name="file",
+            filename="slow.wav",
+            content_type="audio/wav",
+            data=make_speech_wav(speech_sec=1.5),
+            if_match=int(sd3["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_up == 202
+        time.sleep(0.15)
+
+        _, _, sd4 = client.request("GET", f"/api/v1/sessions/{sid}")
+        st_d2, _, _ = client.write(
+            "POST",
+            f"/api/v1/sessions/{sid}/turns/{t2_id}/discard",
+            {},
+            if_match=int(sd4["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_d2 == 204
+
+        # Wait past stub delay and assert late job never revives DISCARDED turn
+        time.sleep(1.8)
+        _, _, td2_final = client.request("GET", f"/api/v1/sessions/{sid}/turns/{t2_id}")
+        assert td2_final["state"] == "DISCARDED"
+
+        conn_url = db_url.replace("postgresql+psycopg://", "postgresql://")
+        with psycopg.connect(conn_url) as conn:
+            job_rows = conn.execute(
+                "SELECT state, last_error_code FROM jobs WHERE job_type = 'training.asr_transcribe' AND payload::text LIKE %s",
+                (f"%{t2_id}%",),
+            ).fetchall()
+            assert job_rows, f"Expected training.asr_transcribe job row for {t2_id}"
+            assert all(str(r[0]) in {"cancelled", "dead", "succeeded"} for r in job_rows)
+
+        # Next turn completes normally
+        _, _, sd5 = client.request("GET", f"/api/v1/sessions/{sid}")
+        td3, _ = play_text_turn(client, sid, int(sd5["revision"]), SAMPLE_TEXT_ANSWERS[0])
+        assert td3["state"] == "COMPLETE"
+    finally:
+        cleanup_byok_slots(client)
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F07")
+@pytest.mark.postgres
+@pytest.mark.requires_capability("has_local_tts")
+@pytest.mark.requires_capability("has_pg_binaries")
+@pytest.mark.requires_capability("has_c01_v4")
+def test_t2_f07_08_tts_boundaries_and_unavailable_fallback(
+    pg_instance: IsolatedPostgres,
+    app_server_factory: Any,
+    api_client_factory: Any,
+) -> None:
+    """T2-F07-08: POST /tts enforces ownership, vetted state boundaries, and structured 503 keeping text readable."""
+    db_url = pg_instance.create_database(f"t2_f07_08_{uuid.uuid4().hex[:8]}", seed_mode="default")
+    srv = app_server_factory().start_api_worker(
+        database_url=db_url,
+        stub_base_url=None,
+        provider_mode="auto",
+    )
+    client_a: ApiClient = api_client_factory(srv.base_url)
+    client_b: ApiClient = api_client_factory(srv.base_url)
+    register_with_consents(client_a, "t2f0708a", "training_notice", "text_egress")
+    register_with_consents(client_b, "t2f0708b", "training_notice", "text_egress")
+
+    detail = get_scenario_detail(client_a, "c01")
+    sess = create_session(client_a, "c01", detail["releaseId"], modality="voice")
+    sid = str(sess["sessionId"])
+    td_done, rev = play_text_turn(client_a, sid, int(sess["revision"]), SAMPLE_TEXT_ANSWERS[0])
+
+    # Create incomplete voice turn (ASR_PENDING)
+    st_pending, _, t_pending = client_a.write(
+        "POST",
+        f"/api/v1/sessions/{sid}/turns",
+        {"modality": "voice"},
+        if_match=rev,
+        idempotency_key=client_a.new_key(),
+        csrf_token=client_a.csrf(),
+    )
+    assert st_pending == 202
+
+    def _call_tts(c: ApiClient, target_sid: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any] | None]:
+        st, hdrs, raw = c.request_raw(
+            "POST",
+            f"/api/v1/sessions/{target_sid}/tts",
+            body=payload,
+            headers={"X-CSRF-Token": c.csrf(), "Accept": "audio/wav, application/json"},
+        )
+        obj = None
+        if "application/json" in hdrs.get("content-type", "").lower():
+            try:
+                obj = json.loads(raw.decode("utf-8", errors="replace"))
+            except Exception:
+                obj = None
+        return st, obj if isinstance(obj, dict) else None
+
+    # 1. Cross-user access -> 404
+    st_cross, _ = _call_tts(client_b, sid, {"source": "opening"})
+    assert st_cross == 404
+
+    # 2. Invalid source & missing turn_id -> 400/422
+    st_bad, _ = _call_tts(client_a, sid, {"source": "student_draft"})
+    assert st_bad in (400, 422)
+    st_missing, _ = _call_tts(client_a, sid, {"source": "turn"})
+    assert st_missing in (400, 422)
+
+    # 3. Uncompleted turn (ASR_PENDING) rejected
+    st_inc, err_inc = _call_tts(client_a, sid, {"source": "turn", "turn_id": str(t_pending["turnId"])})
+    if st_inc == 422 and err_inc and "turnId" in json.dumps(err_inc):
+        st_inc, err_inc = _call_tts(client_a, sid, {"source": "turn", "turnId": str(t_pending["turnId"])})
+    assert st_inc in (400, 409, 422)
+
+    # 4. Unavailable TTS provider -> 503 while session & turn text remain intact
+    srv_u = app_server_factory().start_api_worker(
+        database_url=db_url,
+        stub_base_url=None,
+        provider_mode="mock",
+        extra_env={"PLATFORM_PROVIDER_TTS": "mock", "PLATFORM_MOCK_TTS_FAULT": "unavailable"},
+    )
+    client_a_u: ApiClient = api_client_factory(srv_u.base_url)
+    client_a_u.cookies = dict(client_a.cookies)
+    st_503, err_503 = _call_tts(client_a_u, sid, {"source": "turn", "turn_id": str(td_done["turnId"])})
+    if st_503 == 422 and err_503 and "turnId" in json.dumps(err_503):
+        st_503, err_503 = _call_tts(client_a_u, sid, {"source": "turn", "turnId": str(td_done["turnId"])})
+    assert st_503 == 503, f"Expected 503 TTS_UNAVAILABLE, got {st_503}: {err_503}"
+    assert isinstance(err_503, dict) and err_503.get("code") == "TTS_UNAVAILABLE", f"Expected TTS_UNAVAILABLE, got {err_503}"
+
+    st_s, _, sd_final = client_a_u.request("GET", f"/api/v1/sessions/{sid}")
+    assert st_s == 200 and sd_final["opening"]["roleText"]
+    assert sd_final["recentTurns"][0]["question"]["text"]

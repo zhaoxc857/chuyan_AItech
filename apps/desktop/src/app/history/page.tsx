@@ -22,7 +22,7 @@ import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { Table, type Column } from "@/components/ui/Table";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { formatDateTime } from "@/utils/time";
-import type { SessionListItem, StudyArm, StudyFormId, StudyTimepoint } from "@/types/models";
+import type { SessionListItem, SessionPage, StudyArm, StudyFormId, StudyTimepoint } from "@/types/models";
 
 const RECEIPT_ARM_OPTIONS: Array<{ value: StudyArm | ""; label: string }> = [
   { value: "", label: "沿用会话或默认（未分组）" },
@@ -61,6 +61,13 @@ const QUALITY_COPY: Record<string, string> = {
 
 export default function HistoryPage(): React.JSX.Element {
   const { data, loading, error, reload } = useAsyncResource(() => api.sessions(), []);
+  const [extraPages, setExtraPages] = useState<{
+    baseData: SessionPage;
+    items: SessionListItem[];
+    nextCursor: string | null;
+  } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<unknown>(null);
   const [pendingDelete, setPendingDelete] = useState<SessionListItem | null>(null);
   const [deleteError, setDeleteError] = useState<unknown>(null);
   const [deleting, setDeleting] = useState(false);
@@ -77,7 +84,15 @@ export default function HistoryPage(): React.JSX.Element {
   const [timepoint, setTimepoint] = useState<StudyTimepoint | "">("");
   const [formId, setFormId] = useState<StudyFormId | "">("");
 
-  const rows = data?.items ?? [];
+  const activeExtra = extraPages && data && extraPages.baseData === data ? extraPages : null;
+  const seenIds = new Set<string>();
+  const rows: SessionListItem[] = [];
+  for (const item of [...(data?.items ?? []), ...(activeExtra?.items ?? [])]) {
+    if (seenIds.has(item.sessionId)) continue;
+    seenIds.add(item.sessionId);
+    rows.push(item);
+  }
+  const nextCursor = activeExtra ? activeExtra.nextCursor : (data?.nextCursor ?? null);
   const readyRows = rows.filter((row) => row.state === "REPORT_READY" && row.hasReport);
   const latestFormARowIds = (["i01", "c01"] as const)
     .map((key) => readyRows.find((row) => row.scenarioStableKey.toLowerCase() === key)?.sessionId)
@@ -96,7 +111,7 @@ export default function HistoryPage(): React.JSX.Element {
       const result = await downloadJsonFile({
         exportedAt: new Date().toISOString(),
         scope: "loaded_records",
-        hasMore: Boolean(data?.nextCursor),
+        hasMore: Boolean(nextCursor),
         records: rows.map((row) => ({
           scenario: row.scenarioTitle,
           startedAt: row.createdAt,
@@ -114,6 +129,29 @@ export default function HistoryPage(): React.JSX.Element {
       announce(`历史记录导出失败。${message}`, "assertive");
     } finally {
       setExporting(false);
+    }
+  }
+
+  async function onLoadMore(): Promise<void> {
+    if (!data || !nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    try {
+      const page = await api.sessions({ cursor: nextCursor });
+      setExtraPages((prev) => {
+        const currentItems = prev && prev.baseData === data ? prev.items : [];
+        const seen = new Set([...data.items, ...currentItems].map((item) => item.sessionId));
+        const appended = page.items.filter((item) => !seen.has(item.sessionId));
+        return {
+          baseData: data,
+          items: [...currentItems, ...appended],
+          nextCursor: page.nextCursor ?? null,
+        };
+      });
+    } catch (cause) {
+      setLoadMoreError(cause);
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -312,6 +350,25 @@ export default function HistoryPage(): React.JSX.Element {
               rowKey={(row) => row.sessionId}
               columns={columns}
             />
+            {loadMoreError ? (
+              <ErrorAlert className="mt-4" title="加载更多记录失败" onRetry={() => void onLoadMore()}>
+                {loadMoreError instanceof ApiError
+                  ? `${loadMoreError.message}${errorGuidance(loadMoreError.code)}`
+                  : "请重试；若持续失败，请保留页面信息联系平台管理员。"}
+              </ErrorAlert>
+            ) : null}
+            {nextCursor ? (
+              <div className="mt-4 flex justify-center">
+                <Button
+                  variant="secondary"
+                  loading={loadingMore}
+                  loadingLabel="正在加载"
+                  onClick={() => void onLoadMore()}
+                >
+                  加载更多
+                </Button>
+              </div>
+            ) : null}
           </Card>
         )}
       </div>

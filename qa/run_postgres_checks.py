@@ -116,6 +116,29 @@ def safe_pytest_args(args: list[str]) -> list[str]:
     return args
 
 
+def _merge_loopback_no_proxy(env: dict[str, str]) -> None:
+    existing: list[str] = []
+    seen: set[str] = set()
+    for key, raw in env.items():
+        if key.lower() != "no_proxy":
+            continue
+        for part in raw.split(","):
+            token = part.strip()
+            if token and token.lower() not in seen:
+                seen.add(token.lower())
+                existing.append(token)
+    if "*" in seen:
+        merged = "*"
+    else:
+        for host in ("127.0.0.1", "localhost", "::1"):
+            if host.lower() not in seen:
+                seen.add(host.lower())
+                existing.append(host)
+        merged = ",".join(existing)
+    env["NO_PROXY"] = merged
+    env["no_proxy"] = merged
+
+
 def child_environment(runtime: Path, port: int, safe_copy: bool) -> dict[str, str]:
     # libpq 的 PGHOST/PGSERVICE/PGOPTIONS 等也不能把本次连接重定向到外部实例。
     removed = {"DATABASE_URL", "PYTHONPATH", "PYTHONHOME", "PYTHONPYCACHEPREFIX"}
@@ -145,6 +168,7 @@ def child_environment(runtime: Path, port: int, safe_copy: bool) -> dict[str, st
             PYTHONUSERBASE=str(home / "python"), PYTHONPYCACHEPREFIX=str(runtime / "cache/pycache"),
             PGSYSCONFDIR=str(home / "config"),
         )
+    _merge_loopback_no_proxy(env)
     return env
 
 

@@ -5,7 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { announce } from "@/lib/announcer";
 import { usePolling } from "@/hooks/usePolling";
 import { ApiError, api } from "@/api/client";
-import { errorGuidance } from "@/utils/errors";
+import { useSettings } from "@/lib/settings";
+import { ttsPlayer, useTtsPlayer } from "@/lib/tts-player";
+import { errorGuidance, turnFailureText } from "@/utils/errors";
 import { countCodePoints } from "@/lib/answer-counter";
 import { formatDateTime } from "@/utils/time";
 import { AppShell } from "@/components/shell/AppShell";
@@ -16,6 +18,7 @@ import { VoiceTurnPanel } from "@/components/domain/VoiceTurnPanel";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Switch } from "@/components/ui/Choice";
 import { Dialog } from "@/components/ui/Dialog";
 import { ErrorAlert } from "@/components/ui/ErrorAlert";
 import { Notice } from "@/components/ui/Notice";
@@ -25,6 +28,7 @@ import { LinkButton } from "@/components/ui/LinkButton";
 import { TEXT_MAX_CODEPOINTS } from "@/constants";
 import type {
   ConfirmSource,
+  ConsentPurpose,
   Modality,
   SessionDetail,
   SessionState,
@@ -90,10 +94,16 @@ export default function PracticePage(): React.JSX.Element {
       }
     >
       <Suspense fallback={<PracticeFallback />}>
-        <PracticeContent />
+        <PracticeRoute />
       </Suspense>
     </AppShell>
   );
+}
+
+function PracticeRoute(): React.JSX.Element {
+  const params = useSearchParams();
+  const sessionKey = params.get("session") ?? "__missing__";
+  return <PracticeContent key={sessionKey} />;
 }
 
 function PracticeContent(): React.JSX.Element {
@@ -114,6 +124,8 @@ function PracticeContent(): React.JSX.Element {
   const formIdParam: StudyFormId | undefined =
     formRaw === "form_a" || formRaw === "form_b" ? formRaw : undefined;
 
+  const { ttsAutoPlay, setTtsAutoPlay } = useSettings();
+  const tts = useTtsPlayer();
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [answer, setAnswer] = useState("");
   const [answerError, setAnswerError] = useState<string | undefined>(undefined);
@@ -128,12 +140,15 @@ function PracticeContent(): React.JSX.Element {
   const [createNonce, setCreateNonce] = useState(0);
   const [sessionPollPaused, setSessionPollPaused] = useState(false);
   const [turnPollPaused, setTurnPollPaused] = useState(false);
+  const [isVoiceRecording, setIsVoiceRecording] = useState(false);
+  const [asrRequiresEgressConsent, setAsrRequiresEgressConsent] = useState(false);
   const lastPhaseRef = useRef<string | null>(null);
   const lastStateRef = useRef<SessionState | null>(null);
   const initializedDraftKeyRef = useRef<string | null>(null);
   const hydratedTurnRef = useRef<string | null>(null);
   const dismissedTurnIdsRef = useRef<Set<string>>(new Set());
   const latestSessionRevisionRef = useRef<number>(0);
+  const lastAutoPlayedKeyRef = useRef<string | null>(null);
 
   /* ---------------- 阶段名（播报与展示都不出现裸代码） ---------------- */
 
@@ -236,10 +251,50 @@ function PracticeContent(): React.JSX.Element {
     initializedDraftKeyRef.current = null;
     dismissedTurnIdsRef.current = new Set();
     latestSessionRevisionRef.current = 0;
+    lastAutoPlayedKeyRef.current = null;
+    ttsPlayer.stop();
     if (sessionId && sessionId !== "new") sessionPolling.start();
-    return () => sessionPolling.stop();
+    return () => {
+      sessionPolling.stop();
+      ttsPlayer.stop();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅按 sessionId 变化启停
   }, [sessionId]);
+
+  const needsVoiceCapabilities =
+    (session?.state === "OPEN" && session.modality === "voice") ||
+    (sessionId === "new" &&
+      modalityParam === "voice" &&
+      createError instanceof ApiError &&
+      createError.code === "CONSENT_REQUIRED") ||
+    (session?.modality === "voice" &&
+      submitError instanceof ApiError &&
+      submitError.code === "CONSENT_REQUIRED");
+
+  useEffect(() => {
+    if (!needsVoiceCapabilities) return;
+    let cancelled = false;
+    void api
+      .modelConnectionCapabilities()
+      .then((caps) => {
+        if (!cancelled) {
+          setAsrRequiresEgressConsent(caps.voice_capabilities.asr_requires_egress_consent);
+        }
+      })
+      .catch(() => {
+        if (
+          !cancelled &&
+          createError instanceof ApiError &&
+          createError.code === "CONSENT_REQUIRED" &&
+          createError.message.includes("语音识别")
+        ) {
+          setAsrRequiresEgressConsent(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsVoiceCapabilities, createError]);
 
   /* ---------------- 轮次轮询 ---------------- */
 
@@ -329,6 +384,43 @@ function PracticeContent(): React.JSX.Element {
     return () => turnPolling.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅按 pendingTurnId 与 awaitingAudioTurnId 变化启停
   }, [pendingTurnId, awaitingAudioTurnId]);
+
+  const completedTurnsList = session
+    ? session.recentTurns.filter((turn) => turn.state === "COMPLETE" && Boolean(turn.roleReply?.text?.trim()))
+    : [];
+  const latestCompletedTurnId =
+    completedTurnsList.length > 0 ? completedTurnsList[completedTurnsList.length - 1].turnId : null;
+  const activeNonDiscardedCount = session
+    ? session.recentTurns.filter((turn) => turn.state !== "DISCARDED").length
+    : 0;
+
+  useEffect(() => {
+    if (!ttsAutoPlay || !session || session.state !== "OPEN" || pendingTurnId !== null || isVoiceRecording) {
+      return;
+    }
+    if (activeNonDiscardedCount === 0) {
+      if (!session.opening.roleText || lastAutoPlayedKeyRef.current === "opening") return;
+      lastAutoPlayedKeyRef.current = "opening";
+      void ttsPlayer.play(session.sessionId, { key: "opening", source: "opening" });
+      return;
+    }
+    if (!latestCompletedTurnId) return;
+    const targetKey = `turn:${latestCompletedTurnId}`;
+    if (lastAutoPlayedKeyRef.current === targetKey) return;
+    lastAutoPlayedKeyRef.current = targetKey;
+    void ttsPlayer.play(session.sessionId, {
+      key: targetKey,
+      source: "turn",
+      turnId: latestCompletedTurnId,
+    });
+  }, [
+    ttsAutoPlay,
+    session,
+    activeNonDiscardedCount,
+    latestCompletedTurnId,
+    pendingTurnId,
+    isVoiceRecording,
+  ]);
 
   /* ---------------- 创建会话 ---------------- */
 
@@ -421,6 +513,9 @@ function PracticeContent(): React.JSX.Element {
       })
       .catch((cause) => {
         setSubmitError(cause);
+        if (cause instanceof ApiError && cause.code === "STALE_REVISION") {
+          sessionPolling.pollNow();
+        }
       })
       .finally(() => {
         setSubmitting(false);
@@ -506,15 +601,16 @@ function PracticeContent(): React.JSX.Element {
   }
 
   async function onDiscardTurn(): Promise<void> {
-    if (!session || !turnDetail || submitting) return;
+    const targetTurnId = turnDetail?.turnId ?? awaitingAudioTurnId ?? pendingTurnId;
+    if (!session || !targetTurnId || submitting) return;
+    const targetRevision = Math.max(session.revision, turnDetail?.revision ?? 0);
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await api.discardTurn(session.sessionId, turnDetail.turnId, turnDetail.revision);
-      const discardedTurnId = turnDetail.turnId;
-      const nextRevision = Math.max(session.revision, turnDetail.revision) + 1;
-      dismissedTurnIdsRef.current.add(discardedTurnId);
-      hydratedTurnRef.current = discardedTurnId;
+      await api.discardTurn(session.sessionId, targetTurnId, targetRevision);
+      const nextRevision = targetRevision + 1;
+      dismissedTurnIdsRef.current.add(targetTurnId);
+      hydratedTurnRef.current = targetTurnId;
       latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, nextRevision);
       writeAwaitingAudioTurnId(session.sessionId, null);
       setSession((current) =>
@@ -526,7 +622,7 @@ function PracticeContent(): React.JSX.Element {
       initializedDraftKeyRef.current = null;
       setAnswer("");
       setAnswerError(undefined);
-      announce(`第 ${turnDetail.ordinal} 轮已放弃`);
+      announce(turnDetail ? `第 ${turnDetail.ordinal} 轮已放弃` : "本轮已放弃");
       sessionPolling.pollNow();
     } catch (cause) {
       setSubmitError(cause);
@@ -554,6 +650,9 @@ function PracticeContent(): React.JSX.Element {
       })
       .catch((cause) => {
         setSubmitError(cause);
+        if (cause instanceof ApiError && cause.code === "STALE_REVISION") {
+          sessionPolling.pollNow();
+        }
       })
       .finally(() => {
         setSubmitting(false);
@@ -582,7 +681,9 @@ function PracticeContent(): React.JSX.Element {
   }
 
   function onAbandon(): void {
-    if (!session) return;
+    if (!session || submitting) return;
+    setSubmitting(true);
+    setSubmitError(null);
     setAbandonOpen(false);
     api
       .abandon(session.sessionId, session.revision)
@@ -593,6 +694,12 @@ function PracticeContent(): React.JSX.Element {
       })
       .catch((cause) => {
         setSubmitError(cause);
+        if (cause instanceof ApiError && cause.code === "STALE_REVISION") {
+          sessionPolling.pollNow();
+        }
+      })
+      .finally(() => {
+        setSubmitting(false);
       });
   }
 
@@ -645,7 +752,7 @@ function PracticeContent(): React.JSX.Element {
     );
   }
 
-  if (createError) {
+  if (sessionId === "new" && createError) {
     const isConsentRequired = createError instanceof ApiError && createError.code === "CONSENT_REQUIRED";
     return (
       <div className="mx-auto max-w-content-answer">
@@ -664,7 +771,7 @@ function PracticeContent(): React.JSX.Element {
           <ConsentGate
             className="mt-6"
             purposes={
-              modalityParam === "voice"
+              modalityParam === "voice" && asrRequiresEgressConsent
                 ? ["training_notice", "text_egress", "voice_asr_egress"]
                 : ["training_notice", "text_egress"]
             }
@@ -725,8 +832,12 @@ function PracticeContent(): React.JSX.Element {
     session.modality === "voice" ||
     awaitingAudioTurnId !== null ||
     turnDetail?.modality === "voice" ||
-    turnDetail?.state === "TRANSCRIPT_REVIEW" ||
-    turnDetail?.state === "FAILED";
+    turnDetail?.state === "TRANSCRIPT_REVIEW";
+  const submitConsentPurposes: ConsentPurpose[] =
+    session.modality === "voice" &&
+    (asrRequiresEgressConsent || (session.consent?.missingPurposes ?? []).includes("voice_asr_egress"))
+      ? ["training_notice", "text_egress", "voice_asr_egress"]
+      : ["training_notice", "text_egress"];
 
   return (
     <div className="mx-auto max-w-content-answer">
@@ -782,6 +893,15 @@ function PracticeContent(): React.JSX.Element {
             </div>
           ) : null}
         </dl>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+          <Switch
+            label="自动朗读角色台词"
+            checked={ttsAutoPlay}
+            onChange={setTtsAutoPlay}
+            onText="自动朗读已开启"
+            offText="自动朗读已关闭（默认手动播放）"
+          />
+        </div>
       </Card>
 
       {phaseNotice ? (
@@ -804,11 +924,7 @@ function PracticeContent(): React.JSX.Element {
           </ErrorAlert>
           {submitError instanceof ApiError && submitError.code === "CONSENT_REQUIRED" ? (
             <ConsentGate
-              purposes={
-                session.modality === "voice"
-                  ? ["training_notice", "text_egress", "voice_asr_egress"]
-                  : ["training_notice", "text_egress"]
-              }
+              purposes={submitConsentPurposes}
               onGranted={() => {
                 setSubmitError(null);
                 sessionPolling.pollNow();
@@ -837,11 +953,41 @@ function PracticeContent(): React.JSX.Element {
         </Notice>
       ) : null}
 
+      {tts.status === "error" && tts.errorMessage ? (
+        <Notice
+          variant="danger"
+          assertive
+          title="语音播报暂不可用"
+          onDismiss={() => tts.stop()}
+          className="mb-6"
+        >
+          {tts.errorMessage}
+        </Notice>
+      ) : null}
+
       <section aria-label="对话记录" className="space-y-4">
         {turns.length === 0 ? (
           <Card className="shadow-xs">
             <p className="text-help font-medium text-ink-soft">固定开场 · 角色</p>
             <p className="mt-1 text-body text-ink">{session.opening.roleText}</p>
+            {session.opening.roleText ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={isVoiceRecording}
+                  aria-busy={tts.activeKey === "opening" && tts.status === "loading" ? true : undefined}
+                  onClick={() => tts.toggle(session.sessionId, { key: "opening", source: "opening" })}
+                >
+                  {tts.activeKey === "opening" && (tts.status === "loading" || tts.status === "playing")
+                    ? "停止朗读"
+                    : "朗读开场"}
+                </Button>
+                {tts.activeKey === "opening" && tts.status === "loading" ? (
+                  <span role="status" className="text-help text-ink-soft">正在合成语音…</span>
+                ) : null}
+              </div>
+            ) : null}
             {!session.controlledMode && session.opening.studentHint ? (
               <p className="mt-3 text-help text-ink-soft">提示：{session.opening.studentHint}</p>
             ) : null}
@@ -849,6 +995,10 @@ function PracticeContent(): React.JSX.Element {
         ) : (
           turns.map((turn) => {
             const degraded = turn.roleMode === "script_fallback";
+            const turnTtsKey = `turn:${turn.turnId}`;
+            const turnTtsActive =
+              tts.activeKey === turnTtsKey && (tts.status === "loading" || tts.status === "playing");
+            const roleReplyText = turn.roleReply?.text?.trim() ? turn.roleReply.text : null;
             return (
               <Card key={turn.turnId} className="shadow-xs">
                 {/* 头部行（design.md §4.9）：左徽标 + 阶段名，右时间（等宽） */}
@@ -867,16 +1017,11 @@ function PracticeContent(): React.JSX.Element {
                     {formatDateTime(turn.createdAt)}
                   </time>
                 </div>
-                {/* 角色回复：sunken 底 + radius-md + sp-3，与学生作答区分权重 */}
+                {/* 当轮角色提问：sunken 底 + radius-md + sp-3，与学生作答区分权重 */}
                 {turn.question ? (
                   <div className="rounded-md bg-sunken p-3">
-                    <p className="text-help font-medium text-ink-soft">角色</p>
+                    <p className="text-help font-medium text-ink-soft">角色提问</p>
                     <p className="mt-1 text-body text-ink-soft">{turn.question.text}</p>
-                    {degraded ? (
-                      <p className="mt-2 text-help text-ink-faint">
-                        本轮为预审固定追问，不是模型实时生成；你的作答照常计入评分。
-                      </p>
-                    ) : null}
                   </div>
                 ) : null}
                 {turn.studentAnswer ? (
@@ -887,6 +1032,44 @@ function PracticeContent(): React.JSX.Element {
                 {turn.studentAnswer ? (
                   <p className="mt-3 font-mono text-micro text-ink-faint">
                     {turn.studentAnswer.utteranceId}
+                  </p>
+                ) : null}
+                {/* 角色回复：仅展示已审定可见角色回复，并在旁提供朗读按钮（故障仍可阅读全文） */}
+                {roleReplyText ? (
+                  <div className="mt-3 rounded-md bg-sunken p-3">
+                    <p className="text-help font-medium text-ink-soft">角色回复</p>
+                    <p className="mt-1 text-body text-ink">{roleReplyText}</p>
+                    {turn.state === "COMPLETE" ? (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={isVoiceRecording}
+                          aria-busy={tts.activeKey === turnTtsKey && tts.status === "loading" ? true : undefined}
+                          onClick={() =>
+                            tts.toggle(session.sessionId, {
+                              key: turnTtsKey,
+                              source: "turn",
+                              turnId: turn.turnId,
+                            })
+                          }
+                        >
+                          {turnTtsActive ? "停止朗读" : "朗读回复"}
+                        </Button>
+                        {tts.activeKey === turnTtsKey && tts.status === "loading" ? (
+                          <span role="status" className="text-help text-ink-soft">正在合成语音…</span>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {degraded ? (
+                      <p className="mt-2 text-help text-ink-faint">
+                        本轮为预审固定追问，不是模型实时生成；你的作答照常计入评分。
+                      </p>
+                    ) : null}
+                  </div>
+                ) : degraded ? (
+                  <p className="mt-3 text-help text-ink-faint">
+                    本轮为预审固定追问，不是模型实时生成；你的作答照常计入评分。
                   </p>
                 ) : null}
               </Card>
@@ -953,7 +1136,33 @@ function PracticeContent(): React.JSX.Element {
               onDiscardTurn={() => void onDiscardTurn()}
               onSubmitSession={onSubmitSession}
               onAbandonRequest={() => setAbandonOpen(true)}
+              onBeforeRecordStart={() => ttsPlayer.stop()}
+              onRecordingChange={setIsVoiceRecording}
             />
+          ) : turnDetail?.state === "FAILED" ? (
+            <div className="space-y-4">
+              <Notice
+                variant="danger"
+                assertive
+                title={turnFailureText(turnDetail.failure?.code ?? "") || "本轮处理失败"}
+              >
+                {turnDetail.failure?.message ?? "本轮角色回应失败，请放弃本轮后重新作答。"}
+              </Notice>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  variant="primary"
+                  loading={submitting}
+                  loadingLabel="正在放弃"
+                  disabled={submitting || !turnDetail.allowedActions.includes("discard_turn")}
+                  onClick={() => void onDiscardTurn()}
+                >
+                  放弃本轮
+                </Button>
+                <Button variant="ghost" disabled={submitting} onClick={() => setAbandonOpen(true)}>
+                  放弃练习
+                </Button>
+              </div>
+            </div>
           ) : (
             <>
               <AnswerComposer
@@ -1074,7 +1283,7 @@ function PracticeContent(): React.JSX.Element {
             <Button variant="ghost" data-autofocus="cancel" onClick={() => setAbandonOpen(false)}>
               继续练习
             </Button>
-            <Button variant="danger" onClick={onAbandon}>
+            <Button variant="danger" loading={submitting} loadingLabel="放弃中" disabled={submitting} onClick={onAbandon}>
               确认放弃
             </Button>
           </>

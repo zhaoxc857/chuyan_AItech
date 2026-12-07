@@ -408,7 +408,7 @@ def collect_refs(node, found: set) -> None:
 # --------------------------------------------------------------------------- #
 VERSION_MARKERS = ("schemaVersion",)
 # 枚举基线版本。追加枚举值必须升 minor（冻结规则第 1 条），并同步 OpenAPI info.version。
-ENUMS_BASELINE_VERSION = "1.1.0"
+ENUMS_BASELINE_VERSION = "1.2.0"
 
 
 def check_enums_document(enums_doc: dict) -> None:

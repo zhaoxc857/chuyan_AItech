@@ -21,10 +21,9 @@ import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, cast
+from typing import Any
 
 from sqlalchemy import func, select, update
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session, sessionmaker
 
 from career_sim.clock import Clock, new_lease_token
@@ -240,21 +239,18 @@ class JobQueue:
             jobs = list(session.execute(stmt).scalars().all())
             for job in jobs:
                 token = new_lease_token()
-                result = cast(
-                    CursorResult[Any],
-                    session.execute(
-                        update(Job)
-                        .where(Job.id == job.id, Job.state == JobState.PENDING.value)
-                        .values(
-                            state=JobState.LEASED.value,
-                            lease_token=token,
-                            lease_until=lease_until,
-                            worker_id=worker_id,
-                            attempts=Job.attempts + 1,
-                            started_at=now,
-                            updated_at=now,
-                        )
-                    ),
+                result = session.execute(
+                    update(Job)
+                    .where(Job.id == job.id, Job.state == JobState.PENDING.value)
+                    .values(
+                        state=JobState.LEASED.value,
+                        lease_token=token,
+                        lease_until=lease_until,
+                        worker_id=worker_id,
+                        attempts=Job.attempts + 1,
+                        started_at=now,
+                        updated_at=now,
+                    )
                 )
                 if result.rowcount == 1:
                     leased.append(LeasedJob(job=job, lease_token=token))
@@ -443,16 +439,13 @@ class JobQueue:
                         training.revision = int(training.revision) + 1
                         training.updated_at = now
                         if job.job_type == "training.asr_transcribe":
-                            staged_result = cast(
-                                CursorResult[Any],
-                                session.execute(
-                                    update(AudioStaging)
-                                    .where(
-                                        AudioStaging.turn_id == turn.id,
-                                        AudioStaging.status != AudioStagingStatus.PURGED.value,
-                                    )
-                                    .values(ttl_expires_at=now, updated_at=now)
-                                ),
+                            staged_result = session.execute(
+                                update(AudioStaging)
+                                .where(
+                                    AudioStaging.turn_id == turn.id,
+                                    AudioStaging.status != AudioStagingStatus.PURGED.value,
+                                )
+                                .values(ttl_expires_at=now, updated_at=now)
                             )
                             if staged_result.rowcount and int(staged_result.rowcount) > 0:
                                 self.enqueue(
@@ -554,7 +547,7 @@ class JobQueue:
                 stmt = stmt.where(Job.logical_key == logical_key)
             if generation is not None:
                 stmt = stmt.where(Job.generation == generation)
-            result = cast(CursorResult[Any], session.execute(stmt))
+            result = session.execute(stmt)
             session.commit()
             return int(result.rowcount or 0)
 
@@ -570,17 +563,14 @@ class JobQueue:
             )
             if types:
                 stmt = stmt.where(Job.job_type.in_(types))
-            result = cast(
-                CursorResult[Any],
-                session.execute(
-                    stmt.values(
-                        state=JobState.PENDING.value,
-                        lease_token=None,
-                        lease_until=None,
-                        run_after=now,
-                        updated_at=now,
-                    )
-                ),
+            result = session.execute(
+                stmt.values(
+                    state=JobState.PENDING.value,
+                    lease_token=None,
+                    lease_until=None,
+                    run_after=now,
+                    updated_at=now,
+                )
             )
             session.commit()
             return int(result.rowcount or 0)

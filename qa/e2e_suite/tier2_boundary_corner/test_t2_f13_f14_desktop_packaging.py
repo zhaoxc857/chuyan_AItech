@@ -20,6 +20,8 @@ from fixtures.pg_harness import find_pg_binaries
 from fixtures.ports import is_port_open, pick_free_port, pick_free_ports
 from tier2_boundary_corner import register_with_consents
 
+_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
 
 def _ensure_ascii_pg_bin(tmp_path: Path) -> Path:
     """Provide an ASCII pg_bin path by copying PostgreSQL binaries if repo path contains non-ASCII chars."""
@@ -427,6 +429,23 @@ def test_t2_f14_01_stale_frozen_backend_fails_freshness_gate(
     shutil.copytree(dist_src / "migrations" / "versions", dist_tmp / "migrations" / "versions")
     (dist_tmp / "postgres" / "bin").mkdir(parents=True, exist_ok=True)
     shutil.copy2(dist_src / "postgres" / "bin" / "initdb.exe", dist_tmp / "postgres" / "bin" / "initdb.exe")
+    internal_tmp = dist_tmp / "_internal"
+    for rel_marker in (
+        Path("sherpa_onnx") / "lib" / "onnxruntime.dll",
+        Path("sherpa_onnx") / "lib" / "sherpa-onnx-c-api.dll",
+        Path("sherpa_onnx") / "lib" / "sherpa-onnx-cxx-api.dll",
+        Path("sherpa_onnx") / "lib" / "_sherpa_onnx.pyd",
+        Path("av") / "_core.pyd",
+        Path("av.libs") / "avcodec-61.dll",
+        Path("av.libs") / "avformat-61.dll",
+        Path("av.libs") / "avutil-59.dll",
+        Path("pywin32_system32") / "pythoncom312.dll",
+        Path("pywin32_system32") / "pywintypes312.dll",
+        Path("win32") / "win32api.pyd",
+    ):
+        marker_path = internal_tmp / rel_marker
+        marker_path.parent.mkdir(parents=True, exist_ok=True)
+        marker_path.write_bytes(b"")
 
     fresh_script = repo_root / "apps" / "desktop" / "scripts" / "check-backend-freshness.mjs"
     fresh_proc = subprocess.run(
@@ -575,7 +594,7 @@ def _wait_cdp_page_ws(proc: subprocess.Popen[Any], cdp_port: int, timeout: float
         if proc.poll() is not None:
             raise AssertionError(f"Desktop exe exited early ({proc.returncode})")
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{cdp_port}/json/list", timeout=2.0) as resp:
+            with _NO_PROXY_OPENER.open(f"http://127.0.0.1:{cdp_port}/json/list", timeout=2.0) as resp:
                 targets = json.loads(resp.read().decode("utf-8"))
             page = next(
                 (
@@ -815,7 +834,7 @@ def test_t2_f14_05_save_json_file_handles_readonly_target_write_error(
 
         # Backend remains responsive
         runtime = json.loads((data_dir / "runtime.json").read_text(encoding="utf-8"))
-        with urllib.request.urlopen(f"http://127.0.0.1:{runtime['port']}/healthz", timeout=5.0) as resp:
+        with _NO_PROXY_OPENER.open(f"http://127.0.0.1:{runtime['port']}/healthz", timeout=5.0) as resp:
             assert resp.status == 200
     finally:
         try:

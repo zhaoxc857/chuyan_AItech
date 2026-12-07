@@ -186,7 +186,20 @@ test("scenario 页：受控施测开关隐藏提示与判据词并传递 URL 参
         "@/hooks/useAsyncResource": {
           useAsyncResource: () => ({ data: scenarioDetail, loading: false, error: null, reload: () => {} }),
         },
-        "@/lib/settings": { apiMode: () => "mock", getApiBaseUrl: () => "/api/v1" },
+        "@/lib/settings": {
+          apiMode: () => "mock",
+          getApiBaseUrl: () => "/api/v1",
+          useSettings: () => ({
+            theme: "system",
+            mode: "mock",
+            apiBaseUrl: "",
+            ttsAutoPlay: false,
+            setTheme: () => {},
+            setMode: () => {},
+            setApiBaseUrl: () => {},
+            setTtsAutoPlay: () => {},
+          }),
+        },
         "@/lib/mock/db": { getToken: () => "tok", setToken: () => {} },
         "@/lib/mock": { mockRequest: () => response({}) },
       },
@@ -295,7 +308,20 @@ test("practice 页：受控模式隐藏提示且禁止出现实时提示文案�
             pollNow: () => {},
           }),
         },
-        "@/lib/settings": { apiMode: () => "mock", getApiBaseUrl: () => "/api/v1" },
+        "@/lib/settings": {
+          apiMode: () => "mock",
+          getApiBaseUrl: () => "/api/v1",
+          useSettings: () => ({
+            theme: "system",
+            mode: "mock",
+            apiBaseUrl: "",
+            ttsAutoPlay: false,
+            setTheme: () => {},
+            setMode: () => {},
+            setApiBaseUrl: () => {},
+            setTtsAutoPlay: () => {},
+          }),
+        },
         "@/lib/mock/db": { getToken: () => "tok", setToken: () => {} },
         "@/lib/mock": { mockRequest: () => response({}) },
         "@/lib/announcer": { announce: () => {} },
@@ -323,7 +349,20 @@ test("practice 页：受控模式隐藏提示且禁止出现实时提示文案�
             return { start: () => {}, stop: () => {}, pollNow: () => {} };
           },
         },
-        "@/lib/settings": { apiMode: () => "mock", getApiBaseUrl: () => "/api/v1" },
+        "@/lib/settings": {
+          apiMode: () => "mock",
+          getApiBaseUrl: () => "/api/v1",
+          useSettings: () => ({
+            theme: "system",
+            mode: "mock",
+            apiBaseUrl: "",
+            ttsAutoPlay: false,
+            setTheme: () => {},
+            setMode: () => {},
+            setApiBaseUrl: () => {},
+            setTtsAutoPlay: () => {},
+          }),
+        },
         "@/lib/mock/db": { getToken: () => "tok", setToken: () => {} },
         "@/lib/mock": { mockRequest: () => response({}) },
         "@/lib/announcer": { announce: () => {} },
@@ -352,7 +391,20 @@ test("practice 页：受控模式隐藏提示且禁止出现实时提示文案�
     const requests = [];
     const loadSource = createSourceLoader({
       mocks: {
-        "@/lib/settings": { apiMode: () => "mock", getApiBaseUrl: () => "/api/v1" },
+        "@/lib/settings": {
+          apiMode: () => "mock",
+          getApiBaseUrl: () => "/api/v1",
+          useSettings: () => ({
+            theme: "system",
+            mode: "mock",
+            apiBaseUrl: "",
+            ttsAutoPlay: false,
+            setTheme: () => {},
+            setMode: () => {},
+            setApiBaseUrl: () => {},
+            setTtsAutoPlay: () => {},
+          }),
+        },
         "@/lib/mock/db": { getToken: () => "tok", setToken: () => {} },
         "@/lib/mock": {
           mockRequest: (req) => {

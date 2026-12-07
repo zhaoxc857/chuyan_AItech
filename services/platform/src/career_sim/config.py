@@ -63,7 +63,8 @@ class Settings:
     provider_mode: str = "mock"
     provider_actor: str = "mock"
     provider_judge: str = "mock"
-    provider_asr: str = "mock"
+    provider_asr: str = "auto"
+    provider_tts: str = "auto"
     provider_http_base_url: str = ""
     provider_http_api_key: str = ""
     provider_http_timeout_ms: int = 20000
@@ -71,6 +72,14 @@ class Settings:
     provider_judge_model: str = ""
     provider_asr_model: str = ""
     allow_local_provider_urls: bool = False
+    mock_tts_fault: str = ""
+
+    # 内置本地语音模型（ASR / TTS）
+    asr_model_dir: Path | None = None
+    asr_auto_download: bool = True
+    asr_num_threads: int = 2
+    asr_language: str = "auto"
+    tts_timeout_ms: int = 10000
 
     # 音频暂存（M2.2 语音链路使用）
     audio_staging_dir: Path | None = None
@@ -124,6 +133,7 @@ class Settings:
 
         contracts_raw = get("CONTRACTS_DIR")
         audio_staging_raw = get("AUDIO_STAGING_DIR")
+        asr_model_dir_raw = get("ASR_MODEL_DIR")
         return cls(
             database_url=get("DATABASE_URL") or DEFAULT_DATABASE_URL,
             environment=get("ENVIRONMENT") or "local",
@@ -147,7 +157,8 @@ class Settings:
             provider_mode=(get("PROVIDER_MODE") or "mock").lower(),
             provider_actor=(get("PROVIDER_ACTOR") or "mock").lower(),
             provider_judge=(get("PROVIDER_JUDGE") or "mock").lower(),
-            provider_asr=(get("PROVIDER_ASR") or "mock").lower(),
+            provider_asr=(get("PROVIDER_ASR") or "auto").lower(),
+            provider_tts=(get("PROVIDER_TTS") or "auto").lower(),
             provider_http_base_url=get("PROVIDER_HTTP_BASE_URL") or get("OPENAI_BASE_URL") or "",
             provider_http_api_key=get("PROVIDER_HTTP_API_KEY") or get("OPENAI_API_KEY") or "",
             provider_http_timeout_ms=get_int("PROVIDER_HTTP_TIMEOUT_MS", 20000),
@@ -155,6 +166,12 @@ class Settings:
             provider_judge_model=get("PROVIDER_JUDGE_MODEL") or "",
             provider_asr_model=get("PROVIDER_ASR_MODEL") or "",
             allow_local_provider_urls=get_bool("ALLOW_LOCAL_PROVIDER_URLS", False),
+            mock_tts_fault=(get("MOCK_TTS_FAULT") or "").lower(),
+            asr_model_dir=Path(asr_model_dir_raw).expanduser() if asr_model_dir_raw else None,
+            asr_auto_download=get_bool("ASR_AUTO_DOWNLOAD", True),
+            asr_num_threads=max(1, get_int("ASR_NUM_THREADS", 2)),
+            asr_language=get("ASR_LANGUAGE") or "auto",
+            tts_timeout_ms=max(200, get_int("TTS_TIMEOUT_MS", 10000)),
             audio_staging_dir=Path(audio_staging_raw).expanduser() if audio_staging_raw else None,
             audio_ttl_hours=max(1, get_int("AUDIO_TTL_HOURS", 24)),
             allow_demo_jobs=get_bool("ALLOW_DEMO_JOBS", True),

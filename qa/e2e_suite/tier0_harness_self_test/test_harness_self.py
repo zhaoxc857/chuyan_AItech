@@ -14,6 +14,7 @@ import tempfile
 import threading
 import urllib.error
 import urllib.request
+import uuid
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -24,17 +25,25 @@ from fixtures.app_harness import ApiClient, PlatformProcessHarness
 from fixtures.audio_fixtures import (
     MAX_AUDIO_BYTES,
     MAX_DURATION_SEC,
+    make_corrupt_mp3,
+    make_corrupt_wav,
+    make_empty_audio,
     make_long_wav,
     make_oversized_wav,
+    make_silence_wav,
     make_speech_wav,
+    make_spoken_zh_wav,
     make_spoofed_audio,
+    verify_wav_bytes,
     wav_metadata,
 )
 from fixtures.capability import (
     ProbeResult,
+    check_git_baseline_cleanliness,
     clear_capability_cache,
     has_capability,
     probe_all,
+    probe_capability,
     require_capability,
 )
 from fixtures.pg_harness import (
@@ -56,6 +65,7 @@ from stubs.openai_stub import JUDGE_REJECTION_REASONS, OpenAIStubServer, _pick_r
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SUITE_DIR = Path(__file__).resolve().parents[1]
+_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def _http_post_json(url: str, body: dict, headers: dict[str, str] | None = None, timeout: float = 5.0) -> tuple[int, dict[str, str], bytes]:
@@ -65,7 +75,7 @@ def _http_post_json(url: str, body: dict, headers: dict[str, str] | None = None,
         req_headers.update(headers)
     req = urllib.request.Request(url, data=data, headers=req_headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _NO_PROXY_OPENER.open(req, timeout=timeout) as resp:
             return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
     except urllib.error.HTTPError as err:
         return err.code, {k.lower(): v for k, v in err.headers.items()}, err.read()
@@ -106,7 +116,9 @@ def test_ports_allocation_and_open_check() -> None:
 
 @pytest.mark.tier0
 @pytest.mark.baseline
-def test_openai_stub_connection_probe_modes(openai_stub: OpenAIStubServer) -> None:
+def test_openai_stub_connection_probe_modes(
+    openai_stub: OpenAIStubServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from career_sim.providers.openai_compatible import ProviderTestError, _check_status, _parse_response
 
     probe_payload = {
@@ -115,6 +127,19 @@ def test_openai_stub_connection_probe_modes(openai_stub: OpenAIStubServer) -> No
         "max_tokens": 16,
         "stream": False,
     }
+    with monkeypatch.context() as mp:
+        mp.setenv("HTTP_PROXY", "http://127.0.0.1:1")
+        mp.setenv("http_proxy", "http://127.0.0.1:1")
+        mp.delenv("NO_PROXY", raising=False)
+        mp.delenv("no_proxy", raising=False)
+        mp.setattr(urllib.request, "_opener", None)
+        proxy_st, _, _ = _http_post_json(
+            f"{openai_stub.base_url}/chat/completions",
+            probe_payload,
+            headers={"Authorization": "Bearer sk-test-proxy-bypass"},
+        )
+        assert proxy_st == 200
+    openai_stub.reset()
     status, headers, raw = _http_post_json(
         f"{openai_stub.base_url}/chat/completions",
         probe_payload,
@@ -440,6 +465,9 @@ def test_capability_probes_all_and_skip_gate(monkeypatch: pytest.MonkeyPatch) ->
         "has_provider_resolver",
         "has_openai_providers",
         "has_voice_asr",
+        "has_local_asr",
+        "has_local_tts",
+        "has_desktop_out",
         "has_18_scenarios",
         "has_weak_point_linkage",
         "has_research_receipt_cli",
@@ -531,7 +559,12 @@ def test_api_client_multi_cookie_and_headers() -> None:
 @pytest.mark.tier0
 @pytest.mark.baseline
 def test_run_e2e_cli_and_require_ready_gate() -> None:
-    with tempfile.TemporaryDirectory(prefix="cs_e2e_cli_t0_") as tmp:
+    child_env = {k: v for k, v in os.environ.items() if k != "PYTEST_CURRENT_TEST"}
+    child_env["PYTHONDONTWRITEBYTECODE"] = "1"
+    with tempfile.TemporaryDirectory(
+        prefix=f"cs_e2e_cli_t0_{os.getpid()}_",
+        ignore_cleanup_errors=True,
+    ) as tmp:
         tmp_dir = Path(tmp)
         json_out = tmp_dir / "t0-report.json"
         xml_out = tmp_dir / "t0-junit.xml"
@@ -549,6 +582,7 @@ def test_run_e2e_cli_and_require_ready_gate() -> None:
                 str(xml_out),
             ],
             cwd=REPO_ROOT,
+            env=child_env,
             capture_output=True,
             text=True,
             timeout=60,
@@ -565,7 +599,7 @@ def test_run_e2e_cli_and_require_ready_gate() -> None:
         ET.parse(xml_out)
 
         # Verify --require-ready fails with non-zero exit code when any capability skips
-        probe_dir = tmp_dir / "fake_tier"
+        probe_dir = tmp_dir / f"fake_tier_{os.getpid()}_{uuid.uuid4().hex[:6]}"
         probe_dir.mkdir()
         (probe_dir / "conftest.py").write_text(
             "import importlib.util\n"
@@ -579,7 +613,8 @@ def test_run_e2e_cli_and_require_ready_gate() -> None:
             "pytest_sessionfinish = _mod.pytest_sessionfinish\n",
             encoding="utf-8",
         )
-        (probe_dir / "test_cap_skip.py").write_text(
+        probe_file = probe_dir / f"test_cap_skip_{os.getpid()}_{uuid.uuid4().hex[:6]}.py"
+        probe_file.write_text(
             "import pytest\n"
             "@pytest.mark.requires_capability('has_multislot_byok')\n"
             "def test_gated():\n"
@@ -587,8 +622,11 @@ def test_run_e2e_cli_and_require_ready_gate() -> None:
             encoding="utf-8",
         )
         gate_json = tmp_dir / "gate.json"
+        gate_env = dict(child_env)
+        gate_env["CAREER_SIM_E2E_NO_PROBE_CACHE"] = "1"
         gate_script = (
             "import os, sys; "
+            "os.environ['PYTHONDONTWRITEBYTECODE'] = '1'; "
             "os.environ['CAREER_SIM_E2E_NO_PROBE_CACHE'] = '1'; "
             "sys.path.append(r'" + str(SUITE_DIR) + "'); "
             "import fixtures.capability as cap, run_e2e; "
@@ -599,15 +637,16 @@ def test_run_e2e_cli_and_require_ready_gate() -> None:
         gate_proc = subprocess.run(
             [sys.executable, "-c", gate_script],
             cwd=REPO_ROOT,
+            env=gate_env,
             capture_output=True,
             text=True,
             timeout=60,
             check=False,
         )
-        assert gate_proc.returncode != 0
+        assert gate_proc.returncode != 0, f"stdout:\n{gate_proc.stdout}\nstderr:\n{gate_proc.stderr}"
         gate_data = json.loads(gate_json.read_text(encoding="utf-8"))
-        assert gate_data["exitCode"] != 0
-        assert len(gate_data["capabilitySkips"]) == 1
+        assert gate_data["exitCode"] != 0, f"gate_data={gate_data}\nstdout:\n{gate_proc.stdout}\nstderr:\n{gate_proc.stderr}"
+        assert len(gate_data["capabilitySkips"]) == 1, f"gate_data={gate_data}\nstdout:\n{gate_proc.stdout}\nstderr:\n{gate_proc.stderr}"
         assert gate_data["capabilitySkips"][0]["capability"] == "has_multislot_byok"
 
 
@@ -910,6 +949,8 @@ def test_browser_cdp_help_and_optional_smoke() -> None:
     assert "--runtime-json" in help_proc.stdout
     assert "--handle" in help_proc.stdout
     assert "--password" in help_proc.stdout
+    assert "--mic-mode" in help_proc.stdout
+    assert "--audio-file" in help_proc.stdout
 
     if not has_capability("has_chrome_cdp"):
         return
@@ -975,3 +1016,297 @@ def test_poll_until_diagnostics_and_fail_fast() -> None:
             interval=0.01,
             abort_fn=lambda: "Supervisor process exited unexpectedly with returncode=1",
         )
+
+
+@pytest.mark.tier0
+@pytest.mark.baseline
+def test_audio_fixtures_extended_r1_boundaries() -> None:
+    assert make_empty_audio() == b""
+
+    silence = make_silence_wav(duration_sec=0.5)
+    sil_meta = verify_wav_bytes(silence, min_duration_sec=0.4, require_non_silent=False)
+    assert sil_meta["rms"] == 0.0 and sil_meta["peak"] == 0
+    with pytest.raises(ValueError, match="silent"):
+        verify_wav_bytes(silence, require_non_silent=True)
+
+    assert make_corrupt_wav("truncated_header").startswith(b"RIFF")
+    zero_frames = make_corrupt_wav("zero_frames")
+    assert wav_metadata(zero_frames)["nframes"] == 0
+    with pytest.raises(ValueError):
+        verify_wav_bytes(zero_frames)
+    bad_fmt = make_corrupt_wav("bad_fmt")
+    assert bad_fmt.startswith(b"RIFF")
+    with pytest.raises(Exception):
+        verify_wav_bytes(bad_fmt)
+
+    assert make_corrupt_mp3("id3_garbage").startswith(b"ID3")
+    assert make_corrupt_mp3("mpeg_sync_garbage").startswith(b"\xff\xfb")
+    assert make_corrupt_mp3("wav_as_mp3").startswith(b"RIFF")
+
+    speech_meta = verify_wav_bytes(make_speech_wav(speech_sec=0.5, pause_count=0), min_duration_sec=0.4)
+    assert speech_meta["framerate"] == 16000 and speech_meta["rms"] > 0
+
+    spoken = make_spoken_zh_wav()
+    spoken_meta = verify_wav_bytes(spoken, min_duration_sec=0.2, require_non_silent=True)
+    assert spoken_meta["channels"] == 1 and spoken_meta["sampwidth"] == 2 and spoken_meta["framerate"] == 16000
+    assert make_spoken_zh_wav() == spoken
+
+
+@pytest.mark.tier0
+@pytest.mark.baseline
+def test_has_git_baseline_probe_and_strict_untracked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "mini_repo"
+    repo.mkdir()
+    for cmd in (
+        ["git", "init"],
+        ["git", "config", "user.email", "qa@example.com"],
+        ["git", "config", "user.name", "QA Tester"],
+    ):
+        r = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, check=False)
+        assert r.returncode == 0, r.stderr
+
+    (repo / "README.md").write_text("init\n", encoding="utf-8")
+    subprocess.run(["git", "add", "README.md"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+    monkeypatch.delenv("CAREER_SIM_E2E_STRICT_UNTRACKED", raising=False)
+    ok, _reason, untracked = check_git_baseline_cleanliness(repo)
+    assert ok is True and untracked == []
+
+    # Untracked docs file is benign by default, rejected under strict mode
+    docs_dir = repo / "docs"
+    docs_dir.mkdir()
+    (docs_dir / "manual-test-plan.md").write_text("# plan\n", encoding="utf-8")
+    ok_doc, _r_doc, u_doc = check_git_baseline_cleanliness(repo)
+    assert ok_doc is True and u_doc == ["docs/manual-test-plan.md"]
+
+    monkeypatch.setenv("CAREER_SIM_E2E_STRICT_UNTRACKED", "1")
+    ok_strict, r_strict, _ = check_git_baseline_cleanliness(repo)
+    assert ok_strict is False and "CAREER_SIM_E2E_STRICT_UNTRACKED=1" in r_strict
+    monkeypatch.delenv("CAREER_SIM_E2E_STRICT_UNTRACKED", raising=False)
+
+    # Non-ASCII docs file is allowed when not strict, while non-ASCII root file is rejected
+    (docs_dir / "测试文档.md").write_text("# 中文文档\n", encoding="utf-8")
+    ok_zh_doc, _r_zh_doc, u_zh_doc = check_git_baseline_cleanliness(repo)
+    assert ok_zh_doc is True and "docs/测试文档.md" in u_zh_doc
+    (docs_dir / "测试文档.md").unlink()
+
+    (repo / "测试根目录.txt").write_text("root stray\n", encoding="utf-8")
+    ok_zh_root, r_zh_root, u_zh_root = check_git_baseline_cleanliness(repo)
+    assert ok_zh_root is False and "Forbidden" in r_zh_root
+    assert "测试根目录.txt" in u_zh_root
+    (repo / "测试根目录.txt").unlink()
+
+    # Untracked top-level scratch directory at repo root is rejected even without strict mode
+    stray_dir = repo / "测试子目录"
+    stray_dir.mkdir()
+    (stray_dir / "inner.txt").write_text("nested stray\n", encoding="utf-8")
+    ok_stray_dir, r_stray_dir, u_stray_dir = check_git_baseline_cleanliness(repo)
+    assert ok_stray_dir is False and "Forbidden" in r_stray_dir
+    assert "测试子目录/inner.txt" in u_stray_dir
+    (stray_dir / "inner.txt").unlink()
+    stray_dir.rmdir()
+
+    # Forbidden temp/stray artifacts fail even without strict mode
+    (docs_dir / "scratch.tmp").write_text("x", encoding="utf-8")
+    ok_tmp, r_tmp, _ = check_git_baseline_cleanliness(repo)
+    assert ok_tmp is False and "Forbidden" in r_tmp
+    (docs_dir / "scratch.tmp").unlink()
+
+    agents_dir = repo / ".agents"
+    agents_dir.mkdir()
+    (agents_dir / "note.md").write_text("x", encoding="utf-8")
+    ok_agents, r_agents, _ = check_git_baseline_cleanliness(repo)
+    assert ok_agents is False and "Forbidden" in r_agents
+    (agents_dir / "note.md").unlink()
+    agents_dir.rmdir()
+
+    # Tracked modification always fails
+    (repo / "README.md").write_text("dirty\n", encoding="utf-8")
+    ok_dirty, r_dirty, _ = check_git_baseline_cleanliness(repo)
+    assert ok_dirty is False and "Tracked files" in r_dirty
+
+    # Real repo probe runs without throwing
+    clear_capability_cache()
+    res = probe_capability("has_git_baseline")
+    assert isinstance(res, ProbeResult)
+
+
+@pytest.mark.tier0
+@pytest.mark.baseline
+def test_openai_stub_timeout_disconnect_clean_stderr(
+    openai_stub: OpenAIStubServer, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import time
+
+    probe_payload = {
+        "model": "gpt-probe-timeout",
+        "messages": [{"role": "user", "content": "Reply with OK."}],
+        "max_tokens": 16,
+        "stream": False,
+    }
+    openai_stub.set_probe_mode("timeout", delay_sec=0.35)
+    with pytest.raises((urllib.error.URLError, TimeoutError, socket.timeout)):
+        _http_post_json(f"{openai_stub.base_url}/chat/completions", probe_payload, timeout=0.05)
+
+    openai_stub.set_asr_mode("timeout", delay_sec=0.35)
+    client = ApiClient(openai_stub.base_url.removesuffix("/v1"))
+    wav = make_speech_wav(speech_sec=0.5, pause_count=0)
+    with pytest.raises((urllib.error.URLError, TimeoutError, socket.timeout, OSError)):
+        req = urllib.request.Request(
+            f"{openai_stub.base_url}/audio/transcriptions",
+            data=wav,
+            headers={"Content-Type": "audio/wav"},
+            method="POST",
+        )
+        _NO_PROXY_OPENER.open(req, timeout=0.05)
+
+    time.sleep(0.5)
+    captured = capsys.readouterr()
+    assert "WinError 10053" not in captured.err
+    assert "ConnectionAbortedError" not in captured.err
+    assert "Traceback" not in captured.err
+
+
+@pytest.mark.tier0
+@pytest.mark.baseline
+def test_capability_local_asr_tts_and_desktop_out_probes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import types
+    import fixtures.capability as cap
+
+    # 1. has_desktop_out checks apps/desktop/out/index.html + practice/(index.html|.html)
+    fake_desktop = tmp_path / "desktop"
+    monkeypatch.setattr(cap, "DESKTOP_ROOT", fake_desktop)
+    clear_capability_cache()
+    assert cap._probe_has_desktop_out().available is False
+
+    out_dir = fake_desktop / "out"
+    out_dir.mkdir(parents=True)
+    (out_dir / "index.html").write_text("<html></html>", encoding="utf-8")
+    assert cap._probe_has_desktop_out().available is False
+
+    (out_dir / "practice").mkdir()
+    (out_dir / "practice" / "index.html").write_text("<html></html>", encoding="utf-8")
+    assert cap._probe_has_desktop_out().available is True
+    (out_dir / "practice" / "index.html").unlink()
+    (out_dir / "practice.html").write_text("<html></html>", encoding="utf-8")
+    assert cap._probe_has_desktop_out().available is True
+
+    # 2. _probe_has_local_tts (instantiates WindowsLocalTtsProvider and checks OpenAPI + voice_capabilities)
+    class _FakeTtsBase:
+        pass
+
+    class _FakeWinTtsReady:
+        def is_available(self) -> bool:
+            return True
+
+    class _FakeWinTtsUnavailable:
+        def is_available(self) -> bool:
+            return False
+
+    class _FakeLocalAsrReady:
+        def is_model_ready(self) -> tuple[bool, str | None]:
+            return (True, None)
+
+    class _FakeLocalAsrNotReady:
+        def is_model_ready(self) -> tuple[bool, str | None]:
+            return (False, "model_not_cached:missing")
+
+    def _make_resolver_cls(caps_payload: dict[str, object]) -> type:
+        class _FakeResolver:
+            def __init__(self, settings: object) -> None:
+                self.settings = settings
+
+            def voice_capabilities(self, session: object, *, principal_id: object = None) -> dict[str, object]:
+                return dict(caps_payload)
+
+        return _FakeResolver
+
+    fake_config = types.SimpleNamespace(Settings=lambda **kw: types.SimpleNamespace(**kw))
+
+    def _patch_modules(
+        *,
+        openapi_paths: dict[str, object],
+        win_tts_cls: type,
+        local_asr_cls: type,
+        caps_payload: dict[str, object],
+    ) -> None:
+        resolver_cls = _make_resolver_cls(caps_payload)
+        fake_providers = types.SimpleNamespace(
+            TtsProvider=_FakeTtsBase,
+            WindowsLocalTtsProvider=win_tts_cls,
+            LocalAsrProvider=local_asr_cls,
+            ProviderResolver=resolver_cls,
+        )
+        fake_map = {
+            "career_sim.providers": fake_providers,
+            "career_sim.config": fake_config,
+        }
+        monkeypatch.setattr(cap, "_get_openapi", lambda: {"paths": openapi_paths})
+        monkeypatch.setattr(cap.importlib, "import_module", lambda name: fake_map[name])
+
+    # TTS False: missing OpenAPI path
+    _patch_modules(
+        openapi_paths={},
+        win_tts_cls=_FakeWinTtsReady,
+        local_asr_cls=_FakeLocalAsrReady,
+        caps_payload={"local_tts_available": True, "active_asr_mode": "local", "local_asr_available": True, "local_asr_ready": True},
+    )
+    assert cap._probe_has_local_tts().available is False
+
+    # TTS False: instance.is_available() returns False
+    _patch_modules(
+        openapi_paths={"/api/v1/sessions/{sessionId}/tts": {"post": {}}},
+        win_tts_cls=_FakeWinTtsUnavailable,
+        local_asr_cls=_FakeLocalAsrReady,
+        caps_payload={"local_tts_available": True, "active_asr_mode": "local", "local_asr_available": True, "local_asr_ready": True},
+    )
+    assert cap._probe_has_local_tts().available is False
+
+    # TTS False: ProviderResolver.voice_capabilities reports local_tts_available=False
+    _patch_modules(
+        openapi_paths={"/api/v1/sessions/{sessionId}/tts": {"post": {}}},
+        win_tts_cls=_FakeWinTtsReady,
+        local_asr_cls=_FakeLocalAsrReady,
+        caps_payload={"local_tts_available": False, "active_asr_mode": "local", "local_asr_available": True, "local_asr_ready": True},
+    )
+    assert cap._probe_has_local_tts().available is False
+
+    # TTS True
+    _patch_modules(
+        openapi_paths={"/api/v1/sessions/{sessionId}/tts": {"post": {}}},
+        win_tts_cls=_FakeWinTtsReady,
+        local_asr_cls=_FakeLocalAsrReady,
+        caps_payload={"local_tts_available": True, "active_asr_mode": "local", "local_asr_available": True, "local_asr_ready": True},
+    )
+    assert cap._probe_has_local_tts().available is True
+
+    # 3. _probe_has_local_asr (True and False branches including tuple (False, err) handling)
+    assert cap._probe_has_local_asr().available is True
+
+    _patch_modules(
+        openapi_paths={},
+        win_tts_cls=_FakeWinTtsReady,
+        local_asr_cls=_FakeLocalAsrNotReady,
+        caps_payload={"active_asr_mode": "local", "local_asr_available": True, "local_asr_ready": True},
+    )
+    res_not_ready = cap._probe_has_local_asr()
+    assert res_not_ready.available is False and "model_not_cached" in res_not_ready.reason
+
+    _patch_modules(
+        openapi_paths={},
+        win_tts_cls=_FakeWinTtsReady,
+        local_asr_cls=_FakeLocalAsrReady,
+        caps_payload={"active_asr_mode": "mock", "local_asr_available": True, "local_asr_ready": True},
+    )
+    assert cap._probe_has_local_asr().available is False
+
+    _patch_modules(
+        openapi_paths={},
+        win_tts_cls=_FakeWinTtsReady,
+        local_asr_cls=_FakeLocalAsrReady,
+        caps_payload={"active_asr_mode": "local", "local_asr_available": True, "local_asr_ready": False},
+    )
+    assert cap._probe_has_local_asr().available is False

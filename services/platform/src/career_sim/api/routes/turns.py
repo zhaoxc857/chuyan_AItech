@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import email.message
 import email.parser
 import email.policy
 
@@ -74,6 +75,7 @@ def post_turn(
     body: TurnCreateRequest,
     request: Request,
     ctx: WriteContext = Depends(write_context),
+    resolver=Depends(get_provider_resolver),
 ) -> JSONResponse:
     """创建轮次：文字写入作答并入队扮演；语音仅初始化 ASR_PENDING 轮次。"""
     if ctx.replay is not None:
@@ -87,6 +89,7 @@ def post_turn(
             session,
             training=training_session,
             now=now,
+            resolver=resolver,
         )
         payload = _turn_payload(
             turn,
@@ -193,6 +196,7 @@ def post_audio(
     request: Request,
     ctx: WriteContext = Depends(write_context),
     settings: Settings = Depends(get_settings),
+    resolver=Depends(get_provider_resolver),
 ) -> JSONResponse:
     """上传语音轮次音频并入队 ASR 转写。"""
     if ctx.replay is not None:
@@ -214,9 +218,9 @@ def post_audio(
     header_bytes = (
         f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n"
     ).encode("latin-1", errors="replace")
-    msg = email.parser.BytesParser(policy=email.policy.default).parsebytes(
-        header_bytes + raw_body
-    )
+    msg = email.parser.BytesParser(
+        email.message.EmailMessage, policy=email.policy.default
+    ).parsebytes(header_bytes + raw_body)
     if not msg.is_multipart():
         raise ApiError(E.VALIDATION_FAILED, "无法解析 multipart 录音表单。", retryable=False)
 
@@ -270,6 +274,7 @@ def post_audio(
         now=now,
         queue=ctx.queue,
         settings=settings,
+        resolver=resolver,
     )
     staged_key = session.execute(
         select(AudioStaging.storage_key).where(AudioStaging.turn_id == turn.id)

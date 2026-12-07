@@ -273,9 +273,9 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
       ? (rawProgress as ProgressResponse)
       : null;
 
-  const weakDimensions = report.dimensions.filter(
-    (d) => d.status === "observed" && typeof d.score === "number" && d.score < 75,
-  );
+  const weakDimensions = report.dimensions
+    .filter((d) => d.status === "observed" && typeof d.score === "number" && d.score < 75)
+    .sort((a, b) => (a.score ?? 100) - (b.score ?? 100));
   const weakCriteria = observed.filter(
     (criterion) => typeof criterion.level === "number" && criterion.level <= 3,
   );
@@ -294,7 +294,6 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
   );
   const matchedRec =
     availableRecs.find((item) => weakDimCodes.has(item.dimensionCode)) ??
-    availableRecs[0] ??
     null;
   const targetKey = matchedRec
     ? matchedRec.scenarioStableKeys.find((key) => key !== report.scenarioStableKey) ??

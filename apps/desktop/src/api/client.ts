@@ -24,6 +24,7 @@ interface MinimalResponse {
   ok: boolean;
   json(): Promise<unknown>;
   text?(): Promise<string>;
+  blob?(): Promise<Blob>;
   header(name: string): string | null;
 }
 
@@ -78,6 +79,8 @@ interface RequestOptions {
   ifMatch?: number;
   /** 是否需要 CSRF（默认：非 GET 即需要） */
   csrf?: boolean;
+  /** 可选取消信号 */
+  signal?: AbortSignal;
 }
 
 async function rawRequest(
@@ -100,10 +103,15 @@ async function rawRequest(
   }
 
   // CSRF 初始化是异步的，等待期间后端设置可能已变；发送凭据前再次检查。
-  if (path.startsWith("/me/model-connection")) requireLocalModelBackend();
+  if (path.startsWith("/me/model-connection") && path !== "/me/model-connection/capabilities") {
+    requireLocalModelBackend();
+  }
   const requestCsrfGeneration = csrfGeneration;
 
   if (apiMode() === "mock") {
+    if (options.signal?.aborted) {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }
     const query = new URLSearchParams();
     if (options.query) {
       for (const [key, value] of Object.entries(options.query)) {
@@ -115,12 +123,29 @@ async function rawRequest(
       mockHeaders[key.toLowerCase()] = value;
     }
     mockHeaders["x-mock-session"] = getToken() ?? "";
-    const response = await mockRequest({ method, path, query, body: options.body ?? null, headers: mockHeaders });
+    const response = await (options.signal
+      ? new Promise<Awaited<ReturnType<typeof mockRequest>>>((resolve, reject) => {
+          const onAbort = () => reject(new DOMException("The operation was aborted.", "AbortError"));
+          options.signal!.addEventListener("abort", onAbort, { once: true });
+          mockRequest({ method, path, query, body: options.body ?? null, headers: mockHeaders }).then(
+            (res) => {
+              options.signal?.removeEventListener("abort", onAbort);
+              resolve(res);
+            },
+            (err) => {
+              options.signal?.removeEventListener("abort", onAbort);
+              reject(err);
+            },
+          );
+        })
+      : mockRequest({ method, path, query, body: options.body ?? null, headers: mockHeaders }));
     return {
       csrfGeneration: requestCsrfGeneration,
       status: response.status,
       ok: response.ok,
       json: () => response.json(),
+      text: typeof response.text === "function" ? () => response.text() : undefined,
+      blob: typeof response.blob === "function" ? () => response.blob() : undefined,
       header: (name: string) => response.header(name),
     };
   }
@@ -148,6 +173,7 @@ async function rawRequest(
     credentials: "include",
     headers: fetchHeaders,
     body,
+    signal: options.signal,
   });
   return {
     csrfGeneration: requestCsrfGeneration,
@@ -155,6 +181,7 @@ async function rawRequest(
     ok: response.ok,
     json: () => response.json(),
     text: typeof response.text === "function" ? () => response.text() : undefined,
+    blob: typeof response.blob === "function" ? () => response.blob() : undefined,
     header: (name: string) => response.headers.get(name),
   };
 }
@@ -230,6 +257,7 @@ import type {
   DeletionAccepted,
   MeResponse,
   ModelConnection,
+  ModelConnectionCapabilities,
   ModelConnectionSettings,
   ModelConnectionUpdate,
   ModelConnectionTestResult,
@@ -247,6 +275,7 @@ import type {
   StudyFormId,
   StudyTimepoint,
   SubmitAccepted,
+  TtsSynthesizeRequest,
   TurnAccepted,
   TurnConfirmRequest,
   TurnCreateRequest,
@@ -319,7 +348,10 @@ export const api = {
     return request("DELETE", "/me", { idempotencyScope: "delete-me" });
   },
 
-  /* BYOK：保存与启动不调用模型，只有 testModelConnection / testModelConnectionSlot 主动外发合成请求。 */
+  /* BYOK & 本机能力：保存与启动不调用模型，capabilities 可在访客/模拟模式读取。 */
+  modelConnectionCapabilities(): Promise<ModelConnectionCapabilities> {
+    return request("GET", "/me/model-connection/capabilities");
+  },
   modelConnection(): Promise<ModelConnectionSettings> {
     requireLocalModelBackend();
     return request("GET", "/me/model-connection");
@@ -402,7 +434,7 @@ export const api = {
     const form = new FormData();
     const filename = typeof File !== "undefined" && file instanceof File && file.name ? file.name : "recording.wav";
     form.append("file", file, filename);
-    if (durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 0) {
+    if (typeof durationMs === "number" && Number.isFinite(durationMs) && Math.round(durationMs) > 0) {
       form.append("durationMs", String(Math.round(durationMs)));
     }
     return request("POST", `/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}/audio`, {
@@ -426,6 +458,22 @@ export const api = {
       ifMatch: revision,
       idempotencyScope: "discard-turn",
     });
+  },
+  async synthesizeSessionTts(
+    sessionId: string,
+    input: TtsSynthesizeRequest,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<{ audio: Blob; provider: string | null }> {
+    const res = await rawRequest("POST", `/sessions/${encodeURIComponent(sessionId)}/tts`, {
+      body: input,
+      signal: options.signal,
+    });
+    if (!res.ok) await throwFromResponse(res);
+    if (typeof res.blob !== "function") {
+      throw new ApiError(500, "INTERNAL_ERROR", "音频响应解析不可用。", "tts-blob-missing", false);
+    }
+    const audio = await res.blob();
+    return { audio, provider: res.header("X-TTS-Provider") };
   },
 
   /* submit / retry / abandon */

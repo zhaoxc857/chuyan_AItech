@@ -1017,9 +1017,10 @@ def test_t3_16_clean_baseline_fast_validator_and_18_scenarios() -> None:
     head = _run_cli(["git", "rev-parse", "--verify", "HEAD"])
     assert head.returncode == 0 and head.stdout.strip()
 
-    status = _run_cli(["git", "status", "--porcelain"])
-    assert status.returncode == 0
-    assert not status.stdout.strip(), f"Dirty git tree: {status.stdout}"
+    from fixtures.capability import check_git_baseline_cleanliness
+
+    ok, reason, _untracked = check_git_baseline_cleanliness(REPO_ROOT)
+    assert ok, f"Dirty git tree: {reason}"
 
     contracts_res = _run_cli([sys.executable, str(REPO_ROOT / "contracts" / "tools" / "validate_contracts.py")], timeout=60.0)
     assert contracts_res.returncode == 0, f"validate_contracts failed:\n{contracts_res.stdout}\n{contracts_res.stderr}"

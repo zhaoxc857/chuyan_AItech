@@ -328,7 +328,7 @@ class TestControlledModeAndReceiptExport:
         assert isinstance(acoustic, dict)
         assert "notice" not in acoustic
         assert all(
-            isinstance(v, (int, float)) and not isinstance(v, bool)
+            isinstance(v, int | float) and not isinstance(v, bool)
             for v in acoustic.values()
         )
         assert len(s_entry["transcriptTurns"]) >= 1
@@ -368,8 +368,9 @@ class TestControlledModeAndReceiptExport:
     def test_batch_receipt_enrollment_conflicts_and_error_ordering(
         self, client, clean, app
     ):
-        from career_sim.domain.models import StudyEnrollment, StudyStatus
         from research.receipt_importer import verify_receipt
+
+        from career_sim.domain.models import StudyEnrollment, StudyStatus
 
         handle = "ctrl-batch-01"
         _setup(client, handle)

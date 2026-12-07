@@ -9,6 +9,7 @@ export function createPageDriver() {
   const frames = new Map();
   let active;
   let visited;
+  let idCounter = 0;
 
   function slot(kind, initialize) {
     assert.ok(active, "hook 必须在组件计算期间使用");
@@ -39,6 +40,12 @@ export function createPageDriver() {
     },
     // Button 的宽度测量不属于本驱动器的验证范围。
     useEffect() {},
+    useId() {
+      return slot("id", () => `driver-id-${++idCounter}`).value;
+    },
+    useMemo(factory) {
+      return factory();
+    },
   };
 
   function component(type, props, path, invoke) {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { createSourceLoader } from "./load-source.mjs";
@@ -306,4 +307,132 @@ test("uploadTurnAudio：live 模式直传 FormData 且不覆盖 Content-Type", a
   assert.equal(seen[1].path, "/sessions/sess-1/turns/turn-1/audio");
   assert.equal(seen[1].body.get("durationMs"), "3200");
   assert.ok(seen[1].body.get("file") instanceof Blob);
+
+  // 未探测时长（0 / <0.5 / 负数 / NaN / undefined）不得携带 durationMs；正整数按四舍五入透传
+  const webmFile = new File([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01])], "rec.webm", { type: "audio/webm" });
+  for (const unprobed of [0, 0.4, -100, Number.NaN, undefined]) {
+    const beforeCount = seen.length;
+    await api.uploadTurnAudio("sess-1", "turn-1", 5, webmFile, unprobed);
+    assert.equal(seen.length, beforeCount + 1);
+    const sentForm = seen.at(-1).body;
+    assert.equal(sentForm.has("durationMs"), false, `durationMs=${String(unprobed)} 时应省略 durationMs 字段`);
+    assert.equal(sentForm.get("file").name, "rec.webm");
+  }
+  await api.uploadTurnAudio("sess-1", "turn-1", 5, webmFile, 1250);
+  assert.equal(seen.at(-1).body.get("durationMs"), "1250");
+});
+
+test("uploadTurnAudio 与 mock handler 一致性：省略 durationMs 成功而显式 durationMs=0 返回 422 VALIDATION_FAILED", async (t) => {
+  const store = new Map();
+  const prevStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    writable: true,
+    value: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+      clear: () => { store.clear(); },
+    },
+  });
+  t.after(() => {
+    if (prevStorage) Object.defineProperty(globalThis, "localStorage", prevStorage);
+    else delete globalThis.localStorage;
+  });
+
+  const releasePackFixture = JSON.parse(
+    readFileSync(new URL("../../../../contracts/fixtures/c01-release-pack.json", import.meta.url), "utf8"),
+  );
+  const reportSampleFixture = JSON.parse(
+    readFileSync(new URL("../../../../contracts/fixtures/report-receipt-sample.json", import.meta.url), "utf8"),
+  );
+  const mockLoader = createSourceLoader({
+    mocks: {
+      "../../../../../contracts/fixtures/c01-release-pack.json": releasePackFixture,
+      "../../../../../contracts/fixtures/report-receipt-sample.json": reportSampleFixture,
+    },
+  });
+  const db = mockLoader("lib/mock/db.ts");
+  const { handleMockRequest, MockHttpError } = mockLoader("lib/mock/handlers.ts");
+  db.resetState();
+  const principal = db.createPrincipal("account", "webm-parity-user", "pw-123456");
+  const sessionToken = db.issueToken(principal.id);
+  const csrf = db.csrfForSession(sessionToken);
+
+  const clientLoader = createSourceLoader({
+    mocks: {
+      "@/lib/settings": { apiMode: () => "mock", getApiBaseUrl: () => "/api/v1" },
+      "@/lib/mock/db": { getToken: () => sessionToken, setToken: () => {} },
+      "@/lib/mock": {
+        mockRequest: async (request) => {
+          try {
+            const res = handleMockRequest(request);
+            return {
+              status: res.status,
+              ok: res.status >= 200 && res.status < 300,
+              json: async () => res.body,
+              header: (name) => res.headers?.[name] ?? res.headers?.[name.toLowerCase()] ?? null,
+            };
+          } catch (err) {
+            if (err instanceof MockHttpError) {
+              return {
+                status: err.status,
+                ok: false,
+                json: async () => ({
+                  code: err.code,
+                  message: err.message,
+                  requestId: "mock-req",
+                  retryable: false,
+                }),
+                header: () => null,
+              };
+            }
+            throw err;
+          }
+        },
+      },
+    },
+  });
+  const { api } = clientLoader("api/client.ts");
+
+  await api.putConsent("training_notice", { granted: true, noticeVersion: "2026-12" });
+  await api.putConsent("text_egress", { granted: true, noticeVersion: "2026-12" });
+  const detail = await api.scenario("c01");
+  const sess = await api.createSession({ scenarioId: "c01", releaseId: detail.releaseId, modality: "voice" });
+
+  // 1) 显式发送 durationMs="0" 时，mock handler 必须与真实后端一致返回 422 VALIDATION_FAILED
+  const t1 = await api.createTurn(sess.sessionId, sess.revision, { modality: "voice" });
+  const badForm = new FormData();
+  badForm.append("file", new File([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01])], "bad.webm", { type: "audio/webm" }));
+  badForm.append("durationMs", "0");
+  assert.throws(
+    () =>
+      handleMockRequest({
+        method: "POST",
+        path: `/sessions/${sess.sessionId}/turns/${t1.turnId}/audio`,
+        headers: {
+          "x-mock-session": sessionToken,
+          "x-csrf-token": csrf,
+          "if-match": `"${t1.revision}"`,
+          "idempotency-key": "mock-zero-dur-1",
+        },
+        body: badForm,
+        query: new URLSearchParams(),
+      }),
+    (err) => err instanceof MockHttpError && err.status === 422 && err.code === "VALIDATION_FAILED",
+  );
+
+  // 2) api.uploadTurnAudio(..., 0) 省略 durationMs 后，mock 模式下同一轮次可正常上传
+  const webmFile = new File([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01])], "unprobed.webm", { type: "audio/webm" });
+  const uploaded0 = await api.uploadTurnAudio(sess.sessionId, t1.turnId, t1.revision, webmFile, 0);
+  assert.equal(uploaded0.turnId, t1.turnId);
+  assert.equal(uploaded0.state, "ASR_PENDING");
+
+  // 3) 合法正整数 durationMs=1250 同样可正常上传
+  await api.discardTurn(sess.sessionId, t1.turnId, uploaded0.revision);
+  const afterDiscard = await api.session(sess.sessionId);
+  const t2 = await api.createTurn(sess.sessionId, afterDiscard.revision, { modality: "voice" });
+  const uploaded1250 = await api.uploadTurnAudio(sess.sessionId, t2.turnId, t2.revision, webmFile, 1250);
+  assert.equal(uploaded1250.turnId, t2.turnId);
+  assert.equal(uploaded1250.state, "ASR_PENDING");
 });

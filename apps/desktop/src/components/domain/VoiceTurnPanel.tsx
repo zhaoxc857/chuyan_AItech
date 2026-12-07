@@ -35,6 +35,8 @@ export interface VoiceTurnPanelProps {
   onDiscardTurn: () => void;
   onSubmitSession: () => void;
   onAbandonRequest: () => void;
+  onBeforeRecordStart?: () => void;
+  onRecordingChange?: (recording: boolean) => void;
 }
 
 interface SelectedAudio {
@@ -69,16 +71,32 @@ export function VoiceTurnPanel({
   onDiscardTurn,
   onSubmitSession,
   onAbandonRequest,
+  onBeforeRecordStart,
+  onRecordingChange,
 }: VoiceTurnPanelProps): React.JSX.Element {
   const [recording, setRecording] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [selectedAudio, setSelectedAudio] = useState<SelectedAudio | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const startingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const selectionGenRef = useRef(0);
   const recorderRef = useRef<VoiceRecorderHandle | null>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
+    onRecordingChange?.(recording || starting);
+  }, [onRecordingChange, recording, starting]);
+
+  useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      startingRef.current = false;
+      selectionGenRef.current += 1;
+      onRecordingChange?.(false);
       recorderRef.current?.dispose();
       recorderRef.current = null;
       if (previewUrlRef.current && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
@@ -86,12 +104,35 @@ export function VoiceTurnPanel({
         previewUrlRef.current = null;
       }
     };
-  }, []);
+  }, [onRecordingChange]);
+
+  useEffect(() => {
+    const previewEl = previewAudioRef.current;
+    return () => {
+      if (previewEl) {
+        try {
+          previewEl.pause();
+        } catch {
+          /* ignore */
+        }
+      }
+    };
+  }, [selectedAudio?.previewUrl]);
 
   function replaceSelectedAudio(next: Omit<SelectedAudio, "previewUrl"> | null): void {
+    if (previewAudioRef.current) {
+      try {
+        previewAudioRef.current.pause();
+      } catch {
+        /* ignore */
+      }
+    }
     if (previewUrlRef.current && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
       URL.revokeObjectURL(previewUrlRef.current);
       previewUrlRef.current = null;
+    }
+    if (!mountedRef.current) {
+      return;
     }
     if (!next) {
       setSelectedAudio(null);
@@ -106,15 +147,34 @@ export function VoiceTurnPanel({
   }
 
   async function handleStartRecording(): Promise<void> {
+    if (startingRef.current || recorderRef.current || recording) return;
+    selectionGenRef.current += 1;
+    startingRef.current = true;
+    setStarting(true);
     setLocalError(null);
+    if (previewAudioRef.current) {
+      try {
+        previewAudioRef.current.pause();
+      } catch {
+        /* ignore */
+      }
+    }
+    onBeforeRecordStart?.();
     const recorder = createVoiceRecorder({
-      onTick: (ms) => setElapsedMs(ms),
+      onTick: (ms) => {
+        if (mountedRef.current) setElapsedMs(ms);
+      },
       onMaxDuration: (recorded) => {
+        recorderRef.current = null;
+        if (!mountedRef.current) return;
+        selectionGenRef.current += 1;
         setRecording(false);
         setElapsedMs(recorded.durationMs);
         replaceSelectedAudio({ file: recorded.file, name: recorded.file.name, durationMs: recorded.durationMs });
       },
       onError: (msg) => {
+        recorderRef.current = null;
+        if (!mountedRef.current) return;
         setRecording(false);
         setLocalError(msg);
       },
@@ -122,34 +182,53 @@ export function VoiceTurnPanel({
     recorderRef.current = recorder;
     try {
       await recorder.start();
+      if (!mountedRef.current || recorderRef.current !== recorder) {
+        recorder.dispose();
+        return;
+      }
       setElapsedMs(0);
       setRecording(true);
     } catch (cause) {
       recorder.dispose();
-      recorderRef.current = null;
-      setRecording(false);
-      setLocalError(mapRecorderError(cause));
+      if (recorderRef.current === recorder) {
+        recorderRef.current = null;
+      }
+      if (mountedRef.current) {
+        setRecording(false);
+        setLocalError(mapRecorderError(cause));
+      }
+    } finally {
+      startingRef.current = false;
+      if (mountedRef.current) {
+        setStarting(false);
+      }
     }
   }
 
   async function handleStopRecording(): Promise<void> {
     const recorder = recorderRef.current;
     if (!recorder) return;
+    const gen = ++selectionGenRef.current;
     recorderRef.current = null;
     setRecording(false);
     try {
       const recorded = await recorder.stop();
+      if (!mountedRef.current || gen !== selectionGenRef.current) return;
       setElapsedMs(recorded.durationMs);
       replaceSelectedAudio({ file: recorded.file, name: recorded.file.name, durationMs: recorded.durationMs });
     } catch (cause) {
+      if (!mountedRef.current || gen !== selectionGenRef.current) return;
       setLocalError(mapRecorderError(cause));
     }
   }
 
   async function handleFileChange(file: File | null): Promise<void> {
+    if (startingRef.current || recorderRef.current || recording) return;
+    const gen = ++selectionGenRef.current;
     setLocalError(null);
     if (!file) return;
     const checked = await validateAudioFile(file);
+    if (!mountedRef.current || gen !== selectionGenRef.current) return;
     if (!checked.ok) {
       replaceSelectedAudio(null);
       setLocalError(checked.message);
@@ -290,12 +369,13 @@ export function VoiceTurnPanel({
     !waitingPending &&
     !submitting &&
     (awaitingAudioTurnId !== null || canCreateTurn);
+  const showDiscardPending = Boolean(awaitingAudioTurnId || (waitingPending && canDiscard));
 
   return (
     <div className="space-y-4">
       {awaitingAudioTurnId ? (
         <Notice variant="warning" title="等待上传本轮音频">
-          第 {nextOrdinal} 轮已创建，请重新选择或录制音频上传；系统不会重复创建轮次。
+          第 {nextOrdinal} 轮已创建，请重新选择或录制音频上传，或放弃本轮后重新开始；系统不会重复创建轮次。
         </Notice>
       ) : null}
 
@@ -305,7 +385,7 @@ export function VoiceTurnPanel({
             {!recording ? (
               <Button
                 variant="secondary"
-                disabled={!canUpload}
+                disabled={!canUpload || starting}
                 onClick={() => void handleStartRecording()}
               >
                 开始录音
@@ -353,7 +433,7 @@ export function VoiceTurnPanel({
               ) : null}
             </p>
             {selectedAudio.previewUrl ? (
-              <audio controls src={selectedAudio.previewUrl} aria-label="录音试听" className="w-full" />
+              <audio ref={previewAudioRef} controls src={selectedAudio.previewUrl} aria-label="录音试听" className="w-full" />
             ) : null}
           </div>
         ) : null}
@@ -387,6 +467,11 @@ export function VoiceTurnPanel({
         >
           提交封存并评分
         </Button>
+        {showDiscardPending ? (
+          <Button variant="ghost" disabled={submitting} onClick={onDiscardTurn}>
+            放弃本轮
+          </Button>
+        ) : null}
         <Button variant="ghost" onClick={onAbandonRequest}>
           放弃练习
         </Button>

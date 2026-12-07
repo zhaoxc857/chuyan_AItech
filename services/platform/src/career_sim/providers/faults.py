@@ -18,6 +18,7 @@ from typing import Any
 # 扮演侧
 TIMEOUT = "timeout"
 EXCEPTION = "exception"
+UNAVAILABLE = "unavailable"
 INVALID_OUTPUT = "invalid_output"
 LEAK = "leak"
 
@@ -44,6 +45,7 @@ ALL_KINDS: frozenset[str] = frozenset(
     {
         TIMEOUT,
         EXCEPTION,
+        UNAVAILABLE,
         INVALID_OUTPUT,
         LEAK,
         UNKNOWN_CRITERION,
@@ -149,6 +151,7 @@ __all__ = [
     "ROLE_UTTERANCE_QUOTED",
     "SCHEMA_INVALID",
     "TIMEOUT",
+    "UNAVAILABLE",
     "UNKNOWN_CRITERION",
     "parse_faults",
     "spec",

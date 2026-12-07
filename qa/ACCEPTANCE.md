@@ -1,5 +1,7 @@
 # t7 联调与「首个联合验收」记录
 
+> **现行说明（v0.1.1+）**：原 §7 `K4`（语音 `/turns/{id}/audio` 返回 `415` 占位）**已解决**——现已支持多格式语音上传、免配置内置本地 ASR（`LocalAsrProvider`）、免配置内置本地 TTS（`POST /api/v1/sessions/{sessionId}/tts`）及可选外部 BYOK ASR。现行 5 级自动化与 E2E 验收入口请直接运行 `python qa/e2e_suite/run_e2e.py`（详见 [README.md](README.md)）。
+>
 > 当前源码 v0.1.1 的新增验证及限制见 [稳定化验收记录](STABILIZATION-v0.1.1.md)。
 > 本文的旧通过数不自动继承到当前版本。
 
@@ -156,7 +158,7 @@ node qa/browser_e2e.mjs http://127.0.0.1:8080 --shots …/shots-compose     → 
 | K1 | `insufficientCoverage` 判定公式（`required_observed < required and completed_turns*2 < max_completed_turns`）契约未给公式，由 backend 实现并待 expert 归档 | 只影响 `quality=insufficient` 的标注口径，不影响本次验收（本轮覆盖率 6/6，为 `complete`） | 已由 t13 跟进归档；本次不重复 |
 | K2 | mock 评审默认把**所有**指标的证据都指向第一条作答的第一个句段 | 合成数据的局限，不影响真实性验证 | 已由 content 的 9 组样例覆盖更多形态；真实供应商接入后自然消解 |
 | K3 | `domain/evidence.py` 未按契约区分 `quote_not_in_segment`（0 次）与 `quote_not_unique`（≥2 次） | 监测粒度：两类不同缺陷被归成一类 | 本次只补齐枚举值；分流实现留给 backend（需改 `textutil.find_unique_quote` 语义） |
-| K4 | 语音 `/turns/{id}/audio` 返回 `415` 占位（P0 文字纵切范围外） | 语音入口不可用 | 已知边界，页面已有占位说明；v2 范围 |
+| K4 | 语音 `/turns/{id}/audio` 返回 `415` 占位（P0 文字纵切范围外） | 语音入口不可用（t7 历史状态） | **已解决（v0.1.1+）**：已支持音频上传、内置免配置本地 ASR/TTS 与可选 BYOK ASR，回归由 `qa/e2e_suite/run_e2e.py` 覆盖 |
 | K5 | 首次 `/readyz` 耗时约 21s（`localhost` 解析 + 连接池首次建立），后续 2–4ms | 冷启动探测可能被判不健康 | 建议联调库连接串直接用 `127.0.0.1`；不改变产品默认值 |
 | K6 | 容器内拉 `nginx` 需经镜像源（本机 Docker Hub DNS 被污染） | 只影响本机复现 | 已记录：`docker pull dockerproxy.com/library/nginx:1.27-alpine && docker tag … nginx:1.27-alpine`（compose 路线已随 Docker 停用退役，此问题不再适用） |
 | K7 | vite dev server 在编辑器写配置文件的瞬间可能因 Windows 文件锁崩溃（`EBUSY` watcher） | 开发体验 | 环境问题，非产品缺陷；重启即可 |

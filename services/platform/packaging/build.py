@@ -91,6 +91,11 @@ HIDDEN_IMPORTS = [
     "pydantic_core",
     "argon2",
     "starlette.staticfiles",
+    "sherpa_onnx",
+    "av",
+    "win32com",
+    "pythoncom",
+    "pywintypes",
 ]
 
 
@@ -155,6 +160,14 @@ def _sync_runtime_assets(target_root: Path) -> None:
             ignore=_ignore_python_cache,
         )
 
+    optional_asr_model = ROOT / "models" / "sensevoice-small-int8"
+    if (optional_asr_model / "model.int8.onnx").is_file():
+        dst_model = target_root / "models" / "sensevoice-small-int8"
+        if dst_model.exists():
+            shutil.rmtree(dst_model)
+        dst_model.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(optional_asr_model, dst_model, ignore=_ignore_python_cache)
+
     # 清理 PyInstaller _internal 下可能混入的 __pycache__/*.pyc
     internal_dir = target_root / "_internal"
     if internal_dir.is_dir():
@@ -172,6 +185,7 @@ def _latest_source_mtime() -> tuple[float, Path]:
     watch_paths: list[Path] = [
         ROOT / "alembic.ini",
         ROOT / "pyproject.toml",
+        ROOT / "scripts" / "prepare_offline_deps.py",
         PACKAGING / "build.py",
         PACKAGING / "career-sim.spec",
         CONTENT / "catalog.json",
@@ -233,6 +247,32 @@ def check_freshness(dist_dir: Path = DIST / ENTRY_NAME) -> tuple[bool, list[str]
     dst_migs = sorted(p.name for p in dst_mig_dir.glob("*.py")) if dst_mig_dir.is_dir() else []
     if src_migs != dst_migs:
         issues.append(f"stale: migrations mismatch src={src_migs} dist={dst_migs}")
+
+    internal_dir = dist_dir / "_internal"
+    if not internal_dir.is_dir():
+        issues.append(f"stale: missing PyInstaller runtime directory {internal_dir}")
+    else:
+        for rel in (
+            "sherpa_onnx/lib/onnxruntime.dll",
+            "sherpa_onnx/lib/sherpa-onnx-c-api.dll",
+            "sherpa_onnx/lib/sherpa-onnx-cxx-api.dll",
+        ):
+            if not (internal_dir / rel).is_file():
+                issues.append(f"stale: missing bundled native ASR runtime {internal_dir / rel}")
+        native_globs = [
+            ("sherpa_onnx/lib", "_sherpa_onnx*.pyd", "sherpa_onnx native extension"),
+            ("av", "_core*.pyd", "PyAV _core native extension"),
+            ("av.libs", "avcodec-*.dll", "FFmpeg avcodec DLL"),
+            ("av.libs", "avformat-*.dll", "FFmpeg avformat DLL"),
+            ("av.libs", "avutil-*.dll", "FFmpeg avutil DLL"),
+            ("pywin32_system32", "pythoncom*.dll", "pywin32 pythoncom DLL"),
+            ("pywin32_system32", "pywintypes*.dll", "pywin32 pywintypes DLL"),
+            ("win32", "win32api*.pyd", "pywin32 win32api extension"),
+        ]
+        for rel_dir, pattern, desc in native_globs:
+            target_sub = internal_dir / rel_dir
+            if not target_sub.is_dir() or not any(p.is_file() for p in target_sub.glob(pattern)):
+                issues.append(f"stale: missing bundled {desc} ({target_sub / pattern})")
 
     if exe.is_file():
         newest_mtime, newest_path = _latest_source_mtime()

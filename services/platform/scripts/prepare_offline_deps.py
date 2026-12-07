@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 import urllib.request
 import zipfile
@@ -51,6 +52,19 @@ PACKAGES = [
     ("pathspec", "0.12.1"),
     ("tomli", "2.2.1"),
     ("python-multipart", "0.0.34"),
+    ("argon2-cffi", "25.1.0"),
+    ("argon2-cffi-bindings", "26.2.0"),
+    ("cffi", "2.1.1"),
+    ("pycparser", "3.12"),
+    ("jsonschema", "4.26.0"),
+    ("jsonschema-specifications", "2025.9.1"),
+    ("referencing", "0.37.0"),
+    ("rpds-py", "2026.9.1"),
+    ("attrs", "26.1.0"),
+    ("sherpa-onnx", "2.0.3"),
+    ("sherpa-onnx-core", "2.0.3"),
+    ("av", "19.0.2"),
+    ("pywin32", "312"),
 ]
 
 
@@ -71,7 +85,7 @@ def pick_wheel(urls: list[dict]) -> dict | None:
 
 def fetch(url: str, dest: Path) -> None:
     request = urllib.request.Request(url, headers={"User-Agent": "career-sim-dev/1.0"})
-    with urllib.request.urlopen(request, timeout=120) as response, open(dest, "wb") as handle:
+    with urllib.request.urlopen(request, timeout=300) as response, open(dest, "wb") as handle:
         while True:
             chunk = response.read(1 << 20)
             if not chunk:
@@ -110,8 +124,23 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             failures.append(f"unpack {wheel.name}: {exc}")
 
+    bin_dir = DEPS / "bin"
+    os.makedirs(bin_dir, exist_ok=True)
+    for scripts_dir in sorted(DEPS.glob("*.data/scripts")):
+        for entry in scripts_dir.iterdir():
+            if entry.is_file():
+                shutil.copy2(entry, bin_dir / entry.name)
+
     print("\n--- 校验导入 ---")
     sys.path.insert(0, str(DEPS))
+    if sys.platform == "win32":
+        for sub in ("win32", "win32/lib", "Pythonwin"):
+            candidate = DEPS / sub
+            if candidate.is_dir() and str(candidate) not in sys.path:
+                sys.path.insert(0, str(candidate))
+        dll_dir = DEPS / "pywin32_system32"
+        if dll_dir.is_dir() and hasattr(os, "add_dll_directory"):
+            os.add_dll_directory(str(dll_dir))
     for module in (
         "sqlalchemy",
         "alembic",
@@ -123,7 +152,13 @@ def main() -> int:
         "pytest",
         "psycopg",
         "mypy",
+        "ruff",
         "python_multipart",
+        "argon2",
+        "jsonschema",
+        "sherpa_onnx",
+        "av",
+        *(("win32com.client",) if sys.platform == "win32" else ()),
     ):
         try:
             __import__(module)

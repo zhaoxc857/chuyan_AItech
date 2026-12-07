@@ -81,6 +81,39 @@
         "inputTokens": { "type": ["integer", "null"], "minimum": 0 },
         "outputTokens": { "type": ["integer", "null"], "minimum": 0 }
       }
+    },
+    "VoiceCapabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "local_asr_available",
+        "local_asr_ready",
+        "local_asr_provider",
+        "local_asr_error",
+        "active_asr_mode",
+        "asr_requires_egress_consent",
+        "local_tts_available",
+        "local_tts_provider"
+      ],
+      "properties": {
+        "local_asr_available": { "type": "boolean" },
+        "local_asr_ready": { "type": "boolean" },
+        "local_asr_provider": { "type": "string", "enum": ["local-sherpa", "mock"] },
+        "local_asr_error": { "type": ["string", "null"] },
+        "active_asr_mode": { "type": "string", "enum": ["local", "byok", "http", "mock"] },
+        "asr_requires_egress_consent": { "type": "boolean" },
+        "local_tts_available": { "type": "boolean" },
+        "local_tts_provider": { "type": "string", "enum": ["local-windows", "mock"] }
+      }
+    },
+    "Capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["voice_capabilities"],
+      "properties": {
+        "storageAvailable": { "type": "boolean" },
+        "voice_capabilities": { "$ref": "#/$defs/VoiceCapabilities" }
+      }
     }
   }
 }

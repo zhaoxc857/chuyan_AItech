@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from fixtures.audio_fixtures import make_speech_wav
+from fixtures.app_harness import ApiClient
+from fixtures.audio_fixtures import make_speech_wav, make_spoken_zh_wav, verify_wav_bytes
+from fixtures.receipt_tamper import verify_receipt
 from tier3_cross_feature import (
     ALL_18_INDICATORS,
     cleanup_byok_slots,
     create_session,
+    export_research_receipt,
     get_byok_slots,
     get_release_id,
     get_scenario_detail,
@@ -877,3 +880,409 @@ def test_t3_09_comparability_excludes_actor_script_fallback(
         )
     finally:
         cleanup_byok_slots(client)
+
+
+def _t3_pick(mapping: dict, camel: str, snake: str):
+    return mapping[camel] if camel in mapping else mapping.get(snake)
+
+
+def _t3_vc(caps: dict) -> dict:
+    vc = _t3_pick(caps, "voiceCapabilities", "voice_capabilities")
+    assert isinstance(vc, dict), f"Missing voiceCapabilities in {caps}"
+    return vc
+
+
+@pytest.mark.tier3
+@pytest.mark.feature("F05")
+@pytest.mark.feature("F07")
+@pytest.mark.feature("F15")
+@pytest.mark.postgres
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_local_asr")
+@pytest.mark.requires_capability("has_voice_asr")
+@pytest.mark.requires_capability("has_multislot_byok")
+@pytest.mark.requires_capability("has_provider_resolver")
+@pytest.mark.requires_capability("has_openai_providers")
+@pytest.mark.requires_capability("has_pg_binaries")
+@pytest.mark.requires_capability("has_c01_v4")
+def test_t3_17_local_asr_to_byok_asr_switch_and_consent_gating(
+    pg_instance, app_server_factory, openai_stub
+) -> None:
+    """T3-17 (F5 x F7 x F15): Live toggle between zero-config local ASR and BYOK ASR flips voice_asr_egress gating."""
+    import uuid
+
+    db_url = pg_instance.create_database(f"t3_17_{uuid.uuid4().hex[:6]}", migrate=True, seed_mode="default")
+    harness = app_server_factory().start_api_worker(
+        database_url=db_url,
+        stub_base_url=None,
+        provider_mode="auto",
+        extra_env={"PLATFORM_ALLOW_LOCAL_PROVIDER_URLS": "1"},
+    )
+    client = ApiClient(harness.base_url, diag_fn=harness.diagnostics, abort_fn=harness.check_alive)
+    register_account(client, prefix="t317")
+    grant_consents(client, "training_notice", "text_egress")
+
+    spoken_wav = make_spoken_zh_wav()
+    openai_stub.set_asr_mode("healthy", model="gpt-asr-t317", text="T317外部BYOK语音转写。")
+
+    try:
+        # 1. Unconfigured -> local ASR, no voice_asr_egress required
+        st_c1, _, cap1 = client.request("GET", "/api/v1/me/model-connection/capabilities")
+        assert st_c1 == 200
+        vc1 = _t3_vc(cap1)
+        assert _t3_pick(vc1, "activeAsrMode", "active_asr_mode") == "local"
+        assert _t3_pick(vc1, "asrRequiresEgressConsent", "asr_requires_egress_consent") is False
+
+        release_id = get_release_id(client, "c01")
+        sess = create_session(client, "c01", release_id, modality="voice")
+        sid = str(sess["sessionId"])
+
+        st_t1, _, t1 = client.write(
+            "POST",
+            f"/api/v1/sessions/{sid}/turns",
+            {"modality": "voice"},
+            if_match=int(sess["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_t1 == 202
+        sd1 = get_session(client, sid)
+        st_up1, _, _ = client.upload_multipart(
+            f"/api/v1/sessions/{sid}/turns/{t1['turnId']}/audio",
+            field_name="file",
+            filename="local1.wav",
+            content_type="audio/wav",
+            data=spoken_wav,
+            if_match=int(sd1["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_up1 == 202
+        td1 = ApiClient.poll_until(
+            lambda: (
+                d
+                if (d := client.request("GET", f"/api/v1/sessions/{sid}/turns/{t1['turnId']}")[2])
+                and isinstance(d, dict)
+                and d.get("state") in ("TRANSCRIPT_REVIEW", "FAILED")
+                else None
+            ),
+            timeout=45.0,
+            interval=0.25,
+        )
+        assert td1["state"] == "TRANSCRIPT_REVIEW"
+        sd1b = get_session(client, sid)
+        st_cf1, _, _ = client.write(
+            "PUT",
+            f"/api/v1/sessions/{sid}/turns/{t1['turnId']}/confirm",
+            {"text": "王经理您好，核心流程本周五前先交付试用。", "source": "corrected_asr"},
+            if_match=int(sd1b["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_cf1 == 202
+        ApiClient.poll_until(
+            lambda: client.request("GET", f"/api/v1/sessions/{sid}/turns/{t1['turnId']}")[2].get("state") == "COMPLETE",
+            timeout=30.0,
+            interval=0.25,
+        )
+
+        # 2. Configure BYOK ASR -> activeAsrMode == "byok", consent required
+        slot_asr = put_byok_slot(
+            client,
+            "asr",
+            protocol="audio_transcriptions",
+            base_url=openai_stub.base_url,
+            model_id="gpt-asr-t317",
+            api_key="sk-t317-secret",
+        )
+        st_c2, _, cap2 = client.request("GET", "/api/v1/me/model-connection/capabilities")
+        assert st_c2 == 200
+        vc2 = _t3_vc(cap2)
+        assert _t3_pick(vc2, "activeAsrMode", "active_asr_mode") == "byok"
+        assert _t3_pick(vc2, "asrRequiresEgressConsent", "asr_requires_egress_consent") is True
+
+        sd2 = get_session(client, sid)
+        st_t2, _, t2 = client.write(
+            "POST",
+            f"/api/v1/sessions/{sid}/turns",
+            {"modality": "voice"},
+            if_match=int(sd2["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        if st_t2 == 403:
+            assert t2["code"] == "CONSENT_REQUIRED"
+        else:
+            assert st_t2 == 202
+            sd2b = get_session(client, sid)
+            st_up2, _, err_up2 = client.upload_multipart(
+                f"/api/v1/sessions/{sid}/turns/{t2['turnId']}/audio",
+                field_name="file",
+                filename="byok_blocked.wav",
+                content_type="audio/wav",
+                data=spoken_wav,
+                if_match=int(sd2b["revision"]),
+                idempotency_key=client.new_key(),
+                csrf_token=client.csrf(),
+            )
+            assert st_up2 == 403 and err_up2["code"] == "CONSENT_REQUIRED"
+        assert [r for r in openai_stub.requests if "/audio/transcriptions" in r.path] == []
+
+        # 3. Grant voice_asr_egress -> BYOK ASR runs
+        grant_consents(client, "voice_asr_egress")
+        sd3 = get_session(client, sid)
+        if st_t2 == 403:
+            st_t3, _, t3 = client.write(
+                "POST",
+                f"/api/v1/sessions/{sid}/turns",
+                {"modality": "voice"},
+                if_match=int(sd3["revision"]),
+                idempotency_key=client.new_key(),
+                csrf_token=client.csrf(),
+            )
+            assert st_t3 == 202
+            t_byok_id = str(t3["turnId"])
+            sd3 = get_session(client, sid)
+        else:
+            t_byok_id = str(t2["turnId"])
+
+        st_up3, _, _ = client.upload_multipart(
+            f"/api/v1/sessions/{sid}/turns/{t_byok_id}/audio",
+            field_name="file",
+            filename="byok_ok.wav",
+            content_type="audio/wav",
+            data=spoken_wav,
+            if_match=int(sd3["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_up3 == 202
+        td_byok = ApiClient.poll_until(
+            lambda: (
+                d
+                if (d := client.request("GET", f"/api/v1/sessions/{sid}/turns/{t_byok_id}")[2])
+                and isinstance(d, dict)
+                and d.get("state") in ("TRANSCRIPT_REVIEW", "FAILED")
+                else None
+            ),
+            timeout=30.0,
+            interval=0.25,
+        )
+        assert td_byok["state"] == "TRANSCRIPT_REVIEW"
+        assert td_byok["asrDraft"]["text"] == "T317外部BYOK语音转写。"
+
+        # 4. Delete BYOK ASR slot + revoke voice_asr_egress -> reverts to local ASR cleanly
+        sd_del = get_session(client, sid)
+        client.write(
+            "POST",
+            f"/api/v1/sessions/{sid}/turns/{t_byok_id}/discard",
+            {},
+            if_match=int(sd_del["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        st_del_asr, _, _ = client.write(
+            "DELETE",
+            "/api/v1/me/model-connections/asr",
+            if_match=int(slot_asr["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_del_asr == 204
+        client.write(
+            "PUT",
+            "/api/v1/me/consents/voice_asr_egress",
+            {"granted": False, "noticeVersion": "1.0.0"},
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        st_c3, _, cap3 = client.request("GET", "/api/v1/me/model-connection/capabilities")
+        assert st_c3 == 200
+        vc3 = _t3_vc(cap3)
+        assert _t3_pick(vc3, "activeAsrMode", "active_asr_mode") == "local"
+        assert _t3_pick(vc3, "asrRequiresEgressConsent", "asr_requires_egress_consent") is False
+
+        sd4 = get_session(client, sid)
+        st_t4, _, t4 = client.write(
+            "POST",
+            f"/api/v1/sessions/{sid}/turns",
+            {"modality": "voice"},
+            if_match=int(sd4["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_t4 == 202
+        sd4b = get_session(client, sid)
+        st_up4, _, _ = client.upload_multipart(
+            f"/api/v1/sessions/{sid}/turns/{t4['turnId']}/audio",
+            field_name="file",
+            filename="local2.wav",
+            content_type="audio/wav",
+            data=spoken_wav,
+            if_match=int(sd4b["revision"]),
+            idempotency_key=client.new_key(),
+            csrf_token=client.csrf(),
+        )
+        assert st_up4 == 202
+        td_local2 = ApiClient.poll_until(
+            lambda: (
+                d
+                if (d := client.request("GET", f"/api/v1/sessions/{sid}/turns/{t4['turnId']}")[2])
+                and isinstance(d, dict)
+                and d.get("state") in ("TRANSCRIPT_REVIEW", "FAILED")
+                else None
+            ),
+            timeout=45.0,
+            interval=0.25,
+        )
+        assert td_local2["state"] == "TRANSCRIPT_REVIEW"
+    finally:
+        cleanup_byok_slots(client)
+
+
+@pytest.mark.tier3
+@pytest.mark.feature("F07")
+@pytest.mark.feature("F12")
+@pytest.mark.feature("F15")
+@pytest.mark.postgres
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_local_asr")
+@pytest.mark.requires_capability("has_local_tts")
+@pytest.mark.requires_capability("has_voice_asr")
+@pytest.mark.requires_capability("has_controlled_mode")
+@pytest.mark.requires_capability("has_pg_binaries")
+@pytest.mark.requires_capability("has_c01_v4")
+def test_t3_18_local_asr_tts_role_reply_report_and_controlled_receipt(
+    pg_instance, app_server_factory
+) -> None:
+    """T3-18 (F7 x F12 x F15): Zero-config local ASR + local TTS opening/reply + acoustic report + controlled receipt."""
+    import uuid
+
+    db_url = pg_instance.create_database(f"t3_18_{uuid.uuid4().hex[:6]}", migrate=True, seed_mode="default")
+    harness = app_server_factory().start_api_worker(
+        database_url=db_url,
+        stub_base_url=None,
+        provider_mode="auto",
+    )
+    client = ApiClient(harness.base_url, diag_fn=harness.diagnostics, abort_fn=harness.check_alive)
+    handle, _ = register_account(client, prefix="t318")
+    grant_consents(client, "training_notice", "text_egress")
+
+    release_id = get_release_id(client, "c01")
+    sess = create_session(
+        client,
+        "c01",
+        release_id,
+        modality="voice",
+        controlled_mode=True,
+        study_arm="intervention",
+        timepoint="T0",
+        form_id="form_a",
+    )
+    sid = str(sess["sessionId"])
+
+    # Opening TTS
+    st_tts_open, hdr_open, wav_open = client.request_raw(
+        "POST",
+        f"/api/v1/sessions/{sid}/tts",
+        body={"source": "opening"},
+        headers={"X-CSRF-Token": client.csrf(), "Accept": "audio/wav, application/json"},
+    )
+    assert st_tts_open == 200
+    assert hdr_open.get("x-tts-provider") in {"local-windows", "mock"}
+    verify_wav_bytes(wav_open, min_duration_sec=0.1, require_non_silent=True)
+
+    # Voice turn via LocalAsrProvider
+    spoken_wav = make_spoken_zh_wav()
+    st_t, _, t_created = client.write(
+        "POST",
+        f"/api/v1/sessions/{sid}/turns",
+        {"modality": "voice"},
+        if_match=int(sess["revision"]),
+        idempotency_key=client.new_key(),
+        csrf_token=client.csrf(),
+    )
+    assert st_t == 202
+    tid = str(t_created["turnId"])
+    sd1 = get_session(client, sid)
+    st_up, _, _ = client.upload_multipart(
+        f"/api/v1/sessions/{sid}/turns/{tid}/audio",
+        field_name="file",
+        filename="voice.wav",
+        content_type="audio/wav",
+        data=spoken_wav,
+        if_match=int(sd1["revision"]),
+        idempotency_key=client.new_key(),
+        csrf_token=client.csrf(),
+    )
+    assert st_up == 202
+    td_rev = ApiClient.poll_until(
+        lambda: (
+            d
+            if (d := client.request("GET", f"/api/v1/sessions/{sid}/turns/{tid}")[2])
+            and isinstance(d, dict)
+            and d.get("state") in ("TRANSCRIPT_REVIEW", "FAILED")
+            else None
+        ),
+        timeout=45.0,
+        interval=0.25,
+    )
+    assert td_rev["state"] == "TRANSCRIPT_REVIEW"
+
+    sd2 = get_session(client, sid)
+    st_cf, _, _ = client.write(
+        "PUT",
+        f"/api/v1/sessions/{sid}/turns/{tid}/confirm",
+        {"text": C01_EIGHT_TURN_ANSWERS[0], "source": "corrected_asr"},
+        if_match=int(sd2["revision"]),
+        idempotency_key=client.new_key(),
+        csrf_token=client.csrf(),
+    )
+    assert st_cf == 202
+    td_done = ApiClient.poll_until(
+        lambda: (
+            d
+            if (d := client.request("GET", f"/api/v1/sessions/{sid}/turns/{tid}")[2])
+            and isinstance(d, dict)
+            and d.get("state") in ("COMPLETE", "FAILED")
+            else None
+        ),
+        timeout=30.0,
+        interval=0.25,
+    )
+    assert td_done["state"] == "COMPLETE"
+
+    # Role reply TTS
+    st_tts_turn, hdr_turn, wav_turn = client.request_raw(
+        "POST",
+        f"/api/v1/sessions/{sid}/tts",
+        body={"source": "turn", "turn_id": tid},
+        headers={"X-CSRF-Token": client.csrf(), "Accept": "audio/wav, application/json"},
+    )
+    if st_tts_turn == 422:
+        st_tts_turn, hdr_turn, wav_turn = client.request_raw(
+            "POST",
+            f"/api/v1/sessions/{sid}/tts",
+            body={"source": "turn", "turnId": tid},
+            headers={"X-CSRF-Token": client.csrf(), "Accept": "audio/wav, application/json"},
+        )
+    assert st_tts_turn == 200
+    assert hdr_turn.get("x-tts-provider") in {"local-windows", "mock"}
+    verify_wav_bytes(wav_turn, min_duration_sec=0.1, require_non_silent=True)
+
+    sd3 = get_session(client, sid)
+    report = submit_and_wait_report(client, sid, revision=int(sd3["revision"]))
+    assert report["state"] == "REPORT_READY"
+    acoustic = (report.get("auxiliaryMetrics") or {}).get("acoustic")
+    assert isinstance(acoustic, dict) and acoustic["effectiveSpeechSec"] > 0
+
+    receipt = export_research_receipt(
+        client,
+        session_ids=[sid],
+        study_pseudonym="P-T318-001",
+        study_arm="intervention",
+        timepoint="T0",
+        form_id="form_a",
+    )
+    ok, errs = verify_receipt(receipt, forbidden_values=(handle,))
+    assert ok is True, f"Controlled voice+TTS receipt verification failed: {errs}"

@@ -375,7 +375,7 @@ def _build_session_entry(
     weight_by_code, required_by_code = _criterion_metadata(pack.rubric)
 
     session_digest = hashlib.sha256(
-        f"career-sim:session:{training_session.id}:report:{report.id}".encode("utf-8")
+        f"career-sim:session:{training_session.id}:report:{report.id}".encode()
     ).hexdigest()
     task_code = (
         f"{pack.scenario_stable_key.upper()}-v{pack.scenario_version}"

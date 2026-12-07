@@ -7,7 +7,10 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import {
+  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
+  readdirSync, realpathSync, rmSync,
+} from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -32,6 +35,11 @@ const SCENARIOS = [
   't4_03_report_cta_to_practice',
   't4_03_progress_check',
   't4_05_webview2_cdp',
+  't2_text_failed_recovery',
+  't2_history_pagination',
+  't2_report_own_recommendations',
+  't2_tts_mic_mutex_and_fallback',
+  't4_09_voice_local_tts',
 ]
 
 function parseArgs(argv) {
@@ -43,7 +51,12 @@ function parseArgs(argv) {
     password: 'Qa-T4-Pass-2026!',
     cdpPort: undefined,
     userDataDir: undefined,
+    downloadDir: undefined,
     answersJson: undefined,
+    sessionId: undefined,
+    sessionId2: undefined,
+    micMode: 'deny',
+    audioFile: undefined,
     interactive: false,
     timeoutMs: 60000,
   }
@@ -56,10 +69,18 @@ function parseArgs(argv) {
     else if (arg === '--password') opts.password = argv[++i]
     else if (arg === '--cdp-port') opts.cdpPort = Number(argv[++i])
     else if (arg === '--user-data-dir') opts.userDataDir = argv[++i]
+    else if (arg === '--download-dir') opts.downloadDir = argv[++i]
     else if (arg === '--answers-json') opts.answersJson = argv[++i]
+    else if (arg === '--session-id') opts.sessionId = argv[++i]
+    else if (arg === '--session-id-2') opts.sessionId2 = argv[++i]
+    else if (arg === '--mic-mode') opts.micMode = argv[++i]
+    else if (arg === '--audio-file') opts.audioFile = argv[++i]
     else if (arg === '--interactive') opts.interactive = true
     else if (arg === '--timeout-ms') opts.timeoutMs = Number(argv[++i])
     else throw new Error(`Unknown CLI option: ${arg}`)
+  }
+  if (!['deny', 'fake'].includes(opts.micMode)) {
+    throw new Error(`Invalid --mic-mode: ${opts.micMode}`)
   }
   return opts
 }
@@ -77,7 +98,12 @@ Options:
   --password <password>      Account password
   --cdp-port <port>          Existing CDP port (required for t4_05_webview2_cdp)
   --user-data-dir <dir>      ASCII Chrome profile directory
+  --download-dir <dir>       ASCII download target directory
   --answers-json <path>      Optional JSON array file of answers
+  --session-id <id>          Target sessionId for practice/report scenarios
+  --session-id-2 <id>        Second sessionId for session-switch tests
+  --mic-mode <deny|fake>     Microphone stub mode (default: deny)
+  --audio-file <path>        Audio file path for voice upload scenarios
   --interactive              Enable stdin/stdout handshake for T4-07 multi-phase orchestration
   --timeout-ms <ms>          Default wait timeout in ms (default: 60000)
 `)
@@ -152,6 +178,7 @@ class Cdp {
     const cdp = await Cdp.connect(pageTarget.webSocketDebuggerUrl)
     try {
       await cdp.send('Page.enable')
+      await cdp.send('DOM.enable')
       await cdp.send('Runtime.enable')
       await cdp.send('Network.enable')
       return cdp
@@ -217,6 +244,82 @@ async function evaluate(cdp, expression, awaitPromise = true) {
     throw new Error(`Page eval error: ${result.exceptionDetails.exception?.description ?? 'unknown'}`)
   }
   return result.result?.value
+}
+
+async function uploadFile(cdp, selector, absPath) {
+  const resolved = resolve(absPath)
+  assert(existsSync(resolved), `Upload file does not exist: ${resolved}`)
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1 })
+  const { nodeId } = await cdp.send('DOM.querySelector', {
+    nodeId: root.nodeId,
+    selector,
+  })
+  assert(nodeId && nodeId > 0, `Element not found for uploadFile: ${selector}`)
+  await cdp.send('DOM.setFileInputFiles', {
+    nodeId,
+    files: [resolved],
+  })
+  return resolved
+}
+
+async function downloadJson(browserCdp, { directory, filenamePrefix, click, timeout = 30000 }) {
+  const targetDir = realpathSync(directory)
+  assert(lstatSync(targetDir).isDirectory(), 'Download dir must be a directory')
+  return new Promise((resolveDownload, rejectDownload) => {
+    let settled = false
+    let guid
+    let suggested = ''
+    let completed = false
+    let clicked = false
+    const subs = []
+    const finish = (err, val) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      for (const unsub of subs) unsub()
+      if (err) rejectDownload(err)
+      else resolveDownload(val)
+    }
+    const maybeFinish = () => {
+      if (!completed || !clicked || settled) return
+      try {
+        const file = join(targetDir, guid)
+        assert(existsSync(file), `Downloaded file missing: ${file}`)
+        const payload = JSON.parse(readFileSync(file, 'utf-8'))
+        finish(null, { payload, file, guid, suggested })
+      } catch (err) {
+        finish(err)
+      }
+    }
+    const timer = setTimeout(() => finish(new Error('Download timeout')), timeout)
+    subs.push(browserCdp.on('Browser.downloadWillBegin', (ev) => {
+      if (settled) return
+      if (filenamePrefix && !(ev.suggestedFilename || '').includes(filenamePrefix)) return
+      guid = ev.guid
+      suggested = ev.suggestedFilename || ''
+    }))
+    subs.push(browserCdp.on('Browser.downloadProgress', (ev) => {
+      if (!guid || ev.guid !== guid || settled) return
+      if (ev.state === 'canceled') finish(new Error('Browser download canceled'))
+      if (ev.state === 'completed') {
+        completed = true
+        maybeFinish()
+      }
+    }))
+    subs.push(browserCdp.on('Disconnected', () => finish(new Error('CDP disconnected during download'))))
+    Promise.resolve().then(async () => {
+      await browserCdp.send('Browser.setDownloadBehavior', {
+        behavior: 'allowAndName',
+        downloadPath: targetDir,
+        eventsEnabled: true,
+      })
+      if (settled) return
+      const clickedOk = await click()
+      assert.equal(clickedOk, true, 'Download trigger button not clicked')
+      clicked = true
+      maybeFinish()
+    }).catch(finish)
+  })
 }
 
 async function waitFor(cdp, expression, { timeout = 30000, interval = 250 } = {}) {
@@ -325,14 +428,48 @@ function focusStateHelperScript() {
   `
 }
 
-function installPageHelpersScript() {
-  return `
+function installPageHelpersScript(opts = { micMode: 'deny' }) {
+  const micScript = opts?.micMode === 'fake'
+    ? `
     try {
-      localStorage.setItem('career-sim.desktop.settings', JSON.stringify({
-        version: 2, theme: 'system', mode: 'live', apiBaseUrl: ''
-      }));
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          getUserMedia: async () => {
+            window.__qaMediaCalls += 1;
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            const ctx = new AudioCtx({ sampleRate: 16000 });
+            if (ctx.state === 'suspended') {
+              await ctx.resume().catch(() => {});
+            }
+            const dest = ctx.createMediaStreamDestination();
+            const osc = ctx.createOscillator();
+            osc.frequency.value = 440;
+            const gain = ctx.createGain();
+            gain.gain.value = 0.25;
+            osc.connect(gain);
+            gain.connect(dest);
+            osc.start();
+            const stream = dest.stream;
+            const tracks = stream.getTracks();
+            if (tracks.length > 0 && typeof tracks[0].stop === 'function') {
+              const origStop = tracks[0].stop.bind(tracks[0]);
+              tracks[0].stop = () => {
+                try { osc.stop(); } catch {}
+                try { ctx.close(); } catch {}
+                origStop();
+              };
+            }
+            return stream;
+          },
+          enumerateDevices: () => Promise.resolve([
+            { deviceId: 'qa-fake-mic', kind: 'audioinput', label: 'QA Fake Mic', groupId: 'qa-group' },
+          ]),
+        },
+      });
     } catch {}
-    window.__qaMediaCalls = 0;
+    `
+    : `
     try {
       Object.defineProperty(navigator, 'mediaDevices', {
         configurable: true,
@@ -345,6 +482,71 @@ function installPageHelpersScript() {
         },
       });
     } catch {}
+    `;
+  return `
+    try {
+      localStorage.setItem('career-sim.desktop.settings', JSON.stringify({
+        version: 2, theme: 'system', mode: 'live', apiBaseUrl: ''
+      }));
+    } catch {}
+    window.__qaMediaCalls = 0;
+    ${micScript}
+    window.__qaAudioState = {
+      playCalls: 0,
+      pauseCalls: 0,
+      lastSrc: '',
+      endedCount: 0,
+      errorCount: 0,
+      activeCount: 0,
+    };
+    (function installAudioSpy() {
+      const state = window.__qaAudioState;
+      const OrigAudio = window.Audio;
+      const protoPlay = HTMLMediaElement.prototype.play;
+      const protoPause = HTMLMediaElement.prototype.pause;
+      const attach = (el) => {
+        if (!el || el.__qaTracked) return;
+        el.__qaTracked = true;
+        el.addEventListener('ended', () => {
+          state.endedCount += 1;
+          if (state.activeCount > 0) state.activeCount -= 1;
+        });
+        el.addEventListener('error', () => {
+          state.errorCount += 1;
+          if (state.activeCount > 0) state.activeCount -= 1;
+        });
+      };
+      HTMLMediaElement.prototype.play = function () {
+        attach(this);
+        state.playCalls += 1;
+        state.activeCount += 1;
+        state.lastSrc = this.currentSrc || this.src || state.lastSrc;
+        try {
+          const res = protoPlay.apply(this, arguments);
+          if (res && typeof res.catch === 'function') {
+            return res.catch(() => {});
+          }
+          return res;
+        } catch {
+          return Promise.resolve();
+        }
+      };
+      HTMLMediaElement.prototype.pause = function () {
+        attach(this);
+        state.pauseCalls += 1;
+        if (state.activeCount > 0) state.activeCount -= 1;
+        return protoPause.apply(this, arguments);
+      };
+      if (typeof OrigAudio === 'function') {
+        window.Audio = function (src) {
+          const el = new OrigAudio(src);
+          attach(el);
+          if (src) state.lastSrc = String(src);
+          return el;
+        };
+        window.Audio.prototype = OrigAudio.prototype;
+      }
+    })();
     (function installStatusObserver() {
       const record = (text) => {
         const clean = String(text || '').replace(/\\s+/g, ' ').trim();
@@ -531,7 +733,11 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
 
   // 5. Complete turns 1..3 via Ctrl+Enter
   for (let round = 1; round <= 3; round += 1) {
-    await waitFor(cdp, `!!document.querySelector('#answer') && !document.querySelector('#answer').disabled`, { timeout })
+    await waitFor(
+      cdp,
+      `!!document.querySelector('#answer') && !document.querySelector('#answer').disabled && document.querySelector('#answer').value === '' && !document.body.innerText.includes('正在等待扮演回应')`,
+      { timeout },
+    )
     const ansHit = await tabUntil(cdp, '@@answer@@', { maxTabs: 25 })
     check(`turn_${round}_focus_answer`, Boolean(ansHit))
     await typeText(cdp, answers[round - 1])
@@ -608,7 +814,11 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
 
   // 8. Complete turns 4..8 via Ctrl+Enter and verify turn limit reached
   for (let round = 4; round <= 8; round += 1) {
-    await waitFor(cdp, `!!document.querySelector('#answer') && !document.querySelector('#answer').disabled`, { timeout })
+    await waitFor(
+      cdp,
+      `!!document.querySelector('#answer') && !document.querySelector('#answer').disabled && document.querySelector('#answer').value === '' && !document.body.innerText.includes('正在等待扮演回应')`,
+      { timeout },
+    )
     const ansHit = await tabUntil(cdp, '@@answer@@', { maxTabs: 25 })
     check(`turn_${round}_focus_answer`, Boolean(ansHit))
     await typeText(cdp, answers[round - 1])
@@ -941,6 +1151,484 @@ async function runT403ProgressCheck(opts, { cdp, checks, consoleErrors, badRespo
   check('zero_api_failures', badResponses.filter((l) => /\/api\/v1/.test(l)).length === 0, JSON.stringify(badResponses))
 }
 
+async function runT2TextFailedRecovery(opts, { cdp, checks, consoleErrors, badResponses }) {
+  const baseOrigin = opts.url.replace(/\/+$/, '')
+  const timeout = opts.timeoutMs
+  const check = (name, ok, evidence = '') => {
+    checks.push({ name, ok: Boolean(ok), evidence: String(evidence ?? '') })
+    return Boolean(ok)
+  }
+  assert(opts.handle && opts.sessionId, '--handle and --session-id required')
+  await loginViaUi(cdp, baseOrigin, opts.handle, opts.password, timeout)
+  badResponses.length = 0
+
+  await goto(cdp, `${baseOrigin}/practice?session=${encodeURIComponent(opts.sessionId)}`, { timeout })
+  const failedShown = await waitFor(
+    cdp,
+    `document.body.innerText.includes('FAILED') && (document.body.innerText.includes('放弃本轮') || document.body.innerText.includes('失败'))`,
+    { timeout },
+  )
+  check('text_failed_state_visible', Boolean(failedShown))
+
+  const uiState = await evaluate(cdp, `(() => {
+    const txt = document.body.innerText || '';
+    return {
+      hasVoiceFailureText: txt.includes('本轮语音处理失败'),
+      hasRecordBtn: [...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('开始录音')),
+      hasVoiceFileInput: !!document.querySelector('#voice-audio-file'),
+      hasDiscardBtn: [...document.querySelectorAll('button')].some((b) => (b.textContent || '').trim() === '放弃本轮'),
+    };
+  })()`)
+  check(
+    'voice_panel_absent_for_text_failed',
+    Boolean(!uiState?.hasVoiceFailureText && !uiState?.hasRecordBtn && !uiState?.hasVoiceFileInput && uiState?.hasDiscardBtn),
+    JSON.stringify(uiState),
+  )
+
+  const discarded = await evaluate(cdp, `(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === '放弃本轮' && !b.disabled);
+    if (!btn) return false;
+    btn.click();
+    return true;
+  })()`)
+  check('clicked_discard_on_text_failed', Boolean(discarded))
+
+  const composerRestored = await waitFor(
+    cdp,
+    `!!document.querySelector('#answer') && !document.querySelector('#answer').disabled && !document.body.innerText.includes('FAILED')`,
+    { timeout },
+  )
+  check('text_composer_restored_after_discard', Boolean(composerRestored))
+  check('zero_console_errors', consoleErrors.filter((l) => !/favicon/i.test(l)).length === 0, JSON.stringify(consoleErrors))
+  check('zero_api_failures', badResponses.filter((l) => /\/api\/v1/.test(l)).length === 0, JSON.stringify(badResponses))
+}
+
+async function runT2HistoryPagination(opts, { cdp, checks, consoleErrors, badResponses }) {
+  const baseOrigin = opts.url.replace(/\/+$/, '')
+  const timeout = opts.timeoutMs
+  const check = (name, ok, evidence = '') => {
+    checks.push({ name, ok: Boolean(ok), evidence: String(evidence ?? '') })
+    return Boolean(ok)
+  }
+  assert(opts.handle, '--handle required')
+  await loginViaUi(cdp, baseOrigin, opts.handle, opts.password, timeout)
+  badResponses.length = 0
+
+  await goto(cdp, `${baseOrigin}/history`, { timeout })
+  const page1Loaded = await waitFor(
+    cdp,
+    `location.pathname.startsWith('/history') && document.querySelectorAll('tbody tr').length === 20`,
+    { timeout },
+  )
+  check('history_initial_20_rows', Boolean(page1Loaded))
+
+  const clickedMore = await evaluate(cdp, `(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => /加载更多|显示更多|下一页/.test(b.textContent || '') && !b.disabled);
+    if (!btn) return null;
+    btn.click();
+    return (btn.textContent || '').trim();
+  })()`)
+  check('history_clicked_load_more', Boolean(clickedMore), String(clickedMore ?? ''))
+
+  const page2Loaded = await waitFor(
+    cdp,
+    `document.querySelectorAll('tbody tr').length === 23`,
+    { timeout },
+  )
+  check('history_loaded_all_23_rows', Boolean(page2Loaded))
+  check('zero_console_errors', consoleErrors.filter((l) => !/favicon/i.test(l)).length === 0, JSON.stringify(consoleErrors))
+  check('zero_api_failures', badResponses.filter((l) => /\/api\/v1/.test(l)).length === 0, JSON.stringify(badResponses))
+}
+
+async function runT2ReportOwnRecommendations(opts, { cdp, checks, consoleErrors, badResponses }) {
+  const baseOrigin = opts.url.replace(/\/+$/, '')
+  const timeout = opts.timeoutMs
+  const check = (name, ok, evidence = '') => {
+    checks.push({ name, ok: Boolean(ok), evidence: String(evidence ?? '') })
+    return Boolean(ok)
+  }
+  assert(opts.handle && opts.sessionId, '--handle and --session-id required')
+  await loginViaUi(cdp, baseOrigin, opts.handle, opts.password, timeout)
+  badResponses.length = 0
+
+  await goto(cdp, `${baseOrigin}/report?session=${encodeURIComponent(opts.sessionId)}`, { timeout })
+  const loaded = await waitFor(
+    cdp,
+    `location.pathname.startsWith('/report') && document.body.innerText.includes('维度明细') && /专项|复练|薄弱/.test(document.body.innerText)`,
+    { timeout },
+  )
+  check('report_loaded_with_recommendations', Boolean(loaded))
+
+  const recInfo = await evaluate(cdp, `(() => {
+    const section = document.querySelector('section[aria-labelledby="report-action"]')
+      || [...document.querySelectorAll('section')].find((el) => /下一步练什么|专项复练/.test(el.textContent || ''));
+    if (!section) return { hasSection: false, text: '', links: [] };
+    const text = section.textContent || '';
+    const links = [...section.querySelectorAll('a')].filter((a) => /专项|复练|去练习/.test(a.textContent || '')).map((a) => ({
+      text: (a.textContent || '').trim(),
+      href: a.getAttribute('href') || '',
+    }));
+    return { hasSection: true, text: text.slice(0, 800), links };
+  })()`)
+  const hasD4 = Boolean(
+    recInfo?.hasSection && (
+      /\bD4(?:\.\d+)?\b/.test(recInfo.text)
+      || recInfo.links.some((l) => /\bD4\b|dimension=D4/i.test(`${l.text} ${l.href}`))
+    ),
+  )
+  const leakedD1 = Boolean(
+    !recInfo?.hasSection
+    || /\bD1(?:\.\d+)?\b/.test(recInfo.text)
+    || recInfo.links.some((l) => /\bD1\b|dimension=D1/i.test(`${l.text} ${l.href}`)),
+  )
+  check('report_targets_own_weak_d4_not_session_a_d1', Boolean(recInfo?.hasSection) && hasD4 && !leakedD1, JSON.stringify(recInfo))
+  check('zero_console_errors', consoleErrors.filter((l) => !/favicon/i.test(l)).length === 0, JSON.stringify(consoleErrors))
+  check('zero_api_failures', badResponses.filter((l) => /\/api\/v1/.test(l)).length === 0, JSON.stringify(badResponses))
+}
+
+async function runT2TtsMicMutexAndFallback(opts, { cdp, checks, consoleErrors, badResponses }) {
+  const baseOrigin = opts.url.replace(/\/+$/, '')
+  const timeout = opts.timeoutMs
+  const check = (name, ok, evidence = '') => {
+    checks.push({ name, ok: Boolean(ok), evidence: String(evidence ?? '') })
+    return Boolean(ok)
+  }
+  assert(opts.handle && opts.sessionId && opts.sessionId2, '--handle, --session-id, --session-id-2 required')
+  await loginViaUi(cdp, baseOrigin, opts.handle, opts.password, timeout)
+  badResponses.length = 0
+
+  await goto(cdp, `${baseOrigin}/practice?session=${encodeURIComponent(opts.sessionId)}`, { timeout })
+  await waitFor(
+    cdp,
+    `[...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('开始录音'))`,
+    { timeout },
+  )
+
+  // 1. Rapid double-click on 开始录音 triggers only 1 getUserMedia call
+  await evaluate(cdp, `(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('开始录音'));
+    if (btn) { btn.click(); btn.click(); }
+  })()`)
+  const recStarted = await waitFor(
+    cdp,
+    `[...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('停止录音'))`,
+    { timeout: 10000 },
+  )
+  const mediaCalls = await evaluate(cdp, `window.__qaMediaCalls`)
+  check('rapid_mic_double_click_single_stream', Boolean(recStarted && Number(mediaCalls) === 1), `calls=${mediaCalls}`)
+
+  // Stop recording cleanly
+  await evaluate(cdp, `(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('停止录音'));
+    if (btn) btn.click();
+  })()`)
+  await waitFor(cdp, `[...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('开始录音'))`, { timeout: 10000 })
+
+  // 2. Start TTS on opening, then click 开始录音 -> TTS must stop immediately (mutex)
+  const ttsClicked = await evaluate(cdp, `(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => b.getAttribute('role') !== 'switch' && /朗读开场|朗读回复|播放|语音播报/.test(b.textContent || '') && !b.disabled);
+    if (!btn) return false;
+    btn.click();
+    return true;
+  })()`)
+  check('tts_play_button_clicked', Boolean(ttsClicked))
+  const ttsActiveBeforeMic = await waitFor(
+    cdp,
+    `(window.__qaAudioState?.playCalls || 0) >= 1 && (window.__qaAudioState?.activeCount || 0) >= 1`,
+    { timeout: 15000, interval: 50 },
+  )
+  check('tts_active_before_mic_start', Boolean(ttsActiveBeforeMic))
+
+  await evaluate(cdp, `(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('开始录音'));
+    if (btn) btn.click();
+  })()`)
+  const mutexOk = await waitFor(
+    cdp,
+    `(window.__qaAudioState?.pauseCalls || 0) >= 1 && window.__qaAudioState?.activeCount === 0`,
+    { timeout: 10000, interval: 50 },
+  )
+  const postMutexState = await evaluate(cdp, `({
+    playCalls: window.__qaAudioState?.playCalls || 0,
+    pauseCalls: window.__qaAudioState?.pauseCalls || 0,
+    activeCount: window.__qaAudioState?.activeCount ?? -1,
+  })`)
+  check(
+    'tts_stopped_on_mic_start_mutex',
+    Boolean(
+      mutexOk
+      && Number(postMutexState?.pauseCalls) >= 1
+      && Number(postMutexState?.activeCount) === 0
+    ),
+    JSON.stringify(postMutexState),
+  )
+  await waitFor(
+    cdp,
+    `[...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('停止录音') && !b.disabled)`,
+    { timeout: 10000 },
+  )
+  await sleep(300)
+  await evaluate(cdp, `(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('停止录音'));
+    if (btn) btn.click();
+  })()`)
+  await waitFor(
+    cdp,
+    `[...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('开始录音') && !b.disabled)`,
+    { timeout: 10000 },
+  )
+
+  // 3. Client-side SPA navigation aborts/stops active TTS cleanly before any full reload
+  const beforeSwitch = await evaluate(cdp, `(() => {
+    window.__qaNavSentinel = 'same_doc';
+    return {
+      playCalls: window.__qaAudioState?.playCalls || 0,
+      pauseCalls: window.__qaAudioState?.pauseCalls || 0,
+    };
+  })()`)
+  await evaluate(cdp, `(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => b.getAttribute('role') !== 'switch' && /朗读开场|朗读回复|播放|语音播报/.test(b.textContent || '') && !b.disabled);
+    if (btn) btn.click();
+  })()`)
+  const ttsStartedBeforeSwitch = await waitFor(
+    cdp,
+    `(window.__qaAudioState?.playCalls || 0) > ${Number(beforeSwitch?.playCalls || 0)} && (window.__qaAudioState?.activeCount || 0) >= 1`,
+    { timeout: 15000, interval: 50 },
+  )
+  check('tts_started_before_spa_switch', Boolean(ttsStartedBeforeSwitch))
+  const spaLinkClicked = await evaluate(cdp, `(() => {
+    const link = [...document.querySelectorAll('nav[aria-label="主导航"] a')]
+      .find((a) => /^\\/(history|catalog)\\/?$/.test(a.getAttribute('href') || '') && a.offsetParent !== null);
+    if (!link) return null;
+    link.click();
+    return link.getAttribute('href');
+  })()`)
+  assert(spaLinkClicked, 'AppRail client-side navigation link (/history or /catalog) not found')
+  const spaNavigated = await waitFor(
+    cdp,
+    `/^\\/(history|catalog)/.test(location.pathname)`,
+    { timeout },
+  )
+  const postSwitchState = await evaluate(cdp, `({
+    sentinel: window.__qaNavSentinel || null,
+    pathname: location.pathname,
+    playCalls: window.__qaAudioState?.playCalls || 0,
+    pauseCalls: window.__qaAudioState?.pauseCalls || 0,
+    activeCount: window.__qaAudioState?.activeCount ?? -1,
+  })`)
+  check(
+    'session_switch_stops_tts',
+    Boolean(
+      spaNavigated
+      && postSwitchState?.sentinel === 'same_doc'
+      && Number(postSwitchState?.playCalls) > Number(beforeSwitch?.playCalls || 0)
+      && Number(postSwitchState?.pauseCalls) > Number(beforeSwitch?.pauseCalls || 0)
+      && Number(postSwitchState?.activeCount) === 0
+    ),
+    JSON.stringify(postSwitchState),
+  )
+  await goto(cdp, `${baseOrigin}/practice?session=${encodeURIComponent(opts.sessionId2)}`, { timeout })
+
+  // 4. Intercept POST /tts with 503 TTS_UNAVAILABLE -> text stays visible + error alert shown
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/sessions/*/tts', requestStage: 'Request' }] })
+  const unsubFetch = cdp.on('Fetch.requestPaused', async (ev) => {
+    try {
+      await cdp.send('Fetch.fulfillRequest', {
+        requestId: ev.requestId,
+        responseCode: 503,
+        responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+        body: Buffer.from(JSON.stringify({ code: 'TTS_UNAVAILABLE', message: '本地语音合成暂不可用' }), 'utf-8').toString('base64'),
+      })
+    } catch {}
+  })
+  badResponses.length = 0
+  await waitFor(
+    cdp,
+    `[...document.querySelectorAll('button')].some((b) => b.getAttribute('role') !== 'switch' && /朗读开场|朗读回复|播放|语音播报/.test(b.textContent || '') && !b.disabled)`,
+    { timeout },
+  )
+  await evaluate(cdp, `(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => b.getAttribute('role') !== 'switch' && /朗读开场|朗读回复|播放|语音播报/.test(b.textContent || '') && !b.disabled);
+    if (btn) btn.click();
+  })()`)
+  const fallbackVisible = await waitFor(
+    cdp,
+    `document.body.innerText.includes('固定开场') && [...document.querySelectorAll('[role="alert"]')].some((el) => /语音播报暂不可用|暂不可用|仍可正常阅读/.test(el.innerText || el.textContent || ''))`,
+    { timeout: 10000 },
+  )
+  const alertText = await evaluate(cdp, `(() => {
+    const el = [...document.querySelectorAll('[role="alert"]')].find((node) => /语音播报暂不可用|暂不可用|仍可正常阅读/.test(node.innerText || node.textContent || ''));
+    return el ? (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+  })()`)
+  check(
+    'tts_503_keeps_role_text_and_shows_alert',
+    Boolean(fallbackVisible && /语音播报暂不可用|暂不可用|仍可正常阅读/.test(alertText || '')),
+    alertText || '',
+  )
+  unsubFetch()
+  await cdp.send('Fetch.disable').catch(() => {})
+  check('zero_console_errors', consoleErrors.filter((l) => !/favicon/i.test(l) && !/503/.test(l)).length === 0, JSON.stringify(consoleErrors))
+}
+
+async function runT409VoiceLocalTts(opts, { cdp, browserCdp, checks, consoleErrors, badResponses, sentRequests, extra }) {
+  const baseOrigin = opts.url.replace(/\/+$/, '')
+  const timeout = opts.timeoutMs
+  const check = (name, ok, evidence = '') => {
+    checks.push({ name, ok: Boolean(ok), evidence: String(evidence ?? '') })
+    return Boolean(ok)
+  }
+  assert(opts.audioFile, '--audio-file is required for t4_09_voice_local_tts')
+  const handle = opts.handle || `t409_${Date.now().toString(36)}`
+  const password = opts.password || 'Qa-T4-Pass-2026!'
+
+  // 1. Register and grant ONLY training_notice + text_egress (no voice_asr_egress)
+  await goto(cdp, `${baseOrigin}/register`, { timeout })
+  await evaluate(cdp, `(() => {
+    const h = document.querySelector('#handle');
+    const p = document.querySelector('#password');
+    const setVal = (el, val) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(el, val);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    if (h) setVal(h, ${JSON.stringify(handle)});
+    if (p) setVal(p, ${JSON.stringify(password)});
+    const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('注册并进入目录'));
+    if (btn) btn.click();
+  })()`)
+  const landed = await waitFor(cdp, `location.pathname.startsWith('/catalog')`, { timeout })
+  check('registered_landed_catalog', Boolean(landed))
+  badResponses.length = 0
+
+  await goto(cdp, `${baseOrigin}/account`, { timeout })
+  await waitFor(cdp, `location.pathname.startsWith('/account') && document.body.innerText.includes('授权与留存')`, { timeout })
+  for (const ariaTarget of ['训练告知授权', '文本外发授权']) {
+    await evaluate(cdp, `(() => {
+      const sw = [...document.querySelectorAll('[role="switch"]')].find((b) => (b.getAttribute('aria-label') || '').includes(${JSON.stringify(ariaTarget)}));
+      if (sw && sw.getAttribute('aria-checked') !== 'true') sw.click();
+    })()`)
+    const ok = await waitFor(
+      cdp,
+      `(() => {
+        const sw = [...document.querySelectorAll('[role="switch"]')].find((b) => (b.getAttribute('aria-label') || '').includes(${JSON.stringify(ariaTarget)}));
+        return !!sw && sw.getAttribute('aria-checked') === 'true';
+      })()`,
+      { timeout },
+    )
+    check(`consent_${ariaTarget}_granted`, Boolean(ok))
+  }
+
+  // 2. Navigate to /scenario?id=c01 and start voice practice without voice_asr_egress
+  await goto(cdp, `${baseOrigin}/scenario?id=c01`, { timeout })
+  await waitFor(cdp, `location.pathname.startsWith('/scenario') && document.body.innerText.includes('开始语音练习')`, { timeout })
+  sentRequests.length = 0
+  await evaluate(cdp, `(() => {
+    const btn = [...document.querySelectorAll('button, a')].find((b) => (b.textContent || '').includes('开始语音练习') && !b.disabled);
+    if (btn) btn.click();
+  })()`)
+  const inVoicePractice = await waitFor(
+    cdp,
+    `location.pathname.startsWith('/practice') && !location.search.includes('session=new') && !!document.querySelector('#voice-audio-file')`,
+    { timeout },
+  )
+  check('entered_voice_practice_without_egress_consent', Boolean(inVoicePractice))
+  const sessionId = await evaluate(cdp, `new URLSearchParams(location.search).get('session')`)
+  extra.sessionId = sessionId
+
+  // 3. ttsAutoPlay defaults to false (no /tts request fired on load)
+  await sleep(400)
+  const autoTtsCount = sentRequests.filter((u) => /\/tts(?:\?|$)/.test(u)).length
+  check('tts_autoplay_default_false', autoTtsCount === 0, `autoTtsCount=${autoTtsCount}`)
+
+  // 4. Play opening TTS
+  await evaluate(cdp, `(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => b.getAttribute('role') !== 'switch' && /朗读开场|朗读回复|播放|语音播报/.test(b.textContent || '') && !b.disabled);
+    if (btn) btn.click();
+  })()`)
+  const openingPlayed = await waitFor(cdp, `(window.__qaAudioState?.playCalls || 0) >= 1`, { timeout: 15000 })
+  check('opening_tts_played', Boolean(openingPlayed))
+
+  // 5. Upload spoken Chinese WAV via DOM.setFileInputFiles -> TRANSCRIPT_REVIEW -> confirm
+  await uploadFile(cdp, '#voice-audio-file', opts.audioFile)
+  await waitFor(
+    cdp,
+    `[...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('上传并转写') && !b.disabled)`,
+    { timeout: 10000 },
+  )
+  await evaluate(cdp, `(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('上传并转写'));
+    if (btn) btn.click();
+  })()`)
+
+  const inReview = await waitFor(
+    cdp,
+    `document.body.innerText.includes('待核对转写') && !!document.querySelector('#answer') && document.querySelector('#answer').value.trim().length > 0`,
+    { timeout: 45000 },
+  )
+  check('local_asr_transcript_review_populated', Boolean(inReview))
+
+  await evaluate(cdp, `(() => {
+    const el = document.querySelector('#answer');
+    if (el) {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(el, '王经理您好，核心流程本周五前先交付试用，完整验收下周三完成。');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('确认并发送作答') && !b.disabled);
+    if (btn) btn.click();
+  })()`)
+  const turnDone = await waitFor(cdp, `/已完成轮次\\s*1\\/8/.test(document.body.innerText)`, { timeout: 45000 })
+  check('voice_turn_1_completed', Boolean(turnDone))
+
+  // 6. Play role reply TTS
+  const prevPlays = await evaluate(cdp, `window.__qaAudioState?.playCalls || 0`)
+  await evaluate(cdp, `(() => {
+    const btns = [...document.querySelectorAll('button')].filter((b) => b.getAttribute('role') !== 'switch' && /朗读回复|朗读开场|播放|语音播报/.test(b.textContent || '') && !b.disabled);
+    const target = btns[btns.length - 1];
+    if (target) target.click();
+  })()`)
+  const replyPlayed = await waitFor(cdp, `(window.__qaAudioState?.playCalls || 0) > ${Number(prevPlays)}`, { timeout: 15000 })
+  check('role_reply_tts_played', Boolean(replyPlayed))
+
+  // 7. Submit -> REPORT_READY -> /report -> AcousticMetricsCard & JSON download
+  await evaluate(cdp, `(() => {
+    const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('提交封存并评分') && !b.disabled);
+    if (btn) btn.click();
+  })()`)
+  const ready = await waitFor(cdp, `document.body.innerText.includes('查看诊断报告')`, { timeout: 90000, interval: 400 })
+  check('session_report_ready', Boolean(ready))
+
+  await evaluate(cdp, `(() => {
+    const el = [...document.querySelectorAll('a, button')].find((b) => (b.textContent || '').includes('查看诊断报告'));
+    if (el) el.click();
+  })()`)
+  const reportLoaded = await waitFor(
+    cdp,
+    `location.pathname.startsWith('/report') && document.body.innerText.includes('维度明细') && document.body.innerText.includes('表达声学参考')`,
+    { timeout },
+  )
+  check('report_acoustic_card_visible', Boolean(reportLoaded))
+
+  if (opts.downloadDir) {
+    const dlDir = resolve(opts.downloadDir)
+    mkdirSync(dlDir, { recursive: true })
+    const dl = await downloadJson(browserCdp, {
+      directory: dlDir,
+      click: () => evaluate(cdp, `(() => {
+        const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('下载脱敏报告') && !b.disabled);
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`),
+      timeout: 30000,
+    })
+    check('report_json_downloaded', Boolean(dl?.payload && dl.payload.reportId), String(dl?.suggested ?? ''))
+  }
+
+  check('zero_console_errors', consoleErrors.filter((l) => !/favicon/i.test(l)).length === 0, JSON.stringify(consoleErrors))
+  check('zero_api_failures', badResponses.filter((l) => /\/api\/v1/.test(l)).length === 0, JSON.stringify(badResponses))
+}
+
 async function runT405WebView2(opts, { checks }) {
   assert(opts.cdpPort, '--cdp-port is required for t4_05_webview2_cdp')
   const check = (name, ok, evidence = '') => {
@@ -1103,6 +1791,7 @@ async function main() {
       '--disable-gpu',
       '--disable-extensions',
       '--no-sandbox',
+      '--autoplay-policy=no-user-gesture-required',
       'about:blank',
     ],
     { stdio: 'ignore' },
@@ -1134,9 +1823,13 @@ async function main() {
     cdp = await Cdp.connectPage(cdpPort)
 
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
-      source: installPageHelpersScript(),
+      source: installPageHelpersScript(opts),
     })
 
+    const sentRequests = []
+    cdp.on('Network.requestWillBeSent', (params) => {
+      if (params.request?.url) sentRequests.push(params.request.url)
+    })
     cdp.on('Runtime.consoleAPICalled', (params) => {
       if (params.type === 'error') {
         consoleErrors.push((params.args ?? []).map((a) => a.value ?? a.description).join(' '))
@@ -1157,6 +1850,16 @@ async function main() {
       await runT403ReportCta(opts, { cdp, checks, consoleErrors, badResponses, extra })
     } else if (opts.scenario === 't4_03_progress_check') {
       await runT403ProgressCheck(opts, { cdp, checks, consoleErrors, badResponses, extra })
+    } else if (opts.scenario === 't2_text_failed_recovery') {
+      await runT2TextFailedRecovery(opts, { cdp, checks, consoleErrors, badResponses })
+    } else if (opts.scenario === 't2_history_pagination') {
+      await runT2HistoryPagination(opts, { cdp, checks, consoleErrors, badResponses })
+    } else if (opts.scenario === 't2_report_own_recommendations') {
+      await runT2ReportOwnRecommendations(opts, { cdp, checks, consoleErrors, badResponses })
+    } else if (opts.scenario === 't2_tts_mic_mutex_and_fallback') {
+      await runT2TtsMicMutexAndFallback(opts, { cdp, checks, consoleErrors, badResponses })
+    } else if (opts.scenario === 't4_09_voice_local_tts') {
+      await runT409VoiceLocalTts(opts, { cdp, browserCdp, checks, consoleErrors, badResponses, sentRequests, extra })
     }
 
     const apiFailures = badResponses.filter((line) => /\/api\/v1/.test(line))

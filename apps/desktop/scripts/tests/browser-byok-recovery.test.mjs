@@ -161,6 +161,23 @@ async function runByokGroup(t, group) {
       assert.equal(state.csrf, 1, "同一页面只初始化一次合成 CSRF");
       return fulfill(requestId, { csrfToken: syntheticCsrf, headerName: "X-CSRF-Token" });
     }
+    if (url.pathname === "/api/v1/me/model-connection/capabilities") {
+      assert.equal(request.method, "GET");
+      assert.equal(request.postData, undefined);
+      return fulfill(requestId, {
+        storageAvailable: true,
+        voice_capabilities: {
+          local_asr_available: true,
+          local_asr_ready: true,
+          local_asr_provider: "local-sherpa",
+          local_asr_error: null,
+          active_asr_mode: "local",
+          asr_requires_egress_consent: false,
+          local_tts_available: true,
+          local_tts_provider: "local-windows",
+        },
+      });
+    }
     const isSlotsRead = url.pathname === "/api/v1/me/model-connections";
     const isSlotWrite = /^\/api\/v1\/me\/model-connections\/(actor|judge|asr)$/.test(url.pathname);
     assert.ok(isSlotsRead || isSlotWrite, "不能调用连接测试、训练、评分或其他 API");

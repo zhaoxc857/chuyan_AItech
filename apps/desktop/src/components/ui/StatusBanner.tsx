@@ -12,8 +12,8 @@ export interface StatusBannerProps {
 
 const COPY: Record<ServiceState, { label: string; variant: Parameters<typeof Badge>[0]["variant"]; description: string }> = {
   connected: {
-    label: "HTTP 服务模式", variant: "info",
-    description: "已选择 HTTP 后端，可用性以实际请求结果为准。关闭窗口不会删除已有练习与报告。",
+    label: "本机服务已连接", variant: "success",
+    description: "已连接本机服务（同源 /api/v1）。关闭窗口不会删除已有练习与报告。",
   },
   connecting: {
     label: "正在连接服务", variant: "info",

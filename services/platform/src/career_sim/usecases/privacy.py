@@ -1,17 +1,16 @@
 """删除请求入队与活跃数据库清除，保留无对话内容的完成水位。
 
 这里只承诺本数据库中的活跃副本；用户导出的文件、备份和外部供应商副本
-不在本机清除器的可控范围内。当前语音上传未开放，没有音频实体文件。
+不在本机清除器的可控范围内。包含 audio_staging 暂存音频文件的物理删除。
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING
 
 from sqlalchemy import delete, select, update
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session, sessionmaker
 
 from career_sim.audio import delete_audio
@@ -41,6 +40,9 @@ from career_sim.domain.models import (
     Utterance,
 )
 from career_sim.jobs.queue import EnqueueRequest, JobQueue
+
+if TYPE_CHECKING:
+    from career_sim.providers.credentials import CredentialStore
 
 PURGE_JOB_TYPE = "maintenance.purge_privacy"
 
@@ -121,12 +123,9 @@ def purge_training_data(
     session.execute(
         update(StudySlot).where(StudySlot.session_id.in_(session_ids)).values(session_id=None)
     )
-    result = cast(
-        CursorResult[Any],
-        session.execute(
-            delete(TrainingSession).where(TrainingSession.id.in_(session_ids))
-            .execution_options(synchronize_session=False)
-        ),
+    result = session.execute(
+        delete(TrainingSession).where(TrainingSession.id.in_(session_ids))
+        .execution_options(synchronize_session=False)
     )
     for key in storage_keys:
         delete_audio(settings, key)
@@ -138,11 +137,13 @@ def purge_account_data(
     principal: Principal,
     *,
     settings: Settings | Path | None = None,
+    credential_store: CredentialStore | None = None,
 ) -> int:
     from career_sim.providers.credentials import WindowsCredentialStore
     from career_sim.usecases.byok import delete_connection
 
-    delete_connection(session, principal.id, WindowsCredentialStore())
+    store = credential_store if credential_store is not None else WindowsCredentialStore()
+    delete_connection(session, principal.id, store)
     ids = list(session.execute(
         select(TrainingSession.id).where(TrainingSession.principal_id == principal.id)
         .order_by(TrainingSession.id).with_for_update()

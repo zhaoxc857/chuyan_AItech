@@ -80,7 +80,20 @@ function setup(t, { id = sessionId, session = failedSession } = {}) {
       return poller;
     } },
     "@/lib/announcer": { announce: (message) => state.announcements.push(message) },
-    "@/lib/settings": { apiMode: () => "mock", getApiBaseUrl: () => assert.fail("不应读取真实后端基址") },
+    "@/lib/settings": {
+      apiMode: () => "mock",
+      getApiBaseUrl: () => assert.fail("不应读取真实后端基址"),
+      useSettings: () => ({
+        theme: "system",
+        mode: "mock",
+        apiBaseUrl: "",
+        ttsAutoPlay: false,
+        setTheme: () => {},
+        setMode: () => {},
+        setApiBaseUrl: () => {},
+        setTtsAutoPlay: () => {},
+      }),
+    },
     "@/lib/mock/db": { getToken: () => "synthetic-token", setToken: () => assert.fail("评分恢复不能修改账号") },
     "@/lib/mock": { mockRequest: (request) => {
       state.requests.push(request);

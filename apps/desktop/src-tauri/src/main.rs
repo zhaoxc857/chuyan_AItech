@@ -132,8 +132,13 @@ impl Backend {
         Self { child: None }
     }
 
+    #[cfg(test)]
     fn has_child(&self) -> bool {
         self.child.is_some()
+    }
+
+    fn take_child(&mut self) -> Option<Child> {
+        self.child.take()
     }
 
     /// 子进程是否已退出（提前退出说明启动失败，用于快速失败而非等满超时）。
@@ -144,37 +149,43 @@ impl Backend {
             _ => None,
         }
     }
+}
 
-    /// 优雅停机：stdin 写 `shutdown\n` → 等退出码 → 超时则终止进程树。
-    ///
-    /// supervisor 自己会依次停 api → worker → postgres(fast)；只有它不响应时才
-    /// 动用 taskkill，避免留下 postgres/api/worker 孤儿进程。
-    fn shutdown(&mut self) {
-        let Some(mut child) = self.child.take() else {
-            return;
-        };
-        if let Some(stdin) = child.stdin.as_mut() {
-            let _ = stdin.write_all(b"shutdown\n");
-            let _ = stdin.flush();
-        }
-        let deadline = Instant::now() + SHUTDOWN_GRACE;
-        while Instant::now() < deadline {
-            match child.try_wait() {
-                Ok(Some(status)) => {
-                    eprintln!("[career-sim] 本地服务已退出（退出码 {:?}）", status.code());
-                    return;
-                }
-                Ok(None) => std::thread::sleep(Duration::from_millis(200)),
-                Err(_) => break,
+/// 优雅停机：stdin 写 `shutdown\n` → 等退出码 → 超时则终止进程树。
+///
+/// supervisor 自己会依次停 api → worker → postgres(fast)；只有它不响应时才
+/// 动用 taskkill，避免留下 postgres/api/worker 孤儿进程。
+fn shutdown_child(mut child: Child) {
+    if let Some(stdin) = child.stdin.as_mut() {
+        let _ = stdin.write_all(b"shutdown\n");
+        let _ = stdin.flush();
+    }
+    let deadline = Instant::now() + SHUTDOWN_GRACE;
+    while Instant::now() < deadline {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                eprintln!("[career-sim] 本地服务已退出（退出码 {:?}）", status.code());
+                return;
             }
+            Ok(None) => std::thread::sleep(Duration::from_millis(200)),
+            Err(_) => break,
         }
-        eprintln!(
-            "[career-sim] 本地服务未在 {}s 内退出，强制结束进程树",
-            SHUTDOWN_GRACE.as_secs()
-        );
-        kill_tree(child.id());
-        let _ = child.kill();
-        let _ = child.wait();
+    }
+    eprintln!(
+        "[career-sim] 本地服务未在 {}s 内退出，强制结束进程树",
+        SHUTDOWN_GRACE.as_secs()
+    );
+    kill_tree(child.id());
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// 从互斥锁中取出子进程后立刻释放锁，再执行最长 45 秒的优雅停机等待，避免阻塞主线程窗口事件。
+fn shutdown_backend(backend: &Mutex<Backend>, has_service: &AtomicBool) {
+    let child = backend.lock().ok().and_then(|mut guard| guard.take_child());
+    has_service.store(false, Ordering::SeqCst);
+    if let Some(child) = child {
+        shutdown_child(child);
     }
 }
 
@@ -736,61 +747,285 @@ fn healthz_ok(port: u16) -> bool {
 /// 注入加载窗口内容（窗口以 `about:blank` 创建，避免 data: URL 被 Tauri 拒绝）。
 fn loading_bootstrap_script() -> String {
     r#"(function () {
-  try {
-    var style = document.createElement('style');
-    style.textContent =
-      'html,body{margin:0;height:100%}' +
-      'body{background:#EDF0F6;color:#131A26;font-family:system-ui,sans-serif;font-size:15px;line-height:1.7;display:flex;align-items:center;justify-content:center}' +
-      '.wrap{width:420px;max-width:calc(100% - 48px)}' +
-      '.title{margin:0 0 8px;font-size:18px;font-weight:600}' +
-      '.hint{margin:0 0 20px;color:#4B586D}' +
-      '.bar{height:4px;background:#E3E9F2;border-radius:2px;overflow:hidden}' +
-      '.bar span{display:block;width:40%;height:100%;background:#2C4E92;border-radius:2px;animation:cs-slide 1.2s ease-in-out infinite}' +
-      '@keyframes cs-slide{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}' +
-      '@media (prefers-reduced-motion: reduce){.bar span{animation:none;width:100%}}' +
-      'button{margin-top:20px;padding:8px 20px;font:inherit;font-size:13px;color:#131A26;background:#FFFFFF;border:1px solid #68748A;border-radius:6px;cursor:pointer}' +
-      'button:hover{background:#E3E9F2}' +
-      'button:focus-visible{outline:2px solid #2C4E92;outline-offset:2px}' +
-      '@media (prefers-color-scheme: dark){' +
-      'body{background:#131A26;color:#EDF0F6}' +
-      '.hint{color:#A9B4C7}' +
-      '.bar{background:#2A3444}' +
-      '.bar span{background:#7FA0E8}' +
-      'button{background:#1B2432;color:#EDF0F6;border-color:#8A94A6}' +
-      'button:hover{background:#26303F}}';
-    document.head.appendChild(style);
-    document.body.innerHTML =
-      '<main class="wrap"><p class="title" id="cs-title"></p><p class="hint" id="cs-hint"></p>' +
-      '<div class="bar" id="cs-bar"><span></span></div>' +
-      '<button id="cs-cancel" type="button"></button></main>';
-    document.getElementById('cs-title').textContent = '正在启动本地服务…';
-    document.getElementById('cs-hint').textContent = '首次启动需要初始化本地数据库，可能需要一两分钟；之后启动会快很多。';
-    document.getElementById('cs-cancel').textContent = '取消启动';
-    document.getElementById('cs-cancel').addEventListener('click', function () {
-      try { window.__TAURI__.core.invoke('cancel_startup'); } catch (error) { window.close(); }
-    });
-  } catch (error) { /* 注入失败不阻塞启动流程 */ }
+  function mount() {
+    try {
+      if (window.__CS_LOADING_ERROR__) { return; }
+      if (document.getElementById('cs-title')) { return; }
+      if (!document.body) { return; }
+      var style = document.createElement('style');
+      style.textContent =
+        'html,body{margin:0;height:100%}' +
+        'body{background:#EDF0F6;color:#131A26;font-family:system-ui,sans-serif;font-size:15px;line-height:1.7;display:flex;align-items:center;justify-content:center}' +
+        '.wrap{width:420px;max-width:calc(100% - 48px)}' +
+        '.title{margin:0 0 8px;font-size:18px;font-weight:600}' +
+        '.hint{margin:0 0 20px;color:#4B586D;white-space:pre-line;word-break:break-word}' +
+        '.bar{height:4px;background:#E3E9F2;border-radius:2px;overflow:hidden}' +
+        '.bar span{display:block;width:40%;height:100%;background:#2C4E92;border-radius:2px;animation:cs-slide 1.2s ease-in-out infinite}' +
+        '@keyframes cs-slide{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}' +
+        '@media (prefers-reduced-motion: reduce){.bar span{animation:none;width:100%}}' +
+        'button{margin-top:20px;padding:8px 20px;font:inherit;font-size:13px;color:#131A26;background:#FFFFFF;border:1px solid #68748A;border-radius:6px;cursor:pointer}' +
+        'button:hover{background:#E3E9F2}' +
+        'button:disabled{opacity:0.6;cursor:not-allowed}' +
+        'button:focus-visible{outline:2px solid #2C4E92;outline-offset:2px}' +
+        '@media (prefers-color-scheme: dark){' +
+        'body{background:#131A26;color:#EDF0F6}' +
+        '.hint{color:#A9B4C7}' +
+        '.bar{background:#2A3444}' +
+        '.bar span{background:#7FA0E8}' +
+        'button{background:#1B2432;color:#EDF0F6;border-color:#8A94A6}' +
+        'button:hover{background:#26303F}}';
+      (document.head || document.documentElement).appendChild(style);
+      document.body.innerHTML =
+        '<main class="wrap"><p class="title" id="cs-title"></p><p class="hint" id="cs-hint"></p>' +
+        '<div class="bar" id="cs-bar"><span></span></div>' +
+        '<button id="cs-cancel" type="button"></button></main>';
+      document.getElementById('cs-title').textContent = '正在启动本地服务…';
+      document.getElementById('cs-hint').textContent = '首次启动需要初始化本地数据库，可能需要一两分钟；之后启动会快很多。';
+      document.getElementById('cs-cancel').textContent = '取消启动';
+      document.getElementById('cs-cancel').addEventListener('click', function () {
+        try { window.__TAURI__.core.invoke('cancel_startup'); } catch (error) { window.close(); }
+      });
+    } catch (error) { /* 注入失败不阻塞启动流程 */ }
+  }
+  if (document.readyState === 'loading' || !document.body) {
+    document.addEventListener('DOMContentLoaded', mount, { once: true });
+  } else {
+    mount();
+  }
 })();"#
         .to_string()
 }
 
 /// 把加载窗口切换成错误态（明确原因 + 日志目录 + 退出按钮）。
 fn loading_error_script(message: &str) -> String {
+    let message_json = serde_json::to_string(message).unwrap_or_else(|_| "\"未知错误\"".to_string());
     format!(
         r#"(function () {{
-  try {{
-    var title = document.getElementById('cs-title');
-    var hint = document.getElementById('cs-hint');
-    var bar = document.getElementById('cs-bar');
-    var cancel = document.getElementById('cs-cancel');
-    if (title) title.textContent = '本地服务启动失败';
-    if (hint) hint.textContent = {message};
-    if (bar) bar.style.display = 'none';
-    if (cancel) cancel.textContent = '退出';
-  }} catch (error) {{}}
+  window.__CS_LOADING_ERROR__ = {message_json};
+  function applyError() {{
+    try {{
+      var msg = typeof window.__CS_LOADING_ERROR__ === 'string' ? window.__CS_LOADING_ERROR__ : {message_json};
+      var title = document.getElementById('cs-title');
+      var hint = document.getElementById('cs-hint');
+      var bar = document.getElementById('cs-bar');
+      var cancel = document.getElementById('cs-cancel');
+      if (!title && document.body) {{
+        var style = document.createElement('style');
+        style.textContent = 'html,body{{margin:0;height:100%}}body{{background:#EDF0F6;color:#131A26;font-family:system-ui,sans-serif;font-size:15px;line-height:1.7;display:flex;align-items:center;justify-content:center}}.wrap{{width:420px;max-width:calc(100% - 48px)}}.title{{margin:0 0 8px;font-size:18px;font-weight:600}}.hint{{margin:0 0 20px;color:#4B586D;white-space:pre-line;word-break:break-word}}button{{margin-top:20px;padding:8px 20px;font:inherit;font-size:13px;color:#131A26;background:#FFFFFF;border:1px solid #68748A;border-radius:6px;cursor:pointer}}';
+        (document.head || document.documentElement).appendChild(style);
+        document.body.innerHTML = '<main class="wrap"><p class="title" id="cs-title"></p><p class="hint" id="cs-hint"></p><button id="cs-cancel" type="button"></button></main>';
+        title = document.getElementById('cs-title');
+        hint = document.getElementById('cs-hint');
+        cancel = document.getElementById('cs-cancel');
+        if (cancel) {{
+          cancel.addEventListener('click', function () {{
+            try {{ window.__TAURI__.core.invoke('cancel_startup'); }} catch (error) {{ window.close(); }}
+          }});
+        }}
+      }}
+      if (title) title.textContent = '本地服务启动失败';
+      if (hint) hint.textContent = msg;
+      if (bar) bar.style.display = 'none';
+      if (cancel) {{
+        cancel.disabled = false;
+        cancel.textContent = '退出';
+      }}
+    }} catch (error) {{}}
+  }}
+  if (document.readyState === 'loading' || !document.body) {{
+    document.addEventListener('DOMContentLoaded', applyError, {{ once: true }});
+  }} else {{
+    applyError();
+  }}
 }})();"#,
-        message = serde_json::to_string(message).unwrap_or_else(|_| "\"未知错误\"".to_string())
+        message_json = message_json,
     )
+}
+
+fn format_main_window_error_message(error: &str, logs_dir: &Path) -> String {
+    format!("无法打开应用主窗口：{error}\n日志目录：{}", logs_dir.display())
+}
+
+fn format_supervisor_crash_message(code: i32, logs_dir: &Path) -> String {
+    format!(
+        "本地服务意外退出（退出码 {code}），当前服务已停止。请重启应用或查看日志：\n{}",
+        logs_dir.display()
+    )
+}
+
+fn loading_closing_script() -> String {
+    r#"(function () {
+  function applyClosing() {
+    try {
+      var title = document.getElementById('cs-title');
+      var hint = document.getElementById('cs-hint');
+      var cancel = document.getElementById('cs-cancel');
+      if (title) title.textContent = '正在停止本地服务…';
+      if (hint) hint.textContent = '正在安全关闭本地数据库与后台进程，请稍候…';
+      if (cancel) {
+        cancel.disabled = true;
+        cancel.textContent = '正在关闭…';
+      }
+    } catch (error) {}
+  }
+  if (document.readyState === 'loading' || !document.body) {
+    document.addEventListener('DOMContentLoaded', applyClosing, { once: true });
+  } else {
+    applyClosing();
+  }
+})();"#
+        .to_string()
+}
+
+fn main_closing_script() -> String {
+    r#"(function () {
+  function mountClosing() {
+    try {
+      if (!document.body) return;
+      if (document.getElementById('cs-closing-overlay')) return;
+      var overlay = document.createElement('div');
+      overlay.id = 'cs-closing-overlay';
+      overlay.setAttribute('role', 'status');
+      overlay.setAttribute('aria-live', 'polite');
+      overlay.style.cssText =
+        'position:fixed;inset:0;z-index:2147483647;background:rgba(19,26,38,0.72);' +
+        'display:flex;align-items:center;justify-content:center;padding:24px;';
+      var card = document.createElement('div');
+      card.style.cssText =
+        'max-width:420px;width:100%;background:#FFFFFF;color:#131A26;border-radius:10px;' +
+        'padding:24px;box-shadow:0 16px 40px rgba(0,0,0,0.28);font-family:system-ui,sans-serif;';
+      var heading = document.createElement('p');
+      heading.style.cssText = 'margin:0 0 8px;font-size:18px;font-weight:600;';
+      heading.textContent = '正在安全关闭本地服务，请稍候…';
+      var detail = document.createElement('p');
+      detail.style.cssText = 'margin:0;font-size:14px;color:#4B586D;line-height:1.6;';
+      detail.textContent = '正在保存并关闭本地数据库与后台进程，完成后将自动退出。';
+      card.appendChild(heading);
+      card.appendChild(detail);
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+    } catch (error) {}
+  }
+  if (document.readyState === 'loading' || !document.body) {
+    document.addEventListener('DOMContentLoaded', mountClosing, { once: true });
+  } else {
+    mountClosing();
+  }
+})();"#
+        .to_string()
+}
+
+fn main_crash_notice_script(message: &str) -> String {
+    let message_json = serde_json::to_string(message).unwrap_or_else(|_| "\"本地服务已意外停止\"".to_string());
+    format!(
+        r#"(function () {{
+  function mountCrash() {{
+    try {{
+      if (!document.body) return;
+      var existing = document.getElementById('cs-crash-overlay');
+      if (existing) {{
+        var bodyEl = document.getElementById('cs-crash-message');
+        if (bodyEl) bodyEl.textContent = {message_json};
+        return;
+      }}
+      var overlay = document.createElement('div');
+      overlay.id = 'cs-crash-overlay';
+      overlay.setAttribute('role', 'alertdialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-labelledby', 'cs-crash-title');
+      overlay.style.cssText =
+        'position:fixed;inset:0;z-index:2147483647;background:rgba(19,26,38,0.82);' +
+        'display:flex;align-items:center;justify-content:center;padding:24px;';
+      var card = document.createElement('div');
+      card.style.cssText =
+        'max-width:480px;width:100%;background:#FFFFFF;color:#131A26;border-radius:10px;' +
+        'padding:24px;box-shadow:0 16px 40px rgba(0,0,0,0.32);font-family:system-ui,sans-serif;';
+      var heading = document.createElement('h2');
+      heading.id = 'cs-crash-title';
+      heading.style.cssText = 'margin:0 0 12px;font-size:18px;font-weight:600;color:#9E1C28;';
+      heading.textContent = '本地服务已意外停止';
+      var body = document.createElement('p');
+      body.id = 'cs-crash-message';
+      body.style.cssText = 'margin:0 0 20px;font-size:14px;color:#2E3A4D;line-height:1.6;white-space:pre-line;word-break:break-word;';
+      body.textContent = {message_json};
+      var btn = document.createElement('button');
+      btn.id = 'cs-crash-exit';
+      btn.type = 'button';
+      btn.textContent = '退出应用';
+      btn.style.cssText =
+        'padding:8px 20px;font:inherit;font-size:14px;font-weight:600;color:#FFFFFF;' +
+        'background:#2C4E92;border:none;border-radius:6px;cursor:pointer;';
+      btn.addEventListener('click', function () {{ window.close(); }});
+      card.appendChild(heading);
+      card.appendChild(body);
+      card.appendChild(btn);
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+      btn.focus();
+    }} catch (error) {{}}
+  }}
+  if (document.readyState === 'loading' || !document.body) {{
+    document.addEventListener('DOMContentLoaded', mountCrash, {{ once: true }});
+  }} else {{
+    mountCrash();
+  }}
+}})();"#,
+        message_json = message_json,
+    )
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CloseAction {
+    AllowClose,
+    PreventAndShowClosingOnly,
+    PreventAndShutdown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WatchdogExitAction {
+    Ignore,
+    WaitForMain,
+    SurfaceOnMain,
+    SurfaceOnLoadingOrMain,
+}
+
+fn decide_watchdog_exit_action(
+    shutting_down: bool,
+    startup_failed: bool,
+    main_created: bool,
+    waited_for_main: bool,
+) -> WatchdogExitAction {
+    if shutting_down || startup_failed {
+        return WatchdogExitAction::Ignore;
+    }
+    if main_created {
+        return WatchdogExitAction::SurfaceOnMain;
+    }
+    if waited_for_main {
+        WatchdogExitAction::SurfaceOnLoadingOrMain
+    } else {
+        WatchdogExitAction::WaitForMain
+    }
+}
+
+fn decide_window_close_action(
+    label: &str,
+    main_created: bool,
+    has_service: bool,
+    already_shutting_down: bool,
+) -> CloseAction {
+    let target_close = label == MAIN_WINDOW || (label == LOADING_WINDOW && !main_created);
+    if !target_close {
+        return CloseAction::AllowClose;
+    }
+    if !has_service {
+        return CloseAction::AllowClose;
+    }
+    if already_shutting_down {
+        CloseAction::PreventAndShowClosingOnly
+    } else {
+        CloseAction::PreventAndShutdown
+    }
 }
 
 /// 每次页面加载前注入 `window.__CAREER_SIM_RUNTIME__`（供账号页展示本地服务信息）。
@@ -1017,12 +1252,18 @@ fn main() {
     // —— 跨阶段共享句柄：setup 里填入子进程，窗口事件里用来优雅停机 ——
     let backend: Arc<Mutex<Backend>> = Arc::new(Mutex::new(Backend::empty()));
     let main_created = Arc::new(AtomicBool::new(false));
+    let startup_failed = Arc::new(AtomicBool::new(false));
+    let shutting_down = Arc::new(AtomicBool::new(false));
+    let has_service = Arc::new(AtomicBool::new(false));
 
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![cancel_startup, save_json_file])
         .setup({
             let backend = Arc::clone(&backend);
             let main_created = Arc::clone(&main_created);
+            let startup_failed = Arc::clone(&startup_failed);
+            let shutting_down = Arc::clone(&shutting_down);
+            let has_service = Arc::clone(&has_service);
             move |app| {
                 let handle = app.handle().clone();
 
@@ -1033,6 +1274,8 @@ fn main() {
                         .unwrap_or_else(|_| PathBuf::from(".career-sim").join("data"));
                     if let Err(error) = build_main_window(&handle, url, &dev_data, None) {
                         eprintln!("[career-sim] 创建主窗口失败：{error}");
+                    } else {
+                        main_created.store(true, Ordering::SeqCst);
                     }
                     return Ok(());
                 }
@@ -1084,6 +1327,7 @@ fn main() {
                 let child = match spawn_supervisor(&backend_dir, &resolution, ui_dir.as_deref()) {
                     Ok(child) => child,
                     Err(message) => {
+                        startup_failed.store(true, Ordering::SeqCst);
                         eprintln!("[career-sim] {message}");
                         if let Some(win) = &loading {
                             let _ = win.eval(loading_error_script(&message));
@@ -1093,20 +1337,31 @@ fn main() {
                         return Ok(());
                     }
                 };
-                {
-                    let mut guard = backend.lock().expect("backend 锁未中毒");
+                if let Ok(mut guard) = backend.lock() {
                     *guard = Backend::new(child);
+                    has_service.store(true, Ordering::SeqCst);
                 }
 
                 // ---- 就绪轮询 + 看门狗（独立线程，不阻塞事件循环） -----------
                 let backend_for_thread = Arc::clone(&backend);
                 let main_created_for_thread = Arc::clone(&main_created);
+                let startup_failed_for_thread = Arc::clone(&startup_failed);
+                let shutting_down_for_thread = Arc::clone(&shutting_down);
+                let has_service_for_thread = Arc::clone(&has_service);
                 let handle_for_thread = handle.clone();
                 std::thread::spawn(move || {
                     let started = Instant::now();
                     loop {
-                        if let Some(code) = backend_for_thread.lock().expect("锁未中毒").exited()
-                        {
+                        if shutting_down_for_thread.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        let early_exit = backend_for_thread
+                            .lock()
+                            .ok()
+                            .and_then(|mut guard| guard.exited());
+                        if let Some(code) = early_exit {
+                            has_service_for_thread.store(false, Ordering::SeqCst);
+                            startup_failed_for_thread.store(true, Ordering::SeqCst);
                             let message = format!(
                                 "本地服务进程提前退出（退出码 {code}）。\n日志目录：{}",
                                 data_dir.join("logs").display()
@@ -1124,14 +1379,43 @@ fn main() {
                                 let script = runtime_injection_script(&info);
                                 let handle_for_main = handle_for_thread.clone();
                                 let main_created_for_main = Arc::clone(&main_created_for_thread);
+                                let startup_failed_for_main = Arc::clone(&startup_failed_for_thread);
+                                let shutting_down_for_main = Arc::clone(&shutting_down_for_thread);
+                                let has_service_for_main = Arc::clone(&has_service_for_thread);
+                                let backend_for_main = Arc::clone(&backend_for_thread);
                                 let data_dir_for_main = data_dir.clone();
                                 let _ = handle_for_thread.run_on_main_thread(move || {
+                                    let handle_main_window_failure = |err_text: String| {
+                                        startup_failed_for_main.store(true, Ordering::SeqCst);
+                                        let message = format_main_window_error_message(
+                                            &err_text,
+                                            &data_dir_for_main.join("logs"),
+                                        );
+                                        eprintln!("[career-sim] {message}");
+                                        if let Some(loading_win) =
+                                            handle_for_main.get_webview_window(LOADING_WINDOW)
+                                        {
+                                            let _ = loading_win.set_title("本地服务启动失败");
+                                            let _ = loading_win.eval(loading_error_script(&message));
+                                        } else {
+                                            shutting_down_for_main.store(true, Ordering::SeqCst);
+                                            std::thread::spawn(move || {
+                                                shutdown_backend(
+                                                    &backend_for_main,
+                                                    &has_service_for_main,
+                                                );
+                                                std::process::exit(1);
+                                            });
+                                        }
+                                    };
                                     let url = match format!("http://127.0.0.1:{}/", info.port)
                                         .parse()
                                     {
                                         Ok(url) => url,
                                         Err(error) => {
-                                            eprintln!("[career-sim] 构造主窗口 URL 失败：{error}");
+                                            handle_main_window_failure(format!(
+                                                "构造主窗口 URL 失败：{error}"
+                                            ));
                                             return;
                                         }
                                     };
@@ -1144,22 +1428,23 @@ fn main() {
                                         Ok(window) => {
                                             // 任务要求的注入方式：就绪后再补一次 eval。
                                             let _ = window.eval(&script);
+                                            main_created_for_main.store(true, Ordering::SeqCst);
+                                            if let Some(loading_win) =
+                                                handle_for_main.get_webview_window(LOADING_WINDOW)
+                                            {
+                                                let _ = loading_win.close();
+                                            }
                                         }
                                         Err(error) => {
-                                            eprintln!("[career-sim] 创建主窗口失败：{error}");
+                                            handle_main_window_failure(error);
                                         }
-                                    }
-                                    main_created_for_main.store(true, Ordering::SeqCst);
-                                    if let Some(window) =
-                                        handle_for_main.get_webview_window(LOADING_WINDOW)
-                                    {
-                                        let _ = window.close();
                                     }
                                 });
                                 break;
                             }
                         }
                         if started.elapsed() > STARTUP_TIMEOUT {
+                            startup_failed_for_thread.store(true, Ordering::SeqCst);
                             let message = format!(
                                 "本地服务在 {} 秒内未就绪。\n日志目录：{}",
                                 STARTUP_TIMEOUT.as_secs(),
@@ -1169,7 +1454,8 @@ fn main() {
                             if let Some(win) = &loading {
                                 let _ = win.eval(loading_error_script(&message));
                             } else {
-                                backend_for_thread.lock().expect("锁未中毒").shutdown();
+                                shutting_down_for_thread.store(true, Ordering::SeqCst);
+                                shutdown_backend(&backend_for_thread, &has_service_for_thread);
                                 std::process::exit(1);
                             }
                             return;
@@ -1177,22 +1463,80 @@ fn main() {
                         std::thread::sleep(POLL_INTERVAL);
                     }
 
-                    // ---- 看门狗：supervisor 意外退出时关掉主窗口（触发优雅停机）
+                    // ---- 看门狗：supervisor 意外退出时向主窗口展示可见错误提示 ----
                     loop {
                         std::thread::sleep(Duration::from_secs(2));
-                        let exited = backend_for_thread
+                        if shutting_down_for_thread.load(Ordering::SeqCst)
+                            || startup_failed_for_thread.load(Ordering::SeqCst)
+                        {
+                            return;
+                        }
+                        let exit_code = backend_for_thread
                             .lock()
-                            .expect("锁未中毒")
-                            .exited()
-                            .is_some();
-                        if exited {
-                            if main_created_for_thread.load(Ordering::SeqCst) {
-                                if let Some(window) =
-                                    handle_for_thread.get_webview_window(MAIN_WINDOW)
-                                {
-                                    let _ = window.close();
+                            .ok()
+                            .and_then(|mut guard| guard.exited());
+                        if let Some(code) = exit_code {
+                            let mut action = decide_watchdog_exit_action(
+                                shutting_down_for_thread.load(Ordering::SeqCst),
+                                startup_failed_for_thread.load(Ordering::SeqCst),
+                                main_created_for_thread.load(Ordering::SeqCst),
+                                false,
+                            );
+                            if action == WatchdogExitAction::WaitForMain {
+                                for _ in 0..50 {
+                                    std::thread::sleep(Duration::from_millis(100));
+                                    action = decide_watchdog_exit_action(
+                                        shutting_down_for_thread.load(Ordering::SeqCst),
+                                        startup_failed_for_thread.load(Ordering::SeqCst),
+                                        main_created_for_thread.load(Ordering::SeqCst),
+                                        false,
+                                    );
+                                    if action != WatchdogExitAction::WaitForMain {
+                                        break;
+                                    }
+                                }
+                                if action == WatchdogExitAction::WaitForMain {
+                                    action = decide_watchdog_exit_action(
+                                        shutting_down_for_thread.load(Ordering::SeqCst),
+                                        startup_failed_for_thread.load(Ordering::SeqCst),
+                                        main_created_for_thread.load(Ordering::SeqCst),
+                                        true,
+                                    );
                                 }
                             }
+                            if action == WatchdogExitAction::Ignore {
+                                return;
+                            }
+                            has_service_for_thread.store(false, Ordering::SeqCst);
+                            if action == WatchdogExitAction::SurfaceOnMain {
+                                shutting_down_for_thread.store(true, Ordering::SeqCst);
+                            } else {
+                                startup_failed_for_thread.store(true, Ordering::SeqCst);
+                            }
+                            let message = format_supervisor_crash_message(
+                                code,
+                                &data_dir.join("logs"),
+                            );
+                            eprintln!("[career-sim] {message}");
+                            let handle_for_crash = handle_for_thread.clone();
+                            let _ = handle_for_thread.run_on_main_thread(move || {
+                                if let Some(win) = handle_for_crash.get_webview_window(MAIN_WINDOW)
+                                {
+                                    let _ = win.set_title("本地服务已意外停止 - 职业情境模拟平台");
+                                    if win.eval(main_crash_notice_script(&message)).is_err() {
+                                        let _ = win.close();
+                                    }
+                                } else if let Some(loading_win) =
+                                    handle_for_crash.get_webview_window(LOADING_WINDOW)
+                                {
+                                    let _ = loading_win.set_title("本地服务启动失败");
+                                    if loading_win.eval(loading_error_script(&message)).is_err() {
+                                        std::process::exit(1);
+                                    }
+                                } else {
+                                    std::process::exit(1);
+                                }
+                            });
                             return;
                         }
                     }
@@ -1204,36 +1548,84 @@ fn main() {
         .on_window_event({
             let backend = Arc::clone(&backend);
             let main_created = Arc::clone(&main_created);
+            let shutting_down = Arc::clone(&shutting_down);
+            let has_service = Arc::clone(&has_service);
             move |window, event| {
-                let has_service = backend
-                    .lock()
-                    .map(|guard| guard.has_child())
-                    .unwrap_or(false);
+                if !matches!(
+                    event,
+                    WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed
+                ) {
+                    return;
+                }
                 match event {
                     WindowEvent::CloseRequested { api, .. } => {
                         let label = window.label();
-                        // 主窗口关闭，或启动过程中用户取消（加载窗口被关）。
-                        let is_cancel =
-                            label == LOADING_WINDOW && !main_created.load(Ordering::SeqCst);
-                        if has_service && (label == MAIN_WINDOW || is_cancel) {
-                            // 先优雅停机再退出，确保不残留 postgres/api/worker。
-                            api.prevent_close();
-                            let backend = Arc::clone(&backend);
-                            std::thread::spawn(move || {
-                                backend.lock().expect("锁未中毒").shutdown();
-                                std::process::exit(0);
-                            });
+                        let action = decide_window_close_action(
+                            label,
+                            main_created.load(Ordering::SeqCst),
+                            has_service.load(Ordering::SeqCst),
+                            shutting_down.load(Ordering::SeqCst),
+                        );
+                        match action {
+                            CloseAction::AllowClose => {}
+                            CloseAction::PreventAndShowClosingOnly => {
+                                api.prevent_close();
+                                if label == LOADING_WINDOW {
+                                    let _ = window.set_title("正在停止本地服务…");
+                                    if let Some(webview) =
+                                        window.app_handle().get_webview_window(LOADING_WINDOW)
+                                    {
+                                        let _ = webview.eval(loading_closing_script());
+                                    }
+                                } else if label == MAIN_WINDOW {
+                                    let _ = window.set_title("正在关闭本地服务…");
+                                    if let Some(webview) =
+                                        window.app_handle().get_webview_window(MAIN_WINDOW)
+                                    {
+                                        let _ = webview.eval(main_closing_script());
+                                    }
+                                }
+                            }
+                            CloseAction::PreventAndShutdown => {
+                                // 先优雅停机再退出，确保不残留 postgres/api/worker。
+                                api.prevent_close();
+                                if label == LOADING_WINDOW {
+                                    let _ = window.set_title("正在停止本地服务…");
+                                    if let Some(webview) =
+                                        window.app_handle().get_webview_window(LOADING_WINDOW)
+                                    {
+                                        let _ = webview.eval(loading_closing_script());
+                                    }
+                                } else if label == MAIN_WINDOW {
+                                    let _ = window.set_title("正在关闭本地服务…");
+                                    if let Some(webview) =
+                                        window.app_handle().get_webview_window(MAIN_WINDOW)
+                                    {
+                                        let _ = webview.eval(main_closing_script());
+                                    }
+                                }
+                                if !shutting_down.swap(true, Ordering::SeqCst) {
+                                    let backend = Arc::clone(&backend);
+                                    let has_service = Arc::clone(&has_service);
+                                    std::thread::spawn(move || {
+                                        shutdown_backend(&backend, &has_service);
+                                        std::process::exit(0);
+                                    });
+                                }
+                            }
                         }
                     }
                     WindowEvent::Destroyed => {
                         // 加载窗口被外部销毁（快捷键等）且主窗口还没起来：兜底停机。
                         if window.label() == LOADING_WINDOW
                             && !main_created.load(Ordering::SeqCst)
-                            && has_service
+                            && has_service.load(Ordering::SeqCst)
+                            && !shutting_down.swap(true, Ordering::SeqCst)
                         {
                             let backend = Arc::clone(&backend);
+                            let has_service = Arc::clone(&has_service);
                             std::thread::spawn(move || {
-                                backend.lock().expect("锁未中毒").shutdown();
+                                shutdown_backend(&backend, &has_service);
                                 std::process::exit(0);
                             });
                         }
@@ -1249,10 +1641,16 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
+        decide_watchdog_exit_action, decide_window_close_action, format_main_window_error_message,
+        format_supervisor_crash_message, loading_bootstrap_script, loading_closing_script,
+        loading_error_script, main_closing_script, main_crash_notice_script,
         resolve_data_dir_with_inputs, sha256_hex, user_hash_8, validate_save_filename,
-        validate_save_json, write_save_json_to_path, FallbackEnvInputs, RuntimeInfo, APP_ID,
+        validate_save_json, write_save_json_to_path, Backend, CloseAction, FallbackEnvInputs,
+        RuntimeInfo, APP_ID, LOADING_WINDOW, MAIN_WINDOW,
     };
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::sync::Mutex;
 
     #[test]
     fn validate_save_filename_rejects_traversal_and_invalid_chars() {
@@ -1481,5 +1879,136 @@ mod tests {
         assert!(!bytes.starts_with(b"\xef\xbb\xbf"));
         assert_eq!(bytes, payload.as_bytes());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn decide_window_close_action_guards_duplicate_shutdown_and_non_target_windows() {
+        assert_eq!(
+            decide_window_close_action(MAIN_WINDOW, true, true, false),
+            CloseAction::PreventAndShutdown
+        );
+        assert_eq!(
+            decide_window_close_action(MAIN_WINDOW, true, true, true),
+            CloseAction::PreventAndShowClosingOnly
+        );
+        assert_eq!(
+            decide_window_close_action(MAIN_WINDOW, true, false, false),
+            CloseAction::AllowClose
+        );
+        assert_eq!(
+            decide_window_close_action(MAIN_WINDOW, true, false, true),
+            CloseAction::AllowClose
+        );
+        assert_eq!(
+            decide_window_close_action(LOADING_WINDOW, false, true, false),
+            CloseAction::PreventAndShutdown
+        );
+        assert_eq!(
+            decide_window_close_action(LOADING_WINDOW, false, true, true),
+            CloseAction::PreventAndShowClosingOnly
+        );
+        assert_eq!(
+            decide_window_close_action(LOADING_WINDOW, true, true, false),
+            CloseAction::AllowClose
+        );
+        assert_eq!(
+            decide_window_close_action("other", true, true, false),
+            CloseAction::AllowClose
+        );
+    }
+
+    #[test]
+    fn loading_scripts_include_dom_content_loaded_and_error_race_guards() {
+        let bootstrap = loading_bootstrap_script();
+        assert!(bootstrap.contains("DOMContentLoaded"));
+        assert!(bootstrap.contains("window.__CS_LOADING_ERROR__"));
+        assert!(bootstrap.contains("document.head || document.documentElement"));
+
+        let err_script = loading_error_script("port conflict \"quoted\"\nline2");
+        assert!(err_script.contains("DOMContentLoaded"));
+        assert!(err_script.contains("window.__CS_LOADING_ERROR__"));
+        assert!(err_script.contains("本地服务启动失败"));
+        assert!(err_script.contains(r#"\"quoted\""#));
+
+        let closing = loading_closing_script();
+        assert!(closing.contains("DOMContentLoaded"));
+        assert!(closing.contains("正在停止本地服务"));
+    }
+
+    #[test]
+    fn main_crash_and_closing_scripts_escape_messages_and_surface_log_path() {
+        let logs_dir = Path::new(r"C:\CareerSim\logs");
+        let crash_msg = format_supervisor_crash_message(42, logs_dir);
+        assert!(crash_msg.contains("42"));
+        assert!(crash_msg.contains(r"C:\CareerSim\logs"));
+
+        let main_win_msg = format_main_window_error_message("WebView2 missing", logs_dir);
+        assert!(main_win_msg.contains("WebView2 missing"));
+        assert!(main_win_msg.contains(r"C:\CareerSim\logs"));
+
+        let crash_script = main_crash_notice_script(&format!("{crash_msg} </script>"));
+        assert!(crash_script.contains("cs-crash-overlay"));
+        assert!(crash_script.contains("alertdialog"));
+        assert!(crash_script.contains("cs-crash-exit"));
+        assert!(crash_script.contains("退出应用"));
+        assert!(crash_script.contains("textContent ="));
+
+        let closing_script = main_closing_script();
+        assert!(closing_script.contains("cs-closing-overlay"));
+        assert!(closing_script.contains("正在安全关闭本地服务"));
+    }
+
+    #[test]
+    fn decide_watchdog_exit_action_surfaces_crash_even_before_main_created() {
+        use super::WatchdogExitAction;
+
+        assert_eq!(
+            decide_watchdog_exit_action(true, false, false, false),
+            WatchdogExitAction::Ignore
+        );
+        assert_eq!(
+            decide_watchdog_exit_action(false, true, false, false),
+            WatchdogExitAction::Ignore
+        );
+        assert_eq!(
+            decide_watchdog_exit_action(false, false, true, false),
+            WatchdogExitAction::SurfaceOnMain
+        );
+        assert_eq!(
+            decide_watchdog_exit_action(false, false, false, false),
+            WatchdogExitAction::WaitForMain
+        );
+        assert_eq!(
+            decide_watchdog_exit_action(false, false, false, true),
+            WatchdogExitAction::SurfaceOnLoadingOrMain
+        );
+    }
+
+    #[test]
+    fn backend_take_child_releases_lock_before_shutdown_wait() {
+        #[cfg(windows)]
+        let child = Command::new("cmd")
+            .args(["/C", "exit", "0"])
+            .spawn()
+            .expect("spawn noop cmd");
+        #[cfg(not(windows))]
+        let child = Command::new("true").spawn().expect("spawn true");
+
+        let backend = Mutex::new(Backend::new(child));
+        let taken = {
+            let mut guard = backend.lock().expect("lock backend");
+            assert!(guard.has_child());
+            guard.take_child()
+        };
+        assert!(taken.is_some());
+
+        // Lock must be immediately re-acquirable while caller owns taken Child.
+        let reacquired = backend.try_lock().expect("mutex should be unlocked after take_child");
+        assert!(!reacquired.has_child());
+        drop(reacquired);
+
+        if let Some(mut child) = taken {
+            let _ = child.wait();
+        }
     }
 }

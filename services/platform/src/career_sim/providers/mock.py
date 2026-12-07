@@ -506,6 +506,9 @@ class MockJudgeProvider:
 class MockAsrProvider:
     """ASR 适配器 mock：返回固定转写草稿，可注入超时/不可识别。"""
 
+    provider_id: str = "mock"
+    egress: bool = False
+
     def __init__(
         self,
         *,

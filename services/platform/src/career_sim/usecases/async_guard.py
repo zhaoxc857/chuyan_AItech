@@ -77,8 +77,8 @@ def require_dispatch_consent(
     *,
     egress_purpose: str = "text_egress",
 ) -> DispatchConsent | None:
-    """持主体锁时逐次核验当前告知版本和相应用途；离线 mock 无外发。"""
-    if provider == "mock":
+    """持主体锁时逐次核验当前告知版本和相应用途；离线 mock / 本地 local-sherpa 无外发。"""
+    if provider in {"mock", "local-sherpa"}:
         return None
     from career_sim.usecases.identity import NOTICE_VERSION
 

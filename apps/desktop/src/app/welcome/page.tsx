@@ -51,7 +51,7 @@ export default function WelcomePage(): React.JSX.Element {
             在低试错成本的情境里练习「怎么把事说清楚」
           </p>
           <p className="mt-4 text-body text-ink-soft">
-            选择一个职业情境任务，用文字完成对话练习。提交后系统独立评审你的作答，给出
+            选择一个职业情境任务，用文字或语音完成对话练习。提交后系统独立评审你的作答，给出
             <strong className="font-semibold text-ink">能定位到原话的证据</strong>
             、可执行的建议与示范说法，并记录可比较的成长曲线。
           </p>
@@ -104,7 +104,7 @@ export default function WelcomePage(): React.JSX.Element {
         <Card className="mt-6" title="开始前你需要知道">
           <ul className="list-disc space-y-2 pl-5 text-body text-ink-soft">
             <li>报告只描述本次任务中的可观察行为，不推断人格、潜力、健康状态或岗位录用概率。</li>
-            <li>当前训练与评分使用模拟模型，仅供演示，不作为正式测评或研究结论；自备 Key 暂仅用于独立连接测试。</li>
+            <li>内置轻量本地语音识别与播报可免配置离线运行，也可在账号页按需配置自备模型 Key（BYOK）；离线演示模式仅用于流程体验，不作为正式测评或研究结论。</li>
             <li>没有得到有效证据的指标显示为「未观察到」，不会按 0 分或低分处理。</li>
             <li>随时可以在账号页撤回同意、删除单个练习或删除整个账号。</li>
             <li>建议不要在作答中输入真实的个人敏感信息。</li>

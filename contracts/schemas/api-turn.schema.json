@@ -151,6 +151,18 @@
             "text": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
           }
         },
+        "roleReply": {
+          "title": "本轮角色回应",
+          "description": "仅 COMPLETE 轮次出现；对应 POST /sessions/{id}/tts (source=turn) 的已审定角色回复。",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["utteranceId", "text", "source"],
+          "properties": {
+            "utteranceId": { "$ref": "common.schema.json#/$defs/UtteranceId" },
+            "text": { "$ref": "common.schema.json#/$defs/NonEmptyText" },
+            "source": { "enum": ["role_model", "role_script_fallback"] }
+          }
+        },
         "studentAnswer": {
           "title": "学生已确认作答",
           "description": "仅 COMPLETE 轮次出现；DISCARDED 不进入提交快照。",

@@ -3,7 +3,7 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "AI 职业情境模拟与能力诊断平台 API",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "summary": "P0 文字 v1 纵切联调基线（/api/v1）",
     "description": "初版联调基线，来源 docs/domain-and-api.md §4、docs/architecture.md、docs/ai-and-scoring.md。\n\n约定：\n\n- 公共前缀 `/api/v1`；同源 HTTPS 部署，不开放任意 CORS。\n- 会话使用 `HttpOnly / Secure / SameSite=Lax` 不透明 cookie；服务端哈希令牌，登录轮换，注销/删除即撤销。\n- 所有创建、提交、重试、确认与删除等会改变资源的请求（含登记同意）携带 `Idempotency-Key`；认证与权限检查后按「方法 + 规范路径」比对请求摘要，24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。\n- 对已有训练资源的写请求携带基于会话 `revision` 的 `If-Match`；同键重放优先于旧版本检查，新请求版本不符 `412 STALE_REVISION`，缺头 `428`，最新状态不允许动作 `409`。\n- 写操作要求同源 `Origin` 与绑定浏览器会话的 CSRF token（见 `GET /auth/csrf`）。\n- 成功体在适用时包含资源 `id`/`state`/`revision` 与可取状态 URL `statusUrl`；客户端轮询 `statusUrl`，不在终态前重复提交。\n- 错误统一为 `{code,message,requestId,retryable}`；不透传供应商错误、内部堆栈、录音路径与内部评分字段。\n- 轮询 1–2 秒起步，慢任务退避到 5 秒，`Retry-After` 优先，隐藏标签页暂停，终态即停。\n- 内容契约（发布包/任务脚本/量规/评审输出/报告）见 `contracts/schemas/*.schema.json`，golden fixtures 见 `contracts/fixtures/`。",
     "contact": { "name": "career-sim-v1 contracts" }
@@ -895,7 +895,7 @@
       "post": {
         "tags": ["turns"],
         "summary": "放弃轮次",
-        "description": "`204`。确认前的 `TRANSCRIPT_REVIEW` / `FAILED` 可放弃；等待中的语音可选择放弃整个练习或待该轮状态可操作，不开始并行轮次。放弃释放轮次约束并触发暂存清除。",
+        "description": "`204`。确认前的 `ASR_PENDING`（含刚初始化尚未上传音频、或排队/执行中的语音轮次）、`TRANSCRIPT_REVIEW` / `FAILED` 均可放弃，不再阻塞用户重新开始。放弃释放轮次约束并触发暂存清除。",
         "operationId": "postSessionTurnDiscard",
         "parameters": [
           { "$ref": "#/components/parameters/SessionId" },
@@ -1015,6 +1015,52 @@
           "409": { "$ref": "#/components/responses/Conflict" },
           "412": { "$ref": "#/components/responses/PreconditionFailed" },
           "428": { "$ref": "#/components/responses/PreconditionRequired" }
+        }
+      }
+    },
+    "/sessions/{sessionId}/tts": {
+      "post": {
+        "tags": ["sessions"],
+        "summary": "合成开场或本轮角色可见台词语音（audio/wav）",
+        "description": "`200`。仅合成经过校验的可见角色台词（`source=opening` 为会话开场词；`source=turn` 为指定 `turn_id` 已完成的 `role_reply`），严禁合成学生作答或任意客户端文本。",
+        "operationId": "postSessionTts",
+        "parameters": [
+          { "$ref": "#/components/parameters/SessionId" },
+          { "$ref": "#/components/parameters/CsrfHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/TtsSynthesizeRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "标准 PCM WAV 音频字节流",
+            "headers": {
+              "Cache-Control": {
+                "description": "禁止缓存合成音频",
+                "schema": { "type": "string", "const": "no-store" }
+              },
+              "X-TTS-Provider": {
+                "description": "实际使用的合成器标识",
+                "schema": { "type": "string", "enum": ["local-windows", "mock"] }
+              }
+            },
+            "content": {
+              "audio/wav": {
+                "schema": { "type": "string", "format": "binary" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
         }
       }
     },
@@ -1223,6 +1269,43 @@
         }
       }
     },
+    "/me/model-connection/capabilities": {
+      "get": {
+        "tags": ["me"],
+        "summary": "读取本机与外部语音/模型能力元数据",
+        "description": "返回本机离线 ASR/TTS 就绪状态、当前激活模式及是否需要外部 ASR 出境同意；不触发网络下载。",
+        "operationId": "getModelConnectionCapabilities",
+        "responses": {
+          "200": {
+            "description": "能力元数据",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ModelConnectionCapabilities" },
+                "examples": {
+                  "localReady": {
+                    "value": {
+                      "storageAvailable": true,
+                      "voice_capabilities": {
+                        "local_asr_available": true,
+                        "local_asr_ready": true,
+                        "local_asr_provider": "local-sherpa",
+                        "local_asr_error": null,
+                        "active_asr_mode": "local",
+                        "asr_requires_egress_consent": false,
+                        "local_tts_available": true,
+                        "local_tts_provider": "local-windows"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
     "/me/progress": {
       "get": {
         "tags": ["growth"],
@@ -1417,6 +1500,24 @@
       }
     },
     "responses": {
+      "BadRequest": {
+        "description": "请求参数不合法",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "examples": {
+              "badRequest": {
+                "value": {
+                  "code": "VALIDATION_FAILED",
+                  "message": "请求参数格式不合法。",
+                  "requestId": "req_01J9Z8QK3V7M2N4P6R8T0W2Y4A",
+                  "retryable": false
+                }
+              }
+            }
+          }
+        }
+      },
       "Unauthorized": {
         "description": "未登录或会话已撤销",
         "content": {
@@ -2025,6 +2126,26 @@
       "ModelConnectionUpdate": { "$ref": "../schemas/byok.schema.json#/$defs/Update" },
       "ModelConnectionTestRequest": { "$ref": "../schemas/byok.schema.json#/$defs/TestRequest" },
       "ModelConnectionTestResult": { "$ref": "../schemas/byok.schema.json#/$defs/TestResult" },
+      "ModelConnectionCapabilities": { "$ref": "../schemas/byok.schema.json#/$defs/Capabilities" },
+      "TtsSynthesizeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source"],
+        "properties": {
+          "source": { "type": "string", "enum": ["opening", "turn"] },
+          "turn_id": { "type": ["string", "null"], "format": "uuid" }
+        },
+        "if": {
+          "properties": { "source": { "const": "turn" } },
+          "required": ["source"]
+        },
+        "then": {
+          "required": ["turn_id"],
+          "properties": {
+            "turn_id": { "type": "string", "format": "uuid" }
+          }
+        }
+      },
       "ErrorEnvelope": {
         "title": "统一错误体",
         "type": "object",
@@ -2082,6 +2203,8 @@
           "INVALID_CREDENTIALS",
           "RATE_LIMITED",
           "PROVIDER_UNAVAILABLE",
+          "TTS_TEXT_UNAVAILABLE",
+          "TTS_UNAVAILABLE",
           "INTERNAL_ERROR"
         ]
       },
@@ -2650,6 +2773,16 @@
             "properties": {
               "probeKey": { "type": "string", "pattern": "^(probe|fallback)\\.[a-z0-9]+(\\.[a-z0-9-]+)*$" },
               "text": { "type": "string", "minLength": 1, "maxLength": 2000 }
+            }
+          },
+          "roleReply": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["utteranceId", "text", "source"],
+            "properties": {
+              "utteranceId": { "type": "string", "pattern": "^(answer|role)-[0-9]{2}$" },
+              "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+              "source": { "enum": ["role_model", "role_script_fallback"] }
             }
           },
           "studentAnswer": {

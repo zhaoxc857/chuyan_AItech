@@ -110,13 +110,25 @@ test("mock 语音链路：同意门校验、上传幂等、转写确认、丢弃
       },
     });
 
+  const caps = req("GET", "/me/model-connection/capabilities").body;
+  assert.equal(caps.voice_capabilities.local_asr_ready, true);
+  assert.equal(caps.voice_capabilities.local_tts_available, true);
+  assert.equal(caps.voice_capabilities.asr_requires_egress_consent, false);
+
   const detail = req("GET", "/scenarios/c01").body;
   assert.equal(detail.modalitySupport.voice, true);
-  assert.ok(detail.consentRequirements.some((item) => item.purpose === "voice_asr_egress"));
+  assert.equal(detail.consentRequirements.some((item) => item.purpose === "voice_asr_egress"), false);
 
-  // 未授予 voice_asr_egress 时创建语音会话返回 403 CONSENT_REQUIRED
+  // 默认本机/模拟模式下，仅授予 training_notice 与 text_egress 即可创建并完成语音轮次（无需 voice_asr_egress）
   req("PUT", "/me/consents/training_notice", { granted: true, noticeVersion: "1.0.0" });
   req("PUT", "/me/consents/text_egress", { granted: true, noticeVersion: "1.0.0" });
+  const localVoiceSession = req("POST", "/sessions", { scenarioId: "c01", releaseId: detail.releaseId, modality: "voice" }).body;
+  assert.equal(localVoiceSession.modality, "voice");
+
+  // 打开外部 ASR 出境开关后，voice_asr_egress 成为必需同意
+  globalThis.localStorage.setItem("career-sim.mock.asr_egress", "1");
+  const egressDetail = req("GET", "/scenarios/c01").body;
+  assert.ok(egressDetail.consentRequirements.some((item) => item.purpose === "voice_asr_egress"));
   assert.throws(
     () => req("POST", "/sessions", { scenarioId: "c01", releaseId: detail.releaseId, modality: "voice" }),
     (err) => err instanceof MockHttpError && err.code === "CONSENT_REQUIRED" && err.status === 403,
@@ -125,11 +137,23 @@ test("mock 语音链路：同意门校验、上传幂等、转写确认、丢弃
   req("PUT", "/me/consents/voice_asr_egress", { granted: true, noticeVersion: "1.0.0" });
   const created = req("POST", "/sessions", { scenarioId: "c01", releaseId: detail.releaseId, modality: "voice" }).body;
   assert.equal(created.modality, "voice");
+  globalThis.localStorage.removeItem("career-sim.mock.asr_egress");
+
+  // 验证 mock TTS 合成（开场、未完成轮次 422、已完成轮次 200）与 ASR_PENDING 放弃
+  const openTts = req("POST", `/sessions/${created.sessionId}/tts`, { source: "opening" });
+  assert.equal(openTts.status, 200);
+  assert.equal(openTts.headers["X-TTS-Provider"], "mock");
+  assert.ok(openTts.body instanceof Blob && openTts.body.size >= 44);
 
   // 初始化第 1 轮语音轮次 -> 上传 FormData -> 幂等冲突检查 -> ASR 完成 -> 确认转写 -> 完成轮次
   const turn1 = req("POST", `/sessions/${created.sessionId}/turns`, { modality: "voice" }, { "if-match": `"${created.revision}"` }).body;
   assert.equal(turn1.state, "ASR_PENDING");
   assert.ok(turn1.uploadUrl.endsWith(`/turns/${turn1.turnId}/audio`));
+
+  assert.throws(
+    () => req("POST", `/sessions/${created.sessionId}/tts`, { source: "turn", turn_id: turn1.turnId }),
+    (err) => err instanceof MockHttpError && err.code === "TTS_TEXT_UNAVAILABLE" && err.status === 422,
+  );
 
   const formA = new FormData();
   formA.append("file", new File([new Uint8Array(64)], "a.wav", { type: "audio/wav" }));
@@ -171,6 +195,17 @@ test("mock 语音链路：同意门校验、上传幂等、转写确认、丢弃
   ).body;
   assert.equal(confirmed.state, "ROLE_PENDING");
   db.completeTurn(created.sessionId, turn1.turnId);
+  const turnTts = req("POST", `/sessions/${created.sessionId}/tts`, { source: "turn", turn_id: turn1.turnId });
+  assert.equal(turnTts.status, 200);
+  assert.equal(turnTts.headers["X-TTS-Provider"], "mock");
+
+  // 验证 ASR_PENDING 尚未上传录音的语音轮次也可直接放弃
+  const sessionBeforeAsrDiscard = req("GET", `/sessions/${created.sessionId}`).body;
+  const pendingVoiceTurn = req("POST", `/sessions/${created.sessionId}/turns`, { modality: "voice" }, { "if-match": `"${sessionBeforeAsrDiscard.revision}"` }).body;
+  const pendingVoiceDetail = req("GET", `/sessions/${created.sessionId}/turns/${pendingVoiceTurn.turnId}`).body;
+  assert.ok(pendingVoiceDetail.allowedActions.includes("discard_turn"));
+  const asrDiscardRes = req("POST", `/sessions/${created.sessionId}/turns/${pendingVoiceTurn.turnId}/discard`, null, { "if-match": `"${pendingVoiceDetail.revision}"` });
+  assert.equal(asrDiscardRes.status, 204);
 
   // 第 2 轮进入 TRANSCRIPT_REVIEW 后放弃
   const sessionAfter1 = req("GET", `/sessions/${created.sessionId}`).body;
@@ -350,7 +385,20 @@ test("PracticePage 语音状态机回归：上传失败刷新恢复、转写草�
           },
         },
         "@/lib/announcer": { announce: () => {} },
-        "@/lib/settings": { apiMode: () => "mock", getApiBaseUrl: () => "/api/v1" },
+        "@/lib/settings": {
+          apiMode: () => "mock",
+          getApiBaseUrl: () => "/api/v1",
+          useSettings: () => ({
+            theme: "system",
+            mode: "mock",
+            apiBaseUrl: "",
+            ttsAutoPlay: false,
+            setTheme: () => {},
+            setMode: () => {},
+            setApiBaseUrl: () => {},
+            setTtsAutoPlay: () => {},
+          }),
+        },
         "@/lib/mock/db": { getToken: () => "synthetic-token", setToken: () => {} },
         "@/lib/mock": {
           mockRequest: async (req) => {

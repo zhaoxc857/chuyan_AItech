@@ -3,6 +3,55 @@
 本目录放联调、回归与验收脚本。**当前 v0.1.1 源码验收以
 [STABILIZATION-v0.1.1.md](STABILIZATION-v0.1.1.md) 为准**；
 [ACCEPTANCE.md](ACCEPTANCE.md) 保留 t7 历史实况，不代表当前源码重新通过。
+
+## 现行自动化测试与 5 级 E2E 总入口（v0.1.1+）
+
+### 1. 静态校验、单元测试与全量 PostgreSQL 回归
+
+```bash
+python contracts/tools/validate_contracts.py
+python content/tools/validate_content.py --self-test --check-fixture
+python -m pytest research -p no:cacheprovider -q
+python services/platform/scripts/lint.py
+python services/platform/scripts/typecheck.py
+pnpm --dir apps/desktop verify
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --offline
+python qa/run_postgres_checks.py -ra
+```
+
+### 2. 5 级不透明盒端到端测试套件（`qa/e2e_suite/`）
+
+主入口：`python qa/e2e_suite/run_e2e.py`（支持 `--tier {0,1,2,3,4,all}`、`--baseline-only`、`--require-ready`、`-k <expr>`、`-v`、`--json-report`、`--junit-xml`）。
+
+| Tier | 目录 | 用例数 | 覆盖重点 |
+| --- | --- | --- | --- |
+| Tier 0 | `tier0_harness_self_test/` | 23 | 夹具/端口/`OpenAIStubServer`/音频夹具/`capability` 探针/PG 生命周期/CDP 冒烟 |
+| Tier 1 | `tier1_feature_coverage/` | 75 | F01–F15 单特性覆盖（含 `t1_f15_*` 免配置本地 ASR/TTS 与条件授权） |
+| Tier 2 | `tier2_boundary_corner/` | 77 | F01–F15 边界与 R2 UI/状态/分页回归（空/损坏音频、`ASR_PENDING` 丢弃、TTS 503、文本 `FAILED` 路由、`/history` 分页、`/report` 独立推荐、TTS/麦克风互斥） |
+| Tier 3 | `tier3_cross_feature/` | 18 | 成对跨特性交互（含 `t3_17` 本地↔BYOK ASR 切换、`t3_18` 本地语音+TTS+受控回执导出） |
+| Tier 4 | `tier4_real_world/` | 9 | 端到端真实应用闭环（研究管线、多槽 BYOK、桌面冷启动/崩恢复、`t4_09` 零配置本地语音+TTS+声学卡浏览器全链路） |
+| **合计** | `qa/e2e_suite/` | **202** | 零外部商业 API 依赖（`LocalAsrProvider` + `WindowsLocalTtsProvider` + `Mock*` + `OpenAIStubServer`） |
+
+常用命令：
+
+```bash
+python qa/e2e_suite/run_e2e.py --tier 0 -v
+python qa/e2e_suite/run_e2e.py --baseline-only -v
+python qa/e2e_suite/run_e2e.py --tier all --require-ready -v
+```
+
+### 3. 本地 ASR / TTS 能力与条件化 `voice_asr_egress` 授权规则
+
+- **零配置内置语音**：在未配置 BYOK `asr` 槽与外部 `PLATFORM_PROVIDER_HTTP_BASE_URL` 时，`ProviderResolver`（`mode="auto"`）默认将 ASR 路由到内置 `LocalAsrProvider`（`sherpa-onnx` SenseVoiceSmall），将 TTS 路由到 `WindowsLocalTtsProvider`（`POST /api/v1/sessions/{sessionId}/tts`，仅合成经审核的开场白与已完成角色回复，返回 PCM `audio/wav`、`Cache-Control: no-store`）。
+- **条件化 `voice_asr_egress` 授权**：当激活的 ASR 为内置本地模型（`active_asr_mode="local"`）或测试 `mock` 时，音频不外发第三方，**豁免 `voice_asr_egress` 阻塞**；当用户配置外部 BYOK `asr`（`active_asr_mode="byok"`）或外部 HTTP ASR 时，重新强制要求 `voice_asr_egress` 授权，未授权返回 `403 CONSENT_REQUIRED`。
+
+### 4. `--require-ready` 与 `has_git_baseline` 基线语义
+
+- `--require-ready`：若任意测试因 `@pytest.mark.requires_capability(...)`（如 `has_pg_binaries`、`has_chrome_cdp`、`has_tauri_bundle`、`has_local_asr`、`has_local_tts`、`has_git_baseline`）跳过，则 `run_e2e.py` 以退出码 `1` 失败，确保全量验收无静默跳过。
+- `has_git_baseline`（`capability.py`、`t1_f01_01`、`t3_16`、`t4_08`）：通过 `git status --porcelain --untracked-files=no` 严格校验所有**已跟踪文件**无未提交改动，并拦截 `.agents/`、`*.tmp`/`*.bak`、根目录临时文件等禁留产物；常规未跟踪文档（如 `docs/manual-test-plan-4p-v0.1.1.md`）默认放行。发布签收需强制拦截一切未跟踪文件时，可设置 `CAREER_SIM_E2E_STRICT_UNTRACKED=1`。
+
+---
+
 API 联合验收入口已按现行开放注册、会话 CSRF 与错引拒收枚举修复，并收紧目标选择、
 可丢弃 QA 人工确认与连接秘密输出保护；这些行为有离线回归；
 这不代表真实 API/PostgreSQL/Worker 联合验收已重新通过。浏览器脚本仍需按现行
@@ -1174,7 +1223,7 @@ C01 六轮文字练习 → 阶段推进 → **刷新恢复** → 提交 → 异�
 删除会话（404）→ 删除账号（401）；双测试者隔离（互访 404、引文不串台）；
 同提交重试不产生重复报告；judge 持续超时 → `SCORE_FAILED` 且不误报成功 →
 授权重试沿用原快照；一条错引不能成为报告证据；同源/CSRF/幂等/If-Match 护栏。
-这些 mock/故障替身场景不构成真实 Actor/Judge/ASR 供应商训练接入或 BYOK 验收。
+这些 mock/故障替身场景不构成真实外部 Actor/Judge/BYOK ASR 供应商训练接入验收；内置免配置本地 ASR/TTS 与可选 BYOK ASR 全链路验收见顶部 `qa/e2e_suite/run_e2e.py`。
 
 ### 本次实测记录（2026-11-26）
 
@@ -1463,8 +1512,7 @@ node qa/browser_keyboard_a11y.mjs http://127.0.0.1:48080 # 键盘为主，含 DO
 
 `browser_keyboard_a11y.mjs` 以 `Input.dispatchKeyEvent`（Tab / Enter / Ctrl+Enter / char）
 为主，但仍有通过 DOM `.click()` 完成的步骤，因此不是完整纯键盘证明。
-`navigator.mediaDevices.getUserMedia` 在页面加载前被替换成计数桩，
-用于检查流程是否依赖麦克风权限；这不替代真实设备权限或读屏验收。
+`navigator.mediaDevices.getUserMedia` 在页面加载前默认被替换成计数桩（`--mic-mode deny`，用于验证无麦克风权限下的降级与上传路径；需要验证本地录音与 TTS/麦克风互斥时可传 `--mic-mode fake`），这不替代真实硬件声卡或读屏验收。
 
 ## 注意事项
 

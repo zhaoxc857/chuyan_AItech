@@ -9,9 +9,10 @@
 from __future__ import annotations
 
 import re
+import uuid
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 HANDLE_RE = re.compile(r"^[a-z][a-z0-9_-]{2,31}$")
 NOTICE_VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
@@ -117,6 +118,21 @@ class TurnConfirmRequest(BaseModel):
     source: Literal["corrected_asr", "typed_recovery"]
 
 
+class TtsSynthesizeRequest(BaseModel):
+    """POST /sessions/{id}/tts。"""
+
+    model_config = _STRICT
+
+    source: Literal["opening", "turn"]
+    turn_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def _require_turn_id_for_turn(self) -> TtsSynthesizeRequest:
+        if self.source == "turn" and self.turn_id is None:
+            raise ValueError("source 为 turn 时必须提供 turn_id")
+        return self
+
+
 __all__ = [
     "ConsentUpdateRequest",
     "GuestRequest",
@@ -125,6 +141,7 @@ __all__ = [
     "RegisterRequest",
     "ResearchReceiptBatchRequest",
     "SessionCreateRequest",
+    "TtsSynthesizeRequest",
     "TurnConfirmRequest",
     "TurnCreateRequest",
     "TurnCreateTextRequest",

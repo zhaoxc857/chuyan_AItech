@@ -17,10 +17,9 @@ import uuid
 from collections.abc import Iterable
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select, update
-from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session, sessionmaker
 
 from career_sim.audio import (
@@ -66,6 +65,9 @@ from career_sim.providers.base import (
 from career_sim.providers.faults import FaultSpec
 from career_sim.providers.profiles import is_snapshot_profile_valid, provider_profile_digest
 from career_sim.providers.resolver import ProviderProfileDriftError, ProviderResolver
+
+if TYPE_CHECKING:
+    from career_sim.providers.credentials import CredentialStore
 from career_sim.textutil import normalize_text, segment_text, text_digest
 from career_sim.usecases.async_guard import (
     DispatchConsent,
@@ -504,6 +506,25 @@ class AsrTranscribeHandler:
             return JobResult.failure(
                 exc.kind.value, exc.detail or str(exc), retryable=exc.retryable
             )
+        except Exception as exc:  # noqa: BLE001
+            marked = self._mark_failed(
+                ctx,
+                turn_id,
+                consent,
+                code=TurnFailureCode.ASR_UNRECOGNIZED,
+                detail=f"语音转写异常: {type(exc).__name__}",
+            )
+            if not marked:
+                return JobResult.failure(
+                    "turn_already_confirmed",
+                    "该轮次已确认或不再处于待转写状态",
+                    retryable=False,
+                )
+            return JobResult.failure(
+                "asr_internal_error",
+                f"{type(exc).__name__}: {exc}",
+                retryable=False,
+            )
 
         text = normalize_text(result.text)
         if not text.strip():
@@ -518,24 +539,44 @@ class AsrTranscribeHandler:
                 )
             return JobResult.failure("asr_unrecognized", "空转写结果", retryable=False)
 
-        raw_features = payload.get("audioFeatures")
-        features: AudioFeatures | dict[str, Any]
-        if isinstance(raw_features, dict):
-            features = raw_features
-        else:
-            raw_bytes = b""
-            if self._settings is not None:
-                try:
-                    raw_bytes = load_audio(self._settings, audio_storage_key)
-                except (ValueError, OSError):
-                    raw_bytes = b""
-            if raw_bytes:
-                features = extract_audio_features(raw_bytes, audio_fmt, audio_duration_ms)
+        try:
+            raw_features = payload.get("audioFeatures")
+            features: AudioFeatures | dict[str, Any]
+            if isinstance(raw_features, dict):
+                features = raw_features
             else:
-                features = audio_features_from_duration(audio_duration_ms, audio_fmt)
+                raw_bytes = b""
+                if self._settings is not None:
+                    try:
+                        raw_bytes = load_audio(self._settings, audio_storage_key)
+                    except (ValueError, OSError):
+                        raw_bytes = b""
+                if raw_bytes:
+                    features = extract_audio_features(raw_bytes, audio_fmt, audio_duration_ms)
+                else:
+                    features = audio_features_from_duration(audio_duration_ms, audio_fmt)
 
-        draft_quality = dict(result.quality or {})
-        draft_quality["acoustic"] = compute_acoustic_metrics(features, text)
+            draft_quality = dict(result.quality or {})
+            draft_quality["acoustic"] = compute_acoustic_metrics(features, text)
+        except Exception as exc:  # noqa: BLE001
+            marked = self._mark_failed(
+                ctx,
+                turn_id,
+                consent,
+                code=TurnFailureCode.ASR_UNRECOGNIZED,
+                detail=f"语音转写异常: {type(exc).__name__}",
+            )
+            if not marked:
+                return JobResult.failure(
+                    "turn_already_confirmed",
+                    "该轮次已确认或不再处于待转写状态",
+                    retryable=False,
+                )
+            return JobResult.failure(
+                "asr_internal_error",
+                f"{type(exc).__name__}: {exc}",
+                retryable=False,
+            )
 
         now = self._clock.now()
         with self._session_factory() as session:
@@ -632,7 +673,12 @@ class AsrTranscribeHandler:
         detail: str = "",
     ) -> bool:
         failure_code = code or (exc.failure_code if exc is not None else None)
-        if failure_code is None or failure_code == TurnFailureCode.PROVIDER_TIMEOUT:
+        if failure_code is None:
+            if exc is not None and not exc.retryable:
+                failure_code = TurnFailureCode.ASR_UNRECOGNIZED
+            else:
+                failure_code = TurnFailureCode.ASR_TIMEOUT
+        elif failure_code == TurnFailureCode.PROVIDER_TIMEOUT:
             failure_code = TurnFailureCode.ASR_TIMEOUT
         now = self._clock.now()
         with self._session_factory() as session:
@@ -1055,11 +1101,13 @@ class PurgePrivacyHandler:
         clock: Clock | None = None,
         settings: Settings | None = None,
         audio_staging_dir: Path | None = None,
+        credential_store: CredentialStore | None = None,
     ):
         self._session_factory = session_factory
         self._clock = clock or Clock()
         self._settings = settings
         self._audio_staging_dir = audio_staging_dir
+        self._credential_store = credential_store
 
     def __call__(self, ctx: JobContext) -> JobResult:
         from career_sim.domain.models import Principal, PrivacyRequest
@@ -1095,7 +1143,12 @@ class PurgePrivacyHandler:
             if request.kind == "account_deletion":
                 if principal.disabled_at is None:
                     return JobResult.failure("principal_not_disabled", retryable=False)
-                count = purge_account_data(session, principal, settings=staging_target)
+                count = purge_account_data(
+                    session,
+                    principal,
+                    settings=staging_target,
+                    credential_store=self._credential_store,
+                )
             elif request.kind == "session_deletion":
                 requested = set((request.scope or {}).get("sessionIds", []))
                 ids = [row.id for row in training_rows if str(row.id) in requested and row.deleted_at is not None]
@@ -1162,6 +1215,8 @@ class PurgeAudioHandler:
                 filters.append(AudioStaging.id == uuid.UUID(str(payload["audioId"])))
             if payload.get("turnId"):
                 filters.append(AudioStaging.turn_id == uuid.UUID(str(payload["turnId"])))
+            if payload.get("sessionId"):
+                filters.append(AudioStaging.session_id == uuid.UUID(str(payload["sessionId"])))
             rows = session.execute(
                 select(AudioStaging.id, AudioStaging.storage_key).where(*filters)
             ).all()
@@ -1170,17 +1225,14 @@ class PurgeAudioHandler:
             for _audio_id, storage_key in rows:
                 delete_audio(self._staging_target, storage_key)
             row_ids = [audio_id for audio_id, _ in rows]
-            result = cast(
-                CursorResult[Any],
-                session.execute(
-                    update(AudioStaging)
-                    .where(AudioStaging.id.in_(row_ids))
-                    .values(
-                        status=AudioStagingStatus.PURGED.value,
-                        purged_at=now,
-                        updated_at=now,
-                    )
-                ),
+            result = session.execute(
+                update(AudioStaging)
+                .where(AudioStaging.id.in_(row_ids))
+                .values(
+                    status=AudioStagingStatus.PURGED.value,
+                    purged_at=now,
+                    updated_at=now,
+                )
             )
             session.commit()
             purged = int(result.rowcount or 0)
@@ -1305,9 +1357,15 @@ def build_default_handlers(
     faults: Iterable[FaultSpec | str] | None = None,
     settings: Settings | None = None,
     audio_staging_dir: Path | None = None,
+    credential_store: CredentialStore | None = None,
 ) -> dict[str, Any]:
     """按处理器类型装配默认集合。"""
     clock = clock or Clock()
+    resolved_store = (
+        credential_store
+        if credential_store is not None
+        else getattr(resolver, "credential_store", None)
+    )
     handlers: dict[str, Any] = {
         ActorTurnHandler.job_type: ActorTurnHandler(
             session_factory, providers.actor, resolver=resolver, clock=clock
@@ -1330,6 +1388,7 @@ def build_default_handlers(
             clock=clock,
             settings=settings,
             audio_staging_dir=audio_staging_dir,
+            credential_store=resolved_store,
         ),
     }
     if include_demo:

@@ -51,12 +51,17 @@ test("真实 Chrome / React：语音入口、ConsentGate 恢复、ASR 确认/补
     })()`);
     assert.equal(clicked, true, `必须能点击「${label}」`);
   };
+  const ignoreAbortedInterception = (error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("Invalid InterceptionId")) return;
+    throw error;
+  };
   const fulfill = (requestId, body, responseCode = 200) => cdp.send("Fetch.fulfillRequest", {
     requestId,
     responseCode,
     responseHeaders: [{ name: "Content-Type", value: "application/json; charset=utf-8" }],
     ...(responseCode === 204 ? {} : { body: Buffer.from(JSON.stringify(body)).toString("base64") }),
-  });
+  }).catch(ignoreAbortedInterception);
 
   const wavBytes = buildWavBytes(1);
 
@@ -64,10 +69,10 @@ test("真实 Chrome / React：语音入口、ConsentGate 恢复、ASR 确认/补
     const url = new URL(request.url);
     if (url.origin !== origin) {
       errors.push(`拒绝外部请求：${url.origin}`);
-      return cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
+      return cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }).catch(ignoreAbortedInterception);
     }
     if (!url.pathname.startsWith("/api/")) {
-      return cdp.send("Fetch.continueRequest", { requestId });
+      return cdp.send("Fetch.continueRequest", { requestId }).catch(ignoreAbortedInterception);
     }
     const path = url.pathname.slice("/api/v1".length);
     const method = request.method;
@@ -94,6 +99,21 @@ test("真实 Chrome / React：语音入口、ConsentGate 恢复、ASR 确认/补
         })),
         retention: { profileDays: 180, guestHours: 24, noticeVersion: "1.0.0" },
         deletion: { requested: false, state: null, requestedAt: null },
+      });
+    }
+    if (method === "GET" && path === "/me/model-connection/capabilities") {
+      return fulfill(requestId, {
+        storageAvailable: true,
+        voice_capabilities: {
+          local_asr_available: true,
+          local_asr_ready: true,
+          local_asr_provider: "local-sherpa",
+          local_asr_error: null,
+          active_asr_mode: state.asrRequiresEgress ? "byok" : "local",
+          asr_requires_egress_consent: Boolean(state.asrRequiresEgress),
+          local_tts_available: true,
+          local_tts_provider: "local-windows",
+        },
       });
     }
     if (method === "PUT" && path.startsWith("/me/consents/")) {
@@ -136,7 +156,7 @@ test("真实 Chrome / React：语音入口、ConsentGate 恢复、ASR 确认/补
     if (method === "POST" && path === "/sessions") {
       const body = JSON.parse(request.postData);
       assert.equal(body.modality, "voice");
-      if (!state.consents.training_notice || !state.consents.text_egress || !state.consents.voice_asr_egress) {
+      if (!state.consents.training_notice || !state.consents.text_egress || (state.asrRequiresEgress && !state.consents.voice_asr_egress)) {
         return fulfill(requestId, {
           code: "CONSENT_REQUIRED",
           message: "语音练习需要授权。",
@@ -316,6 +336,7 @@ test("真实 Chrome / React：语音入口、ConsentGate 恢复、ASR 确认/补
 
     state = {
       consents: { training_notice: true, text_egress: true, voice_asr_egress: false, research_participation: false },
+      asrRequiresEgress: false,
       session,
       turn,
       report: structuredClone(fixtureReport),
@@ -347,7 +368,7 @@ test("真实 Chrome / React：语音入口、ConsentGate 恢复、ASR 确认/补
   }
 
   await t.test("情境页开始语音练习 -> 行内 ConsentGate 恢复 -> 上传转写编辑确认 -> 完成轮次", async () => {
-    resetScenarioState();
+    resetScenarioState({ asrRequiresEgress: true });
     await cdp.send("Page.navigate", { url: `${origin}/scenario/?id=c01` });
     await wait(() => visible("开始语音练习"), "情境页展示可用的语音练习按钮");
     await click("开始语音练习");

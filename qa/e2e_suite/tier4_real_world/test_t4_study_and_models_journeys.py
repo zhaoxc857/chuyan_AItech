@@ -702,7 +702,7 @@ def test_t4_03_weak_point_diagnosis_targeted_practice_comparable_growth(
     """T4-03: Weak D4/D6 on C01-v4 -> /report CTA -> targeted scenario -> improved C01-v4 -> /progress growth."""
     ui_dir = repo_root / "apps" / "desktop" / "out"
     if not (ui_dir / "index.html").is_file():
-        pytest.skip("[capability:has_ui_out] apps/desktop/out/index.html missing")
+        pytest.skip("[capability:has_desktop_out] apps/desktop/out/index.html missing")
 
     before_targets = snapshot_byok_cmdkey_targets()
     harness, client = start_stubbed_stack(

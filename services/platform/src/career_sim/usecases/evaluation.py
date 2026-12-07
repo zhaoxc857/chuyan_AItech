@@ -402,7 +402,7 @@ def resolve_and_publish(
     )
 
     judge_model_id = primary.judge_model_id or "unknown"
-    samples_used = 2 if resample is not None else 1
+    samples_used = len(samples) or 1
     script_fallback = _script_fallback_used(session, training)
     frozen_profile = snapshot.provider_profile or pack.provider_profile
     actor_cfg = frozen_profile.get("actor") or pack.actor_config

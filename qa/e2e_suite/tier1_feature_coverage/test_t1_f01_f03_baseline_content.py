@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from fixtures.app_harness import ApiClient, PlatformProcessHarness
+from fixtures.capability import check_git_baseline_cleanliness
 from fixtures.pg_harness import IsolatedPostgres
 from fixtures.receipt_tamper import compute_jcs_sha256
 from tier1_feature_coverage import (
@@ -68,18 +69,8 @@ def test_t1_f01_01_clean_git_initial_baseline(repo_root: Path) -> None:
     assert branch.returncode == 0
     assert branch.stdout.strip() == "main"
 
-    status = subprocess.run(
-        ["git", "status", "--porcelain"],
-        cwd=repo_root,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=10,
-        check=False,
-    )
-    assert status.returncode == 0
-    assert status.stdout.strip() == "", f"Working tree not clean:\n{status.stdout}"
+    ok, reason, _untracked = check_git_baseline_cleanliness(repo_root)
+    assert ok, reason
 
 
 @pytest.mark.tier1
