@@ -35,8 +35,8 @@ PORT_SCAN_LIMIT = 50
 CREATE_NO_WINDOW = 0x08000000
 #: 等待 postgres 就绪的最长秒数。
 PG_READY_TIMEOUT = 60.0
-#: 等待 api /healthz 就绪的最长秒数。
-API_READY_TIMEOUT = 60.0
+#: 冻结程序冷启动时磁盘繁忙可能超过一分钟。为 /readyz 预留桌面壳 300 秒总预算的一半。
+API_READY_TIMEOUT = 150.0
 #: 子进程退出宽限秒数（超过就 kill）。
 TERMINATE_GRACE = 15.0
 

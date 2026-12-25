@@ -57,7 +57,7 @@ Add-Type -AssemblyName UIAutomationTypes
 $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]([long]$env:QA_WINDOW_HANDLE))
 if ($root.Current.ProcessId -ne [int]$env:QA_DESKTOP_PID) { throw 'Window owner changed' }
 $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
-    [System.Windows.Automation.Condition]::True) | ForEach-Object { $_.Current.Name }
+    [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
 """
     result = subprocess.run(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
@@ -105,7 +105,7 @@ class Desktop:
 
     def wait(self, *, initializing: bool = False) -> None:
         log = self.data / "logs/supervisor.log"
-        deadline = time.monotonic() + 160
+        deadline = time.monotonic() + 310
         while time.monotonic() < deadline and self.children[0].poll() is None:
             if initializing:
                 if log.is_file() and "首启：initdb" in log.read_text(encoding="utf-8"):
@@ -195,6 +195,18 @@ class Desktop:
         assert not self.runtime.exists()
 
 
+def cleanup_work(scratch: tempfile.TemporaryDirectory) -> None:
+    # WebView2 退出时可能短暂持有自己的缓存锁。只重试本次新建的临时目录。
+    for attempt in range(21):
+        try:
+            scratch.cleanup()
+            return
+        except OSError as exc:
+            if getattr(exc, "winerror", None) not in {5, 32, 145} or attempt == 20:
+                raise
+            time.sleep(0.25)
+
+
 def check_payload(exe: Path) -> None:
     """拒绝不完整的镜像，避免桌面壳回退到开发机上的源码树。"""
     for relative in ("career-sim/career-sim.exe", "career-sim/ui/index.html"):
@@ -252,8 +264,9 @@ def main(argv: list[str] | None = None, *, logs: Path | None = None) -> None:
     print("测试日志", logs, flush=True)
     if not str(logs.resolve()).isascii():
         parser.error("请将 TEMP 指向可写的 ASCII 目录，避免两个用户共用回退路径")
-    with tempfile.TemporaryDirectory(prefix="work-", dir=logs) as scratch:
-        work = Path(scratch)
+    scratch = tempfile.TemporaryDirectory(prefix="work-", dir=logs)
+    try:
+        work = Path(scratch.name)
         if args.image:
             image = args.image.resolve(strict=True)
         else:
@@ -274,6 +287,8 @@ def main(argv: list[str] | None = None, *, logs: Path | None = None) -> None:
                 source_logs = work / name / "Local/com.career-sim.desktop/logs"
                 if source_logs.is_dir():
                     shutil.copytree(source_logs, logs / name / "logs")
+    finally:
+        cleanup_work(scratch)
     print("MSI 首启、双开、目录隔离、连续关窗、错误提示和恢复重开验证通过")
 
 

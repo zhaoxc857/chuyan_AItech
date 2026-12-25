@@ -109,7 +109,7 @@ HIDDEN_IMPORTS = [
     "pydantic.deprecated.decorator",
     # argon2-cffi：安全口令哈希（cffi 动态库）
     "argon2",
-    "_argon2",
+    "_argon2_cffi_bindings._ffi",
     "cffi",
     # Starlette 静态挂载（桌面同源模式 PLATFORM_UI_DIR）与 multipart 上传
     "starlette.staticfiles",

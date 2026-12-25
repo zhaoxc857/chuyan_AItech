@@ -34,6 +34,19 @@ class DesktopChecks(TestCase):
         self.assertFalse(run.call_args.args[1].exists())
         self.assertEqual(app.read_bytes(), b"sample")
 
+    def test_cleanup_retries_only_short_lived_windows_file_locks(self):
+        scratch = Mock()
+        locked = PermissionError("browser still closing")
+        locked.winerror = 32
+        scratch.cleanup.side_effect = [locked, None]
+        with patch.object(verify.time, "sleep") as sleep:
+            verify.cleanup_work(scratch)
+        self.assertEqual(scratch.cleanup.call_count, 2)
+        sleep.assert_called_once()
+        scratch.cleanup.side_effect = FileNotFoundError("unexpected")
+        with self.assertRaises(FileNotFoundError):
+            verify.cleanup_work(scratch)
+
     def test_incomplete_image_must_not_use_source_tree_fallback(self):
         app = self.root / "career-sim-desktop.exe"
         app.touch()

@@ -768,7 +768,9 @@ class Supervisor:
 
     def _wait_api_ready(self) -> None:
         url = f"http://127.0.0.1:{self.api_port}/readyz"
-        deadline = time.monotonic() + API_READY_TIMEOUT
+        started = time.monotonic()
+        deadline = started + API_READY_TIMEOUT
+        next_notice = started + 30
         last: Exception | None = None
         while time.monotonic() < deadline:
             for name, process in self._children:
@@ -784,6 +786,10 @@ class Supervisor:
                         return
             except (urllib.error.URLError, OSError) as exc:
                 last = exc
+            now = time.monotonic()
+            if now >= next_notice:
+                self.log("仍在等待本地 API 就绪，已等待 %.1f 秒，端口 %s", now - started, self.api_port)
+                next_notice = now + 30
             time.sleep(0.4)
         raise RuntimeError(f"api 在 {API_READY_TIMEOUT}s 内未就绪：{last!r}")
 

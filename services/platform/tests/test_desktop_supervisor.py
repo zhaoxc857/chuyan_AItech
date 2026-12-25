@@ -351,6 +351,50 @@ def test_child_env_sets_auto_provider_asr_and_tts_defaults_without_overriding(
     assert env_override["PLATFORM_PROVIDER_TTS"] == "unavailable"
 
 
+@pytest.mark.parametrize("outcome", ["ready", "exit", "timeout"])
+def test_wait_api_ready_allows_slow_cold_start_but_remains_bounded(tmp_path, monkeypatch, outcome):
+    from unittest.mock import MagicMock, Mock
+
+    stream = io.StringIO()
+    sup = supervisor.Supervisor(data_dir=tmp_path, pg_bin=tmp_path, ui_dir=None,
+                                api_port=48080, pg_port=55432, log_stream=stream)
+    clock = Mock()
+    now = 0.0
+
+    def sleep(seconds):
+        nonlocal now
+        now += seconds
+
+    clock.monotonic.side_effect = lambda: now
+    clock.sleep.side_effect = sleep
+    monkeypatch.setattr(supervisor, "time", clock)
+    api = Mock(returncode=1)
+    api.poll.side_effect = lambda: 1 if outcome == "exit" and now >= 3 else None
+    sup._children.append(("api", api))
+
+    def open_ready(*args, **kwargs):
+        if now < 85 or outcome == "timeout":
+            raise ConnectionRefusedError()
+        response = MagicMock()
+        response.__enter__.return_value.status = 200
+        response.__enter__.return_value.headers = {"X-Career-Instance": sup.instance_id}
+        return response
+
+    monkeypatch.setattr(supervisor._NO_PROXY_OPENER, "open", open_ready)
+    if outcome == "ready":
+        sup._wait_api_ready()
+        assert 85 <= now < 90
+        assert "仍在等待" in stream.getvalue()
+    elif outcome == "exit":
+        with pytest.raises(RuntimeError, match="api 提前退出"):
+            sup._wait_api_ready()
+        assert now < 5
+    else:
+        with pytest.raises(RuntimeError, match="未就绪"):
+            sup._wait_api_ready()
+        assert 85 < now < 180
+
+
 def test_wait_api_ready_bypasses_http_proxy(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
