@@ -99,6 +99,8 @@ def _actor_request(*, probe_candidates: tuple[str, ...] = ("probe.schedule.confi
         prewritten_text="请说明具体影响与备选方案。",
         confirmed_answers=("王经理，预计晚两天。", "核心流程可以先交付。"),
         probe_candidates=probe_candidates,
+        probe_text="请确认核心流程最晚何时可以交付？" if probe_candidates else None,
+        closing=not probe_candidates,
         max_reply_chars=300,
         model_id="stub-actor",
         temperature=0.4,
@@ -194,8 +196,11 @@ def test_openai_actor_provider_happy_and_fault_paths():
         )
         req = _actor_request()
         reply = provider.generate(req)
-        assert reply.reply
+        assert req.probe_text and req.probe_text in reply.reply
         assert reply.suggested_probe_key == "probe.schedule.confirm"
+        closing = provider.generate(_actor_request(probe_candidates=()))
+        assert closing.suggested_probe_key is None
+        assert closing.reply and req.probe_text not in closing.reply
         check = validate_actor_output(
             reply.reply,
             reply.suggested_probe_key,

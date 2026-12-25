@@ -92,6 +92,9 @@ def _setup_principal_and_session(
     now: datetime,
     modality: Modality = Modality.TEXT,
     controlled_mode: bool = False,
+    study_arm: str | None = None,
+    timepoint: str | None = None,
+    form_id: str | None = None,
 ) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
     with session_factory() as session:
         seeded = seed_release_pack(session, pack, contracts)
@@ -120,6 +123,9 @@ def _setup_principal_and_session(
             modality=modality.value,
             phase_code=pack.opening_phase_code,
             controlled_mode=controlled_mode,
+            study_arm=study_arm,
+            timepoint=timepoint,
+            form_id=form_id,
             expires_at=now + timedelta(hours=1),
             created_at=now,
             updated_at=now,
@@ -510,7 +516,8 @@ def test_research_receipt_pii_in_transcript_redacted_and_verified_by_importer(
         clock = FixedClock(now)
         queue = JobQueue(factory, clock=clock)
         principal_id, session_id, _ = _setup_principal_and_session(
-            factory, pack, contracts, now=now, modality=Modality.TEXT, controlled_mode=True
+            factory, pack, contracts, now=now, modality=Modality.TEXT, controlled_mode=True,
+            study_arm="intervention", timepoint="T0", form_id="form_a",
         )
         answer_with_pii = (
             r"王经理您好，请把最新验收清单发至 wang@example.com 或致电 13800138000 / 010-12345678，"
@@ -613,6 +620,9 @@ def test_research_receipt_pii_in_transcript_redacted_and_verified_by_importer(
         ok, errs = receipt_importer.verify_receipt(receipt)
         assert ok is True, errs
         assert errs == []
+        assert receipt["payload"]["studyArm"] == "intervention"
+        assert receipt["payload"]["timepoint"] == "T0"
+        assert receipt["payload"]["formId"] == "form_a"
         serialized = json.dumps(receipt, ensure_ascii=False)
         for secret in ("wang@example.com", "13800138000", "010-12345678", r"C:\Users\alice", "/home/bob"):
             assert secret not in serialized
