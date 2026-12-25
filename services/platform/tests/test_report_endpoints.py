@@ -428,10 +428,10 @@ class TestReportEndpoints:
         report = client.get(f"/api/v1/sessions/{session_id}/report").json()
         progress = client.get("/api/v1/me/progress").json()
 
-        assert progress["baseline"]["measuredAt"]
-        assert "completedAt" not in progress["baseline"]
+        assert progress["baseline"] is None  # 模拟评审不建立正式基线
         assert len(progress["series"]) == 1
         series = progress["series"][0]
+        assert series["assessmentMode"] == "simulated"
         assert series["seriesId"]
         assert len(series["points"]) == 2
         point = next(item for item in series["points"] if item["sessionId"] == session_id)

@@ -507,10 +507,11 @@ def test_t2_f09_03_different_modality_or_judge_model_splits_series(
 
         pst, _, prog = client.request("GET", "/api/v1/me/progress")
         assert pst == 200
-        assert prog["series"] == []
-        incomp = {(i["sessionId"], i["reason"]) for i in prog["incomparable"]}
-        assert (s_text["sessionId"], "insufficient_points") in incomp
-        assert (s_voice["sessionId"], "insufficient_points") in incomp
+        assert len(prog["series"]) == 2 and not prog["incomparable"]
+        assert all(len(group["points"]) == 1 for group in prog["series"])
+        assert {group["points"][0]["sessionId"] for group in prog["series"]} == {
+            s_text["sessionId"], s_voice["sessionId"],
+        }
     finally:
         cleanup_byok_slots(client)
 
@@ -601,8 +602,9 @@ def test_t2_f09_05_deleted_session_excluded_from_progress(
     submit_and_poll_report(client, sess["sessionId"], rev)
 
     _, _, prog_before = client.request("GET", "/api/v1/me/progress")
-    assert prog_before["baseline"] is not None
-    assert prog_before["baseline"]["sessionId"] == sess["sessionId"]
+    assert prog_before["baseline"] is None
+    assert prog_before["series"][0]["assessmentMode"] == "simulated"
+    assert prog_before["series"][0]["points"][0]["sessionId"] == sess["sessionId"]
 
     _, _, sd = client.request("GET", f"/api/v1/sessions/{sess['sessionId']}")
     dst, _, _ = client.write(

@@ -465,6 +465,7 @@ def collect_rater_sheets(
     *,
     dimension_weights: Mapping[str, float] | None = None,
     allow_not_observed: bool = True,
+    eligible_digests: set[str] | None = None,
 ) -> ReconciledRatings:
     """回收并校验 2+ 位双盲专家评分表，按私钥映射表对账并计算人评均分与一致性矩阵。"""
     if isinstance(sheet_paths, (str, Path)):
@@ -520,13 +521,15 @@ def collect_rater_sheets(
 
     for blind_id in sorted(expected_blind_ids):
         meta = key_map[blind_id]
+        eligible = eligible_digests is None or meta["sessionDigest"] in eligible_digests
         per_rater_scores = {r: ratings_by_rater[r][blind_id] for r in raters}
 
         rater_overalls = [per_rater_scores[r]["overall"] for r in raters]
         if all(val is not None for val in rater_overalls):
             float_overalls = [float(val) for val in rater_overalls]
             human_overall: float | None = sum(float_overalls) / len(float_overalls)
-            inter_overall.append(float_overalls)
+            if eligible:
+                inter_overall.append(float_overalls)
         else:
             human_overall = None
 
@@ -538,15 +541,16 @@ def collect_rater_sheets(
                 float_dims = [float(val) for val in dim_vals]
                 h_dim = sum(float_dims) / len(float_dims)
                 human_dims[dim] = h_dim
-                inter_dims[dim].append(float_dims)
+                if eligible:
+                    inter_dims[dim].append(float_dims)
                 ai_dim_score = ai_dims.get(dim)
-                if ai_dim_score is not None:
+                if eligible and ai_dim_score is not None:
                     ai_vs_human_dims[dim].append([float(ai_dim_score), h_dim])
             else:
                 human_dims[dim] = None
 
         ai_overall = meta.get("aiOverallScore")
-        if ai_overall is not None and human_overall is not None:
+        if eligible and ai_overall is not None and human_overall is not None:
             ai_vs_human_overall.append([float(ai_overall), human_overall])
 
         reconciled_sessions.append(
@@ -571,7 +575,11 @@ def collect_rater_sheets(
             }
         )
 
-    paired_rows = _build_reconciled_paired(reconciled_sessions)
+    # 保留全体对账记录以核对映射表，统计矩阵和配对只使用同一批准集合。
+    paired_rows = _build_reconciled_paired([
+        row for row in reconciled_sessions
+        if eligible_digests is None or row["sessionDigest"] in eligible_digests
+    ])
     return ReconciledRatings(
         raters=raters,
         reconciled_sessions=reconciled_sessions,

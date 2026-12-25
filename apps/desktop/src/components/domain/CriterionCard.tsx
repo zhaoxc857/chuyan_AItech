@@ -101,9 +101,12 @@ export function CriterionCard({
           })}
           {criterion.stability ? (
             <p className="text-help text-ink-soft">
-              两次采样：主评 <span className="cs-numeric">{criterion.stability.primaryLevel}</span> / 复评{" "}
-              <span className="cs-numeric">{criterion.stability.resampleLevel ?? "—"}</span> ·{" "}
-              {criterion.stability.agreement === "exact" ? "完全一致" : criterion.stability.agreement === "within_tolerance" ? "在容差内" : "不一致（已按规则处理）"}
+              主评 <span className="cs-numeric">{criterion.stability.primaryLevel}</span> / 复采{" "}
+              <span className="cs-numeric">{criterion.stability.resampleLevel ?? "—"}</span>
+              {criterion.stability.samples === 3 && (
+                <> / 复评 <span className="cs-numeric">{criterion.stability.adjudicationLevel}</span> · 采信的两次评分</>
+              )} ·{" "}
+              {criterion.stability.agreement === "exact" ? "一致" : criterion.stability.agreement === "within_tolerance" ? "在容差内" : "不一致（已按规则处理）"}
             </p>
           ) : null}
         </div>

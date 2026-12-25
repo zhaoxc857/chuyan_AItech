@@ -34,6 +34,7 @@ from career_sim.providers.base import (
     ProviderUnavailable,
     Usage,
 )
+from career_sim.providers.demo import DEMO_MODEL, demo_criterion
 from career_sim.providers.faults import (
     ASR_TIMEOUT,
     ASR_UNRECOGNIZED,
@@ -165,6 +166,7 @@ class MockActorProvider:
         generic_reply: str | None = None,
         generic_probe: str = _GENERIC_PROBE,
         hidden_text: str = "",
+        record_calls: bool = True,
     ) -> None:
         self.model_id = model_id
         self.temperature = temperature
@@ -181,17 +183,26 @@ class MockActorProvider:
         self._generic_reply = generic_reply if generic_reply is not None else _GENERIC_REPLY
         self._generic_probe = generic_probe
         self._hidden_text = hidden_text
+        self._record_calls = record_calls
         self.calls: list[ActorRequest] = []
         self.replies: list[ActorReply] = []
 
     # -- 协议 -----------------------------------------------------------
     def generate(self, request: ActorRequest) -> ActorReply:
-        self.calls.append(request)
+        if self._record_calls:
+            self.calls.append(request)
         fault = self._faults.next_fault()
         if fault is not None:
             self._apply_fault(fault, request)
 
-        if request.phase_code in _DEFAULT_ACTOR_REPLIES:
+        if request.closing:
+            step_reply, step_probe = "谢谢你的说明，本次交流到此结束。", None
+        elif request.probe_text:
+            # 下一题由发布包与已完成作答共同决定，不能用阶段目标替代提问。
+            prefix = normalize_text(request.prewritten_text or "").strip()
+            step_reply = f"{prefix} {request.probe_text}".strip()
+            step_probe = request.probe_candidates[0] if request.probe_candidates else None
+        elif request.phase_code in _DEFAULT_ACTOR_REPLIES:
             step_reply, step_probe = _step_actor_response(
                 request.phase_code, len(request.confirmed_answers), request.prewritten_text
             )
@@ -220,7 +231,7 @@ class MockActorProvider:
                     step_reply = self._generic_reply
         reply_text = self._custom_replies.get(request.phase_code, step_reply)
         probe_key = self._custom_probes.get(request.phase_code, step_probe)
-        if probe_key not in request.probe_candidates and request.probe_candidates:
+        if not request.closing and probe_key not in request.probe_candidates and request.probe_candidates:
             probe_key = request.probe_candidates[0]
         reply_text = _truncate(normalize_text(reply_text), request.max_reply_chars)
 
@@ -236,7 +247,8 @@ class MockActorProvider:
             ),
             raw=raw,
         )
-        self.replies.append(reply)
+        if self._record_calls:
+            self.replies.append(reply)
         return reply
 
     # -- 内部 -----------------------------------------------------------
@@ -266,7 +278,7 @@ class MockActorProvider:
 class MockJudgeProvider:
     """评审适配器 mock。
 
-    默认行为：对每个下发指标给出 ``observed``，证据取**第一条已确认作答**中
+    桌面端演示模型逐指标匹配证据。固定等级夹具对每个下发指标给出 ``observed``，证据取**第一条已确认作答**中
     长度足够的句段整句（保证句段内唯一匹配），等级由 ``level_overrides`` 或
     ``default_level`` 决定；``not_observed_codes`` 中的指标弃权。
 
@@ -300,7 +312,8 @@ class MockJudgeProvider:
         self._pending_rejections: list[JudgeRejection] = []
 
     def review(self, request: JudgeRequest) -> JudgeOutput:
-        self.calls.append(request)
+        if not request.judge or request.judge.model_id != DEMO_MODEL:
+            self.calls.append(request)
         fault = self._faults.next_fault()
         if fault is not None:
             self._apply_fault(fault, request)
@@ -320,6 +333,9 @@ class MockJudgeProvider:
                         note="mock judge：未找到可核对的作应答证据。",
                     )
                 )
+                continue
+            if judge.model_id == DEMO_MODEL:
+                criteria.append(demo_criterion(request, code))
                 continue
             evidence = self._pick_evidence(request)
             criteria.append(

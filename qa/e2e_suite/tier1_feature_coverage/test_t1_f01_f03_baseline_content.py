@@ -490,13 +490,19 @@ def test_t1_f03_04_prewritten_fact_disclosure_timing(
     for idx in range(3):
         turn_detail, rev = play_text_turn(client, sess["sessionId"], rev, SAMPLE_TEXT_ANSWERS[idx])
         assert turn_detail["phaseCode"] == "impact_ack"
+        assert "周五能先用上核心流程" not in turn_detail["question"]["text"]
         role_text = next(u["text"] for u in turn_detail["utterances"] if u["role"] == "role")
-        assert "周五能先用上核心流程" not in role_text, f"Leaked prewritten fact in turn {idx + 1}: {role_text}"
+        if idx < 2:
+            assert "周五能先用上核心流程" not in role_text, f"Leaked prewritten fact in turn {idx + 1}: {role_text}"
+
+    # The third answer finishes impact_ack. The next question is now visible, before answering it.
+    st, _, live = client.request("GET", f"/api/v1/sessions/{sess['sessionId']}")
+    assert st == 200 and live["phaseCode"] == "deadline_probe"
+    assert "周五能先用上核心流程" in live["nextQuestion"]["text"] == role_text
 
     turn4, rev = play_text_turn(client, sess["sessionId"], rev, SAMPLE_TEXT_ANSWERS[3])
     assert turn4["phaseCode"] == "deadline_probe"
-    role4_text = next(u["text"] for u in turn4["utterances"] if u["role"] == "role")
-    assert "周五能先用上核心流程" in role4_text
+    assert turn4["question"]["text"] == live["nextQuestion"]["text"]
 
 
 @pytest.mark.tier1

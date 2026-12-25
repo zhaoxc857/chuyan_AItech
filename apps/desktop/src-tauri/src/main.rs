@@ -16,7 +16,7 @@
 //! 同源原生可用，无需 http scope 与 CORS。
 //!
 //! 启动序列：加载窗口（「正在启动本地服务…」+ 取消）→ 起 supervisor →
-//! 轮询 runtime.json 与 /healthz → 就绪后创建主窗口并注入 runtime →
+//! 轮询 runtime.json 与 /readyz → 就绪后创建主窗口并注入 runtime →
 //! 关闭加载窗口。关闭序列：stdin 写 `shutdown` → 等退出 → 超时则杀进程树。
 //! 即使外壳被异常杀死，管道 EOF 也会让 supervisor 自行停机，不会留孤儿进程。
 //!
@@ -75,6 +75,8 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// `<数据目录>/runtime.json`：supervisor 就绪后写入（t13 交接契约 + 非 ASCII 回退元数据）。
 #[derive(Debug, Deserialize, Serialize, PartialEq, Eq)]
 struct RuntimeInfo {
+    #[serde(default, rename = "instanceId", skip_serializing_if = "Option::is_none")]
+    instance_id: Option<String>,
     port: u16,
     #[serde(rename = "pgPort")]
     pg_port: u16,
@@ -632,10 +634,19 @@ fn resolve_ascii_pg_bin(backend_dir: &Path, data_dir: &Path) -> PathBuf {
     }
     let link = data_dir.join("pgsql");
     let target = backend_dir.join("postgres");
-    if !link.join("bin").join("initdb.exe").is_file() {
-        if link.exists() {
-            // 清理失效/过期 junction（只删链接，不碰目标）
-            let _ = std::fs::remove_dir(&link);
+    let junction = junction::exists(&link).unwrap_or(false);
+    let same_target = junction && matches!(
+        (link.canonicalize(), target.canonicalize()),
+        (Ok(previous), Ok(current)) if previous == current
+    );
+    if !same_target {
+        if junction {
+            if junction::delete(&link).is_err() {
+                return raw;
+            }
+        } else if link.symlink_metadata().is_ok() {
+            // 已有普通目录或其他类型的链接不能被替换。
+            return raw;
         }
         if let Some(parent) = link.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -664,6 +675,7 @@ fn spawn_supervisor(
     backend_dir: &Path,
     resolution: &DataDirResolution,
     ui_dir: Option<&Path>,
+    instance: &str,
 ) -> Result<Child, String> {
     let exe = backend_dir.join(BACKEND_EXE_NAME);
     if !exe.is_file() {
@@ -673,7 +685,6 @@ fn spawn_supervisor(
         ));
     }
     let data_dir = &resolution.data_dir;
-    let _ = std::fs::remove_file(data_dir.join("runtime.json"));
     let pg_bin = resolve_ascii_pg_bin(backend_dir, data_dir);
     let mut command = Command::new(&exe);
     command
@@ -691,6 +702,7 @@ fn spawn_supervisor(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         // 环境变量同步一份：子子进程会继承，排障时也更直观。
+        .env("CAREER_SIM_INSTANCE", instance)
         .env("CAREER_SIM_DATA_DIR", data_dir)
         .env("CAREER_SIM_PG_BIN", &pg_bin);
     if resolution.fallback {
@@ -716,8 +728,8 @@ fn read_runtime(data_dir: &Path) -> Option<RuntimeInfo> {
     serde_json::from_str(&text).ok()
 }
 
-/// `GET /healthz`：确认 API 真的在服务（用裸 TCP + 手写 HTTP，不引第三方依赖）。
-fn healthz_ok(port: u16) -> bool {
+/// `GET /readyz`：确认 API 真的在服务（用裸 TCP + 手写 HTTP，不引第三方依赖）。
+fn ready_for_instance(port: u16, instance: &str) -> bool {
     let mut addresses = match ("127.0.0.1", port).to_socket_addrs() {
         Ok(addresses) => addresses,
         Err(_) => return false,
@@ -730,14 +742,21 @@ fn healthz_ok(port: u16) -> bool {
     };
     let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
     let request =
-        format!("GET /healthz HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+        format!("GET /readyz HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
     if stream.write_all(request.as_bytes()).is_err() {
         return false;
     }
-    let mut buffer = [0u8; 256];
-    let read = stream.read(&mut buffer).unwrap_or(0);
-    let head = String::from_utf8_lossy(&buffer[..read]);
-    head.starts_with("HTTP/") && head.contains(" 200")
+    let mut head = String::new();
+    if stream.take(8192).read_to_string(&mut head).is_err() {
+        return false;
+    }
+    let mut fields = head.lines();
+    let ok = fields.next().and_then(|line| line.split_whitespace().nth(1)) == Some("200");
+    ok && fields.take_while(|line| !line.is_empty()).any(|line| {
+        line.split_once(':').is_some_and(|(key, value)| {
+            key.eq_ignore_ascii_case("X-Career-Instance") && value.trim() == instance
+        })
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -1248,6 +1267,41 @@ fn build_main_window(
     builder.build().map_err(|error| error.to_string())
 }
 
+// 只持有文件句柄。崩溃或退出后 Windows 自动释放独占权，旧文件无需清理。
+fn claim_desktop(dir: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::create_dir_all(dir)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).truncate(false).write(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(0);
+    }
+    options.open(dir.join("desktop.lock"))
+}
+
+fn activate_if_requested(handle: &AppHandle, dir: &Path) {
+    let request = dir.join("activate.request");
+    if request.exists() {
+        if let Some(win) = handle.get_webview_window(MAIN_WINDOW)
+            .or_else(|| handle.get_webview_window(LOADING_WINDOW))
+        {
+            let _ = std::fs::remove_file(request);
+            let _ = win.unminimize();
+            let _ = win.show();
+            let _ = win.set_focus();
+        }
+    }
+}
+
+fn startup_detail(dir: &Path, instance: &str) -> String {
+    let record = std::fs::read_to_string(dir.join("logs/startup-error.txt")).unwrap_or_default();
+    match record.split_once('\n') {
+        Some((id, detail)) if id == instance => format!("\n{detail}"),
+        _ => String::new(),
+    }
+}
+
 fn main() {
     // —— 跨阶段共享句柄：setup 里填入子进程，窗口事件里用来优雅停机 ——
     let backend: Arc<Mutex<Backend>> = Arc::new(Mutex::new(Backend::empty()));
@@ -1289,6 +1343,18 @@ fn main() {
                     }
                 };
                 let data_dir = resolution.data_dir.clone();
+                match claim_desktop(&data_dir) {
+                    Ok(lock) => { app.manage(lock); }
+                    Err(err) if err.raw_os_error() == Some(32) => {
+                        let _ = std::fs::OpenOptions::new().create_new(true).write(true)
+                            .open(data_dir.join("activate.request"));
+                        std::process::exit(0);
+                    }
+                    Err(err) => return Err(err.into()),
+                }
+                let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default().as_nanos();
+                let instance = format!("{}-{stamp}", std::process::id());
                 let backend_dir = resolve_backend_dir(&handle);
                 let ui_dir = resolve_ui_dir(&backend_dir);
 
@@ -1324,7 +1390,7 @@ fn main() {
                     }
                 };
 
-                let child = match spawn_supervisor(&backend_dir, &resolution, ui_dir.as_deref()) {
+                let child = match spawn_supervisor(&backend_dir, &resolution, ui_dir.as_deref(), &instance) {
                     Ok(child) => child,
                     Err(message) => {
                         startup_failed.store(true, Ordering::SeqCst);
@@ -1355,6 +1421,7 @@ fn main() {
                         if shutting_down_for_thread.load(Ordering::SeqCst) {
                             return;
                         }
+                        activate_if_requested(&handle_for_thread, &data_dir);
                         let early_exit = backend_for_thread
                             .lock()
                             .ok()
@@ -1363,7 +1430,8 @@ fn main() {
                             has_service_for_thread.store(false, Ordering::SeqCst);
                             startup_failed_for_thread.store(true, Ordering::SeqCst);
                             let message = format!(
-                                "本地服务进程提前退出（退出码 {code}）。\n日志目录：{}",
+                                "本地服务进程提前退出（退出码 {code}）。{}\n日志目录：{}",
+                                startup_detail(&data_dir, &instance),
                                 data_dir.join("logs").display()
                             );
                             eprintln!("[career-sim] {message}");
@@ -1375,7 +1443,8 @@ fn main() {
                             return;
                         }
                         if let Some(info) = read_runtime(&data_dir) {
-                            if healthz_ok(info.port) {
+                            if info.instance_id.as_deref() == Some(instance.as_str())
+                                && ready_for_instance(info.port, &instance) {
                                 let script = runtime_injection_script(&info);
                                 let handle_for_main = handle_for_thread.clone();
                                 let main_created_for_main = Arc::clone(&main_created_for_thread);
@@ -1471,6 +1540,7 @@ fn main() {
                         {
                             return;
                         }
+                        activate_if_requested(&handle_for_thread, &data_dir);
                         let exit_code = backend_for_thread
                             .lock()
                             .ok()
@@ -1513,10 +1583,9 @@ fn main() {
                             } else {
                                 startup_failed_for_thread.store(true, Ordering::SeqCst);
                             }
-                            let message = format_supervisor_crash_message(
-                                code,
-                                &data_dir.join("logs"),
-                            );
+                            let message = format!("{}{}",
+                                format_supervisor_crash_message(code, &data_dir.join("logs")),
+                                startup_detail(&data_dir, &instance));
                             eprintln!("[career-sim] {message}");
                             let handle_for_crash = handle_for_thread.clone();
                             let _ = handle_for_thread.run_on_main_thread(move || {
@@ -1651,6 +1720,19 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::sync::Mutex;
+
+    #[test]
+    #[cfg(windows)]
+    fn duplicate_launch_cannot_claim_the_same_directory() {
+        let dir = std::env::temp_dir().join(format!("career-claim-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = super::claim_desktop(&dir).unwrap();
+        assert!(super::claim_desktop(&dir.join(".")).is_err());
+        drop(first);
+        drop(super::claim_desktop(&dir).unwrap());
+        std::fs::remove_file(dir.join("desktop.lock")).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn validate_save_filename_rejects_traversal_and_invalid_chars() {

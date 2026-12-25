@@ -733,7 +733,7 @@ def test_t3_07_18_scenarios_weak_point_targeted_practice_linkage(
 @pytest.mark.requires_capability("has_provider_resolver")
 @pytest.mark.requires_capability("has_openai_providers")
 def test_t3_08_comparability_split_on_judge_model_switch(pg_instance, app_server_factory, openai_stub) -> None:
-    """T3-08 (F9 x F5/F6): Switching BYOK `judgeModelId` splits comparability into separate `insufficient_points` buckets."""
+    """T3-08 (F9 x F5/F6): Switching judge model keeps each singleton in a separate group."""
     _harness, client = start_stubbed_stack(
         pg_instance, app_server_factory, openai_stub, db_name="t3_08", seed_mode="default"
     )
@@ -790,10 +790,9 @@ def test_t3_08_comparability_split_on_judge_model_switch(pg_instance, app_server
 
         p_status, _h, progress = client.request("GET", "/api/v1/me/progress")
         assert p_status == 200 and isinstance(progress, dict)
-        assert progress["series"] == []
-        incomp_reasons = {item["sessionId"]: item["reason"] for item in progress["incomparable"]}
-        assert incomp_reasons.get(sid1) == "insufficient_points"
-        assert incomp_reasons.get(sid2) == "insufficient_points"
+        assert len(progress["series"]) == 2 and not progress["incomparable"]
+        assert all(len(group["points"]) == 1 for group in progress["series"])
+        assert {group["points"][0]["sessionId"] for group in progress["series"]} == {sid1, sid2}
     finally:
         cleanup_byok_slots(client)
 
@@ -869,15 +868,13 @@ def test_t3_09_comparability_excludes_actor_script_fallback(
 
         p_status, _h, progress = client.request("GET", "/api/v1/me/progress")
         assert p_status == 200 and isinstance(progress, dict)
-        assert progress["series"] == []
+        assert len(progress["series"]) == 1
+        assert [pt["sessionId"] for pt in progress["series"][0]["points"]] == [sid1]
         incomp_by_sid = [item for item in progress["incomparable"] if item["sessionId"] == sid2]
         assert any(item["reason"] == "script_fallback_affected" for item in incomp_by_sid), (
             f"Expected script_fallback_affected for {sid2}, got {progress['incomparable']}"
         )
-        assert any(
-            item["sessionId"] == sid1 and item["reason"] == "insufficient_points"
-            for item in progress["incomparable"]
-        )
+        assert not any(item["sessionId"] == sid1 for item in progress["incomparable"])
     finally:
         cleanup_byok_slots(client)
 

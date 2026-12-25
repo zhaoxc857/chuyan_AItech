@@ -447,7 +447,10 @@ test("真实 Chrome / React：语音入口、ConsentGate 恢复、ASR 确认/补
     await wait(() => visible("上传并转写"), "放弃转写轮次后回到可录音上传态");
     assert.equal(state.discardCalls, 1);
 
-    // 验证 FAILED 状态水合与 typed_recovery
+    // 放弃后重录生成新的轮次，详情与会话接口均返回当前 training.revision。
+    state.turn.turnId = "voice-turn-2";
+    state.session.revision += 1;
+    state.turn.revision = state.session.revision;
     state.turn.state = "FAILED";
     state.turn.failure = { code: "ASR_TIMEOUT", message: "合成语音识别超时", retryable: true, recoverableActions: ["confirm_turn", "discard_turn"] };
     state.turn.allowedActions = ["confirm_turn", "discard_turn", "view_status"];
@@ -469,6 +472,7 @@ test("真实 Chrome / React：语音入口、ConsentGate 恢复、ASR 确认/补
     await click("改用文字发送本轮");
     await wait(() => evaluate(cdp, `document.body.innerText.replace(/\\s+/g, ' ').includes('已完成轮次 1/' + ${fixtureSession.progress.maxCompletedTurns})`), "typed_recovery 确认后推进至 COMPLETE");
     assert.equal(state.confirmedBody.source, "typed_recovery");
+    assert.ok(state.calls.includes("PUT /sessions/voice-session-1/turns/voice-turn-2/confirm"));
   });
 
   await t.test("报告页仅在存在 auxiliaryMetrics.acoustic 时独立展示声学指标，不改动六维与综合分", async () => {

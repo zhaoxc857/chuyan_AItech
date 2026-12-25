@@ -536,8 +536,20 @@ export const api = {
   },
 
   /* growth */
-  progress(): Promise<ProgressResponse> {
-    return request("GET", "/me/progress");
+  async progress(sessionId?: string): Promise<ProgressResponse> {
+    const first = await request<ProgressResponse>("GET", "/me/progress", { query: { sessionId } });
+    if (sessionId || !first.nextCursor) return first;
+    const seen = new Set<string>();
+    const series = [...first.series];
+    let cursor: string | null | undefined = first.nextCursor;
+    while (cursor) {
+      if (seen.has(cursor)) throw new Error("成长记录分页游标重复，请刷新重试。");
+      seen.add(cursor);
+      const page: ProgressResponse = await request("GET", "/me/progress", { query: { cursor } });
+      series.push(...page.series);
+      cursor = page.nextCursor;
+    }
+    return { ...first, series, nextCursor: null };
   },
 };
 

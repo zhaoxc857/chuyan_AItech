@@ -1,8 +1,25 @@
 # qa/ — 联调、联合验收与质量门（QA 工作线）
 
-本目录放联调、回归与验收脚本。**当前 v0.1.1 源码验收以
-[STABILIZATION-v0.1.1.md](STABILIZATION-v0.1.1.md) 为准**；
-[ACCEPTANCE.md](ACCEPTANCE.md) 保留 t7 历史实况，不代表当前源码重新通过。
+本目录放联调、回归与验收脚本。当前测试包见 [0.1.2 修复与验收](../docs/修复与验收-0.1.2.md)。
+[0.1.1 稳定化](STABILIZATION-v0.1.1.md) 和 [t7 联调](ACCEPTANCE.md) 保留原版本的历史结果。
+
+## Windows MSI 测试包
+
+在项目根目录的 PowerShell 中构建并复测。每次构建先确认目标版本和源码一致。
+
+```powershell
+uv lock --project services/platform --check
+python services/platform/packaging/build.py
+pnpm --dir apps/desktop tauri build --bundles msi
+$version = (Get-Content apps/desktop/package.json -Raw -Encoding utf8 | ConvertFrom-Json).version
+$package = Get-Item -LiteralPath "apps/desktop/src-tauri/target/release/bundle/msi/AI 职业情境模拟与能力诊断平台_${version}_x64_zh-CN.msi"
+Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256
+python qa/verify_msi_startup.py $package.FullName --version $version
+```
+
+脚本通过 Windows Installer 的 `/a` 解包，使用独立的临时数据目录并保留测试日志。请使用可写的 ASCII 临时目录。
+脚本检查首次初始化和就绪后两次重复打开、并行数据目录的服务身份及端口、18 题目录、正常退出和重开。
+正式分发前还要在干净的 Windows 虚拟机中走完安装向导，验证完成页启动、快捷方式、WebView2 依赖与旧版升级。
 
 ## 现行自动化测试与 5 级 E2E 总入口（v0.1.1+）
 
@@ -14,6 +31,7 @@ python content/tools/validate_content.py --self-test --check-fixture
 python -m pytest research -p no:cacheprovider -q
 python services/platform/scripts/lint.py
 python services/platform/scripts/typecheck.py
+node --test qa/*.test.mjs
 pnpm --dir apps/desktop verify
 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --offline
 python qa/run_postgres_checks.py -ra

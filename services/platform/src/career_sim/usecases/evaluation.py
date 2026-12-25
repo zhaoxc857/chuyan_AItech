@@ -327,6 +327,28 @@ def _turn_id_by_utterance_key(
     return {str(key): turn_id for key, turn_id in rows}
 
 
+def _generated_by(
+    pack: ReleasePack,
+    profile: dict[str, Any],
+    judge_model_id: str,
+    primary: AssessmentSample | None,
+) -> dict[str, Any]:
+    """仅用冻结的槽位与实际评审回执标记来源，兼容旧版混合配置。"""
+    actor = profile.get("actor") or pack.actor_config
+    judge = profile.get("judge") or pack.judge_config
+    provider = (primary.judge_provider if primary else None) or judge.get("provider", "unknown")
+    return {
+        "providerProfileId": "mock-poc-01" if provider == "mock" else str(profile.get("profileId", "unknown")),
+        "actorProvider": str(actor.get("provider", "unknown")),
+        "judgeProvider": str(provider),
+        "actorModelId": str(actor.get("modelId", "")),
+        "judgeModelId": judge_model_id,
+        "scorerPolicyVersion": pack.scorer_policy_version,
+        "promptVersion": pack.prompt_version,
+        "pipeline": "actor_judge_separated",
+    }
+
+
 def resolve_and_publish(
     session: Session,
     *,
@@ -405,7 +427,6 @@ def resolve_and_publish(
     samples_used = len(samples) or 1
     script_fallback = _script_fallback_used(session, training)
     frozen_profile = snapshot.provider_profile or pack.provider_profile
-    actor_cfg = frozen_profile.get("actor") or pack.actor_config
     comparison = _comparison_key(
         pack=pack,
         judge_model_id=judge_model_id,
@@ -414,14 +435,7 @@ def resolve_and_publish(
         comparable=aggregation.quality == Quality.COMPLETE.value,
         profile=frozen_profile,
     )
-    generated_by = {
-        "providerProfileId": str(frozen_profile.get("profileId", "unknown")),
-        "actorModelId": str(actor_cfg.get("modelId", "")),
-        "judgeModelId": judge_model_id,
-        "scorerPolicyVersion": pack.scorer_policy_version,
-        "promptVersion": pack.prompt_version,
-        "pipeline": "actor_judge_separated",
-    }
+    generated_by = _generated_by(pack, frozen_profile, judge_model_id, primary)
 
     report = session.execute(
         select(Report).where(Report.snapshot_id == snapshot.id)
@@ -724,6 +738,18 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
             retryable=False,
         ) from exc
 
+    # 仅从已校验的冻结采样恢复稳定性。保留原报告采信的等级、证据与文案；
+    # 历史裁决与新规则冲突时不得将新裁决冒充为旧报告的依据。
+    sample_results = {
+        item.code: item
+        for item in resolve_criteria(
+            bound_criteria=pack.bound_criteria,
+            primary=_sample_verification(samples.get(SLOT_PRIMARY)),
+            resample=_sample_verification(samples.get(SLOT_RESAMPLE)),
+            adjudicate=_sample_verification(samples.get(SLOT_ADJUDICATE)),
+            policy=SamplingPolicy.from_pack(pack.sampling_policy),
+        )
+    }
     criteria_rows = list(
         session.execute(
             select(CriterionResult)
@@ -747,9 +773,15 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
         from career_sim.domain.evidence import VerifiedEvidence
 
         reason = row.not_observed_reason
+        sample_result = sample_results.get(row.criterion_code)
         resolved.append(
             ResolvedCriterion(
                 code=row.criterion_code,
+                stability=(
+                    sample_result.stability
+                    if sample_result is not None and sample_result.level == row.level
+                    else None
+                ),
                 status=_value_of(row.status),
                 level=row.level,
                 not_observed_reason=None if reason is None else _value_of(reason),
@@ -797,7 +829,6 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
         "unknown",
     )
     frozen_profile = snapshot.provider_profile or pack.provider_profile
-    actor_cfg = frozen_profile.get("actor") or pack.actor_config
     comparison = _comparison_key(
         pack=pack,
         judge_model_id=judge_model_id,
@@ -815,14 +846,7 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
             "报告配置或发布内容与原评分记录不一致，已停止读取和导出；不会自动重评。",
             retryable=False,
         )
-    generated_by = {
-        "providerProfileId": str(frozen_profile.get("profileId", "unknown")),
-        "actorModelId": str(actor_cfg.get("modelId", "")),
-        "judgeModelId": judge_model_id,
-        "scorerPolicyVersion": pack.scorer_policy_version,
-        "promptVersion": pack.prompt_version,
-        "pipeline": "actor_judge_separated",
-    }
+    generated_by = _generated_by(pack, frozen_profile, judge_model_id, samples.get(SLOT_PRIMARY))
     return build_report_payload(
         report_id=report.id,
         session_id=training.id,

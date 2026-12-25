@@ -27,6 +27,7 @@ from career_sim.domain.models import (
     UtteranceKind,
     UtteranceSpeaker,
 )
+from career_sim.domain.session_rules import Question
 from career_sim.providers.base import ActorRequest, ConfirmedAnswer, JudgeRequest
 
 
@@ -192,7 +193,7 @@ def confirmed_answers(
         )
     rows = list(
         session.execute(
-            select(Utterance)
+            select(Utterance, Turn.question_text)
             .join(Turn, Utterance.turn_id == Turn.id)
             .where(
                 Utterance.session_id == training_session_id,
@@ -202,11 +203,10 @@ def confirmed_answers(
             )
             .order_by(Utterance.ordinal, Utterance.utterance_key)
         )
-        .scalars()
         .all()
     )
     answers: list[ConfirmedAnswer] = []
-    for row in rows:
+    for row, question in rows:
         segments = tuple(
             (str(item.get("segmentId")), str(item.get("text")))
             for item in (row.segments or [])
@@ -218,6 +218,7 @@ def confirmed_answers(
                 turn_ordinal=row.ordinal,
                 text=row.text,
                 segments=segments,
+                question=question,
             )
         )
     return answers
@@ -243,13 +244,19 @@ def build_actor_request(
     answers: list[ConfirmedAnswer],
     request_key: str,
     actor_config: dict[str, Any] | None = None,
+    next_question: tuple[str, Question] | None = None,
 ) -> ActorRequest:
     """组装一次扮演调用（docs/ai-and-scoring.md §3.1 的上下文口径）。"""
-    phase = pack.phase(turn.phase_code)
+    phase = pack.phase(next_question[0] if next_question else turn.phase_code)
+    prompt = next_question[1] if next_question else None
     role = pack.role
-    allowed = pack.allowed_facts(turn.phase_code)
+    allowed = pack.allowed_facts(phase.code)
     prewritten: str | None = None
     for rule in allowed:
+        if rule.get("visibleFromPhase") != phase.code or (
+            next_question is not None and phase.code == turn.phase_code
+        ):
+            continue  # 仅在进入披露阶段的那次追问使用预审话术。
         if str(rule.get("channel")) == "prewritten" and rule.get("prewrittenText"):
             prewritten = str(rule["prewrittenText"])
             break
@@ -267,7 +274,9 @@ def build_actor_request(
         allowed_facts=tuple(str(rule.get("fact", "")) for rule in allowed),
         prewritten_text=prewritten,
         confirmed_answers=tuple(answer.text for answer in answers),
-        probe_candidates=phase.probe_keys,
+        probe_candidates=(prompt.probe_key,) if prompt and prompt.probe_key else phase.probe_keys,
+        probe_text=prompt.text if prompt else None,
+        closing=len(answers) >= pack.max_completed_turns,
         max_reply_chars=pack.max_reply_chars,
         model_id=str(effective_cfg.get("modelId", "")),
         temperature=float(effective_cfg.get("temperature", 0.4)),
@@ -297,6 +306,16 @@ def build_judge_request(
         scenario_goal=str(pack.scenario.get("goal", "")),
         public_constraints=tuple(str(item) for item in pack.scenario.get("publicConstraints", [])),
         issued_criteria=pack.bound_criteria,
+        rubric={
+            behavior["code"]: {
+                "description": behavior["description"],
+                "observable": behavior["observable"],
+                "anchors": dict(behavior["anchors"]),
+            }
+            for dimension in pack.rubric["dimensions"]
+            for behavior in dimension["behaviors"]
+            if behavior["code"] in pack.bound_criteria
+        },
         approved_reference_facts=approved_reference_facts,
         confirmed_answers=tuple(answers),
         judge=JudgeConfig(

@@ -29,6 +29,14 @@ CONFIRM = "--confirm-disposable-qa"
 PHASES = ["impact_ack", "impact_ack", "deadline_probe", "options_compare", "next_update", "next_update"]
 
 
+def _exclude_measurement(data, reason):
+    sid = data["baseline"]["sessionId"]
+    data.update(
+        baseline=None, series=[],
+        incomparable=[{"sessionId": sid, "scenarioStableKey": "c01", "reason": reason}],
+    )
+
+
 class OfflineHttp:
     """拦截 HTTPConnection，而不是替换 ApiClient.write，保留实际 JSON/header/cookie。"""
 
@@ -129,11 +137,11 @@ class OfflineHttp:
                        if session["handle"] == handle and session["state"] == "REPORT_READY"
                        and not session.get("deleted"))
             return 200, {
-                "schemaVersion": "1.0.0", "series": [], "nextCursor": None,
+                "schemaVersion": "1.0.0", "nextCursor": None,
+                "series": [{"assessmentMode": "external", "points": [{"sessionId": sid}]}],
                 "baseline": {"sessionId": sid, "reportId": f"report-{sid}",
                              "quality": "complete", "measuredAt": "2026-11-26T00:00:00Z"},
-                "incomparable": [{"sessionId": sid, "scenarioStableKey": "c01",
-                                  "reason": "insufficient_points"}],
+                "incomparable": [],
                 "recommendations": [], "notice": "同口径不足两次练习，不绘制趋势。",
             }, []
         if path.startswith("/api/v1/scenarios"):
@@ -1599,8 +1607,7 @@ class HarnessTests(unittest.TestCase):
                     for item in data["items"]:
                         item.update(quality=quality, overallScore=score)
                 elif path == "/api/v1/me/progress" and quality != "complete":
-                    data["baseline"] = None
-                    data["incomparable"][0]["reason"] = "quality_not_complete"
+                    _exclude_measurement(data, "quality_not_complete")
                 if path.endswith("/report/export"):
                     return transform(status, data, response_headers)
             return status, data, response_headers
@@ -1853,8 +1860,7 @@ class HarnessTests(unittest.TestCase):
                 data.update(report_changes)
             if method == "GET" and path == "/api/v1/me/progress" and report_changes:
                 if report_changes.get("quality", "complete") in ("partial", "insufficient"):
-                    data["baseline"] = None
-                    data["incomparable"][0]["reason"] = "quality_not_complete"
+                    _exclude_measurement(data, "quality_not_complete")
             return status, data, response_headers
 
         harness.RESULTS.clear()
@@ -1992,8 +1998,7 @@ class HarnessTests(unittest.TestCase):
                 elif path == "/api/v1/me/progress":
                     # 固定合成载荷，独立于后端 growth.progress() 与待测验收断言。
                     if quality != "complete" or fallback:
-                        data["baseline"] = None
-                        data["incomparable"][0]["reason"] = (
+                        _exclude_measurement(data,
                             "quality_not_complete" if quality != "complete" else "script_fallback_affected"
                         )
                         if quality != "complete" and fallback:
@@ -2092,7 +2097,7 @@ class HarnessTests(unittest.TestCase):
                 def change_page(status, data, headers):
                     data["incomparable"] = value
                     return status, data, headers
-                self.assertTrue(self.run_full_chain_progress_case(change_page))
+                self.assertTrue(self.run_full_chain_progress_case(change_page, fallback=True))
         for field, values in (("sessionId", (None, "another-session", [], True)),
                               ("scenarioStableKey", (None, "another-task", [], True)),
                               ("reason", (None, "different_task_version", "quality_not_complete", [], True))):
@@ -2104,7 +2109,7 @@ class HarnessTests(unittest.TestCase):
                         else:
                             data["incomparable"][0][field] = value
                         return status, data, headers
-                    self.assertTrue(self.run_full_chain_progress_case(change_page))
+                    self.assertTrue(self.run_full_chain_progress_case(change_page, fallback=True))
 
     def test_progress_rejects_missing_duplicate_or_extra_exclusion_reasons(self):
         for quality, fallback in (("complete", False), ("partial", False),
@@ -2114,7 +2119,10 @@ class HarnessTests(unittest.TestCase):
                 with self.subTest(quality=quality, fallback=fallback, mode=mode):
                     def change_page(status, data, headers):
                         reasons = data["incomparable"]
-                        if mode == "missing":
+                        if not reasons:
+                            reasons.append({"sessionId": data["baseline"]["sessionId"],
+                                            "scenarioStableKey": "c01", "reason": "insufficient_points"})
+                        elif mode == "missing":
                             reasons.pop()
                         elif mode == "duplicate":
                             if len(reasons) == 1:
@@ -2709,8 +2717,7 @@ class HarnessTests(unittest.TestCase):
                         item.pop("overallScore", None)
                         item.update(deepcopy(fields))
                 elif path == "/api/v1/me/progress" and fields.get("quality") != "complete":
-                    data["baseline"] = None
-                    data["incomparable"][0]["reason"] = "quality_not_complete"
+                    _exclude_measurement(data, "quality_not_complete")
             return status, data, response_headers
 
         with patch.object(self.server, "respond", side_effect=changed_response):

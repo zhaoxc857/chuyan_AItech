@@ -667,7 +667,7 @@
       "post": {
         "tags": ["turns"],
         "summary": "创建轮次",
-        "description": "`202`。文字：`modality=text` + `text`（≤1,500 Unicode 码点）。录音：`modality=voice` + `audio`（≤8 MiB、解码后 ≤120 秒，建议默认值）。要求 `OPEN`、无未决轮次、有对应同意；单会话至多一个未决轮次。",
+        "description": "`202`。文字：`modality=text` + `text`（≤1,500 Unicode 码点）。录音先提交 JSON 初始化语音轮次，再向返回的 uploadUrl 上传音频（≤8 MiB、解码后 ≤120 秒）。要求 `OPEN`、无未决轮次、有对应同意；单会话至多一个未决轮次。",
         "operationId": "postSessionTurn",
         "parameters": [
           { "$ref": "#/components/parameters/SessionId" },
@@ -697,12 +697,6 @@
                     "modality": "voice"
                   }
                 }
-              }
-            },
-            "multipart/form-data": {
-              "schema": { "$ref": "#/components/schemas/TurnCreateVoiceForm" },
-              "encoding": {
-                "audio": { "contentType": "audio/webm, audio/mp4, audio/mpeg, audio/wav" }
               }
             }
           }
@@ -1313,6 +1307,7 @@
         "description": "返回可比序列、不可比理由及专项推荐；只画同口径趋势，最少两点才画线；未观察到时推荐「补做测量」而不是给短板标签。",
         "operationId": "getMeProgress",
         "parameters": [
+          { "name": "sessionId", "in": "query", "description": "仅针对该会话生成专项推荐，省略时返回历史推荐。", "schema": { "type": "string", "format": "uuid" } },
           { "$ref": "#/components/parameters/Cursor" },
           { "$ref": "#/components/parameters/Limit" }
         ],
@@ -2676,6 +2671,15 @@
               "studentHint": { "type": ["string", "null"], "minLength": 0, "maxLength": 2000 }
             }
           },
+          "nextQuestion": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text"],
+            "properties": {
+              "probeKey": { "type": "string", "pattern": "^(probe|fallback)\\.[a-z0-9]+(\\.[a-z0-9-]+)*$" },
+              "text": { "type": "string", "minLength": 1, "maxLength": 2000 }
+            }
+          },
           "allowedActions": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/AllowedAction" } },
           "progress": {
             "type": "object",
@@ -2830,17 +2834,6 @@
         "required": ["modality"],
         "properties": {
           "modality": { "const": "voice" }
-        }
-      },
-      "TurnCreateVoiceForm": {
-        "title": "创建录音轮次",
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["modality", "audio"],
-        "properties": {
-          "modality": { "const": "voice" },
-          "audio": { "type": "string", "format": "binary" },
-          "durationMs": { "type": "integer", "minimum": 0, "maximum": 120000 }
         }
       },
       "TurnAudioUploadForm": {
@@ -3141,7 +3134,8 @@
             "additionalProperties": false,
             "required": ["samples", "primaryLevel", "resampleLevel", "delta", "agreement"],
             "properties": {
-              "samples": { "const": 2 },
+              "samples": { "enum": [2, 3] },
+              "adjudicationLevel": { "type": "integer", "minimum": 1, "maximum": 5 },
               "primaryLevel": { "type": "integer", "minimum": 1, "maximum": 5 },
               "resampleLevel": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
               "delta": { "type": "integer", "minimum": 0, "maximum": 4 },
@@ -3267,6 +3261,8 @@
         "properties": {
           "providerProfileId": { "type": "string", "pattern": "^[a-z0-9-]{3,40}$" },
           "actorModelId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "actorProvider": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "judgeProvider": { "type": "string", "minLength": 1, "maxLength": 64 },
           "judgeModelId": { "type": "string", "minLength": 1, "maxLength": 128 },
           "scorerPolicyVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
           "promptVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
@@ -3299,6 +3295,7 @@
               "required": ["seriesId", "scenarioStableKey", "comparisonGroup", "points"],
               "properties": {
                 "seriesId": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "assessmentMode": { "type": "string", "enum": ["simulated", "external"] },
                 "scenarioStableKey": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
                 "comparisonGroup": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{2,47}/v[0-9]+$" },
                 "points": {
@@ -3331,6 +3328,7 @@
               "additionalProperties": false,
               "required": ["sessionId", "scenarioStableKey", "reason"],
               "properties": {
+                "measuredAt": { "type": "string", "format": "date-time" },
                 "sessionId": { "type": "string", "format": "uuid" },
                 "scenarioStableKey": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
                 "reason": {
@@ -3356,7 +3354,7 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["dimensionCode", "reason", "scenarioStableKeys", "status"],
+              "required": ["reason", "scenarioStableKeys", "status"],
               "properties": {
                 "dimensionCode": { "type": "string", "pattern": "^D[1-8]$" },
                 "criterionCode": { "type": "string", "pattern": "^D[1-8]\\.[1-9]$" },

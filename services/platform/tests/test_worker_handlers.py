@@ -673,7 +673,9 @@ def test_asr_turn_final_timeout_attempt_enqueues_purge_audio(pg_session_factory,
             )
         ).scalar_one_or_none()
         assert purge_job is not None
-        assert audio.ttl_expires_at.replace(tzinfo=UTC) <= now
+        expires_at = audio.ttl_expires_at
+        # PostgreSQL returns a timezone-aware instant, SQLite a naive UTC value.
+        assert (expires_at.astimezone(UTC) if expires_at.tzinfo else expires_at.replace(tzinfo=UTC)) <= now
 
 
 # ---------------------------------------------------------------------------

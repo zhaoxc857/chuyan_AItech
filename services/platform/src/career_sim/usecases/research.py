@@ -388,9 +388,8 @@ def _build_session_entry(
         or training_session.submitted_at
         or now
     )
-    provider_profile_id = (
-        str((rp.get("generatedBy") or {}).get("providerProfileId") or "").strip() or None
-    )
+    generated = rp.get("generatedBy") or {}
+    provider_profile_id = str(generated.get("providerProfileId") or "").strip() or None
     dimensions: dict[str, float | None] = {
         str(d["code"]): _normalize_number(d.get("score")) for d in rp["dimensions"]
     }
@@ -458,6 +457,10 @@ def _build_session_entry(
         "roleStableKey": pack.role_stable_key,
         "completedAt": completed_at,
         "providerProfileId": provider_profile_id,
+        "judgeProvider": generated.get("judgeProvider") or "unknown",
+        "judgeModelId": _redact_pii_text(str(generated.get("judgeModelId") or "unknown")),
+        "scorerPolicyVersion": generated.get("scorerPolicyVersion") or "unknown",
+        "scriptFallbackUsed": any(turn.role_mode == "script_fallback" for turn in turns),
         "quality": str(rp["quality"]),
         "overallScore": _normalize_number(rp.get("overallScore")),
         "dimensions": dimensions,

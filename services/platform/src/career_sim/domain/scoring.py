@@ -138,8 +138,8 @@ def resolve_criteria(
 ) -> list[ResolvedCriterion]:
     """把多个采样槽位的评审结果合并成每条指标的最终结论。
 
-    **主采样权威**：``tieBreak=first_valid_primary``——状态、等级、证据、诊断文案
-    一律取主采样；复采样只用于算稳定度差，复评只在两次差超过容忍度时用来打破平局。
+    两次一致时取主采样。复评时取容差内最接近的一对中较早的有效样本，
+    状态、等级、证据、诊断文案始终来自同一条采样。
     主采样拒收（错引、跨快照、引用角色话轮）→ 该指标 ``not_observed``，
     绝不采信模型自报的等级（content/c01/samples/c01-misquote.json 的口径）。
 
@@ -184,8 +184,26 @@ def resolve_criteria(
 
         # ---- observed：算稳定度 ----
         if other is None or other.status != CriterionStatus.OBSERVED.value or other.level is None:
-            # 复采样不可用：只报主采样，不带 stability（schema 中该字段可选）。
-            resolved.append(_observed(main, stability=None))
+            if policy.resamples == 0:
+                resolved.append(_observed(main, stability=None))
+                continue
+            if third is not None and third.status == CriterionStatus.OBSERVED.value and third.level is not None:
+                gap = abs(main.level - third.level)
+                if gap <= tolerance:
+                    stability = _stability_block(
+                        main.level, None, gap, "exact" if gap == 0 else "within_tolerance"
+                    )
+                    stability.update(samples=3, adjudicationLevel=third.level)
+                    resolved.append(_observed(main, stability=stability))
+                    continue
+            resolved.append(
+                ResolvedCriterion(
+                    code=code,
+                    status=CriterionStatus.NOT_OBSERVED.value,
+                    not_observed_reason=NotObservedReason.RATER_DISAGREEMENT.value,
+                    note="复采样缺少可核对的证据，未取得两次一致的有效评分。",
+                )
+            )
             continue
 
         delta = abs(int(main.level) - int(other.level))
@@ -201,27 +219,16 @@ def resolve_criteria(
 
         # ---- 超过容忍度：最多追加一次复评 ----
         if third is not None and third.status == CriterionStatus.OBSERVED.value and third.level is not None:
-            if abs(int(main.level) - int(third.level)) <= tolerance:
-                # tieBreak=first_valid_primary：复评与主采样收敛 → 取主采样
-                resolved.append(
-                    _observed(
-                        main,
-                        stability=_stability_block(
-                            main.level, other.level, delta, "within_tolerance"
-                        ),
-                    )
+            main_gap = abs(main.level - third.level)
+            other_gap = abs(other.level - third.level)
+            gap = min(main_gap, other_gap)
+            if gap <= tolerance:
+                chosen = main if main_gap <= other_gap else other
+                stability = _stability_block(
+                    main.level, other.level, gap, "exact" if gap == 0 else "within_tolerance"
                 )
-                continue
-            if abs(int(other.level) - int(third.level)) <= tolerance:
-                # 复评站在复采样一侧，但冻结策略要求取首个有效主采样 → 仍取主采样
-                resolved.append(
-                    _observed(
-                        main,
-                        stability=_stability_block(
-                            main.level, other.level, delta, "within_tolerance"
-                        ),
-                    )
-                )
+                stability.update(samples=3, adjudicationLevel=third.level)
+                resolved.append(_observed(chosen, stability=stability))
                 continue
 
         resolved.append(

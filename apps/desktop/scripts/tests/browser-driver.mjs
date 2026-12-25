@@ -13,8 +13,9 @@ const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css
 
 /** CDP 仅走本次子进程的管道，不占调试端口或连接已有浏览器。 */
 class Cdp {
-  constructor(child, errors) {
+  constructor(child, errors, origin) {
     this.child = child;
+    this.origin = origin;
     this.errors = errors;
     this.id = 0;
     this.pending = new Map();
@@ -55,7 +56,25 @@ class Cdp {
       this.child.stdio[3].write(`${JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })}\0`);
     });
   }
-  on(method, handler) { this.handlers.set(method, [...(this.handlers.get(method) ?? []), handler]); }
+  on(method, handler) {
+    const callback = method === "Fetch.requestPaused"
+      ? (event) => this.localDocument(event) ?? handler(event)
+      : handler;
+    this.handlers.set(method, [...(this.handlers.get(method) ?? []), callback]);
+  }
+  // 直接使用构建的 HTML，保证测试页面与磁盘内容逐字节一致。其他请求仍走原路由检查。
+  localDocument({ requestId, request, resourceType }) {
+    if (resourceType !== "Document" || request.method !== "GET") return;
+    const url = new URL(request.url);
+    if (url.origin !== this.origin || !/^\/[a-z-]+\/$/.test(url.pathname) || url.pathname === "/api/") return;
+    const html = join(outputRoot, url.pathname.slice(1), "index.html");
+    if (!existsSync(html)) return;
+    return this.send("Fetch.fulfillRequest", {
+      requestId, responseCode: 200,
+      responseHeaders: [{ name: "Content-Type", value: "text/html; charset=utf-8" }],
+      body: readFileSync(html).toString("base64"),
+    });
+  }
   dispose() {
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer);
@@ -144,7 +163,7 @@ export async function openStaticBrowser(t, page) {
     env: { ...process.env, TEMP: temporary, TMP: temporary, TMPDIR: temporary },
   });
   chrome.on("error", (error) => errors.push(error));
-  cdp = new Cdp(chrome, errors);
+  cdp = new Cdp(chrome, errors, origin);
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
   const attached = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
   cdp.sessionId = attached.sessionId;

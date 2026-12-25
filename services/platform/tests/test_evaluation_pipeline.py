@@ -45,7 +45,7 @@ from career_sim.domain.models import (
 from career_sim.jobs.queue import JobQueue
 from career_sim.jobs.worker import JobContext, JobResult, Worker
 from career_sim.providers.mock import MockJudgeProvider
-from career_sim.usecases.evaluation import maybe_enqueue_report
+from career_sim.usecases.evaluation import export_payload, maybe_enqueue_report, report_payload
 from career_sim.worker.handlers import JudgeScoreHandler, ReportBuildHandler
 
 pytestmark = pytest.mark.postgres
@@ -345,6 +345,11 @@ class TestPipeline:
             assert report.quality == "complete"
             assert report.overall_score is not None
             assert 0 <= float(report.overall_score) <= 100
+            receipt = report_payload(session, report)
+            assert receipt["generatedBy"]["judgeProvider"] == "mock"
+            assert receipt["generatedBy"]["actorProvider"] == "mock"
+            assert all(c["stability"]["samples"] == 2 for c in receipt["criteria"])
+            assert export_payload(session, report, now=NOW)["criteria"] == receipt["criteria"]
 
             criteria = {
                 item.criterion_code: item

@@ -9,6 +9,7 @@ const baseSession = fixture("session-detail-sample");
 const baseReport = fixture("report-receipt-sample");
 const sessionPath = `/api/v1/sessions/${baseSession.sessionId}`;
 const reportPath = `${sessionPath}/report`;
+const progressPath = "/api/v1/me/progress";
 const criterionCode = "D1.1";
 const quote = "我会在周四📅16点同步风险。";
 const repeatedSegment = `先核对🧪：${quote}然后确认依赖。\n`;
@@ -79,7 +80,9 @@ test("真实 Chrome / React：报告证据码点定位、失配护栏与原文�
     }
     assert.equal(request.method, "GET", "定位或原文恢复不能创建、作答、评分或删除");
     assert.equal(request.postData, undefined, "只读请求不能发送作答正文");
-    assert.equal(url.search, "");
+    assert.equal(url.search, url.pathname === progressPath
+      ? `?sessionId=${encodeURIComponent(state.data.session.sessionId)}` : "",
+    "仅当次推荐可携带查询参数，且只能指定当前报告会话");
     state.requests.push(url.pathname);
     if (url.pathname === "/api/v1/me") return fulfill(requestId, {
       id: "11111111-1111-4111-8111-111111111111", kind: "account", handle: "synthetic-browser-evidence",
@@ -87,7 +90,7 @@ test("真实 Chrome / React：报告证据码点定位、失配护栏与原文�
       retention: { profileDays: 180, guestHours: 24, noticeVersion: "1.0.0" },
       deletion: { requested: false, state: null, requestedAt: null },
     });
-    if (url.pathname === "/api/v1/me/progress") return fulfill(requestId, {
+    if (url.pathname === progressPath) return fulfill(requestId, {
       baseline: null, series: [], incomparable: [], recommendations: [], notice: "",
     });
     if (url.pathname === reportPath) return fulfill(requestId, state.data.report);
@@ -158,6 +161,7 @@ test("真实 Chrome / React：报告证据码点定位、失配护栏与原文�
     state = { data, requests: [], pending: null, failTurnOnce };
     await cdp.send("Page.navigate", { url: `${origin}/report/?session=${encodeURIComponent(data.session.sessionId)}` });
     await wait(() => state.pending !== null && visible(data.report.summary), "生产报告正文先就绪，原文仍在请求中");
+    await wait(() => count(progressPath) === 1, "加载当前会话的专项推荐");
     await wait(async () => (await primaryEntries()).every((item) => item.status === "正在加载作答原文…"), "所有合成证据展示原文加载态");
     assert.equal(await visible("模拟评分，仅供演示"), true);
     assert.equal(await controlsCount(), 0, "原文尚未校验时不能提供定位");

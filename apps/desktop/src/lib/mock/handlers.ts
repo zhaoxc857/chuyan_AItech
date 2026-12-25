@@ -239,7 +239,7 @@ function mockSeriesId(key: string): string {
   return `mock-${hash.toString(16)}`;
 }
 
-export function buildProgress(principalId: string): ProgressResponse {
+export function buildProgress(principalId: string, sessionId?: string): ProgressResponse {
   const sessions = Object.values(getState().sessions)
     .filter((s) => s.principalId === principalId && s.state !== "DELETING" && s.report)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -249,15 +249,7 @@ export function buildProgress(principalId: string): ProgressResponse {
     .map((s) => s.sessionId));
   const completeReports = sessions.filter((s) => s.report?.quality === "complete" &&
     s.report.comparisonKey.comparable && !fallbackSessions.has(s.sessionId));
-  const baselineSession = completeReports[0];
-  const baseline = baselineSession?.report
-    ? {
-        sessionId: baselineSession.sessionId,
-        reportId: baselineSession.report.reportId,
-        measuredAt: baselineSession.report.generatedAt,
-        quality: baselineSession.report.quality,
-      }
-    : null;
+  const baseline = null;
 
   const groups = new Map<string, ProgressResponse["series"][number]>();
   for (const s of completeReports) {
@@ -267,6 +259,7 @@ export function buildProgress(principalId: string): ProgressResponse {
     for (const d of report.dimensions) dimensionScores[d.code] = d.score;
     const group = groups.get(key) ?? {
       seriesId: mockSeriesId(key),
+      assessmentMode: "simulated" as const,
       scenarioStableKey: s.scenarioStableKey,
       comparisonGroup: report.comparisonKey.comparisonGroup,
       points: [],
@@ -315,7 +308,9 @@ export function buildProgress(principalId: string): ProgressResponse {
   }
 
   const recommendations: ProgressResponse["recommendations"] = [];
-  const latest = sessions[sessions.length - 1]?.report as Report | undefined;
+  const latest = (sessionId
+    ? sessions.find((s) => s.sessionId === sessionId)
+    : sessions[sessions.length - 1])?.report as Report | undefined;
   if (latest) {
     for (const c of latest.criteria) {
       const dimCode = c.code.slice(0, 2);
@@ -1228,7 +1223,7 @@ route("POST", "/research-receipts", (req) => {
 
 route("GET", "/me/progress", (req) => {
   const principal = requireAuth(req);
-  return { status: 200, body: buildProgress(principal.id) };
+  return { status: 200, body: buildProgress(principal.id, req.query.get("sessionId") ?? undefined) };
 });
 
 /* ---------------- 分发 ---------------- */

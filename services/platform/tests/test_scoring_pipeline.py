@@ -599,8 +599,8 @@ class TestStability:
         assert resolved[0].level == 4
         assert resolved[0].stability["agreement"] == "within_tolerance"
 
-    def test_adjudication_siding_with_resample_still_takes_primary(self):
-        """复评站在复采样一侧，冻结策略仍取首个有效主采样。"""
+    def test_adjudication_siding_with_resample_takes_earlier_matching_sample(self):
+        """主采样离群时取收敛二者中的较早一条，连同证据一并采信。"""
         resolved = resolve_criteria(
             bound_criteria=("D1.1",),
             primary=self._verification(self._criterion(4)),
@@ -608,7 +608,10 @@ class TestStability:
             adjudicate=self._verification(self._criterion(2)),
         )
         assert resolved[0].status == "observed"
-        assert resolved[0].level == 4
+        assert resolved[0].level == 1
+        assert resolved[0].stability["adjudicationLevel"] == 2
+        assert resolved[0].stability["samples"] == 3
+        assert resolved[0].stability["delta"] == 1
 
     def test_three_way_disagreement_abstains(self):
         """三方仍不一致 → 弃权。"""
@@ -621,15 +624,25 @@ class TestStability:
         assert resolved[0].status == "not_observed"
         assert resolved[0].not_observed_reason == "rater_disagreement"
 
-    def test_missing_resample_omits_stability(self):
-        """复采样不可用 → 只报主采样，不带 stability 块。"""
+    def test_missing_resample_requires_adjudication(self):
+        """复采样不可用时不凭单次结果给分。"""
         resolved = resolve_criteria(
             bound_criteria=("D1.1",),
             primary=self._verification(self._criterion(4)),
             resample=None,
         )
-        assert resolved[0].level == 4
+        assert resolved[0].level is None
+        assert resolved[0].not_observed_reason == "rater_disagreement"
         assert resolved[0].stability is None
+        retry = resolve_criteria(
+            bound_criteria=("D1.1",),
+            primary=self._verification(self._criterion(4)),
+            resample=None,
+            adjudicate=self._verification(self._criterion(5)),
+        )
+        assert retry[0].level == 4
+        assert retry[0].stability["resampleLevel"] is None
+        assert retry[0].stability["adjudicationLevel"] == 5
 
     def test_primary_not_observed_stays_not_observed(self):
         """主采样弃权 → 保持弃权，不因复采样给分就改判。"""

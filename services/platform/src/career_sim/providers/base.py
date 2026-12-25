@@ -161,6 +161,8 @@ class ActorRequest:
     temperature: float = 0.4
     max_output_tokens: int = 400
     timeout_ms: int = 8000
+    probe_text: str | None = None
+    closing: bool = False
 
     def context_payload(self) -> dict[str, Any]:
         """阶段上下文模板的取值（{role.name} {phase.code} … 的机读形式）。"""
@@ -212,6 +214,7 @@ class ConfirmedAnswer:
     turn_ordinal: int
     text: str
     segments: tuple[tuple[str, str], ...] = ()
+    question: str = ""
 
 
 @dataclass(frozen=True)
@@ -242,6 +245,7 @@ class JudgeRequest:
     confirmed_answers: tuple[ConfirmedAnswer, ...] = ()
     judge: JudgeConfig | None = None
     max_quote_code_points: int = 120
+    rubric: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass

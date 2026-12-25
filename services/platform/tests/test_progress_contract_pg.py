@@ -13,7 +13,15 @@ from sqlalchemy import delete, select
 
 from career_sim.content.minischema import SchemaRegistry, SchemaValidator
 from career_sim.content.pack import digest_of
-from career_sim.domain.models import Release, RubricVersion, TrainingSession, Turn
+from career_sim.domain.models import (
+    AssessmentSample,
+    AssessmentSnapshot,
+    Release,
+    Report,
+    RubricVersion,
+    TrainingSession,
+    Turn,
+)
 from career_sim.providers.mock import MockJudgeProvider
 from career_sim.usecases.release_content import release_pack_from_db
 from test_report_endpoints import RELEASE_ID, _csrf, _run_report_pipeline, _setup
@@ -93,6 +101,72 @@ def _assert_openapi(payload: dict, name: str) -> None:
         registry=SchemaRegistry(CONTRACTS / "openapi"),
     ).validate(payload)
     assert errors == [], errors
+
+
+def test_demo_singleton_is_visible_but_not_a_formal_baseline(client, app):
+    _setup(client, "demo-singleton")
+    session_id = _run_report_pipeline(
+        app, "demo-singleton", judge=MockJudgeProvider(default_level=5), now=NOW
+    )
+    progress = _get(client, "/api/v1/me/progress")
+    _assert_openapi(progress, "ProgressResponse")
+    assert progress["baseline"] is None
+    assert progress["incomparable"] == []
+    assert progress["recommendations"] == []
+    assert len(progress["series"]) == 1
+    series = progress["series"][0]
+    assert series["assessmentMode"] == "simulated"
+    assert [point["sessionId"] for point in series["points"]] == [session_id]
+
+
+def test_primary_judge_separates_mixed_profiles_and_recommendations(client, app):
+    _setup(client, "progress-mixed")
+    demo, external = [
+        _run_report_pipeline(
+            app, "progress-mixed", judge=MockJudgeProvider(default_level=level),
+            now=NOW + timedelta(days=index),
+        )
+        for index, level in enumerate((1, 5))
+    ]
+    # 复现旧混合配置标签相同、实际主评审来源不同的两个历史样本。
+    with app.state.session_factory() as session:
+        for sid in (demo, external):
+            snapshot, primary = session.execute(
+                select(AssessmentSnapshot, AssessmentSample)
+                .join(AssessmentSample, AssessmentSample.snapshot_id == AssessmentSnapshot.id)
+                .join(Report, Report.snapshot_id == AssessmentSnapshot.id)
+                .where(Report.session_id == uuid.UUID(sid), AssessmentSample.slot == "primary")
+            ).one()
+            snapshot.provider_profile = {
+                **snapshot.provider_profile, "status": "approved", "profileId": "mixed",
+                "judge": {"provider": "openai-compatible", "modelId": "external-model"},
+            }
+            if sid == external:
+                primary.judge_provider = "openai-compatible"
+        session.commit()
+    progress = _get(client, "/api/v1/me/progress")
+    _assert_openapi(progress, "ProgressResponse")
+    assert progress["baseline"]["sessionId"] == external
+    assert {group["assessmentMode"]: [point["sessionId"] for point in group["points"]]
+            for group in progress["series"]} == {"simulated": [demo], "external": [external]}
+    assert progress["recommendations"] == []
+    assert _get(client, f"/api/v1/me/progress?sessionId={demo}")["recommendations"]
+
+
+def test_session_recommendations_are_distinct_from_history(client, app):
+    _setup(client, "local-recommendations")
+    weak = _run_report_pipeline(
+        app, "local-recommendations", judge=MockJudgeProvider(default_level=3), now=NOW,
+    )
+    strong = _run_report_pipeline(
+        app, "local-recommendations", judge=MockJudgeProvider(default_level=5),
+        now=NOW + timedelta(days=1),
+    )
+    assert not _get(client, "/api/v1/me/progress")["recommendations"]
+    selected = _get(client, f"/api/v1/me/progress?sessionId={weak}")
+    assert selected["recommendations"][0]["status"] == "available"
+    assert not _get(client, f"/api/v1/me/progress?sessionId={strong}")["recommendations"]
+    assert not _get(client, f"/api/v1/me/progress?sessionId={uuid.uuid4()}")["recommendations"]
 
 
 def test_frozen_weighted_scores_match_report_export_and_progress(client, app, weighted_release):

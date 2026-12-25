@@ -94,12 +94,13 @@
     },
     "Stability": {
       "title": "复采样稳定性",
-      "description": "研究版每份报告两次独立低温复采样；差 ≤1 级取首个有效主采样，否则追加一次复评，仍不一致弃权并标 rater_disagreement。",
+      "description": "双采样差 ≤1 级取主采样，超差时复评。取最接近且在容差内的一对中较早的有效样本，delta 表示采信的一对之差。仍不一致则弃权。",
       "type": "object",
       "additionalProperties": false,
       "required": ["samples", "primaryLevel", "resampleLevel", "delta", "agreement"],
       "properties": {
-        "samples": { "const": 2 },
+        "samples": { "enum": [2, 3] },
+        "adjudicationLevel": { "type": "integer", "minimum": 1, "maximum": 5 },
         "primaryLevel": { "type": "integer", "minimum": 1, "maximum": 5 },
         "resampleLevel": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
         "delta": { "type": "integer", "minimum": 0, "maximum": 4 },

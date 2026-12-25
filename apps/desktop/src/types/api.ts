@@ -247,7 +247,7 @@ export interface paths {
         put?: never;
         /**
          * 创建轮次
-         * @description `202`。文字：`modality=text` + `text`（≤1,500 Unicode 码点）。录音：`modality=voice` + `audio`（≤8 MiB、解码后 ≤120 秒，建议默认值）。要求 `OPEN`、无未决轮次、有对应同意；单会话至多一个未决轮次。
+         * @description `202`。文字：`modality=text` + `text`（≤1,500 Unicode 码点）。录音先提交 JSON 初始化语音轮次，再向返回的 uploadUrl 上传音频（≤8 MiB、解码后 ≤120 秒）。要求 `OPEN`、无未决轮次、有对应同意；单会话至多一个未决轮次。
          */
         post: operations["postSessionTurn"];
         delete?: never;
@@ -966,6 +966,10 @@ export interface components {
                 phaseCode: string;
                 studentHint?: string | null;
             };
+            nextQuestion?: {
+                probeKey?: string;
+                text: string;
+            };
             allowedActions: components["schemas"]["AllowedAction"][];
             progress: {
                 completedTurns: number;
@@ -1061,14 +1065,6 @@ export interface components {
         TurnCreateVoiceInitRequest: {
             /** @constant */
             modality: "voice";
-        };
-        /** 创建录音轮次 */
-        TurnCreateVoiceForm: {
-            /** @constant */
-            modality: "voice";
-            /** Format: binary */
-            audio: string;
-            durationMs?: number;
         };
         /** 上传轮次录音 */
         TurnAudioUploadForm: {
@@ -1247,8 +1243,9 @@ export interface components {
             notObservedReason?: components["schemas"]["NotObservedReason"];
             note?: string;
             stability?: {
-                /** @constant */
-                samples: 2;
+                /** @enum {unknown} */
+                samples: 2 | 3;
+                adjudicationLevel?: number;
                 primaryLevel: number;
                 resampleLevel: number | null;
                 delta: number;
@@ -1301,6 +1298,8 @@ export interface components {
         GeneratedBy: {
             providerProfileId: string;
             actorModelId: string;
+            actorProvider?: string;
+            judgeProvider?: string;
             judgeModelId: string;
             scorerPolicyVersion: string;
             promptVersion: string;
@@ -1321,6 +1320,8 @@ export interface components {
             } | null;
             series: {
                 seriesId: string;
+                /** @enum {string} */
+                assessmentMode?: "simulated" | "external";
                 scenarioStableKey: string;
                 comparisonGroup: string;
                 points: {
@@ -1338,6 +1339,8 @@ export interface components {
                 }[];
             }[];
             incomparable: {
+                /** Format: date-time */
+                measuredAt?: string;
                 /** Format: uuid */
                 sessionId: string;
                 scenarioStableKey: string;
@@ -1346,7 +1349,7 @@ export interface components {
                 detail?: string;
             }[];
             recommendations: {
-                dimensionCode: string;
+                dimensionCode?: string;
                 criterionCode?: string;
                 reason: string;
                 scenarioStableKeys: string[];
@@ -1396,6 +1399,10 @@ export interface components {
             /** Format: date-time */
             completedAt: string;
             providerProfileId: string | null;
+            judgeProvider?: string;
+            judgeModelId?: string;
+            scorerPolicyVersion?: string;
+            scriptFallbackUsed?: boolean;
             /** @enum {string} */
             quality: "complete" | "partial" | "insufficient";
             overallScore: number | null;
@@ -1445,6 +1452,10 @@ export interface components {
                     /** Format: date-time */
                     completedAt: string;
                     providerProfileId: string | null;
+                    judgeProvider?: string;
+                    judgeModelId?: string;
+                    scorerPolicyVersion?: string;
+                    scriptFallbackUsed?: boolean;
                     /** @enum {string} */
                     quality: "complete" | "partial" | "insufficient";
                     overallScore: number | null;
@@ -2090,7 +2101,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TurnCreateTextRequest"] | components["schemas"]["TurnCreateVoiceInitRequest"];
-                "multipart/form-data": components["schemas"]["TurnCreateVoiceForm"];
             };
         };
         responses: {
@@ -2801,6 +2811,8 @@ export interface operations {
     getMeProgress: {
         parameters: {
             query?: {
+                /** @description 仅针对该会话生成专项推荐，省略时返回历史推荐。 */
+                sessionId?: string;
                 /** @description 游标；为空表示第一页。 */
                 cursor?: components["parameters"]["Cursor"];
                 /** @description 每页数量，默认 20，最大 100。 */

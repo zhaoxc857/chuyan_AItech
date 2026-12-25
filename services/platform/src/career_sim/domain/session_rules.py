@@ -59,6 +59,7 @@ def allowed_actions(
     state: str,
     completed_turns: int = 0,
     min_completed_turns: int = 1,
+    max_completed_turns: int = 8,
     pending_turn: Turn | None = None,
     can_confirm_pending: bool = True,
 ) -> list[str]:
@@ -71,7 +72,7 @@ def allowed_actions(
     actions: list[str] = []
     if state == SessionState.OPEN.value:
         actions.append(AllowedAction.VIEW_STATUS.value)
-        if pending_turn is None:
+        if pending_turn is None and completed_turns < max_completed_turns:
             actions.append(AllowedAction.CREATE_TURN.value)
         if can_submit(
             session_state=state,
@@ -231,15 +232,40 @@ def choose_question(
     )
 
 
+def plan_question(pack: ReleasePack, answered: list[Turn]) -> tuple[str, Question] | None:
+    """按有效作答数选题。调用时包含本轮待写回的作答，排除全部弃轮。"""
+    if len(answered) >= pack.max_completed_turns:
+        return None
+    phase_code = pack.opening_phase_code
+    if answered:
+        current = answered[-1].phase_code
+        same_phase = [turn for turn in answered if turn.phase_code == current]
+        phase_code = next_phase_code(
+            pack,
+            current,
+            completed_in_phase=len(same_phase),
+            used_probe_keys={turn.probe_key for turn in same_phase if turn.probe_key},
+        )
+    question = choose_question(
+        pack,
+        phase_code,
+        ordinal=len(answered) + 1,
+        used_probe_keys={
+            turn.probe_key for turn in answered if turn.phase_code == phase_code and turn.probe_key
+        },
+    )
+    return phase_code, question
+
+
 def phase_progress(
-    pack: ReleasePack, current_phase_code: str, completed_phase_codes: set[str]
+    pack: ReleasePack, current_phase_code: str, *, finished: bool
 ) -> list[dict[str, str]]:
     """阶段进度：仅公开阶段名与状态，不返回未来阶段目标细节。"""
     order = _phase_order(pack)
     current_order = order.get(current_phase_code, 0)
     result: list[dict[str, str]] = []
     for phase in pack.phases:
-        if phase.code in completed_phase_codes or phase.order < current_order:
+        if phase.order < current_order or (finished and phase.code == current_phase_code):
             status = "completed"
         elif phase.code == current_phase_code:
             status = "active"
@@ -262,5 +288,6 @@ __all__ = [
     "is_pending",
     "next_phase_code",
     "phase_progress",
+    "plan_question",
     "turn_revision_bumped",
 ]

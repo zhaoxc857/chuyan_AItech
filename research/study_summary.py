@@ -240,6 +240,7 @@ def summarize_study(
     include_form_covariate: bool = True,
     alpha: float = 0.05,
     confidence: float = 0.95,
+    demo: bool = False,
 ) -> dict[str, Any]:
     """执行端到端离线研究统计复算，返回符合 study-summary.v1 结构的有限实数报告。"""
     alpha_val = _validate_unit_float(alpha, "alpha")
@@ -250,13 +251,16 @@ def summarize_study(
     if has_key_map != has_raters:
         raise StudySummaryError("key_map_path 与 rater_sheets 必须同时提供或同时省略")
 
-    imported = import_receipts(receipt_sources)
-    per_dim_alpha = _compute_per_dimension_alpha(imported.sessions, confidence=conf_val)
+    imported = import_receipts(receipt_sources, demo=demo)
+    eligible = set(imported.admission["includedDigests"])
+    selected = [s for s in imported.sessions if s["sessionDigest"] in eligible]
+    per_dim_alpha = _compute_per_dimension_alpha(selected, confidence=conf_val)
 
     inter_rater_icc: dict[str, Any] | None = None
     ai_vs_human_icc: dict[str, Any] | None = None
     if has_key_map and has_raters:
-        reconciled = collect_rater_sheets(rater_sheets, key_map_path)  # type: ignore[arg-type]
+        assert key_map_path is not None
+        reconciled = collect_rater_sheets(rater_sheets, key_map_path, eligible_digests=eligible)
         _validate_reconciled_consistency(imported.sessions, reconciled.reconciled_sessions)
         inter_rater_icc = {
             "raters": reconciled.raters,
@@ -277,25 +281,21 @@ def summarize_study(
         primary_source = "human_blind_mean"
     else:
         paired_rows = imported.paired_rows
-        primary_source = "ai_score"
+        primary_source = "ai_score" if demo else "missing_human_ratings"
 
-    ancova_primary = _safe_ancova(
-        paired_rows,
-        "pre_overallScore",
-        "post_overallScore",
-        include_form_covariate=include_form_covariate,
-        confidence=conf_val,
-    )
-    ancova_dimensions: dict[str, dict[str, Any]] = {
-        dim: _safe_ancova(
+    def compare(score: str) -> dict[str, Any]:
+        if primary_source == "missing_human_ratings":
+            return {"status": "undefined", "reason": "正式主结局需要双盲专家评分"}
+        return _safe_ancova(
             paired_rows,
-            f"pre_{dim}",
-            f"post_{dim}",
+            f"pre_{score}",
+            f"post_{score}",
             include_form_covariate=include_form_covariate,
             confidence=conf_val,
         )
-        for dim in STANDARD_DIMENSIONS
-    }
+
+    ancova_primary = compare("overallScore")
+    ancova_dimensions = {dim: compare(dim) for dim in STANDARD_DIMENSIONS}
 
     valid_dims = [dim for dim in STANDARD_DIMENSIONS if ancova_dimensions[dim].get("status") == "ok"]
     holm_summary: dict[str, Any] | None = None
@@ -312,6 +312,7 @@ def summarize_study(
 
     summary: dict[str, Any] = {
         "schemaVersion": "study-summary.v1",
+        "admission": imported.admission,
         "counts": {
             "packages": len(imported.packages),
             "sessions": len(imported.sessions),
@@ -338,6 +339,8 @@ def format_study_summary_text(summary: dict[str, Any]) -> str:
     counts = summary["counts"]
     lines = [
         f"研究汇总报告 ({summary['schemaVersion']})",
+        "演示数据，仅用于流程验证" if summary["admission"]["mode"] == "demo" else "正式分析",
+        f"纳入 {summary['admission']['includedSessions']} 场，排除 {summary['admission']['excludedSessions']} 场",
         (
             f"样本统计: packages={counts['packages']}, sessions={counts['sessions']}, "
             f"paired={counts['pairedParticipants']} "
@@ -397,6 +400,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--key-map", help="可选盲评私钥映射表 JSON 路径")
     parser.add_argument("--raters", nargs="+", help="可选专家评分 CSV 路径列表")
     parser.add_argument("--out", help="可选 JSON 报告输出路径")
+    parser.add_argument("--demo", action="store_true", help="仅演示未筛选回执，结果不得用于正式研究")
     parser.add_argument("--no-form-covariate", action="store_true", help="不在 ANCOVA 中纳入题组协变量")
     parser.add_argument("--alpha", type=float, default=0.05, help="Holm 校正显著性阈值（默认 0.05）")
     parser.add_argument("--confidence", type=float, default=0.95, help="置信区间水平（默认 0.95）")
@@ -410,6 +414,7 @@ def main(argv: list[str] | None = None) -> int:
             include_form_covariate=not args.no_form_covariate,
             alpha=args.alpha,
             confidence=args.confidence,
+            demo=args.demo,
         )
         if args.out:
             out_path = Path(args.out)

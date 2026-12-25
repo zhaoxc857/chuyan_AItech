@@ -35,6 +35,20 @@ def settings() -> Settings:
     )
 
 
+def test_slow_asr_cannot_block_desktop_text_or_scoring(settings, sqlite_session_factory):
+    from career_sim.worker import split_voice_worker
+
+    handlers = {key: _RecordingHandler() for key in (
+        "training.asr_transcribe", "training.actor_turn", "assessment.judge_score"
+    )}
+    worker = Worker(settings, queue=_queue(sqlite_session_factory), handlers=handlers)
+    voice = split_voice_worker(worker)
+    assert voice.job_types == ("training.asr_transcribe",)
+    assert set(worker.job_types) == {"training.actor_turn", "assessment.judge_score"}
+    assert voice.worker_id != worker.worker_id
+    assert voice.stop_event is worker.stop_event
+
+
 class _RecordingHandler:
     def __init__(self, result: JobResult | None = None, exc: Exception | None = None) -> None:
         self.result = result or JobResult.success({"ok": True})

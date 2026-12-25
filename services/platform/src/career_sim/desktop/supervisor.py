@@ -28,14 +28,15 @@ import hashlib
 import io
 import json
 import os
-import shutil
 import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
@@ -291,7 +292,6 @@ def _close_job_handle(job_handle: int | None) -> None:
 
 def _port_is_free(port: int, host: str = "127.0.0.1") -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind((host, port))
         except OSError:
@@ -384,7 +384,10 @@ class Supervisor:
         self.runtime_path = data_dir / "runtime.json"
         self.pgdata = data_dir / "pgdata"
         self._first_run = False
+        self.stage = "获取数据目录独占权"
         self._stopping = False
+        self._lock_file: IO[bytes] | None = None
+        self.instance_id = os.environ.get("CAREER_SIM_INSTANCE") or uuid.uuid4().hex
         self._children: list[tuple[str, subprocess.Popen]] = []
         self._pg_process: subprocess.Popen | None = None
         self._job_handle: int | None = _create_kill_on_close_job()
@@ -403,6 +406,14 @@ class Supervisor:
             pass
 
     # -- 环境 ---------------------------------------------------------------
+    def record_failure(self, error: Exception) -> None:
+        # 只把可读的阶段和已知错误传给桌面，详细堆栈仍留在本地日志。
+        detail = str(error).splitlines()[0][:180] if isinstance(error, RuntimeError) and str(error) else type(error).__name__
+        with contextlib.suppress(OSError):
+            (self.logs_dir / "startup-error.txt").write_text(
+                f"{self.instance_id}\n{self.stage}失败：{detail}", encoding="utf-8"
+            )
+
     def child_env(self) -> dict[str, str]:
         """子进程环境：显式指向 bundle 内的 alembic/migrations/contracts。
 
@@ -414,6 +425,7 @@ class Supervisor:
         env["PLATFORM_DATABASE_URL"] = self.database_url
         env["PLATFORM_API_HOST"] = "127.0.0.1"
         env["PLATFORM_API_PORT"] = str(self.api_port)
+        env["CAREER_SIM_INSTANCE"] = self.instance_id
         env["PLATFORM_CONTRACTS_DIR"] = str(self.contracts_dir)
         content_dir = self.content_dir
         if content_dir is not None:
@@ -461,11 +473,11 @@ class Supervisor:
         return default_content_dir()
 
     # -- PostgreSQL ---------------------------------------------------------
-    def _ensure_pg_writable_acls(self) -> None:
+    def _ensure_pg_writable_acls(self, cluster: Path | None = None) -> None:
         """在 Windows 上仅对 pgdata 与 logs 设 Low Integrity Level（绝不碰 <data_dir> 根或 pgsql 链接）。"""
         if os.name != "nt":
             return
-        for target in (self.pgdata, self.logs_dir):
+        for target in (cluster or self.pgdata, self.logs_dir):
             try:
                 target.mkdir(parents=True, exist_ok=True)
                 completed = subprocess.run(
@@ -499,8 +511,7 @@ class Supervisor:
         except (OSError, IndexError, ValueError):
             pid = None
         if pid is not None and _is_postgres_pid_alive(pid):
-            self.log("检测到仍在运行的 postgres 进程 pid=%s，保留 postmaster.pid", pid)
-            return
+            raise RuntimeError(f"数据库仍在运行（PID {pid}），请关闭上一个实例后再试")
         self.log("检测到崩溃残留的 postmaster.pid（pid=%s 未运行），清理后恢复：%s", pid, pid_file)
         with contextlib.suppress(OSError):
             pid_file.unlink(missing_ok=True)
@@ -510,15 +521,18 @@ class Supervisor:
             self.log("复用已有数据目录 %s（跳过 initdb）", self.pgdata)
             return
         if self.pgdata.exists():
-            self.log("检测到未完成初始化的 pgdata（缺少 PG_VERSION），清理后重建：%s", self.pgdata)
-            shutil.rmtree(self.pgdata)
-        self._ensure_pg_writable_acls()
+            if any(self.pgdata.iterdir()):
+                raise RuntimeError("数据库目录非空但缺少 PG_VERSION，已保留原数据，请检查备份并恢复")
+            self.pgdata.rmdir()
+        # 在同一卷的独立目录初始化。中断或失败时，下次不会把半成品当成原有数据库。
+        staging = self.data_dir / f"pg-init-{uuid.uuid4().hex}"
+        self._ensure_pg_writable_acls(staging)
         self.log("首启：initdb -> %s", self.pgdata)
         self._first_run = True
         command = [
             str(self.pg_bin / "initdb.exe"),
             "-D",
-            str(self.pgdata),
+            str(staging),
             "-U",
             "postgres",
             "-E",
@@ -528,6 +542,9 @@ class Supervisor:
             "trust",
         ]
         self._run(command, self.logs_dir / "initdb.log", "initdb")
+        if not (staging / "PG_VERSION").is_file():
+            raise RuntimeError("初始化未生成 PG_VERSION，已保留临时目录")
+        staging.rename(self.pgdata)
 
     def _run(self, command: list[str], log_path: Path, name: str) -> None:
         self.log("exec %s: %s", name, " ".join(command))
@@ -547,6 +564,30 @@ class Supervisor:
         self._initdb_if_needed()
         self._ensure_pg_writable_acls()
         self._cleanup_stale_postmaster_pid()
+        for attempt in range(3):
+            self.pg_port = _pick_port(self.pg_port)
+            try:
+                self._launch_postgres()
+                return
+            except RuntimeError:
+                if attempt == 2 or _port_is_free(self.pg_port):
+                    raise
+                self.log("数据库端口 %s 冲突，重新选端口", self.pg_port)
+                self.stop_postgres()
+                self._cleanup_stale_postmaster_pid()
+                self.pg_port += 1
+
+    def _owns_postgres(self) -> bool:
+        proc = self._pg_process
+        if proc is None or proc.poll() is not None:
+            return False
+        try:
+            lines = (self.pgdata / "postmaster.pid").read_text(encoding="utf-8").splitlines()
+            return int(lines[0]) == proc.pid and int(lines[3]) == self.pg_port
+        except (OSError, ValueError, IndexError):
+            return False
+
+    def _launch_postgres(self) -> None:
         command = [
             str(self.pg_bin / "postgres.exe"),
             "-D",
@@ -589,7 +630,9 @@ class Supervisor:
                     dbname="postgres",
                     connect_timeout=3,
                 ) as connection:
-                    connection.execute("SELECT 1")
+                    row = connection.execute("SHOW data_directory").fetchone()
+                    if not row or not self.pgdata.samefile(row[0]) or not self._owns_postgres():
+                        raise RuntimeError("数据库目录或进程不属于本次启动")
                 self.log("postgres 就绪（127.0.0.1:%s）", self.pg_port)
                 return
             except Exception as exc:  # noqa: BLE001 - 就绪探测要吃掉所有连接错误
@@ -601,7 +644,7 @@ class Supervisor:
         if self._pg_process is None:
             return
         pg_ctl = self.pg_bin / "pg_ctl.exe"
-        if pg_ctl.is_file() and (self.pgdata / "PG_VERSION").is_file():
+        if self._owns_postgres() and pg_ctl.is_file() and (self.pgdata / "PG_VERSION").is_file():
             try:
                 self._run(
                     [
@@ -714,7 +757,7 @@ class Supervisor:
             self._children.append((name, process))
 
     def _wait_api_ready(self) -> None:
-        url = f"http://127.0.0.1:{self.api_port}/healthz"
+        url = f"http://127.0.0.1:{self.api_port}/readyz"
         deadline = time.monotonic() + API_READY_TIMEOUT
         last: Exception | None = None
         while time.monotonic() < deadline:
@@ -726,7 +769,7 @@ class Supervisor:
                     )
             try:
                 with _NO_PROXY_OPENER.open(url, timeout=3) as response:
-                    if response.status == 200:
+                    if response.status == 200 and response.headers.get("X-Career-Instance") == self.instance_id:
                         self.log("api 就绪：%s", url)
                         return
             except (urllib.error.URLError, OSError) as exc:
@@ -739,6 +782,7 @@ class Supervisor:
         payload: dict[str, Any] = {
             "port": self.api_port,
             "pgPort": self.pg_port,
+            "instanceId": self.instance_id,
             "firstRun": self._first_run,
             "version": __version__,
             "logPath": str(self.logs_dir),
@@ -749,17 +793,31 @@ class Supervisor:
             payload["reason"] = self._fallback_reason or DEFAULT_FALLBACK_REASON
             if self._original_local_appdata is not None:
                 payload["originalLocalAppData"] = self._original_local_appdata
-        self.runtime_path.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+        pending = self.runtime_path.with_suffix(".tmp")
+        pending.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        pending.replace(self.runtime_path)
         self.log("runtime.json -> %s %s", self.runtime_path, payload)
 
     # -- 主流程 -------------------------------------------------------------
     def start(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.logs_dir.mkdir(parents=True, exist_ok=True)
-        with contextlib.suppress(OSError):
-            self.runtime_path.unlink(missing_ok=True)
+        lock = (self.data_dir / "service.lock").open("a+b")
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            lock.close()
+            raise RuntimeError("此目录的本地服务已在运行，请稍后重试") from exc
+        self._lock_file = lock
+        self.runtime_path.unlink(missing_ok=True)
         self.log(
             "supervisor 启动 version=%s data=%s apiPort=%s pgPort=%s",
             __version__,
@@ -777,21 +835,44 @@ class Supervisor:
         # PostgreSQL 的 Windows 限制：路径必须 ASCII（见 _require_ascii_path）。
         _require_ascii_path(self.pg_bin, "PostgreSQL bin/ 目录")
         _require_ascii_path(self.data_dir, "数据目录")
+        self.stage = "启动数据库"
         self.start_postgres()
+        self.stage = "数据库迁移与题库导入"
         self.bootstrap()
-        self.start_services()
-        self._wait_api_ready()
+        self.stage = "启动 API 和后台任务"
+        for attempt in range(3):
+            self.api_port = _pick_port(self.api_port)
+            self.start_services()
+            try:
+                self._wait_api_ready()
+                break
+            except RuntimeError:
+                if attempt == 2 or _port_is_free(self.api_port):
+                    raise
+                self.log("API 端口 %s 冲突，重新选端口", self.api_port)
+                self._stop_services()
+                self.api_port += 1
+        self.stage = "写入服务运行信息"
         self.write_runtime()
+        self.stage = "监测本地服务"
+
+    def _stop_services(self) -> None:
+        for name, process in reversed(self._children):
+            _terminate(process, name, self.log)
+        self._children.clear()
 
     def stop(self) -> None:
         if self._stopping:
             return
         self._stopping = True
         self.log("开始停机")
-        for name, process in reversed(self._children):
-            _terminate(process, name, self.log)
-        self._children.clear()
+        self._stop_services()
         self.stop_postgres()
+        if self._lock_file is not None:
+            with contextlib.suppress(OSError):
+                self.runtime_path.unlink(missing_ok=True)
+            self._lock_file.close()
+            self._lock_file = None
         _close_job_handle(self._job_handle)
         self._job_handle = None
         self.log("停机完成")
@@ -799,6 +880,22 @@ class Supervisor:
             self._log_stream.flush()
 
     def wait_for_shutdown(self, stdin: Any) -> None:
+        # stdin 可能永远阻塞。让主线程持续观察三个子进程。
+        done = threading.Event()
+
+        def read_commands() -> None:
+            try:
+                self._read_commands(stdin)
+            finally:
+                done.set()
+
+        threading.Thread(target=read_commands, daemon=True).start()
+        while not done.wait(0.5) and not self._stopping:
+            for name, child in [*self._children, ("postgres", self._pg_process)]:
+                if child is not None and child.poll() is not None:
+                    raise RuntimeError(f"{name} 异常退出（码 {child.returncode}）")
+
+    def _read_commands(self, stdin: Any) -> None:
         """阻塞直到 stdin 收到 ``shutdown`` 行、stdin 为 EOF/不可用，或收到终止信号。
 
         windowed 冻结下 ``sys.stdin`` 是 ``None``：此时退化成轮询，由信号处理器
@@ -1004,16 +1101,19 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         try:
-            supervisor.api_port = _pick_port(supervisor.api_port)
-            supervisor.pg_port = _pick_port(supervisor.pg_port)
             supervisor.start()
         except Exception as exc:  # noqa: BLE001 - 启动失败必须落日志再退出
             supervisor.log("启动失败：%s: %s", type(exc).__name__, exc)
+            supervisor.record_failure(exc)
             supervisor.stop()
             return 1
 
         try:
             supervisor.wait_for_shutdown(sys.stdin)
+        except RuntimeError as exc:
+            supervisor.log("运行失败：%s", exc)
+            supervisor.record_failure(exc)
+            return 1
         finally:
             supervisor.stop()
         return 0

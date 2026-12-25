@@ -1,25 +1,25 @@
 # 版本清单
 
-**源码与桌面安装包版本：`0.1.1`（M6 纯桌面非 ASCII `%LOCALAPPDATA%` 回退、崩溃恢复与 Windows 打包闭环；迁移 head `0007`）**　更新日期：2026-11-30
+**0.1.2 · Windows x64 中文 MSI 测试版 · 2026-12-25**
 
-本清单描述当前源码输入基线与本机已构建的 `0.1.1` 桌面端冻结后端及 Windows 安装包产物（不含未开展的 60 人四周实证研究及专家盲评审定）。
+基础提交为 `17ea466`，另含本轮尚未提交的修改。迁移 head `0007`。本次仅构建 MSI，目录中原有的 NSIS 安装程序属于旧版本。变更、复测样例和未验证项见[修复与验收](docs/修复与验收-0.1.2.md)。
 
 ## 1. 组件与业务基线
 
 | 组件 | 当前源码版本 / 标识 | 来源与边界 |
 | --- | --- | --- |
-| Python API / Worker | `career-sim-platform 0.1.1`，`__version__=0.1.1` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
-| Web UI | `@career-sim/desktop 0.1.1` | `apps/desktop/package.json` |
-| Tauri 壳 | `career-sim-desktop 0.1.1` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
-| 契约 | OpenAPI `1.1.0` | `contracts/openapi/v1.json` |
-| 枚举基线 | `schemaVersion=1.1.0` | `contracts/enums.json` |
+| Python API / Worker | `career-sim-platform 0.1.2`，`__version__=0.1.2` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
+| Web UI | `@career-sim/desktop 0.1.2` | `apps/desktop/package.json` |
+| Tauri 壳 | `career-sim-desktop 0.1.2` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
+| 契约 | OpenAPI `1.2.0` | `contracts/openapi/v1.json` |
+| 枚举基线 | `schemaVersion=1.2.0` | `contracts/enums.json` |
 | 数据库结构 | 27 张模型表；迁移 head `0007`，链 `0001→0002→0003→0004→0005→0006→0007` | SQLAlchemy 模型及 `services/platform/migrations/versions/`；`0004` 增加 BYOK 连接元数据表，`0005` 增加 `assessment_snapshots.release_content_digest`，`0006` 支持 BYOK 多槽位与辅助指标，`0007` 增加受控施测字段（`controlled_mode`、`study_arm`、`timepoint`、`form_id`） |
 | 内容目录 | 18 个发布任务（`I01–I06`、`C01-v4/C02–C06`、`P01–P06`，每角色 6 题；Form A: `I01+C01-v4`、Form B: `I02+P01` 各覆盖全部 18 项指标） | `content/catalog.json`；mock 基线，量规锚点待两轮专家审定 |
 | C01 发布内容 | `c01 v4`，摘要 `sha256:2503658344f48cd574e26daccb19361fbdfafe218646773b3fc3817507938076` | `content/c01/release.c01.json` |
-| 训练模型配置 | `mock-poc-01`（默认回落）+ 运行时 `ProviderResolver` | C01 发布包提供默认基线；运行时按 `PLATFORM_PROVIDER_MODE`（桌面默认 `auto`）解析 BYOK 槽位或回落 mock |
+| 训练模型配置 | `mock-poc-01`（默认回落）+ 运行时 `ProviderResolver` | 桌面离线演示评审使用 `mock-judge-demo-v2`。运行时按 `PLATFORM_PROVIDER_MODE`（桌面默认 `auto`）解析 BYOK 槽位或回落 mock |
 | BYOK | `actor / judge / asr` 多槽位配置、安全凭据管理与真实双模型/ASR 接入 | 已支持基于 `ProviderResolver` 与本地 OpenAI 兼容模拟桩的全链路验证；外部真实供应商密钥按需联调 |
 
-平台补丁号不改变内容、量规、契约或等值校准版本；这些版本各有独立语义。
+内容、量规与数据库迁移版本沿用上次发布。会话、评审来源、成长和回执契约有增量调整，详见下表摘要。
 
 ## 2. 关键输入与依赖锁摘要
 
@@ -28,20 +28,19 @@
 | 文件 | SHA-256 |
 | --- | --- |
 | `apps/desktop/pnpm-lock.yaml` | `301cf8f94ab20d6ff1cf178764c239901e1bf073c4da4c08137e0d88b421691e` |
-| `services/platform/uv.lock` | `99930db80344e7a29614c4e56256ce828e840c8f77d4af6b2ce9b7c94dbcdedf` |
-| `apps/desktop/src-tauri/Cargo.lock` | `cd74bd2fce6cd65b1bf688d3d9e735ac0c24c29acbc37f6bf35a9c4d18b61395` |
-| `contracts/openapi/v1.json` | `d3cead6df80d42a8454b0830910a234a0865f2430f4d29f6a33fea48c0a8bc9b` |
-| `contracts/enums.json` | `51ec86bae2cd21031e5b5e2e027adf0fe422a159c2fede6a4d5f1ff14d0f7102` |
+| `services/platform/uv.lock` | `30b0d00ab80bdd70bd4beeb77bd51509c326af46d44994cffdcbddab9cca0679` |
+| `apps/desktop/src-tauri/Cargo.lock` | `6f5e87a1d80cbe0395010d7512ab918fa722c022a5ed2c8a16018d1cb174f977` |
+| `contracts/openapi/v1.json` | `12f3ca07d60f9a6b2d018bd560d7603b41a5db1f2500ebd43d32dd12e291e8b2` |
+| `contracts/enums.json` | `9ca8856b387963537da4bace32c69576881a01ff957dffdfc0136e4f036dfc2d` |
 | `content/c01/release.c01.json` | `d327caedea7be671d74530dedfc38893f24415fa1d5652a106dde84b06457156` |
 
-### 已构建桌面端产物摘要（`0.1.1`）
+### 已构建桌面端产物摘要（`0.1.2`）
 
 | 产物 | SHA-256 |
 | --- | --- |
-| `services/platform/packaging/dist/career-sim/career-sim.exe` | `24c7530e59b481fe70ba44790679ee7defb1cd0e540f333333d88040b3ebe031` |
-| `apps/desktop/src-tauri/target/release/career-sim-desktop.exe` | `67580efde09579a1dfb8a446936ec42aaebb174800d6a7450dc1e57892dbac63` |
-| `apps/desktop/src-tauri/target/release/bundle/msi/AI 职业情境模拟与能力诊断平台_0.1.1_x64_zh-CN.msi` | `1919c1e3d92355ab1696a3855154e8a8257590224f17d0af8198390f566dbdf5` |
-| `apps/desktop/src-tauri/target/release/bundle/nsis/AI 职业情境模拟与能力诊断平台_0.1.1_x64-setup.exe` | `56233e53a3a6701151081129db0820a23a8644ea4cc181385497ce9fc2d81d07` |
+| `services/platform/packaging/dist/career-sim/career-sim.exe` | `4e1197a8523f4b12c96223e0d38d9b952ad011034814e6c930cdafc814f3745e` |
+| `apps/desktop/src-tauri/target/release/career-sim-desktop.exe` | `55a6fec2a0338880dee3dd9c0b919a10c0c04c2abeb6062fe5b302a89b619333` |
+| `apps/desktop/src-tauri/target/release/bundle/msi/AI 职业情境模拟与能力诊断平台_0.1.2_x64_zh-CN.msi` | `540d40dd7fae881630c77777896e680917f1a83da8f6edcaed9c11b5a08dd20a` |
 
 ## 3. v0.1.1 文字稳定化源码范围
 
@@ -61,7 +60,9 @@
 - 数据库迁移新增 `0004_byok_connections`、`0005_snapshot_release_content`、`0006_byok_multi_slot` 与 `0007_controlled_mode`；数据库迁移 head 因此为 `0007`。
 - 多内容包加载及 18 题内容库（`I01–I06, C01-v4, C02–C06, P01–P06`）已入库发布并通过 Form A/B 18 指标覆盖门禁；仍使用模拟/待审定量规锚点，不能宣称专家审定或实证效度结论。
 
-## 4. 验收证据与当前未验证项
+## 4. v0.1.1 历史验收记录
+
+以下各项均来自旧基线。0.1.2 请查阅[本轮验收记录](docs/修复与验收-0.1.2.md)。
 
 | 检查 / 证据 | 状态与范围 |
 | --- | --- |
@@ -80,6 +81,7 @@
 
 | 日期 | 版本 | 说明 |
 | --- | --- | --- |
+| 2026-12-25 | 0.1.2 | 桌面启动互斥与服务归属校验、先给题再作答、桌面演示按证据评分、成长与正式研究分组、语音任务隔离、依赖锁同步。已构建 Windows x64 MSI 测试包。 |
 | 2026-12-01 | 0.1.1 | 完成 M7 Phase 2 Tier 5 白盒对抗性加固第 3 轮收口（`submit_session` 与 `_aggregate_session_acoustic` 严格限定 `Turn.state == COMPLETE`、`confirmed_answers` 排除 `DISCARDED`/`FAILED` 并仅对重试中的 `ActorTurnHandler` 自身轮次保留作答、`create_text_turn`/`create_voice_turn`/`submit_session` 与 `session_rules.allowed_actions`/Mock `db.ts` 均阻断未放弃的 `FAILED` 轮次并发或提前提交、解除 `_redact_pii_text`/`redactPiiText` 的 32 轮上限以完整脱敏任意链式路径，补充 `test_tier5_adversarial.py` 与前端/Mock 回归测试并重建冻结后端与 Windows `.exe`/`.msi`/`-setup.exe` 安装包）；迁移 head `0007` |
 | 2026-12-01 | 0.1.1 | 完成 M7 Phase 2 Tier 5 白盒对抗性加固第 2 轮收口（过滤已放弃轮次的 `STUDENT_CONFIRMED` 作答与声学辅助指标并取消挂起 `training.actor_turn` 作业、对齐非授权失败轮次的 `allowedActions`/`VoiceTurnPanel` 恢复界面与授权重试预填、修复 `AsrTranscribeHandler` 缺失 `AudioStaging` 卡死在 `ASR_PENDING`、迭代脱敏嵌套 POSIX/Windows 用户路径，补充 `test_tier5_adversarial.py` 与前端/Mock 回归测试并重建冻结后端与 Windows `.exe`/`.msi`/`-setup.exe` 安装包）；迁移 head `0007` |
 | 2026-12-01 | 0.1.1 | 完成 M7 Phase 2 Tier 5 白盒对抗性加固（修复废弃轮次计数/`recentTurns` 过滤、Worker `resolve_asr`/`resolve_actor`/`CONSENT_REJECTED` 终态处理与音频清理、回执导出的 PII 脱敏与 RFC 8785 JCS 规范化对齐、盲评必需指标空值处理、并发注册 `409 HANDLE_TAKEN` 及 `_encode_multipart` 头注入防护），集成 `test_tier5_adversarial.py` 回归测试并重建冻结后端与 Windows `.exe`/`.msi`/`-setup.exe` 安装包；迁移 head `0007` |

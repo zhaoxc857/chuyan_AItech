@@ -79,7 +79,7 @@ function ScenarioBody({
     () => api.modelConnectionCapabilities().catch(() => null),
     [],
   );
-  const asrRequiresEgress = capsResource.data?.voice_capabilities?.asr_requires_egress_consent === true;
+  const asrRequiresEgress = capsResource.data?.voice_capabilities?.asr_requires_egress_consent;
   const [controlledMode, setControlledMode] = useState(false);
   const [studyArm, setStudyArm] = useState<StudyArm>("unspecified");
   const [timepoint, setTimepoint] = useState<StudyTimepoint>("T0");
@@ -252,9 +252,11 @@ function ScenarioBody({
             <div>
               <dt className="text-help text-ink-soft">外发数据</dt>
               <dd className="m-0 text-ink">
-                {asrRequiresEgress
+                {asrRequiresEgress == null
+                  ? "语音服务状态尚未确认。使用语音前请先在账号页核实识别方式及授权。"
+                  : asrRequiresEgress
                   ? "文字练习会按配置使用本机服务或自备模型服务。当前已配置外部语音识别服务，语音模式会在录音上传转写时外发至语音识别服务，原音按策略清除。"
-                  : "文字练习会按配置使用本机服务或自备模型服务。语音练习默认使用内置离线语音识别与语音播报，录音仅在本机处理，不外发第三方；仅当配置外部语音识别（BYOK ASR）时才需额外外发授权。"}
+                  : "文字练习会按配置使用本机服务或自备模型服务。首次转写可能需要联网下载模型。语音练习默认使用内置离线语音识别与语音播报，录音仅在本机处理，不外发第三方；仅当配置外部语音识别（BYOK ASR）时才需额外外发授权。"}
               </dd>
             </div>
           </dl>
@@ -327,7 +329,9 @@ function ScenarioBody({
         </Card>
 
         <Notice variant="info" title="开始前需要授权同意">
-          {asrRequiresEgress
+          {asrRequiresEgress == null
+            ? "语音识别授权要求待确认。告知版本 "
+            : asrRequiresEgress
             ? "「训练告知」与「文本外发」（外部语音识别模式另需「语音识别外发」），告知版本 "
             : "「训练告知」与「文本外发」（内置离线语音识别免外发授权），告知版本 "}
           <span className="cs-numeric">{NOTICE_VERSION}</span>

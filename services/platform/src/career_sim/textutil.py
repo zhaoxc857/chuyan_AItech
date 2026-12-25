@@ -57,6 +57,9 @@ def segment_text(text: str) -> list[Segment]:
     segments: list[Segment] = []
     start = 0
     for index, char in enumerate(normalized):
+        # 契约至多八段，余文作为第八段保留，码点始终指向原文。
+        if len(segments) == 7:
+            break
         if char in _SEGMENT_TERMINATORS:
             raw = normalized[start : index + 1]
             trimmed = raw.strip()

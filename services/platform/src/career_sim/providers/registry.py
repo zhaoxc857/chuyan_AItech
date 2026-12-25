@@ -105,7 +105,9 @@ def build_providers(
         )
         return ProviderBundle(actor=actor, judge=judge, asr=asr, mode=mode, tts=tts)
 
-    actor = overrides.get("actor") or MockActorProvider(faults=fault_list)
+    actor = overrides.get("actor") or MockActorProvider(
+        faults=fault_list, record_calls=(mode == "mock")
+    )
     judge = overrides.get("judge") or MockJudgeProvider(faults=fault_list)
     asr_pref = (settings.provider_asr or "auto").lower()
     if "asr" in overrides:

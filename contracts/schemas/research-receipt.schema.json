@@ -83,6 +83,10 @@
         "roleStableKey": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
         "completedAt": { "type": "string", "format": "date-time" },
         "providerProfileId": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 },
+        "judgeProvider": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "judgeModelId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "scorerPolicyVersion": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "scriptFallbackUsed": { "type": "boolean" },
         "quality": { "type": "string", "enum": ["complete", "partial", "insufficient"] },
         "overallScore": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
         "dimensions": {

@@ -268,6 +268,11 @@ def _validate_session(session: Any, idx: int) -> list[str]:
     prof = session.get("providerProfileId")
     if prof is not None and not _is_nonempty_str(prof):
         errors.append(f"{prefix}.providerProfileId must be non-empty string or null")
+    for name, max_length in (("judgeProvider", 32), ("judgeModelId", 128), ("scorerPolicyVersion", 16)):
+        if name in session and (not _is_nonempty_str(session[name]) or len(session[name]) > max_length):
+            errors.append(f"{prefix}.{name} invalid")
+    if "scriptFallbackUsed" in session and not isinstance(session["scriptFallbackUsed"], bool):
+        errors.append(f"{prefix}.scriptFallbackUsed must be boolean")
 
     quality = session.get("quality")
     if quality not in _ALLOWED_QUALITIES:
@@ -592,6 +597,88 @@ class ImportedStudyData:
     sessions: list[dict[str, Any]]
     criteria_rows: list[dict[str, Any]]
     paired_rows: list[dict[str, Any]]
+    admission: dict[str, Any]
+
+
+_FORM_TASKS = {"form_a": {"i01", "c01"}, "form_b": {"i02", "p01"}}
+
+
+def _admission(sessions: Sequence[dict[str, Any]], *, demo: bool) -> dict[str, Any]:
+    """按完整前后测准入。保留所有导入行，正式统计只能使用核准的集合。"""
+    reasons: dict[str, set[str]] = {s["sessionDigest"]: set() for s in sessions}
+    participants: dict[str, list[dict[str, Any]]] = {}
+    for s in sessions:
+        why = reasons[s["sessionDigest"]]
+        if demo:
+            continue
+        if s["timepoint"] not in ("T0", "T4"):
+            why.add("not_pre_or_post")
+            continue
+        participants.setdefault(s["studyPseudonym"], []).append(s)
+        if s["studyArm"] not in ("control", "intervention"):
+            why.add("unknown_arm")
+        if not s["controlledMode"]:
+            why.add("not_controlled")
+        if s["quality"] != "complete":
+            why.add("quality_not_complete")
+        version = s["releaseVersion"]
+        expected_code = s["scenarioStableKey"].upper()
+        if version and version > 1:
+            expected_code += f"-v{version}"
+        if not version or s["taskCode"] != expected_code:
+            why.add("task_version_mismatch")
+        if s["scriptFallbackUsed"] is None:
+            why.add("unknown_fallback")
+        elif s["scriptFallbackUsed"]:
+            why.add("script_fallback")
+        if s["judgeProvider"] == "mock" or (s["providerProfileId"] or "").startswith("mock"):
+            why.add("simulated_judge")
+        elif s["judgeProvider"] != "openai-compatible" or any(
+            (s[key] or "").strip().lower() in ("", "unknown", "[redacted]")
+            for key in ("judgeModelId", "scorerPolicyVersion", "providerProfileId")
+        ):
+            why.add("unknown_judge")
+
+    for rows in participants.values():
+        if len({s["studyArm"] for s in rows}) > 1:
+            raise ReceiptVerificationError("同一受试者在不同回执中的分组标签冲突")
+        pair_errors: set[str] = set()
+        forms = set()
+        for tp in ("T0", "T4"):
+            group = [s for s in rows if s["timepoint"] == tp]
+            form = group[0]["formId"] if group else None
+            forms.add(form)
+            if (
+                len(group) != 2 or any(s["formId"] != form for s in group)
+                or {s["scenarioStableKey"] for s in group} != _FORM_TASKS.get(form)
+            ):
+                pair_errors.add("incomplete_form")
+        if forms != set(_FORM_TASKS):
+            pair_errors.add("form_order_mismatch")
+        if len({(s["judgeProvider"], s["judgeModelId"], s["scorerPolicyVersion"]) for s in rows}) != 1:
+            pair_errors.add("inconsistent_judge")
+        if any(reasons[s["sessionDigest"]] for s in rows):
+            pair_errors.add("ineligible_pair")
+        for s in rows:
+            reasons[s["sessionDigest"]].update(pair_errors)
+
+    if not demo:
+        # 没有指定基准版本时不能按导入顺序挑选某批模型，提示按方案拆分后重跑。
+        comparable = [s for s in sessions if not reasons[s["sessionDigest"]]]
+        protocols = {(s["judgeModelId"], s["scorerPolicyVersion"]) for s in comparable}
+        task_versions = {(s["scenarioStableKey"], s["releaseVersion"]) for s in comparable}
+        if len(protocols) > 1 or len(task_versions) > sum(map(len, _FORM_TASKS.values())):
+            for s in comparable:
+                reasons[s["sessionDigest"]].add("mixed_protocol")
+
+    included = sorted(digest for digest, why in reasons.items() if not why)
+    excluded = [
+        {"sessionDigest": s["sessionDigest"], "timepoint": s["timepoint"], "taskCode": s["taskCode"],
+         "reasons": sorted(reasons[s["sessionDigest"]])}
+        for s in sessions if reasons[s["sessionDigest"]]
+    ]
+    return {"mode": "demo" if demo else "formal", "includedSessions": len(included),
+            "excludedSessions": len(excluded), "includedDigests": included, "exclusions": excluded}
 
 
 def _transcript_summary(turns: Sequence[dict[str, Any]] | None) -> str:
@@ -669,6 +756,7 @@ def import_receipts(
     sources: str | Path | Sequence[str | Path],
     *,
     forbidden_values: Sequence[str] = (),
+    demo: bool = False,
 ) -> ImportedStudyData:
     """批量校验并导入一个或多个研究回执文件、目录或压缩包。"""
     if isinstance(sources, (str, Path)):
@@ -738,6 +826,10 @@ def import_receipts(
                         "roleStableKey": sess["roleStableKey"],
                         "completedAt": sess["completedAt"],
                         "providerProfileId": sess.get("providerProfileId"),
+                        "judgeProvider": sess.get("judgeProvider"),
+                        "judgeModelId": sess.get("judgeModelId"),
+                        "scorerPolicyVersion": sess.get("scorerPolicyVersion"),
+                        "scriptFallbackUsed": sess.get("scriptFallbackUsed"),
                         "quality": sess["quality"],
                         "overallScore": sess.get("overallScore"),
                         "dimensions": copy.deepcopy(sess.get("dimensions", {})),
@@ -769,12 +861,15 @@ def import_receipts(
                         }
                     )
 
-    paired_rows = _build_paired_rows(flat_sessions)
+    admission = _admission(flat_sessions, demo=demo)
+    included = set(admission["includedDigests"])
+    paired_rows = _build_paired_rows([s for s in flat_sessions if s["sessionDigest"] in included])
     return ImportedStudyData(
         packages=verified_packages,
         sessions=flat_sessions,
         criteria_rows=criteria_rows,
         paired_rows=paired_rows,
+        admission=admission,
     )
 
 
@@ -792,10 +887,13 @@ def export_tabular_csvs(imported: ImportedStudyData, out_dir: str | Path) -> dic
     dest.mkdir(parents=True, exist_ok=True)
 
     sessions_path = dest / "sessions.csv"
+    exclusions = {r["sessionDigest"]: r["reasons"] for r in imported.admission["exclusions"]}
     session_headers = [
         "packageId", "studyPseudonym", "studyArm", "timepoint", "formId", "controlledMode",
         "sessionDigest", "scenarioStableKey", "taskCode", "releaseVersion", "roleStableKey",
         "completedAt", "providerProfileId", "quality", "overallScore",
+        "judgeProvider", "judgeModelId", "scorerPolicyVersion", "scriptFallbackUsed",
+        "analysisMode", "exclusionReasons",
         *STANDARD_DIMENSIONS,
         "observedCriteriaCount", "boundCriteriaCount",
         *ACOUSTIC_FIELDS,
@@ -824,6 +922,9 @@ def export_tabular_csvs(imported: ImportedStudyData, out_dir: str | Path) -> dic
                     _csv_cell(sess["providerProfileId"]),
                     _csv_cell(sess["quality"]),
                     _csv_cell(sess["overallScore"]),
+                    *(_csv_cell(sess.get(k)) for k in ("judgeProvider", "judgeModelId", "scorerPolicyVersion", "scriptFallbackUsed")),
+                    imported.admission["mode"],
+                    "|".join(exclusions.get(sess["sessionDigest"], [])),
                     *(_csv_cell(dims.get(d)) for d in STANDARD_DIMENSIONS),
                     _csv_cell(sess["observedCriteriaCount"]),
                     _csv_cell(sess["boundCriteriaCount"]),
@@ -846,7 +947,7 @@ def export_tabular_csvs(imported: ImportedStudyData, out_dir: str | Path) -> dic
 
     paired_path = dest / "paired_study.csv"
     paired_headers = [
-        "studyPseudonym", "studyArm", "groupCode", "preFormId", "postFormId",
+        "studyPseudonym", "studyArm", "groupCode", "preFormId", "postFormId", "analysisMode",
         "pre_overallScore", "post_overallScore",
         *(f"pre_{d}" for d in STANDARD_DIMENSIONS),
         *(f"post_{d}" for d in STANDARD_DIMENSIONS),
@@ -857,7 +958,7 @@ def export_tabular_csvs(imported: ImportedStudyData, out_dir: str | Path) -> dic
         writer = csv.writer(handle)
         writer.writerow(paired_headers)
         for row in imported.paired_rows:
-            writer.writerow([_csv_cell(row.get(h)) for h in paired_headers])
+            writer.writerow([imported.admission["mode"] if h == "analysisMode" else _csv_cell(row.get(h)) for h in paired_headers])
 
     return {
         "sessions_csv": sessions_path,
@@ -885,19 +986,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command", choices=("verify", "import"))
     parser.add_argument("--input", nargs="+", required=True, help="回执 JSON、目录或 ZIP 路径")
     parser.add_argument("--out-dir", help="import 命令输出 CSV 的目标目录")
+    parser.add_argument("--demo", action="store_true", help="仅用于演示旧回执和模拟评分，结果不得用于正式研究")
     args = parser.parse_args(argv)
 
     try:
         if args.command == "verify" and args.out_dir is not None:
             raise ReceiptVerificationError("verify 命令不接受 --out-dir")
-        imported = import_receipts(args.input)
+        imported = import_receipts(args.input, demo=args.demo)
         if args.command == "import":
             if not args.out_dir or not args.out_dir.strip():
                 raise ReceiptVerificationError("import 命令需要指定 --out-dir")
             export_tabular_csvs(imported, args.out_dir)
             print(
                 f"imported packages={len(imported.packages)} "
-                f"sessions={len(imported.sessions)} paired={len(imported.paired_rows)}"
+                f"sessions={len(imported.sessions)} paired={len(imported.paired_rows)} "
+                f"mode={imported.admission['mode']} excluded={imported.admission['excludedSessions']}"
             )
         else:
             print(f"verified packages={len(imported.packages)} sessions={len(imported.sessions)}")

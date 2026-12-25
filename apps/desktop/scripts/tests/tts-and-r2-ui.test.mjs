@@ -270,12 +270,18 @@ test("audio-recorder：stop 幂等、空采样拒绝、AudioContext.resume 及�
   assert.equal(stopTrackCalls, 1);
   assert.ok(r1.blob.size > 44);
 
+  const limitRec = createVoiceRecorder();
+  await limitRec.start();
+  processor.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(16000 * 120 + 4096) } });
+  const atLimit = await limitRec.stop();
+  assert.equal(atLimit.blob.size, 44 + 16000 * 120 * 2, "WAV data must stop at exactly 120 seconds");
+
   const emptyRec = createVoiceRecorder();
   await emptyRec.start();
   await assert.rejects(() => emptyRec.stop(), /未采集到有效音频数据/);
 });
 
-test("ByokSettings 与 StatusBanner：失败徽标语义分级、role=alert 及本机服务已连接文案", () => {
+test("ByokSettings 与 StatusBanner：失败徽标语义分级、role=alert 及服务模式文案", () => {
   const driver = createPageDriver();
   let idCounter = 0;
   const loadSource = createSourceLoader({
@@ -293,11 +299,12 @@ test("ByokSettings 与 StatusBanner：失败徽标语义分级、role=alert 及�
   const { StatusBanner } = loadSource("components/ui/StatusBanner.tsx");
 
   const byokTree = driver.render(() => React.createElement(ByokSettings, { guest: false }));
-  assert.ok(textContent(byokTree).includes("内置本机语音识别与播报开箱可用"));
+  assert.ok(textContent(byokTree).includes("首次使用可能需要联网下载模型"));
 
   const bannerTree = driver.render(() => React.createElement(StatusBanner, { state: "connected", endpoint: "/api/v1" }));
-  assert.ok(textContent(bannerTree).includes("本机服务已连接"));
-  assert.ok(JSON.stringify(bannerTree).includes("bg-success-tint"));
+  assert.ok(textContent(bannerTree).includes("HTTP 服务模式"));
+  assert.ok(!textContent(bannerTree).includes("服务已连接"));
+  assert.ok(!JSON.stringify(bannerTree).includes("bg-success-tint"));
 });
 
 test("report：推荐严格限定本报告薄弱维度，不串用其他会话的 D1 推荐", () => {

@@ -474,7 +474,7 @@ def test_t1_f09_05_multi_session_baseline_and_trend_series_grouping(
     app_server_factory: Any,
     api_client_factory: Any,
 ) -> None:
-    """T1-F09-05: Two complete sessions on same release and model group into 1 chronological series with baseline at first complete session."""
+    """T1-F09-05: Demo sessions form one chronological group without a formal baseline."""
     db_url = pg_instance.create_database(f"f09_05_{uuid.uuid4().hex[:8]}", seed_mode="all")
     srv = app_server_factory().start_api_worker(database_url=db_url, provider_mode="mock")
     client: ApiClient = api_client_factory(srv.base_url)
@@ -493,7 +493,8 @@ def test_t1_f09_05_multi_session_baseline_and_trend_series_grouping(
 
     ps, _h, prog = client.request("GET", "/api/v1/me/progress")
     assert ps == 200 and isinstance(prog, dict)
-    assert prog["baseline"]["sessionId"] == sess1["sessionId"]
+    assert prog["baseline"] is None
+    assert prog["series"][0]["assessmentMode"] == "simulated"
     assert len(prog["series"]) == 1
     pts = prog["series"][0]["points"]
     assert [p["sessionId"] for p in pts] == [sess1["sessionId"], sess2["sessionId"]]

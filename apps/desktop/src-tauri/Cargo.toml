@@ -1,6 +1,6 @@
 [package]
 name = "career-sim-desktop"
-version = "0.1.1"
+version = "0.1.2"
 description = "AI 职业情境模拟与能力诊断平台 · Tauri 2 桌面外壳"
 authors = ["career-sim"]
 edition = "2021"

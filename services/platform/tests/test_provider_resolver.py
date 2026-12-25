@@ -66,10 +66,10 @@ def test_resolver_mock_mode_routes_to_mock_asr_and_tts(sqlite_session, pack) -> 
 
 def test_resolver_auto_mode_zero_config_selects_local_asr_and_tts(sqlite_session, pack) -> None:
     resolver = ProviderResolver(Settings.from_env({"PLATFORM_PROVIDER_MODE": "auto"}))
-    assert (
-        resolver.resolve_runtime_profile(sqlite_session, principal_id=None, pack=pack)
-        == pack.provider_profile
-    )
+    frozen = resolver.resolve_runtime_profile(sqlite_session, principal_id=None, pack=pack)
+    assert frozen["asr"]["provider"] == "local-sherpa"
+    assert frozen["judge"]["modelId"] == "mock-judge-demo-v2"
+    assert is_snapshot_profile_valid(frozen, pack.provider_profile)
 
     asr_name, asr_prov, asr_cfg = resolver.resolve_asr(sqlite_session, principal_id=None, pack=pack)
     tts_name, tts_prov = resolver.resolve_tts()
@@ -141,6 +141,9 @@ def test_resolver_auto_mode_prefers_byok_asr_with_egress_consent(sqlite_session,
     assert isinstance(asr_prov, OpenAIAsrProvider)
     assert asr_prov.egress is True
     assert asr_cfg["modelId"] == "whisper-1"
+    frozen = resolver.resolve_runtime_profile(sqlite_session, principal_id=principal.id, pack=pack)
+    assert frozen["status"] == "simulated"
+    assert frozen["profileId"] == "mock-poc-01"
     assert resolver.asr_requires_egress_consent(sqlite_session, principal_id=principal.id) is True
     assert caps["active_asr_mode"] == "byok"
     assert caps["asr_requires_egress_consent"] is True

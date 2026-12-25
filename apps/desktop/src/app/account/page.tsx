@@ -80,7 +80,7 @@ export default function AccountPage(): React.JSX.Element {
     () => api.modelConnectionCapabilities().catch(() => null),
     ["capabilities", mode, apiBaseUrl],
   );
-  const voiceCaps = capsResource.data?.voice_capabilities ?? null;
+  const voiceCaps = capsResource.loading ? null : capsResource.data?.voice_capabilities ?? null;
   const asrRequiresEgress = voiceCaps?.asr_requires_egress_consent === true;
 
   // 本地服务信息：桌面壳注入的 runtime.json（可能晚于挂载，故订阅事件）
@@ -249,7 +249,7 @@ export default function AccountPage(): React.JSX.Element {
           </div>
         </Card>
 
-        {data ? <ByokSettings key={`${data.id}:${mode}:${apiBaseUrl}`} guest={data.kind === "guest"} /> : null}
+        {data ? <ByokSettings key={`${data.id}:${mode}:${apiBaseUrl}`} guest={data.kind === "guest"} onAsrChange={capsResource.reload} /> : null}
 
         {isTauriShell() ? (
           <Card
@@ -336,10 +336,16 @@ export default function AccountPage(): React.JSX.Element {
                 <span>
                   {asrRequiresEgress
                     ? "当前使用外部语音识别（BYOK/HTTP），语音作答需授予「语音识别外发」。"
-                    : "当前使用本机离线语音识别（免外发授权），开箱即可语音练习。"}
+                    : voiceCaps.local_asr_ready
+                      ? "语音识别在本机完成，录音无需外发。"
+                      : "本机识别尚未就绪。首次转写需要联网下载模型，下载失败后可重试或改用文字练习。"}
                 </span>
               </div>
-            ) : null}
+            ) : (
+              <p className="mb-4 text-help text-ink-soft">
+                {capsResource.loading ? "正在确认语音服务…" : "暂时无法确认语音处理方式，请刷新后再使用语音。"}
+              </p>
+            )}
             <dl className="space-y-4">
               {data.consents.map((consent) => (
                 <div

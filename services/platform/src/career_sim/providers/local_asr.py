@@ -58,7 +58,8 @@ DEFAULT_FILE_SHA256: dict[str, str] = {
 }
 
 _DOWNLOAD_LOCK = threading.Lock()
-_DOWNLOAD_TIMEOUT_SEC = 60
+_DOWNLOAD_TIMEOUT_SEC = 20
+_DOWNLOAD_BUDGET_SEC = 90
 _HASH_CACHE_LOCK = threading.Lock()
 _VERIFIED_HASH_CACHE: dict[Path, tuple[int, int, str]] = {}
 _NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -203,17 +204,25 @@ def _sha256_file(path: Path) -> str:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-def _download_to_file(url: str, dest: Path, *, expected_sha256: str | None = None) -> None:
+def _download_to_file(
+    url: str, dest: Path, *, expected_sha256: str | None = None, deadline: float | None = None
+) -> None:
+    remaining = deadline - time.monotonic() if deadline else _DOWNLOAD_TIMEOUT_SEC
+    if remaining <= 0:
+        raise TimeoutError("本地语音模型下载超时")
+    timeout = min(remaining, _DOWNLOAD_TIMEOUT_SEC)
     req = urllib.request.Request(url, headers={"User-Agent": "career-sim-asr/1.0"})
     digest = hashlib.sha256()
     opener_cm = (
-        _NO_PROXY_OPENER.open(req, timeout=_DOWNLOAD_TIMEOUT_SEC)
+        _NO_PROXY_OPENER.open(req, timeout=timeout)
         if _is_loopback_url(url)
-        else urllib.request.urlopen(req, timeout=_DOWNLOAD_TIMEOUT_SEC)
+        else urllib.request.urlopen(req, timeout=timeout)
     )
     with opener_cm as resp, open(dest, "wb") as out:
         while True:
-            chunk = resp.read(1 << 20)
+            if deadline and time.monotonic() >= deadline:
+                raise TimeoutError("本地语音模型下载超时")
+            chunk = resp.read1(1 << 20)
             if not chunk:
                 break
             out.write(chunk)
@@ -318,6 +327,7 @@ def ensure_model_files(
         staging_dir.mkdir(parents=True, exist_ok=True)
         errors: list[str] = []
         try:
+            deadline = time.monotonic() + _DOWNLOAD_BUDGET_SEC
             downloaded = False
             if file_mirrors:
                 for base_url in file_mirrors:
@@ -327,7 +337,7 @@ def ensure_model_files(
                             _download_to_file(
                                 f"{clean_base}/{fname}",
                                 staging_dir / fname,
-                                expected_sha256=hashes.get(fname),
+                                expected_sha256=hashes.get(fname), deadline=deadline,
                             )
                         downloaded = True
                         break
@@ -339,7 +349,7 @@ def ensure_model_files(
             if not downloaded and archive_url:
                 archive_path = staging_dir / "model.tar.bz2"
                 try:
-                    _download_to_file(archive_url, archive_path, expected_sha256=archive_sha256)
+                    _download_to_file(archive_url, archive_path, expected_sha256=archive_sha256, deadline=deadline)
                     _extract_model_from_tar_bz2(
                         archive_path,
                         staging_dir,

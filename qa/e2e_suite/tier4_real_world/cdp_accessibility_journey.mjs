@@ -783,8 +783,13 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
   })()`)
   check('before_reload_3_turns', beforeReload?.completedTurns === 3, JSON.stringify(beforeReload))
 
+  const oldOrigin = await evaluate(cdp, 'performance.timeOrigin')
   await cdp.send('Page.reload')
-  await waitFor(cdp, `document.readyState === 'complete' && /已完成轮次\\s*3\\/8/.test(document.body.innerText)`, { timeout })
+  const rendered = await waitFor(cdp, `performance.timeOrigin !== ${oldOrigin} &&
+    document.readyState === 'complete' && !!document.querySelector('#answer') &&
+    [...document.querySelectorAll('dt')].some(d => d.textContent.includes('当前阶段')) &&
+    /已完成轮次\\s*3\\/8/.test(document.body.innerText)`, { timeout })
+  assert(rendered, 'Reloaded practice page did not render turn 3, phase and answer control')
   const afterReload = await evaluate(cdp, `(async () => {
     const resp = await fetch('/api/v1/sessions/' + encodeURIComponent(${JSON.stringify(sessionId)}));
     const data = await resp.json();

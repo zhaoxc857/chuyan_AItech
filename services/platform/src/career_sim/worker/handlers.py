@@ -52,6 +52,7 @@ from career_sim.domain.models import (
     UtteranceSource,
     UtteranceSpeaker,
 )
+from career_sim.domain.session_rules import Question, plan_question
 from career_sim.enums import RoleMode
 from career_sim.jobs.queue import EnqueueRequest
 from career_sim.jobs.worker import JobContext, JobResult
@@ -90,7 +91,6 @@ from career_sim.usecases.release_content import (
     build_judge_request,
     confirmed_answers,
     hidden_reference_texts,
-    load_turn,
     release_pack_from_db,
 )
 
@@ -180,12 +180,22 @@ class ActorTurnHandler:
             if resolve_error is None:
                 consent = require_dispatch_consent(session, training, provider_name)
                 answers = confirmed_answers(session, training.id, include_turn_id=turn.id)
+                prior = list(session.scalars(
+                    select(Turn).where(
+                        Turn.session_id == training.id,
+                        Turn.state == TurnState.COMPLETE.value,
+                        Turn.ordinal < turn.ordinal,
+                    ).order_by(Turn.ordinal)
+                ))
+                planned = plan_question(pack, [*prior, turn])
+                asked = {item.question_text for item in (*prior, turn)}
                 request = build_actor_request(
                     pack,
                     turn=turn,
                     answers=answers,
                     request_key=_request_key(ctx.job_type, ctx.job.logical_key, ctx.job.generation),
                     actor_config=actor_cfg,
+                    next_question=planned,
                 )
 
         if resolve_error is not None:
@@ -216,7 +226,7 @@ class ActorTurnHandler:
                 failure_code=exc.failure_code,
                 detail=exc.detail or str(exc),
             )
-            return self._degrade(ctx, turn_id, training, pack, check, consent)
+            return self._degrade(ctx, turn_id, training, pack, check, consent, planned, asked)
 
         check = validate_actor_output(
             reply.reply,
@@ -227,11 +237,15 @@ class ActorTurnHandler:
             forbidden=tuple(str(item) for item in pack.actor_prompt.get("forbidden", [])),
         )
 
+        reply_text = normalize_text(reply.reply).strip() if check.ok else ""
+        if check.ok and reply_text in asked:
+            check = ActorOutputCheck(ok=False, reason="repeated_question")
+        if check.ok and planned is None and any(token in reply_text for token in ("？", "?", "请")):
+            check = ActorOutputCheck(ok=False, reason="question_after_limit")
         if not check.ok:
-            return self._degrade(ctx, turn_id, training, pack, check, consent)
+            return self._degrade(ctx, turn_id, training, pack, check, consent, planned, asked)
 
         role_mode = RoleMode.MODEL
-        reply_text = normalize_text(reply.reply)
         source = UtteranceSource.ROLE_MODEL
         detail = ""
 
@@ -255,6 +269,7 @@ class ActorTurnHandler:
                         kind=UtteranceKind.ROLE_REPLY,
                         source=source,
                         text=reply_text,
+                        quality=self._prompt_metadata(planned),
                         text_digest=text_digest(reply_text),
                         segments=_segments_payload(reply_text),
                     )
@@ -283,6 +298,15 @@ class ActorTurnHandler:
             }
         )
 
+    @staticmethod
+    def _prompt_metadata(planned: tuple[str, Question] | None) -> dict | None:
+        if not planned:
+            return None
+        phase, question = planned
+        return {"nextQuestion": {
+            "phaseCode": phase, "kind": question.kind, "probeKey": question.probe_key,
+        }}
+
     def _degrade(
         self,
         ctx: JobContext,
@@ -291,6 +315,8 @@ class ActorTurnHandler:
         pack: ReleasePack,
         check: ActorOutputCheck,
         consent: DispatchConsent | None,
+        planned: tuple[str, Question] | None,
+        asked: set[str],
     ) -> JobResult:
         """降级到当前阶段的预审固定话术，轮次照常完成。
 
@@ -298,12 +324,16 @@ class ActorTurnHandler:
         预审固定话术并记录 ``roleMode=script_fallback``；保留有效作答，不伪造模型答复。
         只有「连兜底话术都没有」时才让轮次进 FAILED（那已无可展示内容）。
         """
-        turn = None
-        with self._session_factory() as session:
-            turn = load_turn(session, turn_id)
-            phase_code = turn.phase_code
-        fallback = pack.fallback_probe(phase_code) or {}
-        reply_text = normalize_text(str(fallback.get("text", "")))
+        reply_text = "谢谢你的说明，本次交流到此结束。"
+        if planned:
+            phase_code, question = planned
+            fallback = pack.fallback_probe(phase_code) or {}
+            reply_text = normalize_text(str(fallback.get("text", "")))
+            if reply_text in asked:
+                # 连续降级时改用同阶段尚未问过的发布题文，保留降级标记。
+                reply_text = question.text
+            else:
+                planned = (phase_code, Question("fallback", fallback.get("probeKey"), reply_text))
         if not reply_text:
             self._mark_turn_failed(
                 ctx, turn_id, consent,
@@ -337,6 +367,7 @@ class ActorTurnHandler:
                         kind=UtteranceKind.ROLE_REPLY,
                         source=UtteranceSource.ROLE_SCRIPT_FALLBACK,
                         text=reply_text,
+                        quality=self._prompt_metadata(planned),
                         text_digest=text_digest(reply_text),
                         segments=_segments_payload(reply_text),
                     )

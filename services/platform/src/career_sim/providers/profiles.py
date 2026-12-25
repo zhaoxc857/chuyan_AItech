@@ -6,6 +6,8 @@ import hashlib
 import json
 from typing import Any
 
+from career_sim.providers.demo import DEMO_MODEL
+
 
 def provider_profile_digest(profile: dict[str, Any]) -> str:
     """绑定完整派发配置；键顺序不影响指纹，字段和值的变化均需重新采样。"""
@@ -29,7 +31,7 @@ def is_snapshot_profile_valid(
     - 快照必须包含非空的 ``profileId``、``actor`` 与 ``judge`` 字典，且 ``pack_profile`` 非空；
     - 写回阶段还必须与派发前读取到的副本完全一致；
     - 当 ``source`` 为 ``"byok"`` 或 ``"http"``（运行时解析）时，允许与发布包默认配置不同；
-    - 否则（pack / 本地 ASR 覆盖基线）要求除 ``asr`` 外的全部字段与 ``pack_profile`` 完全一致，
+    - 本地允许冻结模拟评审的演示版本。其余除 ``asr`` 外的字段须与 ``pack_profile`` 完全一致，
       且 ``asr`` 与 ``pack_profile["asr"]`` 一致或为合法的 ``local-sherpa`` / ``mock`` 槽位覆盖。
     """
     if not isinstance(snapshot_profile, dict) or not snapshot_profile:
@@ -55,6 +57,11 @@ def is_snapshot_profile_valid(
         return False
     snapshot_without_asr = {k: v for k, v in snapshot_profile.items() if k != "asr"}
     pack_without_asr = {k: v for k, v in pack_profile.items() if k != "asr"}
+    if (
+        pack_profile["judge"].get("provider") == "mock"
+        and snapshot_profile["judge"].get("modelId") == DEMO_MODEL
+    ):
+        pack_without_asr["judge"] = {**pack_profile["judge"], "modelId": DEMO_MODEL}
     if snapshot_without_asr != pack_without_asr:
         return False
     snapshot_asr = snapshot_profile.get("asr")

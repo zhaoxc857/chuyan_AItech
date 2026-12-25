@@ -228,6 +228,8 @@
       "properties": {
         "providerProfileId": { "type": "string", "pattern": "^[a-z0-9-]{3,40}$" },
         "actorModelId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorProvider": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "judgeProvider": { "type": "string", "minLength": 1, "maxLength": 64 },
         "judgeModelId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "scorerPolicyVersion": { "$ref": "common.schema.json#/$defs/Version" },
         "promptVersion": { "$ref": "common.schema.json#/$defs/Version" },

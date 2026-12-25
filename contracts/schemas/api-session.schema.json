@@ -57,6 +57,16 @@
         "studentHint": { "type": ["string", "null"], "minLength": 0, "maxLength": 2000 }
       }
     },
+    "nextQuestion": {
+      "title": "可作答时已呈现的问题",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "probeKey": { "$ref": "common.schema.json#/$defs/ProbeKey" },
+        "text": { "$ref": "common.schema.json#/$defs/NonEmptyText" }
+      }
+    },
     "allowedActions": {
       "title": "服务端允许动作",
       "description": "前端只按此渲染按钮，不从本地计数推断权限。",

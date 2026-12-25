@@ -393,6 +393,7 @@ def test_t3_12_blind_packet_generation_and_icc_ancova_holm(tmp_path: Path) -> No
             sys.executable,
             str(RESEARCH_DIR / "receipt_importer.py"),
             "import",
+            "--demo",  # 合成单题回执仅用于验证导出格式
             "--input",
             str(receipts_dir),
             "--out-dir",

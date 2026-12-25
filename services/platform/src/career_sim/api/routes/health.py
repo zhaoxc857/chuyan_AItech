@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import os
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
@@ -41,7 +43,9 @@ def readyz(request: Request, engine: Engine = Depends(get_engine)) -> JSONRespon
             status_code=503,
             content={"status": "not_ready", "reason": "database_unavailable"},
         )
-    return JSONResponse(status_code=200, content={"status": "ready"})
+    instance = os.environ.get("CAREER_SIM_INSTANCE")
+    headers = {"X-Career-Instance": instance} if instance else {}
+    return JSONResponse(status_code=200, content={"status": "ready"}, headers=headers)
 
 
 @router.get("/version")

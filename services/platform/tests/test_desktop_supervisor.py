@@ -206,7 +206,7 @@ def test_tauri_fallback_env_flags_honored_and_written_to_runtime_json(
         assert payload["originalLocalAppData"] == orig
 
 
-def test_crash_recovery_cleans_partial_pgdata_and_stale_postmaster_pid(
+def test_recovery_preserves_unknown_pgdata_and_refuses_running_cluster(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with tempfile.TemporaryDirectory() as tmp:
@@ -228,18 +228,25 @@ def test_crash_recovery_cleans_partial_pgdata_and_stale_postmaster_pid(
             pg_port=55432,
             log_stream=log_buf,
         )
-        monkeypatch.setattr(sup, "_ensure_pg_writable_acls", lambda: None)
+        monkeypatch.setattr(sup, "_ensure_pg_writable_acls", lambda *args: None)
 
         called: list[list[str]] = []
 
         def fake_run(cmd: list[str], _log: Path, _name: str) -> None:
             called.append(cmd)
-            pgdata.mkdir(parents=True, exist_ok=True)
-            (pgdata / "PG_VERSION").write_text("16\n", encoding="utf-8")
+            target = Path(cmd[cmd.index("-D") + 1])
+            target.mkdir(parents=True, exist_ok=True)
+            (target / "PG_VERSION").write_text("16\n", encoding="utf-8")
 
         monkeypatch.setattr(sup, "_run", fake_run)
+        with pytest.raises(RuntimeError, match="PG_VERSION"):
+            sup._initdb_if_needed()
+        assert (pgdata / "partial_file").read_text() == "incomplete"
+        assert not called
+        pgdata.rename(data_dir / "preserved")
         sup._initdb_if_needed()
         assert len(called) == 1
+        assert Path(called[0][2]) != pgdata
         assert not (pgdata / "partial_file").exists()
         assert (pgdata / "PG_VERSION").is_file()
 
@@ -253,7 +260,8 @@ def test_crash_recovery_cleans_partial_pgdata_and_stale_postmaster_pid(
         # 若 PID 仍在运行，不能误删
         pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
         monkeypatch.setattr(supervisor, "_is_postgres_pid_alive", lambda _pid: True)
-        sup._cleanup_stale_postmaster_pid()
+        with pytest.raises(RuntimeError, match="运行"):
+            sup._cleanup_stale_postmaster_pid()
         assert pid_file.exists()
 
 
@@ -303,7 +311,7 @@ def test_wait_api_ready_bypasses_http_proxy(
 ) -> None:
     class _HealthHandler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            if self.path != "/healthz":
+            if self.path != "/readyz":
                 self.send_response(404)
                 self.end_headers()
                 return
@@ -311,6 +319,7 @@ def test_wait_api_ready_bypasses_http_proxy(
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Career-Instance", expected_id)
             self.end_headers()
             self.wfile.write(body)
 
@@ -336,7 +345,98 @@ def test_wait_api_ready_bypasses_http_proxy(
             pg_port=55432,
             log_stream=io.StringIO(),
         )
+        expected_id = "different-instance"
+        monkeypatch.setattr(supervisor, "API_READY_TIMEOUT", 0.2)
+        with pytest.raises(RuntimeError):
+            sup._wait_api_ready()
+        expected_id = sup.child_env()["CAREER_SIM_INSTANCE"]
         sup._wait_api_ready()
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_failed_child_never_stops_another_postgres(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    sup = supervisor.Supervisor(data_dir=tmp_path, pg_bin=tmp_path, ui_dir=None,
+                                api_port=48080, pg_port=55432, log_stream=io.StringIO())
+    (tmp_path / "pg_ctl.exe").touch()
+    sup.pgdata.mkdir()
+    (sup.pgdata / "PG_VERSION").write_text("16")
+    (sup.pgdata / "postmaster.pid").write_text("100")
+    pg_ctl = Mock()
+    monkeypatch.setattr(sup, "_run", pg_ctl)
+    for pid, code in [(100, 1), (200, None)]:
+        sup._pg_process = Mock(pid=pid)
+        sup._pg_process.poll.return_value = code
+        sup.stop_postgres()
+        pg_ctl.assert_not_called()
+
+
+def test_second_supervisor_cannot_remove_active_runtime(tmp_path, monkeypatch):
+    def make():
+        return supervisor.Supervisor(data_dir=tmp_path, pg_bin=tmp_path, ui_dir=None,
+                                     api_port=48080, pg_port=55432, log_stream=io.StringIO())
+
+    first, second = make(), make()
+    for sup in (first, second):
+        for method in ("start_postgres", "bootstrap", "start_services", "_wait_api_ready"):
+            monkeypatch.setattr(sup, method, lambda: None)
+    try:
+        first.start()
+        first.runtime_path.write_text("original")
+        with pytest.raises(RuntimeError, match="运行"):
+            second.start()
+        second.stop()
+        assert first.runtime_path.read_text() == "original"
+    finally:
+        second.stop()
+        first.stop()
+
+
+@pytest.mark.parametrize("name", ["worker", "api", "postgres"])
+def test_supervisor_reports_child_exit_while_waiting_for_shutdown(tmp_path, name):
+    from unittest.mock import Mock
+
+    sup = supervisor.Supervisor(
+        data_dir=tmp_path, pg_bin=tmp_path, ui_dir=None,
+        api_port=48080, pg_port=55432, log_stream=io.StringIO(),
+    )
+    failed = Mock(returncode=1)
+    failed.poll.return_value = 1
+    if name == "postgres":
+        sup._pg_process = failed
+    else:
+        sup._children.append((name, failed))
+    try:
+        with pytest.raises(RuntimeError, match=f"{name} 异常退出"):
+            sup.wait_for_shutdown(None)
+    finally:
+        sup._children.clear()
+        sup._pg_process = None
+        sup.stop()
+
+
+def test_postgres_losing_port_after_selection_retries_on_new_port(tmp_path, monkeypatch):
+    sup = supervisor.Supervisor(
+        data_dir=tmp_path, pg_bin=tmp_path, ui_dir=None,
+        api_port=48080, pg_port=55432, log_stream=io.StringIO(),
+    )
+    for method in ("_initdb_if_needed", "_ensure_pg_writable_acls"):
+        monkeypatch.setattr(sup, method, lambda: None)
+    monkeypatch.setattr(supervisor, "_pick_port", lambda preferred: preferred)
+    monkeypatch.setattr(supervisor, "_port_is_free", lambda port: port != 55432)
+    attempts = []
+
+    def launch():
+        attempts.append(sup.pg_port)
+        if sup.pg_port == 55432:
+            raise RuntimeError("postgres 提前退出")
+
+    monkeypatch.setattr(sup, "_launch_postgres", launch)
+    try:
+        sup.start_postgres()
+        assert attempts == [55432, 55433]
+    finally:
+        sup.stop()

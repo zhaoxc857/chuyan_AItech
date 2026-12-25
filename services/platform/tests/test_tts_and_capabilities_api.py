@@ -202,6 +202,89 @@ def _create_session(client: TestClient, release_id: str, *, modality: str = "tex
     return res.json()
 
 
+@pytest.mark.parametrize("mode", ["mock", "invalid", "repeat", "timeout"])
+def test_presented_question_round_trip_and_final_closure(sqlite_session_factory, pack, contracts, mode):
+    """The next submitted answer must use the exact question seen after reload."""
+    from career_sim.jobs.queue import JobQueue
+    from career_sim.jobs.worker import Worker
+    from career_sim.providers.base import ActorReply
+    from career_sim.providers.mock import MockActorProvider
+    from career_sim.worker.handlers import ActorTurnHandler
+
+    with sqlite_session_factory() as session:
+        release_id = str(seed_release_pack(session, pack, contracts).release_id)
+        session.commit()
+    settings = Settings.from_env({"PLATFORM_PROVIDER_MODE": "mock"})
+    app = create_app(settings, session_factory=sqlite_session_factory)
+    client = TestClient(_LoopbackClient(app), base_url="http://127.0.0.1")
+    _register(client, "question-history")
+    _grant_consents(client, ("training_notice", "text_egress", "voice_asr_egress"))
+    detail = _create_session(client, release_id)
+    url = "/api/v1/sessions/" + detail["sessionId"]
+    class Actor(MockActorProvider):
+        def generate(self, request):
+            if mode == "invalid":
+                return ActorReply(reply="")
+            if mode == "repeat":
+                return ActorReply(reply="还需要我确认什么？")
+            return super().generate(request)
+
+    actor = Actor(faults=["timeout"] if mode == "timeout" else [])
+    worker = Worker(
+        settings,
+        queue=JobQueue(sqlite_session_factory, backoff_base_seconds=0),
+        handlers={ActorTurnHandler.job_type: ActorTurnHandler(sqlite_session_factory, actor)},
+    )
+
+    def post(path, payload):
+        res = client.post(url + path, json=payload, headers={
+            "X-CSRF-Token": _csrf(client),
+            "Idempotency-Key": f"question-{uuid.uuid4().hex}",
+            "If-Match": f'"{detail["revision"]}"',
+        })
+        assert res.is_success, res.text
+        return res.json() if res.content else None
+
+    # Dropping a voice take changes the physical ordinal, not the next question.
+    voice = post("/turns", {"modality": "voice"})
+    detail = client.get(url).json()
+    post(f"/turns/{voice['turnId']}/discard", {})
+    detail = client.get(url).json()
+    assert detail["nextQuestion"]["text"] == detail["opening"]["roleText"]
+    presented = set()
+    for i in range(8):
+        question = detail["nextQuestion"]
+        assert question["text"] not in presented
+        presented.add(question["text"])
+        assert [p["code"] for p in detail["progress"]["phases"] if p["status"] == "active"] == [detail["phaseCode"]]
+        accepted = post("/turns", {"modality": "text", "text": f"第{i + 1}轮作答，已核对交付事项。"})
+        assert worker.run_once() == 1
+        if mode == "timeout" and i == 0:
+            pending = client.get(url + "/turns/" + accepted["turnId"]).json()
+            assert pending["state"] == "FAILED"
+            assert pending["failure"]["retryable"] is True
+            assert "confirm_turn" not in pending["allowedActions"]
+            assert worker.run_once() == 1
+        after = client.get(url).json()
+        last = after["recentTurns"][-1]
+        assert last["turnId"] == accepted["turnId"]
+        assert last["question"] == question
+        assert last["phaseCode"] == detail["phaseCode"]
+        if mode == "invalid" or (mode == "repeat" and i):
+            assert last["roleMode"] == "script_fallback"
+        else:
+            assert last["roleMode"] == "model"
+        if i < 7:
+            assert after["nextQuestion"]["text"] == last["roleReply"]["text"]
+        detail = after
+    assert "create_turn" not in detail["allowedActions"]
+    assert "submit" in detail["allowedActions"]
+    assert "nextQuestion" not in detail
+    assert all(p["status"] == "completed" for p in detail["progress"]["phases"])
+    assert "结束" in last["roleReply"]["text"]
+    assert "？" not in last["roleReply"]["text"]
+
+
 def _assert_valid_wav(data: bytes) -> None:
     assert data[:4] == b"RIFF"
     assert data[8:12] == b"WAVE"

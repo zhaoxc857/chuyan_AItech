@@ -49,6 +49,21 @@ python research/blind_packet.py collect --key-map private_key_map.json --raters 
 python research/study_summary.py --receipts receipts_dir_or_zip --key-map private_key_map.json --raters rater1.csv rater2.csv --out summary.json
 ```
 
+## 正式准入与演示
+
+`receipt_importer.py import` 和 `study_summary.py` 默认按正式口径筛选。每位受试者须有受控、完整的 T0 和 T4，分别完成 A 卷（I01、C01）和 B 卷（I02、P01），允许交换卷序。任务编码与发布版本须相符。实际评审须来自外部服务，评审模型、评分策略和各题版本在同一分析批次内保持一致。模拟评审、脚本降级、来源或降级状态不明的旧回执、缺题和部分覆盖均列入排除清单。同一对中任一场不合格时，整对退出统计。出现 `mixed_protocol` 时，请按冻结方案分别汇总。
+
+`sessions.csv` 与 `criteria.csv` 保留全部通过文件校验的记录。`sessions.csv` 的 `analysisMode`、`exclusionReasons` 标出分析模式和排除原因，可按 `sessionDigest` 与汇总 JSON 中的 `admission.includedDigests`、`admission.exclusions` 对账，回查受试者假名、时间点、题目和评审配置。`paired_study.csv` 只列当次模式下可配对的 AI 评分。
+
+正式汇总的 α、ICC 和主结局使用同一准入集合。`blind_packet.py collect` 单独执行时用于核对全量评分表。正式主结局采用盲评专家均分，未提供双盲评分表时标为 `missing_human_ratings`，保留入选数量和可计算的一致性信息。
+
+演示旧包及模拟数据时显式加 `--demo`。该开关保留文件完整性和敏感信息检查，放宽研究准入，结果仅用于验证流程。
+
+```bash
+python research/receipt_importer.py import --demo --input demo_receipts --out-dir demo_export
+python research/study_summary.py --demo --receipts demo_receipts --out demo_summary.json
+```
+
 ## 关键契约说明（1–5 量表与零插补边界）
 
 - **1–5 级量表契约**：依据冻结的 `contracts/schemas/rubric.schema.json`、`contracts/schemas/evidence-receipt.schema.json` 与 `services/platform/src/career_sim/domain/scoring.py`，所有行为指标等级严格为整数 **`1..5`**（`1/3/5` 为锚点、`2/4` 为中间表现），维度分计算公式为 `25 * (weightedMeanLevel - 1)`（映射至 `0..100`）；未观察到证据（`not_observed`）记为 `null`/空，**绝不记为 `0`**。

@@ -826,11 +826,13 @@ def test_t4_03_weak_point_diagnosis_targeted_practice_comparable_growth(
         p2_status, _h, progress_2 = client.request("GET", "/api/v1/me/progress")
         assert p2_status == 200 and isinstance(progress_2, dict)
         assert (progress_2.get("baseline") or {}).get("sessionId") == sid1
-        assert len(progress_2.get("series") or []) == 1
-        c01_series = progress_2["series"][0]
+        assert len(progress_2.get("series") or []) == 2
+        c01_series = next(s for s in progress_2["series"] if s["scenarioStableKey"] == "c01")
         assert [pt["sessionId"] for pt in c01_series["points"]] == [sid1, sid2]
         incomp = {item["sessionId"]: item["reason"] for item in (progress_2.get("incomparable") or [])}
-        assert incomp.get(target_sid) == "insufficient_points"
+        assert target_sid not in incomp
+        target_series = next(s for s in progress_2["series"] if s["scenarioStableKey"] != "c01")
+        assert [pt["sessionId"] for pt in target_series["points"]] == [target_sid]
 
         prog_res = run_cli(
             [

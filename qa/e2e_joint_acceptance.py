@@ -949,16 +949,28 @@ def run_full_chain(
     progress_ok = status == 200 and isinstance(progress, dict)
     growth = progress if isinstance(progress, dict) else {}
     series = growth.get("series")
-    # 新账号只有一次已完成练习，不足两点不能生成趋势或后续页。
-    check(
-        "成长单次练习不生成趋势或游标",
-        progress_ok and isinstance(series, list) and not series
-        and growth.get("nextCursor") is None,
-        f"HTTP {status}",
-    )
     quality = report.get("quality")
     fallback_used = any(item.get("roleMode") == "script_fallback" for item in completed_turns)
     eligible = quality == "complete" and not fallback_used
+    generated = report.get("generatedBy") or {}
+    simulated = isinstance(generated, dict) and (
+        generated.get("judgeProvider") == "mock" or generated.get("providerProfileId") == "mock-poc-01"
+    )
+    expected_mode = "simulated" if simulated else "external"
+    points = series[0].get("points") if (
+        isinstance(series, list) and len(series) == 1 and isinstance(series[0], dict)
+        and series[0].get("assessmentMode") == expected_mode
+    ) else None
+    one_point = (
+        isinstance(points, list) and len(points) == 1 and isinstance(points[0], dict)
+        and points[0].get("sessionId") == session_id
+    )
+    check(
+        "成长单次有效练习只展示一个测量点，无游标",
+        progress_ok and (one_point if eligible else series == [])
+        and growth.get("nextCursor") is None,
+        f"HTTP {status}",
+    )
     baseline = growth.get("baseline")
     report_id = report.get("reportId")
     baseline_matches = (
@@ -967,7 +979,7 @@ def run_full_chain(
         and isinstance(report_id, str) and bool(report_id)
         and baseline.get("reportId") == report_id
         and baseline.get("quality") == "complete"
-    ) if eligible else "baseline" in growth and baseline is None
+    ) if eligible and not simulated else "baseline" in growth and baseline is None
     check(
         "成长基线仅绑定完整且无脚本降级的当前报告",
         progress_ok and quality in ("complete", "partial", "insufficient") and baseline_matches,
@@ -978,8 +990,6 @@ def run_full_chain(
         expected_reasons.append("quality_not_complete")
     if fallback_used:
         expected_reasons.append("script_fallback_affected")
-    if eligible:
-        expected_reasons.append("insufficient_points")
     incomparable = growth.get("incomparable")
     reasons_valid = isinstance(incomparable, list) and all(
         isinstance(item, dict)

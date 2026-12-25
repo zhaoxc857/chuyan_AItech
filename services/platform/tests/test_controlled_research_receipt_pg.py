@@ -313,6 +313,10 @@ class TestControlledModeAndReceiptExport:
 
         s_entry = payload["sessions"][0]
         assert s_entry["taskCode"] == "C01-v4"
+        assert s_entry["judgeProvider"] == "mock"
+        assert s_entry["judgeModelId"] == report["generatedBy"]["judgeModelId"]
+        assert s_entry["scorerPolicyVersion"] == report["generatedBy"]["scorerPolicyVersion"]
+        assert not s_entry["scriptFallbackUsed"]
         assert s_entry["overallScore"] == report["overallScore"]
         assert s_entry["dimensions"] == {
             d["code"]: d["score"] for d in report["dimensions"]

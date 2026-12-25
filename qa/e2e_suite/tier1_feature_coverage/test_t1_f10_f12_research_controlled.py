@@ -197,6 +197,7 @@ def test_t1_f10_02_batch_import_multiple_receipts_to_csv(repo_root: Path, tmp_pa
             sys.executable,
             str(repo_root / "research" / "receipt_importer.py"),
             "import",
+            "--demo",  # 单题模拟回执仅用于导入流程演示
             "--input",
             str(in_dir),
             "--out-dir",

@@ -630,7 +630,25 @@ class OpenAIStubServer:
                 ensure_ascii=False,
             )
         else:
-            reply_text = cfg.get("custom_reply") or "我理解目前联调有压力，那么核心流程最晚什么时候能先给我确认？"
+            # A healthy actor follows the server-selected question. A constant reply
+            # across all turns would exercise duplicate-output fallback instead.
+            context = next(
+                (obj for obj in _extract_json_candidates(joined) if "nextQuestion" in obj),
+                {},
+            )
+            reply_text = cfg.get("custom_reply")
+            if not reply_text and "nextQuestion" in context:
+                question = context["nextQuestion"]
+                if question is None:
+                    reply_text = "谢谢你的说明，本次交流到此结束。"
+                    probe_key = cfg.get("probe_key")
+                else:
+                    reply_text = f"{context.get('prewrittenText') or ''} {question}".strip()
+                    candidates = context.get("probeCandidates") or []
+                    if not cfg.get("probe_key") and candidates:
+                        probe_key = candidates[0]
+            if not reply_text:
+                reply_text = "我理解目前联调有压力，那么核心流程最晚什么时候能先给我确认？"
             content = json.dumps({"reply": reply_text, "suggestedProbeKey": probe_key}, ensure_ascii=False)
 
         self._send_json(handler, 200, self._chat_completion(model, content, finish_reason="stop"))

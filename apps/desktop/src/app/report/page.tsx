@@ -106,7 +106,7 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
     [sessionId],
   );
   const progressResource = useAsyncResource(
-    () => (sessionId ? api.progress() : Promise.resolve(null)),
+    () => (sessionId ? api.progress(sessionId) : Promise.resolve(null)),
     ["progress", sessionId],
   );
 
@@ -293,7 +293,7 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
     (item) => item.status === "available",
   );
   const matchedRec =
-    availableRecs.find((item) => weakDimCodes.has(item.dimensionCode)) ??
+    availableRecs.find((item) => item.dimensionCode && weakDimCodes.has(item.dimensionCode)) ??
     null;
   const targetKey = matchedRec
     ? matchedRec.scenarioStableKeys.find((key) => key !== report.scenarioStableKey) ??
@@ -304,11 +304,18 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
 
   return (
     <div className="max-w-content space-y-section">
-      {report.comparisonKey.providerProfileId === "mock-poc-01" ? (
+      {report.generatedBy?.judgeProvider === "mock" ||
+      report.generatedBy?.providerProfileId === "mock-poc-01" ||
+      report.comparisonKey.providerProfileId === "mock-poc-01" ? (
         <Notice variant="warning" title="模拟评分，仅供演示">
-          本报告来自离线模拟评审，不代表真实模型能力或量表有效性，不可作为正式测评或研究结论。
+          本报告使用离线演示规则，不能验证作答是否准确，不可作为正式测评或研究结论。
         </Notice>
       ) : null}
+      {report.generatedBy && (
+        <p className="text-help text-ink-soft">
+          角色模型 {report.generatedBy.actorModelId} · 评审模型 {report.generatedBy.judgeModelId}
+        </p>
+      )}
       {/* 结论 */}
       <section aria-labelledby="report-conclusion">
         <h2 id="report-conclusion" className="text-h2 font-semibold text-ink">

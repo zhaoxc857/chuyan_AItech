@@ -289,11 +289,13 @@ export function createVoiceRecorder(options: {
       if (totalLen === 0) {
         throw new Error("未采集到有效音频数据，请确认麦克风权限与设备后重试。");
       }
-      const merged = new Float32Array(totalLen);
+      const merged = new Float32Array(Math.min(totalLen, Math.floor(sampleRate * AUDIO_MAX_SECONDS)));
       let offset = 0;
       for (const chunk of collected) {
-        merged.set(chunk, offset);
-        offset += chunk.length;
+        const samples = chunk.subarray(0, merged.length - offset);
+        merged.set(samples, offset);
+        offset += samples.length;
+        if (offset === merged.length) break;
       }
       const blob = encodePcm16Wav(merged, sampleRate, 16000);
       if (blob.size > AUDIO_MAX_BYTES) {

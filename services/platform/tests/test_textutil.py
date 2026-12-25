@@ -66,6 +66,14 @@ def test_segment_ids_are_sequential_and_offsets_continuous():
         cursor = segment.end_cp
 
 
+def test_turn_segment_limit_preserves_tail_and_codepoint_offsets():
+    text = "一。二。三。四。五。六。七。八。九。十。"
+    segments = segment_text(text)
+    assert len(segments) == 8
+    assert segments[-1].text == "八。九。十。"
+    assert "".join(text[s.start_cp:s.end_cp] for s in segments) == text
+
+
 def test_golden_fixture_segments_match():
     fixture = _load_fixture("session-detail-sample.json")
     turns = fixture["recentTurns"]

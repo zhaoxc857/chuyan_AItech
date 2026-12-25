@@ -239,7 +239,8 @@ class ReceiptImporterTests(unittest.TestCase):
         with zipfile.ZipFile(multi_zip, "w") as zf:
             zf.writestr("r1.career-sim-receipt.json", json.dumps(r1, ensure_ascii=False))
             zf.writestr("nested/r2.career-sim-receipt.json", json.dumps(r2, ensure_ascii=False))
-        imp_multi = receipt_importer.import_receipts(multi_zip)
+        self.assertFalse(receipt_importer.import_receipts(multi_zip).paired_rows)
+        imp_multi = receipt_importer.import_receipts(multi_zip, demo=True)
         self.assertEqual(2, len(imp_multi.packages))
         self.assertEqual(1, len(imp_multi.paired_rows))
         self.assertEqual(0, imp_multi.paired_rows[0]["groupCode"])
@@ -298,7 +299,7 @@ class ReceiptImporterTests(unittest.TestCase):
         pb_path = self.root / "pb.json"
         fa_path.write_text(json.dumps(form_a_env, ensure_ascii=False), encoding="utf-8")
         pb_path.write_text(json.dumps(post_b, ensure_ascii=False), encoding="utf-8")
-        imp_ab = receipt_importer.import_receipts([fa_path, pb_path])
+        imp_ab = receipt_importer.import_receipts([fa_path, pb_path], demo=True)
         self.assertEqual(1, len(imp_ab.paired_rows))
         self.assertEqual("form_a", imp_ab.paired_rows[0]["preFormId"])
         self.assertEqual("form_b", imp_ab.paired_rows[0]["postFormId"])
@@ -329,7 +330,7 @@ class ReceiptImporterTests(unittest.TestCase):
             env=env, capture_output=True, text=True, encoding="utf-8", timeout=10, check=False,
         )
         self.assertEqual(0, imp.returncode, imp.stderr)
-        self.assertIn("paired=1", imp.stdout)
+        self.assertIn("paired=0 mode=formal excluded=2", imp.stdout)
         self.assertTrue((out_dir / "sessions.csv").is_file())
         self.assertTrue((out_dir / "criteria.csv").is_file())
         self.assertTrue((out_dir / "paired_study.csv").is_file())

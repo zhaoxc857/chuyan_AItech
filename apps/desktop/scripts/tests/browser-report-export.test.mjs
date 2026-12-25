@@ -10,6 +10,7 @@ const session = fixture("session-detail-sample");
 const report = fixture("report-receipt-sample");
 const sessionPath = `/api/v1/sessions/${session.sessionId}`;
 const reportPath = `${sessionPath}/report`;
+const progressPath = "/api/v1/me/progress";
 const exportPath = `${reportPath}/export`;
 const exportLabel = "下载脱敏报告";
 const downloadMessage = "下载已开始，请按浏览器提示保存文件。";
@@ -72,7 +73,9 @@ test("真实 Chrome / React：报告导出显式操作、异常恢复与实际 J
     }
     assert.equal(request.method, "GET", "报告导出不能创建、作答、提交、重试评分或删除");
     assert.equal(request.postData, undefined, "报告读取和导出不能发送作答");
-    assert.equal(url.search, "");
+    assert.equal(url.search, url.pathname === progressPath
+      ? `?sessionId=${encodeURIComponent(session.sessionId)}` : "",
+    "仅当次推荐可携带查询参数，且只能指定当前报告会话");
     state.requests.push(url.pathname);
     if (url.pathname === "/api/v1/me") return fulfill(requestId, {
       id: "11111111-1111-4111-8111-111111111111", kind: "account", handle: "synthetic-browser-report",
@@ -80,7 +83,7 @@ test("真实 Chrome / React：报告导出显式操作、异常恢复与实际 J
       retention: { profileDays: 180, guestHours: 24, noticeVersion: "1.0.0" },
       deletion: { requested: false, state: null, requestedAt: null },
     });
-    if (url.pathname === "/api/v1/me/progress") return fulfill(requestId, {
+    if (url.pathname === progressPath) return fulfill(requestId, {
       baseline: null, series: [], incomparable: [], recommendations: [], notice: "",
     });
     if (url.pathname === reportPath) return fulfill(requestId, report);
@@ -110,6 +113,7 @@ test("真实 Chrome / React：报告导出显式操作、异常恢复与实际 J
     await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: directory }, null);
     await cdp.send("Page.navigate", { url: `${origin}/report/?session=${encodeURIComponent(session.sessionId)}` });
     await wait(() => state.turns.size === turns.length && visible(report.summary), "认证后挂载完整生产报告页并加载合成证据原文");
+    await wait(() => state.requests.filter((path) => path === progressPath).length === 1, "加载当前会话的专项推荐");
     await wait(async () => (await evaluate(cdp, `(${buttonExpression(exportLabel)})?.disabled === false`)), "导出按钮可用");
     assert.equal(await visible("模拟评分，仅供演示"), true);
     assert.deepEqual(await statuses(), []);

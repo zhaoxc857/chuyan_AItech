@@ -74,6 +74,62 @@ class StudySummaryTests(unittest.TestCase):
         self.addCleanup(self.tmpdir.cleanup)
         self.root = Path(self.tmpdir.name)
 
+    def test_formal_admission_keeps_only_controlled_complete_real_judge_pairs(self):
+        from test_receipt_importer import _make_receipt
+
+        for pseudo in ("valid", "mixed", "legacy", "partial", "missing", "unsupervised",
+                       "changed", "fallback", "version"):
+            for tp, form, keys in (("T0", "form_a", ("i01", "c01")),
+                                   ("T4", "form_b", ("i02", "p01"))):
+                for key in keys:
+                    if key == "p01" and pseudo == "missing":
+                        continue
+                    package = f"{pseudo}-{tp}-{key}"
+                    record = _make_receipt(
+                        package_id=package, pseudonym=pseudo, timepoint=tp, form_id=form,
+                        task_code=key.upper(), scenario_key=key, controlled=pseudo != "unsupervised",
+                        quality="partial" if pseudo == "partial" and key == "p01" else "complete",
+                    )
+                    sess = record["payload"]["sessions"][0]
+                    if pseudo != "legacy":
+                        sess["judgeProvider"] = "mock" if pseudo == "mixed" and key == "p01" else "openai-compatible"
+                        sess["judgeModelId"] = "v2" if pseudo == "changed" and key == "p01" else "v1"
+                        sess["scorerPolicyVersion"] = "1.0.0"
+                        sess["scriptFallbackUsed"] = pseudo == "fallback" and key == "p01"
+                        if pseudo == "version" and key == "p01":
+                            sess["taskCode"] = "P01-v5"
+                    record["integrity"]["payloadDigest"] = receipt_importer.compute_jcs_sha256(record["payload"])
+                    (self.root / f"{package}.json").write_text(json.dumps(record), encoding="utf-8")
+        imported = receipt_importer.import_receipts(self.root)
+        self.assertEqual(["valid"], [row["studyPseudonym"] for row in imported.paired_rows])
+        summary = study_summary.summarize_study(self.root)
+        self.assertEqual(1, summary["counts"]["pairedParticipants"])
+        self.assertEqual("missing_human_ratings", summary["primaryOutcomeSource"])
+        self.assertEqual("undefined", summary["ancovaPrimary"]["status"])
+        admission = summary["admission"]
+        self.assertEqual(4, admission["includedSessions"])
+        self.assertEqual(31, admission["excludedSessions"])
+        reasons = {code for row in admission["exclusions"] for code in row["reasons"]}
+        self.assertTrue({"simulated_judge", "unknown_judge", "not_controlled", "incomplete_form",
+                         "quality_not_complete", "inconsistent_judge", "script_fallback",
+                         "task_version_mismatch"} <= reasons)
+        self.assertNotIn("valid-", json.dumps(admission["exclusions"]))
+
+        # 两批内部一致但模型不同的有效完整回执需分批分析，不默认选择某一组。
+        for in_file in self.root.glob("valid-*.json"):
+            record = json.loads(in_file.read_text(encoding="utf-8"))
+            payload = record["payload"]
+            payload["studyPseudonym"] = "second"
+            payload["packageId"] = "second-" + payload["packageId"]
+            sess = payload["sessions"][0]
+            sess["sessionDigest"] = hashlib.sha256(payload["packageId"].encode()).hexdigest()
+            sess["judgeModelId"] = "v2"
+            record["integrity"]["payloadDigest"] = receipt_importer.compute_jcs_sha256(payload)
+            (self.root / f"second-{in_file.name}").write_text(json.dumps(record), encoding="utf-8")
+        mixed = receipt_importer.import_receipts(self.root)
+        self.assertEqual(0, mixed.admission["includedSessions"])
+        self.assertEqual(8, sum("mixed_protocol" in row["reasons"] for row in mixed.admission["exclusions"]))
+
     def test_end_to_end_60_participant_rct_with_blind_raters_and_all_metrics(self):
         rng = random.Random(20261127)
         receipts_dir = self.root / "receipts"
@@ -177,8 +233,15 @@ class StudySummaryTests(unittest.TestCase):
                             filled[code] = str(base_lvl + delta)
                     writer.writerow(filled)
 
+        formal = study_summary.summarize_study(
+            receipts_dir, key_map_path=key_map_path, rater_sheets=[rater1_csv, rater2_csv],
+        )
+        self.assertEqual(0, formal["counts"]["pairedParticipants"])
+        self.assertEqual("undefined", formal["interRaterIcc"]["overall"]["status"])
+        self.assertEqual("undefined", formal["aiVsHumanIcc"]["overall"]["status"])
         summary = study_summary.summarize_study(
             receipts_dir,
+            demo=True,
             key_map_path=key_map_path,
             rater_sheets=[rater1_csv, rater2_csv],
             include_form_covariate=True,
@@ -232,7 +295,7 @@ class StudySummaryTests(unittest.TestCase):
             [
                 sys.executable, "-B", "-I", "-S", "-X", "utf8",
                 str(Path(study_summary.__file__)),
-                "--receipts", str(receipts_dir),
+                "--demo", "--receipts", str(receipts_dir),
                 "--key-map", str(key_map_path),
                 "--raters", str(rater1_csv), str(rater2_csv),
                 "--out", str(out_json),
@@ -290,7 +353,8 @@ class StudySummaryTests(unittest.TestCase):
                 }
                 (r_dir / f"{pkg_id}.json").write_text(json.dumps(env_obj, ensure_ascii=False), encoding="utf-8")
 
-        summary = study_summary.summarize_study(r_dir)
+        self.assertEqual(0, study_summary.summarize_study(r_dir)["counts"]["pairedParticipants"])
+        summary = study_summary.summarize_study(r_dir, demo=True)
         self.assertEqual("ai_score", summary["primaryOutcomeSource"])
         self.assertEqual("undefined", summary["perDimensionCronbachAlpha"]["D2"]["status"])
         self.assertEqual("undefined", summary["perDimensionCronbachAlpha"]["D5"]["status"])

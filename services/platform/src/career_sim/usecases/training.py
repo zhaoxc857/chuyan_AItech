@@ -51,11 +51,11 @@ from career_sim.domain.models import (
     UtteranceSpeaker,
 )
 from career_sim.domain.session_rules import (
+    Question,
     allowed_actions,
     can_submit,
-    choose_question,
-    next_phase_code,
     phase_progress,
+    plan_question,
 )
 from career_sim.enums import (
     Modality,
@@ -232,7 +232,6 @@ def _answer_source(source: str) -> str:
 
 def session_detail(session: Session, training: TrainingSession, principal_kind: str) -> dict:
     pack = _pack(session, training)
-    completed = _completed_turn_count(session, training.id)
     pending = _pending_turn(session, training.id)
     turns = list(
         session.execute(
@@ -249,17 +248,12 @@ def session_detail(session: Session, training: TrainingSession, principal_kind: 
     )
     turns.reverse()
 
-    completed_phases = {
-        turn.phase_code
-        for turn in session.execute(
-            select(Turn).where(
-                Turn.session_id == training.id,
-                Turn.state == TurnState.COMPLETE.value,
-            )
-        )
-        .scalars()
-        .all()
-    }
+    answered = [turn for turn in turns if turn.state == TurnState.COMPLETE.value]
+    completed = len(answered)
+    planned = None
+    if training.state == SessionState.OPEN.value and pending is None:
+        planned = _presented_question(session, pack, answered)
+    phase_code = planned[0] if planned else training.phase_code
     states = {item["purpose"]: item for item in consent_states(session, training.principal_id)}
     granted = {purpose for purpose, item in states.items() if item["granted"]}
     missing = [p for p in REQUIRED_CONSENT_PURPOSES if p not in granted]
@@ -288,7 +282,7 @@ def session_detail(session: Session, training: TrainingSession, principal_kind: 
         "state": training.state,
         "revision": int(training.revision),
         "modality": training.modality,
-        "phaseCode": training.phase_code,
+        "phaseCode": phase_code,
         "opening": _opening_payload(pack, controlled_mode=bool(training.controlled_mode)),
         "controlledMode": bool(training.controlled_mode),
         "studyArm": training.study_arm,
@@ -298,6 +292,7 @@ def session_detail(session: Session, training: TrainingSession, principal_kind: 
             state=training.state,
             completed_turns=completed,
             min_completed_turns=pack.min_completed_turns,
+            max_completed_turns=pack.max_completed_turns,
             pending_turn=pending,
             can_confirm_pending=can_confirm_pending,
         ),
@@ -305,8 +300,11 @@ def session_detail(session: Session, training: TrainingSession, principal_kind: 
             "completedTurns": completed,
             "maxCompletedTurns": pack.max_completed_turns,
             "minCompletedTurns": pack.min_completed_turns,
-            "currentPhaseCode": training.phase_code,
-            "phases": phase_progress(pack, training.phase_code, completed_phases),
+            "currentPhaseCode": phase_code,
+            "phases": phase_progress(
+                pack, phase_code,
+                finished=completed >= pack.max_completed_turns or training.state != SessionState.OPEN.value,
+            ),
             "canSubmit": can_submit(
                 session_state=training.state,
                 completed_turns=completed,
@@ -332,6 +330,11 @@ def session_detail(session: Session, training: TrainingSession, principal_kind: 
         "expiresAt": _iso(training.expires_at or training.created_at + timedelta(minutes=SESSION_OPEN_MINUTES)),
         "links": {"statusUrl": f"/api/v1/sessions/{training.id}"},
     }
+    if planned:
+        question = planned[1]
+        detail["nextQuestion"] = {"text": question.text}
+        if question.probe_key:
+            detail["nextQuestion"]["probeKey"] = question.probe_key
     if training.state == SessionState.REPORT_READY.value:
         fallback_quality = (
             training.quality.value
@@ -549,45 +552,44 @@ def _comparison_key(pack: ReleasePack) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _used_probe_keys(session: Session, training_session_id, phase_code: str) -> set[str]:
-    rows = (
-        session.execute(
-            select(Turn).where(
-                Turn.session_id == training_session_id,
-                Turn.phase_code == phase_code,
-                Turn.state != TurnState.DISCARDED.value,
+def _presented_question(
+    session: Session, pack: ReleasePack, answered: list[Turn],
+) -> tuple[str, Question] | None:
+    """展示和提交读取同一份已固化追问，旧会话按锁定的发布包补算。"""
+    if len(answered) >= pack.max_completed_turns:
+        return None
+    if answered:
+        reply = session.execute(
+            select(Utterance).where(
+                Utterance.turn_id == answered[-1].id,
+                Utterance.kind == UtteranceKind.ROLE_REPLY.value,
+                Utterance.speaker == UtteranceSpeaker.ROLE.value,
             )
+        ).scalar_one_or_none()
+        if reply is not None:
+            frozen = (reply.quality or {}).get("nextQuestion")
+            if frozen:
+                return frozen["phaseCode"], Question(
+                    kind=frozen["kind"], probe_key=frozen.get("probeKey"), text=reply.text,
+                )
+    return plan_question(pack, answered)
+
+
+def _require_question(
+    session: Session, training: TrainingSession, pack: ReleasePack,
+) -> tuple[str, Question]:
+    answered = list(session.scalars(
+        select(Turn)
+        .where(Turn.session_id == training.id, Turn.state == TurnState.COMPLETE.value)
+        .order_by(Turn.ordinal)
+    ))
+    planned = _presented_question(session, pack, answered)
+    if planned is None:
+        raise TrainingError(
+            E.SUBMIT_NOT_ALLOWED,
+            f"本任务最多 {pack.max_completed_turns} 个已完成轮次，请提交或放弃会话",
         )
-        .scalars()
-        .all()
-    )
-    return {row.probe_key for row in rows if row.probe_key}
-
-
-def _completed_in_phase(session: Session, training_session_id, phase_code: str) -> int:
-    return int(
-        session.execute(
-            select(func.count())
-            .select_from(Turn)
-            .where(
-                Turn.session_id == training_session_id,
-                Turn.phase_code == phase_code,
-                Turn.state == TurnState.COMPLETE.value,
-            )
-        ).scalar()
-        or 0
-    )
-
-
-def _advance_phase(session: Session, training: TrainingSession, pack: ReleasePack) -> str:
-    used = _used_probe_keys(session, training.id, training.phase_code)
-    completed = _completed_in_phase(session, training.id, training.phase_code)
-    return next_phase_code(
-        pack,
-        training.phase_code,
-        completed_in_phase=completed,
-        used_probe_keys=used,
-    )
+    return planned
 
 
 def create_text_turn(
@@ -614,16 +616,8 @@ def create_text_turn(
         raise TrainingError(E.VALIDATION_FAILED, "文字作答不能为空")
 
     pack = _pack(session, training)
-    phase_code = _advance_phase(session, training, pack)
-    used = _used_probe_keys(session, training.id, phase_code)
-    completed_turns = _completed_turn_count(session, training.id)
-    if completed_turns >= pack.max_completed_turns:
-        raise TrainingError(
-            E.SUBMIT_NOT_ALLOWED,
-            f"本任务最多 {pack.max_completed_turns} 个已完成轮次，请提交或放弃会话",
-        )
+    phase_code, question = _require_question(session, training, pack)
     ordinal = _next_ordinal(session, training.id)
-    question = choose_question(pack, phase_code, ordinal=ordinal, used_probe_keys=used)
 
     turn = Turn(
         session_id=training.id,
@@ -702,16 +696,8 @@ def create_voice_turn(
         raise TrainingError(E.CONSENT_REQUIRED, msg)
 
     pack = _pack(session, training)
-    phase_code = _advance_phase(session, training, pack)
-    used = _used_probe_keys(session, training.id, phase_code)
-    completed_turns = _completed_turn_count(session, training.id)
-    if completed_turns >= pack.max_completed_turns:
-        raise TrainingError(
-            E.SUBMIT_NOT_ALLOWED,
-            f"本任务最多 {pack.max_completed_turns} 个已完成轮次，请提交或放弃会话",
-        )
+    phase_code, question = _require_question(session, training, pack)
     ordinal = _next_ordinal(session, training.id)
-    question = choose_question(pack, phase_code, ordinal=ordinal, used_probe_keys=used)
 
     turn = Turn(
         session_id=training.id,
@@ -1477,11 +1463,19 @@ def turn_detail(session: Session, *, training: TrainingSession, turn: Turn) -> d
         detail["failure"] = {
             "code": turn.failure_code,
             "message": turn.failure_detail or "该轮次处理失败，可以改用文字作答。",
-            "retryable": turn.failure_code
-            in {
-                TurnFailureCode.ASR_TIMEOUT.value,
-                TurnFailureCode.PROVIDER_TIMEOUT.value,
-            },
+            "retryable": (
+                session.scalar(
+                    select(Job.id).where(
+                        Job.job_type == "training.actor_turn",
+                        Job.logical_key == f"turn:{turn.id}",
+                        Job.target_kind == TARGET_KIND,
+                        Job.target_id == training.id,
+                        Job.state.in_((JobState.PENDING.value, JobState.LEASED.value)),
+                    ).limit(1)
+                ) is not None
+                if any(row.kind == UtteranceKind.STUDENT_CONFIRMED.value for row in utterances)
+                else turn.failure_code == TurnFailureCode.ASR_TIMEOUT.value
+            ),
             "recoverableActions": actions,
         }
     return detail

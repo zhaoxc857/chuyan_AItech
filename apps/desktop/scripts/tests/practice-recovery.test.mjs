@@ -69,7 +69,7 @@ function setup(t, { id = sessionId, session = failedSession } = {}) {
     },
     "@/components/shell/AppShell": { AppShell: ({ header, children }) => [header, children] },
     "@/components/shell/PageHeader": { PageHeader: () => null },
-    "@/components/domain/AnswerComposer": { AnswerComposer: () => null },
+    "@/components/domain/AnswerComposer": { AnswerComposer: (props) => React.createElement("textarea", props) },
     "@/components/ui/Dialog": { Dialog: () => null },
     "@/components/ui/LinkButton": { LinkButton: ({ href, children }) => React.createElement("a", { href }, children) },
     // 保留页面交给轮询的实际函数与回调；本套件不模拟计时器或执行 effect。
@@ -146,6 +146,84 @@ function setup(t, { id = sessionId, session = failedSession } = {}) {
   if (session) page.receive(session);
   return page;
 }
+
+const openSession = {
+  ...failedSession, state: "OPEN", modality: "text", allowedActions: ["create_turn", "submit"],
+  nextQuestion: { text: "这是已呈现的第三题。" },
+};
+
+test("文字练习：服务器先呈现题文，空白字符不会启用提交", (t) => {
+  const page = setup(t, { session: openSession });
+  const draft = page.nodes(n => n.type === "textarea")[0];
+  draft.props.onChange("　   ");
+  page.render();
+  assert.equal(page.button("提交本轮").props.disabled, true);
+  assert.ok(page.text().includes(openSession.nextQuestion.text));
+});
+
+test("文字练习：会话先完成时，迟到的轮次响应不得覆盖下一轮输入", (t) => {
+  const turn = {
+    turnId: "prior", ordinal: 2, state: "COMPLETE", sessionId, modality: "text", phaseCode: openSession.phaseCode,
+    roleMode: "model", revision: 19, createdAt: "2026-12-25T00:00:00Z", allowedActions: [],
+    roleReply: { text: openSession.nextQuestion.text, utteranceId: "role-02", source: "role_model" },
+    utterances: [],
+  };
+  const page = setup(t, { session: {
+    ...openSession, allowedActions: [], progress: { ...openSession.progress, pendingTurn: {turnId: "prior", state: "ROLE_PENDING"} },
+  } });
+  const priorResult = page.pollers[1].options.onResult;
+  page.receive({ ...openSession, recentTurns: [turn] });
+  const input = () => page.nodes(n => n.type === "textarea")[0].props;
+  assert.equal(input().disabled, false);
+  input().onChange("刚写的第三轮作答");
+  page.render();
+  priorResult(turn);
+  page.render();
+  assert.equal(input().value, "刚写的第三轮作答");
+  assert.equal(page.button("提交本轮").props.disabled, false);
+  const following = { ...turn, turnId: "next", ordinal: 3, question: openSession.nextQuestion, roleReply: undefined };
+  page.receive({ ...openSession, nextQuestion: undefined, recentTurns: [turn, following] });
+  assert.equal(page.text().split(openSession.nextQuestion.text).length - 1, 1, "已展示的追问不应紧接着重复");
+});
+
+test("文字练习：轮次先完成时须等会话给出下一题，再恢复提交", (t) => {
+  const page = setup(t, { session: {
+    ...openSession, allowedActions: [], progress: { ...openSession.progress, pendingTurn: {turnId: "prior", state: "ROLE_PENDING"} },
+  } });
+  const done = {
+    turnId: "prior", ordinal: 2, state: "COMPLETE", revision: 20, sessionId, modality: "text",
+    phaseCode: openSession.phaseCode, utterances: [], createdAt: "2026-12-25T00:00:00Z",
+  };
+  page.pollers[1].options.onResult(done);
+  page.render();
+  const input = () => page.nodes(n => n.type === "textarea")[0].props;
+  assert.equal(input().disabled, true);
+  page.receive({ ...openSession, revision: 20, recentTurns: [done] });
+  assert.equal(input().disabled, false);
+  input().onChange("保持刚输入的内容");
+  page.receive({ ...openSession, revision: 19, allowedActions: [] });
+  assert.equal(input().value, "保持刚输入的内容");
+  assert.equal(page.button("提交本轮").props.disabled, false);
+});
+
+test("文字练习：自动重试期间继续轮询，授权失败才允许显式重发原文", (t) => {
+  const page = setup(t, { session: {
+    ...openSession, allowedActions: [], progress: { ...openSession.progress, pendingTurn: {turnId: "retry", state: "FAILED"} },
+  } });
+  const failure = {
+    turnId: "retry", ordinal: 3, state: "FAILED", sessionId, modality: "text", phaseCode: openSession.phaseCode,
+    allowedActions: ["view_status", "discard_turn"], revision: 19, failure: { code: "PROVIDER_TIMEOUT", retryable: true },
+    utterances: [{ utteranceId: "answer-03", role: "student", confirmed: true, text: "第三轮原文" }],
+  };
+  assert.equal(page.pollers[1].options.isTerminal(failure), false);
+  page.pollers[1].options.onResult(failure);
+  page.render();
+  assert.ok(page.text().includes("自动重试"));
+  assert.equal(page.button("提交本轮").props.disabled, true);
+  page.pollers[1].options.onResult({ ...failure, failure: undefined, allowedActions: [...failure.allowedActions, "confirm_turn"] });
+  page.render();
+  assert.equal(page.button("用原作答重试").props.disabled, false);
+});
 
 test("练习恢复：读到评分失败只展示手动入口，不自动重试或重新提交", async (t) => {
   const page = setup(t);

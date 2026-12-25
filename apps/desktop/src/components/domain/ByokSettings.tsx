@@ -127,7 +127,7 @@ function statusBadgeVariant(status: string | undefined | null): BadgeVariant {
 }
 
 /** 明文 Key 仅保留在此表单内存；账号/后端切换时父组件重挂载。 */
-export function ByokSettings({ guest }: { guest: boolean }): React.JSX.Element {
+export function ByokSettings({ guest, onAsrChange }: { guest: boolean; onAsrChange?: () => void }): React.JSX.Element {
   const enabled = !guest && canManageModelConnection();
   const [activeSlot, setActiveSlot] = useState<ByokSlot>("actor");
   const [slots, setSlots] = useState<Record<ByokSlot, ModelConnection | null>>(initialSlots);
@@ -325,6 +325,7 @@ export function ByokSettings({ guest }: { guest: boolean }): React.JSX.Element {
             : {}),
       });
       if (!mounted.current) return;
+      if (targetSlot === "asr") onAsrChange?.();
       setSlots((prev) => ({ ...prev, [targetSlot]: saved }));
       setDrafts((prev) => ({
         ...prev,
@@ -393,6 +394,7 @@ export function ByokSettings({ guest }: { guest: boolean }): React.JSX.Element {
     try {
       await api.deleteModelConnectionSlot(targetSlot, targetConn.revision);
       if (!mounted.current) return;
+      if (targetSlot === "asr") onAsrChange?.();
       setSlots((prev) => ({ ...prev, [targetSlot]: null }));
       setDrafts((prev) => {
         const next: Record<ByokSlot, SlotDraft> = { ...prev, [targetSlot]: emptyDraft(null) };
@@ -414,7 +416,7 @@ export function ByokSettings({ guest }: { guest: boolean }): React.JSX.Element {
   }
 
   return (
-    <Card title="模型连接 · 自备 Key（可选）" subtitle="内置本机语音识别与播报开箱可用；自备 Key 为可选配置，费用由你的模型服务账户承担。">
+    <Card title="模型连接 · 自备 Key（可选）" subtitle="本机语音识别首次使用可能需要联网下载模型。自备 Key 为可选配置，费用由你的模型服务账户承担。">
       {!enabled ? (
         <Notice variant="info" title={guest ? "正式账号可管理模型连接" : "请先连接同源本机服务"}>
           {guest ? "访客不保存 Key。登录正式账号后，可配置自己的 OpenAI 兼容服务。" :

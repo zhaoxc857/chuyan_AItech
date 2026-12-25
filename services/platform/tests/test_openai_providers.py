@@ -258,6 +258,39 @@ def test_openai_actor_provider_happy_and_fault_paths():
             assert not bad_check.ok
 
 
+def test_external_actor_and_judge_mask_contacts_without_breaking_evidence():
+    from dataclasses import replace
+
+    text = "我将发送确认单至 test@example.org，并致电 13812345678 核实。"
+    with OpenAIStubServer() as stub:
+        actor = OpenAIActorProvider(
+            base_url=stub.base_url, model_id="stub-actor", api_key="sk-stub-actor",
+            allow_local=True, timeout_ms=1500,
+        )
+        actor.generate(replace(_actor_request(), confirmed_answers=(text,)))
+        judge = OpenAIJudgeProvider(
+            base_url=stub.base_url, model_id="stub-judge", api_key="sk-stub-judge",
+            allow_local=True, timeout_ms=1500,
+        )
+        answer = ConfirmedAnswer(
+            utterance_id="answer-01", turn_ordinal=1, text=text, segments=(("s1", text),),
+            question="请问打算如何跟进？",
+        )
+        req = replace(_judge_request(), confirmed_answers=(answer,), rubric={"D1.1": {"description": "先给结论"}})
+        output = judge.review(req)
+        for request in stub.requests:
+            sent = request.json_body["messages"][1]["content"]
+            assert "test@example.org" not in sent and "13812345678" not in sent
+        payload = json.loads(stub.requests[-1].json_body["messages"][1]["content"])
+        assert payload["rubric"] == req.rubric
+        assert payload["confirmedAnswers"][0]["question"] == answer.question
+        verified = verify_judge_criteria(
+            output.as_dict()["criteria"], answers=answer_index([answer]), issued_criteria=req.issued_criteria
+        )
+        assert verified.accepted and not verified.rejected
+        assert verified.accepted[0].evidence[0].quote in text
+
+
 def test_openai_judge_provider_single_call_and_all_rejections():
     with OpenAIStubServer() as stub:
         provider = OpenAIJudgeProvider(
@@ -447,12 +480,13 @@ def test_provider_resolver_modes_and_drift(sqlite_session, pack):
             sqlite_session, principal_id=principal.id, pack=pack, profile=frozen
         )
 
-    # auto 模式在无 BYOK / 无 HTTP 时回落 mock
+    # auto 模式在无 BYOK / 无 HTTP 时冻结离线演示评审和实际本机 ASR。
     auto_resolver = ProviderResolver(Settings.from_env({"PLATFORM_PROVIDER_MODE": "auto"}))
-    assert (
-        auto_resolver.resolve_runtime_profile(sqlite_session, principal_id=None, pack=pack)
-        == pack.provider_profile
-    )
+    demo = auto_resolver.resolve_runtime_profile(sqlite_session, principal_id=None, pack=pack)
+    assert demo["status"] == "simulated"
+    assert demo["profileId"] == "mock-poc-01"
+    assert demo["asr"]["provider"] == "local-sherpa"
+    assert demo["judge"]["modelId"] == "mock-judge-demo-v2"
 
     # auto 模式混合：actor 走 BYOK，judge 回退到环境 HTTP 时不得误报漂移
     mixed_resolver = ProviderResolver(
@@ -468,6 +502,14 @@ def test_provider_resolver_modes_and_drift(sqlite_session, pack):
     )
     sqlite_session.delete(judge_row)
     sqlite_session.flush()
+    actor_only = ProviderResolver(
+        Settings.from_env({"PLATFORM_PROVIDER_MODE": "auto", "PLATFORM_PROVIDER_ASR": "local"}),
+        credential_store=store,
+    ).resolve_runtime_profile(sqlite_session, principal_id=principal.id, pack=pack)
+    assert actor_only["actor"]["provider"] == "openai-compatible"
+    assert actor_only["judge"]["provider"] == "mock"
+    assert actor_only["profileId"] == "mock-poc-01"
+    assert actor_only["status"] == "simulated"
     mixed_profile = mixed_resolver.resolve_runtime_profile(
         sqlite_session, principal_id=principal.id, pack=pack
     )

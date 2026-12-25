@@ -12,6 +12,7 @@ API 与 Worker 是同一个包的两种启动方式：复用代码与数据库 s
 from __future__ import annotations
 
 import contextlib
+import os
 import signal
 import threading
 
@@ -56,6 +57,16 @@ def build_worker(settings: Settings, *, clock: Clock | None = None) -> Worker:
     return Worker(settings, queue=queue, handlers=handlers, clock=clock)
 
 
+def split_voice_worker(worker: Worker) -> Worker:
+    """独立认领转写，模型准备和推理不会挡住其他队列。"""
+    kind = "training.asr_transcribe"
+    handler = worker.handlers.pop(kind)
+    return Worker(
+        worker.settings, queue=worker.queue, handlers={kind: handler},
+        clock=worker.clock, stop_event=worker.stop_event, worker_id=f"{worker.worker_id}-asr",
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     settings = Settings.from_env()
     configure_logging(settings.log_level, json_logs=settings.log_json)
@@ -74,6 +85,9 @@ def main(argv: list[str] | None = None) -> int:
 
     worker = build_worker(settings)
     worker.stop_event = stop
+    if os.environ.get("CAREER_SIM_INSTANCE") and "training.asr_transcribe" in worker.handlers:
+        voice = split_voice_worker(worker)
+        threading.Thread(target=voice.run_forever, name="desktop-asr", daemon=True).start()
     try:
         worker.run_forever()
     except KeyboardInterrupt:  # pragma: no cover

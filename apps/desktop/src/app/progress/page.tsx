@@ -15,8 +15,17 @@ import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { Notice } from "@/components/ui/Notice";
 import { Table, type Column } from "@/components/ui/Table";
 import { LinkButton } from "@/components/ui/LinkButton";
-import { formatDateTime } from "@/utils/time";
 import type { ProgressPoint, ProgressResponse } from "@/types/models";
+
+const timeFormatter = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+});
+
+function formatDateTime(value: string): string {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? timeFormatter.format(date) : "—";
+}
 
 interface SeriesPoint extends ProgressPoint {
   seriesId: string;
@@ -49,8 +58,11 @@ export default function ProgressPage(): React.JSX.Element {
   // seriesId 是服务端冻结口径的身份；相同 comparisonGroup 文案不能用来合并序列。
   const groups = [...(progress?.series ?? [])].sort((a, b) => a.seriesId.localeCompare(b.seriesId));
   const series = groups.map((item, index) => {
-    const label = `${item.scenarioStableKey} · ${item.comparisonGroup}`;
+    const source = item.assessmentMode === "simulated" ? "模拟演示" :
+      item.assessmentMode === "external" ? "外部评审" : "来源未标记";
+    const label = `${item.scenarioStableKey} · ${source} · ${item.comparisonGroup}`;
     const duplicateLabel = groups.some((other) => other.seriesId !== item.seriesId &&
+      other.assessmentMode === item.assessmentMode &&
       other.scenarioStableKey === item.scenarioStableKey && other.comparisonGroup === item.comparisonGroup);
     return {
       id: item.seriesId,
@@ -79,7 +91,7 @@ export default function ProgressPage(): React.JSX.Element {
 
   const trendSummary = `共 ${pointCount} 个测量时间点，${progress?.series.length ?? 0} 个比较组。${
     series.some((item) => item.points.length < 2) ? "仅有一个测量点的比较组只显示点，至少两次同口径测量才连线。" : ""
-  }${progress?.incomparable.length ? `另有 ${progress.incomparable.length} 个会话因口径不一致不进入趋势。` : ""}`;
+  }${progress?.incomparable.length ? `另有 ${new Set(progress.incomparable.map((entry) => entry.sessionId)).size} 个会话未进入趋势。` : ""}`;
 
   return (
     <AppShell
@@ -115,6 +127,11 @@ export default function ProgressPage(): React.JSX.Element {
             <Notice variant="info" title="曲线怎么看">
               {progress.notice}
             </Notice>
+            {groups.some((group) => group.assessmentMode === "simulated") ? (
+              <Notice variant="warning" title="包含模拟演示记录">
+                模拟分数独立成组，仅展示练习过程，不代表正式能力变化。
+              </Notice>
+            ) : null}
 
             <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
               <ChartContainer
@@ -136,7 +153,7 @@ export default function ProgressPage(): React.JSX.Element {
                   ) : (
                     <span className="flex items-center gap-1.5">
                       <span aria-hidden="true" className="size-2.5 rounded-sm bg-chart-1" />
-                      综合分
+                      {series[0]?.name ?? "综合分"}
                     </span>
                   )
                 }
@@ -190,15 +207,18 @@ export default function ProgressPage(): React.JSX.Element {
                       （质量 <span className="cs-numeric">{progress.baseline.quality}</span>）。
                     </p>
                   ) : (
-                    <p className="text-body text-ink-soft">暂无基线测量点。</p>
+                    <p className="text-body text-ink-soft">暂无正式基线测量点。</p>
                   )}
                   {progress.incomparable.length === 0 ? (
                     <p className="mt-3 text-body text-ink-soft">没有不可比的会话。</p>
                   ) : (
                     <ul className="mt-3 space-y-3 text-body text-ink-soft">
                       {progress.incomparable.map((item) => (
-                        <li key={item.sessionId}>
+                        <li key={`${item.sessionId}-${item.reason}`}>
                           <Badge variant="warning">不可比</Badge>
+                          <span className="ml-2 cs-numeric">{item.scenarioStableKey}
+                            {item.measuredAt ? ` · ${formatDateTime(item.measuredAt)}` : ""}
+                          </span>
                           <span className="ml-2">
                             {incomparableReasonText(item.reason)}
                             {item.detail ? `——${item.detail}` : ""}
@@ -209,9 +229,11 @@ export default function ProgressPage(): React.JSX.Element {
                   )}
                 </Card>
 
-                <Card title="专项推荐">
+                <Card title="专项推荐" subtitle={progress.baseline ? "按历次外部评审记录汇总" : "模拟练习建议，仅供演示"}>
                   {progress.recommendations.length === 0 ? (
-                    <p className="text-body text-ink-soft">当前没有专项推荐。</p>
+                    <p className="text-body text-ink-soft">
+                      {pointCount ? "已测指标暂无明显薄弱项，可继续拓展其他情境。" : "完成一次证据充分的练习后再查看建议。"}
+                    </p>
                   ) : (
                     <ul className="space-y-4 text-body text-ink-soft">
                       {progress.recommendations.map((item) => (
@@ -239,7 +261,7 @@ export default function ProgressPage(): React.JSX.Element {
                             ))}
                             <LinkButton
                               href={
-                                item.status === "available"
+                                item.status === "available" && item.dimensionCode
                                   ? `/catalog?dimension=${encodeURIComponent(item.dimensionCode)}`
                                   : "/catalog"
                               }

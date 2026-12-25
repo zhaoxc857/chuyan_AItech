@@ -26,6 +26,7 @@ from career_sim.providers.credentials import (
     CredentialStore,
     WindowsCredentialStore,
 )
+from career_sim.providers.demo import DEMO_MODEL
 from career_sim.providers.faults import FaultSpec
 from career_sim.providers.local_asr import LocalAsrProvider
 from career_sim.providers.mock import MockActorProvider, MockAsrProvider, MockJudgeProvider
@@ -72,7 +73,7 @@ class ProviderResolver:
         self._overrides = dict(overrides or {})
         fault_list = list(faults or [])
         self._mock_actor: ActorProvider = self._overrides.get("actor") or MockActorProvider(
-            faults=fault_list
+            faults=fault_list, record_calls=(settings.provider_mode == "mock")
         )
         self._mock_judge: JudgeProvider = self._overrides.get("judge") or MockJudgeProvider(
             faults=fault_list
@@ -202,16 +203,18 @@ class ProviderResolver:
             else:
                 resolved_slots[slot] = base_cfg
 
+        simulated = resolved_slots["judge"].get("provider") == "mock"
+        if simulated and mode == "auto":
+            resolved_slots["judge"] = {**resolved_slots["judge"], "modelId": DEMO_MODEL}
         if not any_byok and not any_http:
             profile = dict(pack.provider_profile)
-            if asr_pref in {"local", "mock"}:
-                profile["asr"] = resolved_slots["asr"]
+            profile.update(resolved_slots)
             return profile
 
         source = "byok" if any_byok else "http"
         return {
-            "profileId": f"{source}-openai-compatible",
-            "status": "approved",
+            "profileId": "mock-poc-01" if simulated else f"{source}-openai-compatible",
+            "status": "simulated" if simulated else "approved",
             "source": source,
             "actor": resolved_slots["actor"],
             "judge": resolved_slots["judge"],
