@@ -1168,9 +1168,13 @@ async function runT2TextFailedRecovery(opts, { cdp, checks, consoleErrors, badRe
   badResponses.length = 0
 
   await goto(cdp, `${baseOrigin}/practice?session=${encodeURIComponent(opts.sessionId)}`, { timeout })
+  // The API fixture already verifies FAILED. The desktop renders a localized alert.
+  const textFailureAlert = `[...document.querySelectorAll('[role="alert"]')].some(
+    (el) => el.getClientRects().length && /扮演服务|本轮处理失败|本轮角色回应失败|原作答已保留/.test(el.innerText),
+  )`
   const failedShown = await waitFor(
     cdp,
-    `document.body.innerText.includes('FAILED') && (document.body.innerText.includes('放弃本轮') || document.body.innerText.includes('失败'))`,
+    `${textFailureAlert} && document.body.innerText.includes('放弃本轮')`,
     { timeout },
   )
   check('text_failed_state_visible', Boolean(failedShown))
@@ -1200,7 +1204,7 @@ async function runT2TextFailedRecovery(opts, { cdp, checks, consoleErrors, badRe
 
   const composerRestored = await waitFor(
     cdp,
-    `!!document.querySelector('#answer') && !document.querySelector('#answer').disabled && !document.body.innerText.includes('FAILED')`,
+    `!!document.querySelector('#answer') && !document.querySelector('#answer').disabled && !(${textFailureAlert}) && !document.body.innerText.includes('放弃本轮')`,
     { timeout },
   )
   check('text_composer_restored_after_discard', Boolean(composerRestored))
