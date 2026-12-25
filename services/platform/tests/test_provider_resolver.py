@@ -441,5 +441,3 @@ def test_is_snapshot_profile_valid_rejects_drift_and_invalid_structures(pack) ->
     # 缺少预期 actor/judge 结构的 pack_profile 不接受 ASR 覆盖，仍要求严格相等
     malformed_pack = {"profileId": "broken", "status": "simulated"}
     assert is_snapshot_profile_valid(local_asr_profile, malformed_pack) is False
-
-

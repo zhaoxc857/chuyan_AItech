@@ -3653,4 +3653,3 @@ def test_auto_local_asr_snapshot_with_mutated_judge_or_actor_fails_mismatch(
         assert training is not None
         assert training.state == SessionState.SCORE_FAILED
         assert session.execute(select(Report.id)).first() is None
-

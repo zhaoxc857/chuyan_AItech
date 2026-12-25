@@ -1104,4 +1104,3 @@ def test_turn_summary_exposes_actor_role_reply_matching_turn_tts_target(
     assert tts_res.status_code == 200, tts_res.text
     _assert_valid_wav(tts_res.content)
     assert tts_spy.calls[-1].text == recent_turn["roleReply"]["text"]
-
