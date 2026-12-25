@@ -34,6 +34,20 @@ class DesktopChecks(TestCase):
         self.assertFalse(run.call_args.args[1].exists())
         self.assertEqual(app.read_bytes(), b"sample")
 
+    def test_incomplete_image_must_not_use_source_tree_fallback(self):
+        app = self.root / "career-sim-desktop.exe"
+        app.touch()
+        with self.assertRaisesRegex(AssertionError, "career-sim.exe"):
+            verify.check_payload(app)
+        backend = self.root / "career-sim"
+        backend.mkdir()
+        (backend / "career-sim.exe").touch()
+        with self.assertRaisesRegex(AssertionError, "index.html"):
+            verify.check_payload(app)
+        (backend / "ui").mkdir()
+        (backend / "ui/index.html").touch()
+        verify.check_payload(app)
+
     def test_double_close_posts_two_messages_to_the_same_window(self):
         desktop = verify.Desktop(self.root / "app.exe", self.root / "one")
         proc = Mock(pid=42)

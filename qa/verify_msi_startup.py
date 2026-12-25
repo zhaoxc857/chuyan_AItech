@@ -195,7 +195,15 @@ class Desktop:
         assert not self.runtime.exists()
 
 
+def check_payload(exe: Path) -> None:
+    """拒绝不完整的镜像，避免桌面壳回退到开发机上的源码树。"""
+    for relative in ("career-sim/career-sim.exe", "career-sim/ui/index.html"):
+        path = exe.parent / relative
+        assert path.is_file(), f"安装包缺少 {path}"
+
+
 def run(exe: Path, work: Path, version: str) -> None:
+    check_payload(exe)
     a, b = (Desktop(exe, work / name) for name in ("one", "two"))
     try:
         a.launch()
