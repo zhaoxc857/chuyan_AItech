@@ -1,16 +1,16 @@
 # 版本清单
 
-**0.1.2 · Windows x64 中文 MSI 测试版 · 2026-12-25**
+**0.1.3 · Windows x64 · 中文 MSI / NSIS EXE · 2026-12-25**
 
-基础提交为 `17ea466`，另含本轮尚未提交的修改。迁移 head `0007`。本次仅构建 MSI，目录中原有的 NSIS 安装程序属于旧版本。变更、复测样例和未验证项见[修复与验收](docs/修复与验收-0.1.2.md)。
+应用源码基线 `b8c6b23`，迁移 head `0007`。本版包含 0.1.2 测试包的修复。见[发布与验收](docs/发布与验收-0.1.3.md)及[下载页](https://github.com/zhaoxc857/chuyan_AItech/releases/tag/v0.1.3)。
 
 ## 1. 组件与业务基线
 
 | 组件 | 当前源码版本 / 标识 | 来源与边界 |
 | --- | --- | --- |
-| Python API / Worker | `career-sim-platform 0.1.2`，`__version__=0.1.2` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
-| Web UI | `@career-sim/desktop 0.1.2` | `apps/desktop/package.json` |
-| Tauri 壳 | `career-sim-desktop 0.1.2` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
+| Python API / Worker | `career-sim-platform 0.1.3`，`__version__=0.1.3` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
+| Web UI | `@career-sim/desktop 0.1.3` | `apps/desktop/package.json` |
+| Tauri 壳 | `career-sim-desktop 0.1.3` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
 | 契约 | OpenAPI `1.2.0` | `contracts/openapi/v1.json` |
 | 枚举基线 | `schemaVersion=1.2.0` | `contracts/enums.json` |
 | 数据库结构 | 27 张模型表；迁移 head `0007`，链 `0001→0002→0003→0004→0005→0006→0007` | SQLAlchemy 模型及 `services/platform/migrations/versions/`；`0004` 增加 BYOK 连接元数据表，`0005` 增加 `assessment_snapshots.release_content_digest`，`0006` 支持 BYOK 多槽位与辅助指标，`0007` 增加受控施测字段（`controlled_mode`、`study_arm`、`timepoint`、`form_id`） |
@@ -28,19 +28,13 @@
 | 文件 | SHA-256 |
 | --- | --- |
 | `apps/desktop/pnpm-lock.yaml` | `301cf8f94ab20d6ff1cf178764c239901e1bf073c4da4c08137e0d88b421691e` |
-| `services/platform/uv.lock` | `30b0d00ab80bdd70bd4beeb77bd51509c326af46d44994cffdcbddab9cca0679` |
-| `apps/desktop/src-tauri/Cargo.lock` | `6f5e87a1d80cbe0395010d7512ab918fa722c022a5ed2c8a16018d1cb174f977` |
-| `contracts/openapi/v1.json` | `12f3ca07d60f9a6b2d018bd560d7603b41a5db1f2500ebd43d32dd12e291e8b2` |
+| `services/platform/uv.lock` | `dc577847196c8612bf6e6d1a8db450316624449dd9f4f9ec49755b757cf217e4` |
+| `apps/desktop/src-tauri/Cargo.lock` | `e81b13d7ae72abda6e31d2fe93f6e9172ffd640ab4a583f2c0635e802ee62bb4` |
+| `contracts/openapi/v1.json` | `ce1d7a29ebc7daf3f1da16130a875b5ff84fa4f841ff146458891c2b0bfa7235` |
 | `contracts/enums.json` | `9ca8856b387963537da4bace32c69576881a01ff957dffdfc0136e4f036dfc2d` |
 | `content/c01/release.c01.json` | `d327caedea7be671d74530dedfc38893f24415fa1d5652a106dde84b06457156` |
 
-### 已构建桌面端产物摘要（`0.1.2`）
-
-| 产物 | SHA-256 |
-| --- | --- |
-| `services/platform/packaging/dist/career-sim/career-sim.exe` | `4e1197a8523f4b12c96223e0d38d9b952ad011034814e6c930cdafc814f3745e` |
-| `apps/desktop/src-tauri/target/release/career-sim-desktop.exe` | `55a6fec2a0338880dee3dd9c0b919a10c0c04c2abeb6062fe5b302a89b619333` |
-| `apps/desktop/src-tauri/target/release/bundle/msi/AI 职业情境模拟与能力诊断平台_0.1.2_x64_zh-CN.msi` | `540d40dd7fae881630c77777896e680917f1a83da8f6edcaed9c11b5a08dd20a` |
+安装包的摘要见 GitHub 发布页的 `SHA256SUMS.txt`。
 
 ## 3. v0.1.1 文字稳定化源码范围
 
@@ -62,7 +56,7 @@
 
 ## 4. v0.1.1 历史验收记录
 
-以下各项均来自旧基线。0.1.2 请查阅[本轮验收记录](docs/修复与验收-0.1.2.md)。
+以下各项均来自旧基线。0.1.2 请查阅[测试包验收记录](docs/修复与验收-0.1.2.md)。
 
 | 检查 / 证据 | 状态与范围 |
 | --- | --- |

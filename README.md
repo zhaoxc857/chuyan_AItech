@@ -1,10 +1,12 @@
 # AI 职业情境模拟与能力诊断平台
 
-> 面向在校大学生的**纯桌面端、无服务器**职业情境训练与能力诊断原型（`v0.1.2`）。平台以「角色卡 + 任务脚本 + 行为量表 + 原文证据锚定」为核心架构，将开放式模拟对话约束为可重复、可量化、可追溯的职业能力训练闭环。平台定位为**训练与教学辅助工具**，不用于招聘筛选、心理测评、人员排名或自动淘汰决策。
+> 面向在校大学生的**纯桌面端、无服务器**职业情境训练与能力诊断原型（`v0.1.3`）。平台以「角色卡 + 任务脚本 + 行为量表 + 原文证据锚定」为核心架构，将开放式模拟对话约束为可重复、可量化、可追溯的职业能力训练闭环。平台定位为**训练与教学辅助工具**，不用于招聘筛选、心理测评、人员排名或自动淘汰决策。
 
 ---
 
-**0.1.2 Windows 测试包**　[修复与验收记录](docs/修复与验收-0.1.2.md)包含 MSI 首启复测结果和测试员 B 的复测样例。[构建与回归](qa/README.md)提供从实际 MSI 验证启动的命令。桌面默认离线评审按文字线索演示，模拟分数不进入正式基线或正式研究分析。
+**Windows x64 [下载 v0.1.3](https://github.com/zhaoxc857/chuyan_AItech/releases/tag/v0.1.3)**　选择 MSI 或 EXE 其中一种安装。首次打开需要初始化本地数据库，等主窗口出现后再开始训练。已有用户请先关闭旧版并导出重要报告。详见[发布与验收](docs/发布与验收-0.1.3.md)和[安装包回归](qa/README.md)。
+
+文字演示支持离线使用。首次使用本地语音识别时，如无缓存，需联网下载模型。离线演示分数不进入正式基线或正式研究分析。
 
 ## 核心特性
 
@@ -106,13 +108,13 @@ pnpm --dir apps/desktop desktop:build
 | :--- | :--- |
 | [`apps/desktop/`](apps/desktop/) | Next.js 16 + React 19 + Tailwind CSS 4 前端与 Tauri 2 Windows 桌面壳（含 3 槽位 BYOK、录音/转写确认、声学观察卡、受控施测与离线回执导出） |
 | [`services/platform/`](services/platform/) | FastAPI 模块化单体（API / Worker 同包双入口）、27 张表、Alembic 迁移 `0001→0007`、`ProviderResolver`、OpenAI 兼容 Actor/Judge/ASR 适配器、桌面监督器与 PyInstaller 打包脚本 |
-| [`contracts/`](contracts/) | OpenAPI 3.1 规范（`openapi/v1.json`）、12 份 JSON Schema、枚举基线、golden fixtures 与契约校验器（42 项检查） |
+| [`contracts/`](contracts/) | OpenAPI 3.1 规范（`openapi/v1.json`）、12 份 JSON Schema、枚举基线、golden fixtures 与契约校验器（43 项检查） |
 | [`content/`](content/) | 「4 + 14」18 套结构化情境任务发布包（`I01–I06, C01-v4, C02–C06, P01–P06`）、162 组合成样例、230 条负例与秒级校验器 |
-| [`research/`](research/) | 纯标准库离线研究工具链：回执防篡改校验与导入（`receipt_importer.py`）、双盲评分包生成与对账（`blind_packet.py`）、完整统计推断与汇总（`metrics.py` / `study_summary.py`）及 167 项回归测试（**不含任何真人研究数据**） |
+| [`research/`](research/) | 纯标准库离线研究工具链：回执防篡改校验与导入（`receipt_importer.py`）、双盲评分包生成与对账（`blind_packet.py`）、完整统计推断与汇总（`metrics.py` / `study_summary.py`）及 169 项回归测试（**不含任何真人研究数据**） |
 | [`qa/`](qa/) | 全量 PostgreSQL 回归运行器（`run_postgres_checks.py`）、四层黑盒端到端测试套件（`qa/e2e_suite/`）、浏览器无障碍/联调脚本与验收记录 |
 | [`docs/`](docs/) | 总体架构、领域与接口契约、任务与评分设计、交付与实证计划及历史归档文档 |
 | [`design.md`](design.md) | 全站视觉与无障碍设计规范（砚蓝 / 青瓷 / 暖赭色系、浅深双主题、WCAG 2.2 AA 130 对对比度约束） |
-| [`VERSION.md`](VERSION.md) | 源码组件版本、依赖锁、契约/内容及已构建 `0.1.2` 桌面端产物的 SHA-256 校验清单 |
+| [`VERSION.md`](VERSION.md) | 源码组件版本、依赖锁、契约/内容及已构建 `0.1.3` 桌面端产物的 SHA-256 校验清单 |
 
 ---
 
@@ -154,24 +156,24 @@ python research/study_summary.py --receipts <receipts_dir_or_zip> --key-map <pri
 以下全部门禁命令均在仓库根目录执行，退出码 `0` 为通过：
 
 ```bash
-# 1. 契约校验（OpenAPI 3.1 + 12 份 Schema + 枚举 + 响应示例，42 项检查）
+# 1. 契约校验（OpenAPI 3.1 + 12 份 Schema + 枚举 + 响应示例，43 项检查）
 python contracts/tools/validate_contracts.py
 
 # 2. 内容校验（18 题发布包 + Form A/B 18 指标覆盖 + 162 组样例 + 230 条负例，约 0.6s）
 python content/tools/validate_content.py --self-test --check-fixture
 python -m unittest discover -s content/tests -p "test_*.py" -v
 
-# 3. 离线研究与统计回归（167 项纯标准库测试）
+# 3. 离线研究与统计回归（169 项纯标准库测试）
 python -B -I -S -X utf8 -m unittest discover -s research -p "test_*.py" -v
 
 # 4. 后端静态检查与完整临时 PostgreSQL 回归（自动启停隔离临时实例，不触碰业务库）
 python services/platform/scripts/typecheck.py
 python qa/run_postgres_checks.py -ra
 
-# 5. 前端静态构建、无障碍对比度（130 对）与 UI 回归（137 项）
+# 5. 前端静态构建、无障碍对比度（130 对）与 UI 回归
 pnpm --dir apps/desktop verify
 
-# 6. Tauri Rust 编译与单元测试（7 项）
+# 6. Tauri Rust 编译与单元测试
 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --offline
 
 # 7. 冻结后端与桌面包新鲜度检查
@@ -190,7 +192,7 @@ python qa/e2e_suite/run_e2e.py --tier all --require-ready -v
 | 文档 | 内容说明 |
 | :--- | :--- |
 | [`design.md`](design.md) | 视觉令牌、组件规范、布局与 WCAG 2.2 AA 无障碍验收基准 |
-| [`VERSION.md`](VERSION.md) | 版本基线、迁移链、关键输入与 `0.1.2` 安装包 SHA-256 清单 |
+| [`VERSION.md`](VERSION.md) | 版本基线、迁移链、关键输入与 `0.1.3` 安装包 SHA-256 清单 |
 | [`docs/architecture.md`](docs/architecture.md) | 总体系统边界、模块化单体架构决策与组件职责 |
 | [`docs/domain-and-api.md`](docs/domain-and-api.md) | 会话/轮次状态机、PostgreSQL 数据模型、HTTP 契约与隐私留存边界 |
 | [`docs/ai-and-scoring.md`](docs/ai-and-scoring.md) | 18 题建模、双模型隔离编排、原文证据锚定、规则计分与声学观察口径 |
