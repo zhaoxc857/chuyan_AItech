@@ -34,7 +34,16 @@
 | `contracts/enums.json` | `9ca8856b387963537da4bace32c69576881a01ff957dffdfc0136e4f036dfc2d` |
 | `content/c01/release.c01.json` | `d327caedea7be671d74530dedfc38893f24415fa1d5652a106dde84b06457156` |
 
-安装包的摘要见 GitHub 发布页的 `SHA256SUMS.txt`。
+### 已构建桌面端产物摘要（`0.1.3`）
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `services/platform/packaging/dist/career-sim/career-sim.exe` | `f4fbd969c997673cd7b17954b68717083298c2c97774a5c18a99831bdf5f2085` |
+| `apps/desktop/src-tauri/target/release/career-sim-desktop.exe` | `f6dac65109f3cd2a7e4f9debf16d131a16bae2f935e4171d1a50910bc966feac` |
+| `apps/desktop/src-tauri/target/release/bundle/msi/AI 职业情境模拟与能力诊断平台_0.1.3_x64_zh-CN.msi` | `1233844e395f07306c5ce84350e2ffa5fa0c9106818d3bd3f5aed93c6994be7d` |
+| `apps/desktop/src-tauri/target/release/bundle/nsis/AI 职业情境模拟与能力诊断平台_0.1.3_x64-setup.exe` | `0d88a006b003e9a47c35766efce823b1d6e56ef498158ba6b277f4c4a4fa1bd7` |
+
+GitHub 上的安装包使用简短文件名。文件内容与上表对应的 MSI、NSIS 相同，下载后可对照同页的 `SHA256SUMS.txt`。桌面程序在制作不同安装包时会写入安装类型，因此独立可执行文件的摘要不用于验证安装包。
 
 ## 3. v0.1.1 文字稳定化源码范围
 
