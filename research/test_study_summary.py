@@ -66,6 +66,41 @@ def _build_session(
     }
 
 
+def _formal_session(key, pseudo, tp, form):
+    from test_receipt_importer import _make_receipt
+
+    record = _make_receipt(
+        package_id=f"{pseudo}-{tp}-{key}", pseudonym=pseudo, timepoint=tp, form_id=form,
+        task_code="C01-v4" if key == "c01" else key.upper(), scenario_key=key,
+        controlled=pseudo != "unsupervised",
+        quality="partial" if pseudo == "partial" and key == "p01" else "complete",
+    )
+    sess = record["payload"]["sessions"][0]
+    sess["releaseVersion"] = 4 if key == "c01" else 1
+    # 带不同时区的前后测，转成 UTC 后后测晚于前测。
+    sess["completedAt"] = "2026-10-26T10:00:00+08:00" if tp == "T0" else "2026-11-23T03:00:00Z"
+    if sess["quality"] == "complete":
+        # 各发布量规 D1–D6 的必需指标序号。
+        metrics = {
+            "i01": (3, 1, 3, 1, 2, 1), "c01": (1, 2, 1, 2, 1, 2),
+            "i02": (2, 1, 3, 1, 2, 3), "p01": (1, 2, 1, 2, 1, 2),
+        }
+        sess["criteria"] = [
+            {"code": f"D{index}.{metric}", "status": "observed", "level": 4, "required": True,
+             "weight": 1, "evidenceQuotes": ["已确认作答"]}
+            for index, metric in enumerate(metrics[key], start=1)
+        ]
+        sess["criteria"].append({
+            "code": "D4.3", "status": "not_observed", "level": None, "required": False,
+            "weight": 1, "evidenceQuotes": [],
+        })
+        sess["dimensions"] = {f"D{index}": 75 for index in range(1, 7)}
+    if pseudo != "legacy":
+        sess.update(judgeProvider="openai-compatible", judgeModelId="v1",
+                    scorerPolicyVersion="1.0.0", scriptFallbackUsed=False)
+    return record
+
+
 class StudySummaryTests(unittest.TestCase):
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory(
@@ -75,8 +110,6 @@ class StudySummaryTests(unittest.TestCase):
         self.root = Path(self.tmpdir.name)
 
     def test_formal_admission_keeps_only_controlled_complete_real_judge_pairs(self):
-        from test_receipt_importer import _make_receipt
-
         for pseudo in ("valid", "mixed", "legacy", "partial", "missing", "unsupervised",
                        "changed", "fallback", "version"):
             for tp, form, keys in (("T0", "form_a", ("i01", "c01")),
@@ -85,16 +118,11 @@ class StudySummaryTests(unittest.TestCase):
                     if key == "p01" and pseudo == "missing":
                         continue
                     package = f"{pseudo}-{tp}-{key}"
-                    record = _make_receipt(
-                        package_id=package, pseudonym=pseudo, timepoint=tp, form_id=form,
-                        task_code=key.upper(), scenario_key=key, controlled=pseudo != "unsupervised",
-                        quality="partial" if pseudo == "partial" and key == "p01" else "complete",
-                    )
+                    record = _formal_session(key, pseudo, tp, form)
                     sess = record["payload"]["sessions"][0]
                     if pseudo != "legacy":
                         sess["judgeProvider"] = "mock" if pseudo == "mixed" and key == "p01" else "openai-compatible"
                         sess["judgeModelId"] = "v2" if pseudo == "changed" and key == "p01" else "v1"
-                        sess["scorerPolicyVersion"] = "1.0.0"
                         sess["scriptFallbackUsed"] = pseudo == "fallback" and key == "p01"
                         if pseudo == "version" and key == "p01":
                             sess["taskCode"] = "P01-v5"
@@ -129,6 +157,40 @@ class StudySummaryTests(unittest.TestCase):
         mixed = receipt_importer.import_receipts(self.root)
         self.assertEqual(0, mixed.admission["includedSessions"])
         self.assertEqual(8, sum("mixed_protocol" in row["reasons"] for row in mixed.admission["exclusions"]))
+
+    def test_formal_admission_requires_observed_dimensions_and_ordered_timestamps(self):
+        cases = {
+            "valid": {},
+            "reverse": {"completedAt": "2026-10-26T01:59:59Z"},
+            "equal": {"completedAt": "2026-10-26T02:00:00Z"},
+            "naive": {"completedAt": "2026-11-23T03:00:00"},
+            "invalid": {"completedAt": "2026-13-55T03:00:00Z"},
+            "no_criteria": {"criteria": []},
+            "missing_score": {"dimensions": {"D1": 75.0}},
+            "null_score": {},
+            "required_missing": {},
+        }
+        for pseudo, changes in cases.items():
+            # 反序卷 B → A 同样有效，不能写死 T0 仅接收 A 卷。
+            for tp, form, keys in (("T0", "form_b", ("p01", "i02")), ("T4", "form_a", ("c01", "i01"))):
+                for key in keys:
+                    record = _formal_session(key, pseudo, tp, form)
+                    sess = record["payload"]["sessions"][0]
+                    if key == "i01":
+                        sess.update(changes)
+                        if pseudo == "null_score":
+                            sess["dimensions"]["D5"] = None
+                        if pseudo == "required_missing":
+                            sess["criteria"][-1]["required"] = True
+                    record["integrity"]["payloadDigest"] = receipt_importer.compute_jcs_sha256(record["payload"])
+                    (self.root / f"{pseudo}-{key}.json").write_text(json.dumps(record), encoding="utf-8")
+        imported = receipt_importer.import_receipts(self.root)
+        self.assertEqual(["valid"], [row["studyPseudonym"] for row in imported.paired_rows])
+        self.assertEqual(32, imported.admission["excludedSessions"])
+        reasons = {code for row in imported.admission["exclusions"] for code in row["reasons"]}
+        self.assertTrue({"timepoint_order_mismatch", "invalid_completion_time", "incomplete_measurement"} <= reasons)
+        demo = receipt_importer.import_receipts(self.root, demo=True)
+        self.assertEqual(len(cases), len(demo.paired_rows))
 
     def test_end_to_end_60_participant_rct_with_blind_raters_and_all_metrics(self):
         rng = random.Random(20261127)

@@ -185,10 +185,11 @@ fn shutdown_child(mut child: Child) {
 /// 从互斥锁中取出子进程后立刻释放锁，再执行最长 45 秒的优雅停机等待，避免阻塞主线程窗口事件。
 fn shutdown_backend(backend: &Mutex<Backend>, has_service: &AtomicBool) {
     let child = backend.lock().ok().and_then(|mut guard| guard.take_child());
-    has_service.store(false, Ordering::SeqCst);
     if let Some(child) = child {
         shutdown_child(child);
     }
+    // 移走句柄并不代表服务已退出。等待期间仍须拦截二次关窗，保持桌面独占锁。
+    has_service.store(false, Ordering::SeqCst);
 }
 
 // ---------------------------------------------------------------------------
@@ -1296,9 +1297,33 @@ fn activate_if_requested(handle: &AppHandle, dir: &Path) {
 
 fn startup_detail(dir: &Path, instance: &str) -> String {
     let record = std::fs::read_to_string(dir.join("logs/startup-error.txt")).unwrap_or_default();
+    // Windows 下 Python 的文本写入使用 CRLF，保留后面的完整阶段错误。
     match record.split_once('\n') {
-        Some((id, detail)) if id == instance => format!("\n{detail}"),
+        Some((id, detail)) if id.trim_end_matches('\r') == instance => format!("\n{detail}"),
         _ => String::new(),
+    }
+}
+
+/// 数据目录或 WebView2 本身不可用时，不能依赖网页或隐藏的控制台给出错误。
+fn report_window_error(message: &str) {
+    eprintln!("[career-sim] {message}");
+    #[cfg(windows)]
+    if !cdp_remote_debugging_enabled() {
+        #[link(name = "user32")]
+        extern "system" {
+            fn MessageBoxW(owner: isize, text: *const u16, title: *const u16, flags: u32) -> i32;
+        }
+        let text: Vec<u16> = message.encode_utf16().chain([0]).collect();
+        let title: Vec<u16> = "职业情境模拟平台 · 本地服务异常\0".encode_utf16().collect();
+        // 两个以 NUL 结尾的缓冲区在同步对话框关闭前保持有效。MB_OK | MB_ICONERROR。
+        unsafe { MessageBoxW(0, text.as_ptr(), title.as_ptr(), 0x10) };
+    }
+}
+
+fn show_startup_error(window: &tauri::WebviewWindow, message: &str) {
+    let _ = window.set_title("本地服务启动失败");
+    if let Err(error) = window.eval(loading_error_script(message)) {
+        report_window_error(&format!("{message}\n无法更新启动窗口：{error}"));
     }
 }
 
@@ -1338,7 +1363,7 @@ fn main() {
                 let resolution = match resolve_data_dir_with_fallback() {
                     Ok(res) => res,
                     Err(message) => {
-                        eprintln!("[career-sim] {message}");
+                        report_window_error(&message);
                         std::process::exit(1);
                     }
                 };
@@ -1350,7 +1375,10 @@ fn main() {
                             .open(data_dir.join("activate.request"));
                         std::process::exit(0);
                     }
-                    Err(err) => return Err(err.into()),
+                    Err(err) => {
+                        report_window_error(&format!("无法锁定数据目录 {}：{err}", data_dir.display()));
+                        std::process::exit(1);
+                    }
                 }
                 let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default().as_nanos();
@@ -1384,8 +1412,8 @@ fn main() {
                             Some(window)
                         }
                         Err(error) => {
-                            eprintln!("[career-sim] 创建加载窗口失败：{error}");
-                            return Ok(());
+                            report_window_error(&format!("无法创建启动窗口，请检查 WebView2 运行时：{error}"));
+                            std::process::exit(1);
                         }
                     }
                 };
@@ -1396,7 +1424,7 @@ fn main() {
                         startup_failed.store(true, Ordering::SeqCst);
                         eprintln!("[career-sim] {message}");
                         if let Some(win) = &loading {
-                            let _ = win.eval(loading_error_script(&message));
+                            show_startup_error(win, &message);
                         } else {
                             std::process::exit(1);
                         }
@@ -1436,7 +1464,7 @@ fn main() {
                             );
                             eprintln!("[career-sim] {message}");
                             if let Some(win) = &loading {
-                                let _ = win.eval(loading_error_script(&message));
+                                show_startup_error(win, &message);
                             } else {
                                 std::process::exit(1);
                             }
@@ -1453,7 +1481,13 @@ fn main() {
                                 let has_service_for_main = Arc::clone(&has_service_for_thread);
                                 let backend_for_main = Arc::clone(&backend_for_thread);
                                 let data_dir_for_main = data_dir.clone();
-                                let _ = handle_for_thread.run_on_main_thread(move || {
+                                let dispatch = handle_for_thread.run_on_main_thread(move || {
+                                    // 从就绪探测到 UI 队列执行之间，用户仍可能取消启动。
+                                    if shutting_down_for_main.load(Ordering::SeqCst)
+                                        || startup_failed_for_main.load(Ordering::SeqCst)
+                                    {
+                                        return;
+                                    }
                                     let handle_main_window_failure = |err_text: String| {
                                         startup_failed_for_main.store(true, Ordering::SeqCst);
                                         let message = format_main_window_error_message(
@@ -1464,8 +1498,7 @@ fn main() {
                                         if let Some(loading_win) =
                                             handle_for_main.get_webview_window(LOADING_WINDOW)
                                         {
-                                            let _ = loading_win.set_title("本地服务启动失败");
-                                            let _ = loading_win.eval(loading_error_script(&message));
+                                            show_startup_error(&loading_win, &message);
                                         } else {
                                             shutting_down_for_main.store(true, Ordering::SeqCst);
                                             std::thread::spawn(move || {
@@ -1509,6 +1542,17 @@ fn main() {
                                         }
                                     }
                                 });
+                                if let Err(error) = dispatch {
+                                    if shutting_down_for_thread.swap(true, Ordering::SeqCst) {
+                                        return;
+                                    }
+                                    let message = format_main_window_error_message(
+                                        &error.to_string(), &data_dir.join("logs"),
+                                    );
+                                    shutdown_backend(&backend_for_thread, &has_service_for_thread);
+                                    report_window_error(&message);
+                                    std::process::exit(1);
+                                }
                                 break;
                             }
                         }
@@ -1521,7 +1565,7 @@ fn main() {
                             );
                             eprintln!("[career-sim] {message}");
                             if let Some(win) = &loading {
-                                let _ = win.eval(loading_error_script(&message));
+                                show_startup_error(win, &message);
                             } else {
                                 shutting_down_for_thread.store(true, Ordering::SeqCst);
                                 shutdown_backend(&backend_for_thread, &has_service_for_thread);
@@ -1593,15 +1637,13 @@ fn main() {
                                 {
                                     let _ = win.set_title("本地服务已意外停止 - 职业情境模拟平台");
                                     if win.eval(main_crash_notice_script(&message)).is_err() {
+                                        report_window_error(&message);
                                         let _ = win.close();
                                     }
                                 } else if let Some(loading_win) =
                                     handle_for_crash.get_webview_window(LOADING_WINDOW)
                                 {
-                                    let _ = loading_win.set_title("本地服务启动失败");
-                                    if loading_win.eval(loading_error_script(&message)).is_err() {
-                                        std::process::exit(1);
-                                    }
+                                    show_startup_error(&loading_win, &message);
                                 } else {
                                     std::process::exit(1);
                                 }
@@ -1720,6 +1762,69 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::sync::Mutex;
+
+    #[test]
+    fn startup_detail_reads_windows_and_unix_lines_for_this_instance_only() {
+        let dir = std::env::temp_dir().join(format!("career-failure-{}", std::process::id()));
+        let logs = dir.join("logs");
+        let record = logs.join("startup-error.txt");
+        std::fs::create_dir_all(&logs).unwrap();
+        for separator in ["\n", "\r\n"] {
+            std::fs::write(&record, format!("instance-1{separator}启动数据库失败：端口冲突")).unwrap();
+            assert_eq!(super::startup_detail(&dir, "instance-1"), "\n启动数据库失败：端口冲突");
+            assert_eq!(super::startup_detail(&dir, "instance-10"), "");
+        }
+        std::fs::remove_file(record).unwrap();
+        std::fs::remove_dir(logs).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn shutdown_blocks_repeat_close_and_duplicate_launch_until_child_exits() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::windows::io::AsHandle;
+        use std::process::Stdio;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let dir = std::env::temp_dir().join(format!("career-shutdown-{}", std::process::id()));
+        let lock = super::claim_desktop(&dir).unwrap();
+        // First read receives shutdown. Hold the child on its second read while
+        // a second close and launch arrive, without relying on a fixed sleep.
+        let mut child = super::no_window(Command::new("cmd")
+            .args(["/D", "/Q", "/C", "set /p stop= & echo stopping & set /p done="])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped()))
+            .spawn().unwrap();
+        let mut release = std::fs::File::from(
+            child.stdin.as_ref().unwrap().as_handle().try_clone_to_owned().unwrap()
+        );
+        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let backend = Mutex::new(Backend::new(child));
+        let active = AtomicBool::new(true);
+        let during_shutdown = std::thread::scope(|scope| {
+            scope.spawn(|| super::shutdown_backend(&backend, &active));
+            let mut marker = String::new();
+            output.read_line(&mut marker).unwrap();
+            let in_progress = active.load(Ordering::SeqCst);
+            let duplicate = super::claim_desktop(&dir);
+            release.write_all(b"done\n").unwrap();
+            assert_eq!(marker.trim(), "stopping");
+            assert_eq!(duplicate.unwrap_err().raw_os_error(), Some(32));
+            in_progress
+        });
+        drop(lock);
+        drop(super::claim_desktop(&dir).unwrap());
+        std::fs::remove_file(dir.join("desktop.lock")).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+        assert!(!active.load(Ordering::SeqCst));
+        for label in [MAIN_WINDOW, LOADING_WINDOW] {
+            assert_eq!(
+                decide_window_close_action(label, label == MAIN_WINDOW, during_shutdown, true),
+                CloseAction::PreventAndShowClosingOnly
+            );
+        }
+    }
 
     #[test]
     #[cfg(windows)]

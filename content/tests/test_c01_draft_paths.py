@@ -25,6 +25,7 @@ from career_sim.domain.session_rules import (  # noqa: E402
     can_submit,
     choose_question,
     next_phase_code,
+    plan_question,
 )
 from career_sim.providers.base import ConfirmedAnswer  # noqa: E402
 from career_sim.providers.mock import MockJudgeProvider  # noqa: E402
@@ -416,24 +417,35 @@ class C01DraftPathTests(unittest.TestCase):
 
     def test_prewritten_fact_timing_in_real_actor_request_builder(self) -> None:
         prewritten = next(rule["prewrittenText"] for rule in self.draft.disclosure_rules if rule["channel"] == "prewritten")
-        for turn in replay(self.draft):
+        turns = replay(self.draft)
+        disclosures = []
+        for i, turn in enumerate(turns):
             with self.subTest(ordinal=turn["ordinal"]):
+                following = turns[i + 1] if i + 1 < len(turns) else None
                 request = build_actor_request(
                     self.draft,
                     turn=SimpleNamespace(phase_code=turn["phase"]),
-                    answers=[SimpleNamespace(text=self.cases["studentAnswer"])],
+                    answers=[SimpleNamespace(text=self.cases["studentAnswer"])] * (i + 1),
                     request_key=f"content-draft-{turn['ordinal']}",
+                    next_question=(following["phase"], following["question"]) if following else None,
                 )
-                if turn["phase"] == "impact_ack":
+                self.assertEqual(request.closing, following is None)
+                self.assertEqual(request.phase_code, (following or turn)["phase"])
+                if request.phase_code == "impact_ack":
                     self.assertIsNone(request.prewritten_text)
                     self.assertNotIn("客户需要周五先试用核心流程。", request.allowed_facts)
-                    self.assertNotIn("周五", turn["question"].text)
+                    self.assertNotIn("周五", request.probe_text)
                     self.assertNotIn("周五", self.draft.fallback_probe(turn["phase"])["text"])
                 else:
+                    self.assertIn("客户需要周五先试用核心流程。", request.allowed_facts)
+                if request.phase_code == "deadline_probe" and turn["phase"] != request.phase_code:
                     self.assertEqual(request.prewritten_text, prewritten)
-                if turn["phase"] == "deadline_probe":
-                    self.assertNotIn("周五", turn["question"].text)
-                    self.assertIn(prewritten, self.draft.fallback_probe(turn["phase"])["text"])
+                    disclosures.append(turn["ordinal"])
+                    self.assertNotIn("周五", request.probe_text)
+                    self.assertIn(prewritten, self.draft.fallback_probe(request.phase_code)["text"])
+                else:
+                    self.assertIsNone(request.prewritten_text)
+        self.assertEqual(disclosures, [3])
 
     def test_fact_condition_is_permission_not_proof_of_disclosure(self) -> None:
         self.assertEqual(next_phase_code(
@@ -447,6 +459,7 @@ class C01DraftPathTests(unittest.TestCase):
     def test_worker_degradation_keeps_original_question_identity(self) -> None:
         self.assertEqual(self.draft.actor_config["provider"], "mock")
         turns = replay(self.draft)
+        answered = []
         for turn in turns:
             with self.subTest(ordinal=turn["ordinal"], phase=turn["phase"]):
                 question = turn["question"]
@@ -460,17 +473,26 @@ class C01DraftPathTests(unittest.TestCase):
                 session.__enter__.return_value = session
                 session.execute.return_value.scalar_one_or_none.return_value = None
                 handler = ActorTurnHandler(lambda: session, MagicMock())
-                with (
-                    patch("career_sim.worker.handlers.load_turn", return_value=stored),
-                    patch("career_sim.worker.handlers.lock_job_turn", return_value=(stored, SimpleNamespace())),
-                ):
+                answered.append(stored)
+                planned = plan_question(self.draft, answered)
+                with patch("career_sim.worker.handlers.lock_job_turn", return_value=(stored, SimpleNamespace())):
                     handler._degrade(
                         SimpleNamespace(), stored.id, SimpleNamespace(), self.draft,
                         ActorOutputCheck(ok=False, reason="synthetic_invalid_output"),
                         consent=None,  # 离线 mock 无外发，不替换生产同意检查。
+                        planned=planned, asked={item.question_text for item in answered},
                     )
                 utterance = session.add.call_args.args[0]
-                self.assertEqual(utterance.text, self.draft.fallback_probe(turn["phase"])["text"])
+                if turn["ordinal"] < len(turns):
+                    next_phase = turns[turn["ordinal"]]["phase"]
+                    fallback = self.draft.fallback_probe(next_phase)
+                    self.assertEqual(utterance.text, fallback["text"])
+                    self.assertEqual(utterance.quality["nextQuestion"]["phaseCode"], next_phase)
+                    self.assertEqual(utterance.quality["nextQuestion"]["probeKey"], fallback["probeKey"])
+                else:
+                    self.assertIsNone(planned)
+                    self.assertIsNone(utterance.quality)
+                    self.assertEqual(utterance.text, "谢谢你的说明，本次交流到此结束。")
                 self.assertEqual(utterance.source, "role_script_fallback")
                 update = session.execute.call_args_list[-1].args[0].compile().params
                 self.assertEqual(update["state"], "COMPLETE")

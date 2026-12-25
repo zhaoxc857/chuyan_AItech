@@ -265,6 +265,51 @@ def test_recovery_preserves_unknown_pgdata_and_refuses_running_cluster(
         assert pid_file.exists()
 
 
+@pytest.mark.parametrize("marker", ["", "broken", "-1", "0"])
+def test_unknown_owner_preserves_postmaster_marker(tmp_path, marker):
+    sup = supervisor.Supervisor(
+        data_dir=tmp_path, pg_bin=tmp_path, ui_dir=None,
+        api_port=48080, pg_port=55432, log_stream=io.StringIO(),
+    )
+    sup.pgdata.mkdir()
+    pid = sup.pgdata / "postmaster.pid"
+    pid.write_text(marker)
+    try:
+        with pytest.raises(RuntimeError, match="postmaster.pid"):
+            sup._cleanup_stale_postmaster_pid()
+        assert pid.read_text() == marker
+    finally:
+        sup.stop()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows process query")
+@pytest.mark.parametrize("outcome", ["timeout", "error", "empty"])
+def test_indeterminate_windows_process_query_preserves_marker(tmp_path, monkeypatch, outcome):
+    import subprocess
+
+    def query(*args, **kwargs):
+        if outcome == "timeout":
+            raise subprocess.TimeoutExpired("tasklist", 10)
+        return subprocess.CompletedProcess(
+            args, 1 if outcome == "error" else 0, stdout="" if outcome == "empty" else "ERROR"
+        )
+
+    sup = supervisor.Supervisor(
+        data_dir=tmp_path, pg_bin=tmp_path, ui_dir=None,
+        api_port=48080, pg_port=55432, log_stream=io.StringIO(),
+    )
+    sup.pgdata.mkdir()
+    pid = sup.pgdata / "postmaster.pid"
+    pid.write_text("999999")
+    monkeypatch.setattr(supervisor.subprocess, "run", query)
+    try:
+        with pytest.raises(RuntimeError, match="无法确认"):
+            sup._cleanup_stale_postmaster_pid()
+        assert pid.read_text() == "999999"
+    finally:
+        sup.stop()
+
+
 def test_bundle_root_prefers_frozen_exe_parent_when_alembic_present(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -74,6 +74,7 @@ export function createPageDriver() {
     if (typeof node === "string" || typeof node === "number") return [String(node)];
     assert.ok(isValidElement(node), "仅支持 JSX 元素及文本");
     const { type, props } = node;
+    if (node.key !== null) path += `/key:${encodeURIComponent(node.key)}`;
     if (type === Fragment || type === Suspense) return expand(props.children, `${path}/children`);
     if (typeof type === "function") return component(type, props, path, type);
     if (typeof type?.render === "function") return component(type, props, path, (value) => type.render(value, null));

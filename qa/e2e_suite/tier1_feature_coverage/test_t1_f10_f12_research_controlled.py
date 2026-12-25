@@ -213,6 +213,7 @@ def test_t1_f10_02_batch_import_multiple_receipts_to_csv(repo_root: Path, tmp_pa
     )
     assert proc.returncode == 0, f"import failed:\n{proc.stdout}\n{proc.stderr}"
     assert "imported packages=4 sessions=4 paired=2" in proc.stdout
+    assert "mode=demo" in proc.stdout
 
     with (out_dir / "sessions.csv").open("r", encoding="utf-8", newline="") as fh:
         sess_rows = list(csv.DictReader(fh))
@@ -222,6 +223,7 @@ def test_t1_f10_02_batch_import_multiple_receipts_to_csv(repo_root: Path, tmp_pa
     with (out_dir / "paired_study.csv").open("r", encoding="utf-8", newline="") as fh:
         paired_rows = list(csv.DictReader(fh))
     assert len(paired_rows) == 2
+    assert all(row["analysisMode"] == "demo" for row in paired_rows)
     by_p = {r["studyPseudonym"]: r for r in paired_rows}
     assert by_p["P-01"]["groupCode"] == "1"
     assert by_p["P-02"]["groupCode"] == "0"
@@ -778,6 +780,13 @@ def test_t1_f12_02_export_research_receipt_v1_for_completed_session(
     assert receipt["integrity"]["algorithm"] == "sha256-jcs"
     assert receipt["payload"]["controlledMode"] is True
     assert len(receipt["payload"]["sessions"]) >= 1
+    assert receipt["payload"]["sessions"][0]["judgeProvider"] == "mock"
+    status, _, error = client.write(
+        "POST", "/api/v1/research-receipts",
+        {"sessionIds": [sess["sessionId"]], "studyArm": "control"},
+        idempotency_key=client.new_key(), csrf_token=client.csrf(),
+    )
+    assert status == 422 and error["code"] == "VALIDATION_FAILED"
 
 
 @pytest.mark.tier1

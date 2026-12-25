@@ -19,6 +19,37 @@ function installGlobals(t, overrides) {
   });
 }
 
+test("桌面可用性仅认同源同一次启动，能区分数据库异常和服务无响应", async (t) => {
+  const origin = "http://127.0.0.1:48080";
+  let reply;
+  let calls = 0;
+  installGlobals(t, {
+    window: { location: { origin }, __CAREER_SIM_RUNTIME__: { version: "0.1.3", port: 48080, instanceId: "current" } },
+    fetch: async (path, options) => {
+      calls++;
+      assert.equal(path, "/readyz");
+      assert.equal(options.cache, "no-store");
+      if (!reply) throw new Error("connection refused");
+      return reply;
+    },
+  });
+  const { getRuntimeInfo, checkDesktopService } = createSourceLoader()("lib/runtime-info.ts");
+  const runtime = getRuntimeInfo();
+  assert.equal(runtime.instanceId, "current");
+  assert.equal(await checkDesktopService({ ...runtime, port: 48081 }), "unknown");
+  assert.equal(calls, 0);
+  assert.equal(await checkDesktopService(runtime), "unavailable");
+  const response = (id, status, data) => new Response(JSON.stringify(data), {
+    status, headers: { "X-Career-Instance": id },
+  });
+  reply = response("stale", 200, { status: "ready" });
+  assert.equal(await checkDesktopService(runtime), "unknown");
+  reply = response("current", 503, { status: "not_ready", reason: "database_unavailable" });
+  assert.equal(await checkDesktopService(runtime), "database");
+  reply = response("current", 200, { status: "ready" });
+  assert.equal(await checkDesktopService(runtime), "ready");
+});
+
 function makeStorage() {
   const store = new Map();
   return {

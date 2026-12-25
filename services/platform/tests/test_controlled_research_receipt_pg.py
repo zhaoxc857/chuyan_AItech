@@ -369,6 +369,39 @@ class TestControlledModeAndReceiptExport:
                     child.unlink(missing_ok=True)
                 out_dir.rmdir()
 
+    def test_controlled_exports_cannot_reassign_participants_or_promote_unlabelled_sessions(
+        self, client, clean, app
+    ):
+        handle = "ctrl-frozen-labels"
+        _setup(client, handle)
+        sid = _run_controlled_report_pipeline(
+            app, handle, controlled_mode=True, study_arm="control", timepoint="T0", form_id="form_a",
+        )
+        path = f"/api/v1/sessions/{sid}/research-receipt"
+        for field, value in (("studyArm", "intervention"), ("timepoint", "T4"), ("formId", "form_b")):
+            response = client.get(path, params={field: value})
+            assert response.status_code == 422, (field, response.text)
+            assert response.json()["code"] == "VALIDATION_FAILED"
+        demoted = client.get(path, params={"studyArm": "unspecified", "timepoint": "practice"})
+        assert demoted.status_code == 200
+        assert demoted.json()["payload"]["studyArm"] == "unspecified"
+        assert demoted.json()["payload"]["timepoint"] == "practice"
+        assert client.get(path).json()["payload"]["studyArm"] == "control"
+
+        legacy = _run_controlled_report_pipeline(
+            app, handle, controlled_mode=True, study_arm=None, timepoint="T0", form_id="form_a",
+        )
+        assert client.get(f"/api/v1/sessions/{legacy}/research-receipt").json()[
+            "payload"
+        ]["studyArm"] == "unspecified"
+        for labels in ({}, {"studyArm": "control"}):
+            response = client.post(
+                "/api/v1/research-receipts",
+                json={"sessionIds": [sid, legacy], **labels},
+                headers={"X-CSRF-Token": _csrf(client), "Idempotency-Key": uuid.uuid4().hex},
+            )
+            assert response.status_code == 422, response.text
+
     def test_batch_receipt_enrollment_conflicts_and_error_ordering(
         self, client, clean, app
     ):
@@ -526,7 +559,7 @@ class TestControlledModeAndReceiptExport:
         assert sf_receipt.status_code == 409
         assert sf_receipt.json()["code"] == "REPORT_NOT_READY"
 
-        # 批次元数据冲突（studyArm 不同且未显式覆盖）-> 422 VALIDATION_FAILED；显式覆盖 -> 200
+        # 分组冲突不可改写，允许显式移除正式分组标签后导出。
         sid_3 = _run_controlled_report_pipeline(
             app,
             handle,
@@ -545,6 +578,12 @@ class TestControlledModeAndReceiptExport:
         )
         assert conflict_meta.status_code == 422
         assert conflict_meta.json()["code"] == "VALIDATION_FAILED"
+        relabelled = client.post(
+            "/api/v1/research-receipts",
+            json={"sessionIds": [sid_1, sid_3], "studyArm": "control"},
+            headers={"X-CSRF-Token": _csrf(client), "Idempotency-Key": uuid.uuid4().hex},
+        )
+        assert relabelled.status_code == 422
 
         override_meta = client.post(
             "/api/v1/research-receipts",

@@ -139,6 +139,7 @@ function PracticeContent(): React.JSX.Element {
   const [abandonOpen, setAbandonOpen] = useState(false);
   const [pendingTurnId, setPendingTurnId] = useState<string | null>(null);
   const [awaitingAudioTurnId, setAwaitingAudioTurnId] = useState<string | null>(null);
+  const [lastDiscardedTurnId, setLastDiscardedTurnId] = useState<string | null>(null);
   const [turnDetail, setTurnDetail] = useState<TurnDetail | null>(null);
   const [phaseNotice, setPhaseNotice] = useState<string | null>(null);
   const [createError, setCreateError] = useState<unknown>(null);
@@ -210,6 +211,17 @@ function PracticeContent(): React.JSX.Element {
       }
 
       const pendingTurn = result.progress.pendingTurn;
+      // ASR 首次失败时允许立即文字补救。后台重试成功不增加会话版本，按同一轮的实际状态重新取草稿。
+      if (
+        pendingTurn?.state === "TRANSCRIPT_REVIEW" &&
+        pendingTurn.turnId === pendingTurnId &&
+        turnDetail?.turnId === pendingTurnId &&
+        turnDetail.state === "FAILED" &&
+        !turnPollPaused &&
+        !dismissedTurnIdsRef.current.has(pendingTurn.turnId)
+      ) {
+        turnPolling.pollNow();
+      }
       // 会话和轮次并行刷新，先到达的完成回执即解除当前轮次的等待。
       if (pendingTurnId && result.recentTurns.some(
         (turn) => turn.turnId === pendingTurnId && turn.state === "COMPLETE",
@@ -345,10 +357,13 @@ function PracticeContent(): React.JSX.Element {
       if (result.state === "TRANSCRIPT_REVIEW") {
         const draftKey = `${result.turnId}:review`;
         if (initializedDraftKeyRef.current !== draftKey) {
+          const recovering = initializedDraftKeyRef.current === `${result.turnId}:failed`;
           initializedDraftKeyRef.current = draftKey;
-          setAnswer(result.asrDraft?.text ?? "");
+          setAnswer((draft) => recovering && draft.trim() ? draft : result.asrDraft?.text ?? "");
           setAnswerError(undefined);
         }
+        setSubmitError((error: unknown) => error instanceof ApiError &&
+          (error.code === "TURN_NOT_CONFIRMABLE" || error.code === "STALE_REVISION") ? null : error);
         announce(`第 ${result.ordinal} 轮语音转写已完成，请核对后确认`);
         if (session?.revision !== result.revision) {
           sessionPolling.pollNow();
@@ -383,6 +398,7 @@ function PracticeContent(): React.JSX.Element {
         sessionPolling.pollNow();
       } else if (result.state === "DISCARDED") {
         dismissedTurnIdsRef.current.add(result.turnId);
+        setLastDiscardedTurnId(result.turnId);
         hydratedTurnRef.current = result.turnId;
         setPendingTurnId(null);
         setTurnDetail(null);
@@ -625,7 +641,10 @@ function PracticeContent(): React.JSX.Element {
       sessionPolling.pollNow();
     } catch (cause) {
       setSubmitError(cause);
-      if (cause instanceof ApiError && cause.code === "STALE_REVISION") {
+      if (cause instanceof ApiError && (
+        cause.code === "STALE_REVISION" ||
+        (source === "typed_recovery" && cause.code === "TURN_NOT_CONFIRMABLE")
+      )) {
         turnPolling.pollNow();
         sessionPolling.pollNow();
       }
@@ -644,6 +663,7 @@ function PracticeContent(): React.JSX.Element {
       await api.discardTurn(session.sessionId, targetTurnId, targetRevision);
       const nextRevision = targetRevision + 1;
       dismissedTurnIdsRef.current.add(targetTurnId);
+      setLastDiscardedTurnId(targetTurnId);
       hydratedTurnRef.current = targetTurnId;
       latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, nextRevision);
       writeAwaitingAudioTurnId(session.sessionId, null);
@@ -1170,8 +1190,16 @@ function PracticeContent(): React.JSX.Element {
               首次转写需要联网准备本机识别模型，录音在本机处理。下载失败可重试或改用文字练习。
             </p>
           ) : null}
+          {showVoicePanel && turnDetail?.state === "TRANSCRIPT_REVIEW" && turnDetail.asrDraft?.text &&
+          turnDetail.asrDraft.text !== answer ? (
+            <details className="mb-3 text-help text-ink-soft">
+              <summary className="cursor-pointer">已保留编辑内容，查看原始转写</summary>
+              <p className="mt-2 whitespace-pre-wrap break-words">{turnDetail.asrDraft.text}</p>
+            </details>
+          ) : null}
           {showVoicePanel ? (
             <VoiceTurnPanel
+              key={`${session.sessionId}:${lastDiscardedTurnId ?? ""}`}
               canCreateTurn={canCreateTurn}
               canSubmit={canSubmit}
               turnLimitReached={turnLimitReached}

@@ -633,7 +633,7 @@ export interface paths {
         put?: never;
         /**
          * 批量导出脱敏研究回执包
-         * @description 按 research-receipt.v1 将同一主体的多个已发布会话打包导出为单个含 JCS SHA-256 摘要的脱敏研究回执包。
+         * @description 按 research-receipt.v1 将同一主体的多个已发布会话打包导出为单个含 JCS SHA-256 摘要的脱敏研究回执包。受控会话的分组、时间点和卷号须一致，允许以 unspecified 退出分组或以 practice 导出练习。
          */
         post: operations["postResearchReceipts"];
         delete?: never;
@@ -2475,11 +2475,11 @@ export interface operations {
             query?: {
                 /** @description 可选研究化名标识；省略时优先取研究入组记录或主体摘要化名。 */
                 studyPseudonym?: string;
-                /** @description 可选研究分组覆盖（intervention / control / unspecified）。 */
+                /** @description 受控会话沿用原研究分组，可指定 unspecified 退出正式分组。 */
                 studyArm?: "intervention" | "control" | "unspecified";
-                /** @description 可选测量时间点覆盖（T0 / T4 / practice）。 */
+                /** @description 受控会话沿用原时间点，可指定 practice 作为练习导出。 */
                 timepoint?: "T0" | "T4" | "practice";
-                /** @description 可选等值卷标识覆盖（form_a / form_b）。 */
+                /** @description 受控会话须保留原等值卷标识。 */
                 formId?: "form_a" | "form_b";
             };
             header?: never;

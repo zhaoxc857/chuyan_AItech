@@ -53,6 +53,10 @@ python research/study_summary.py --receipts receipts_dir_or_zip --key-map privat
 
 `receipt_importer.py import` 和 `study_summary.py` 默认按正式口径筛选。每位受试者须有受控、完整的 T0 和 T4，分别完成 A 卷（I01、C01）和 B 卷（I02、P01），允许交换卷序。任务编码与发布版本须相符。实际评审须来自外部服务，评审模型、评分策略和各题版本在同一分析批次内保持一致。模拟评审、脚本降级、来源或降级状态不明的旧回执、缺题和部分覆盖均列入排除清单。同一对中任一场不合格时，整对退出统计。出现 `mixed_protocol` 时，请按冻结方案分别汇总。
 
+四道核心题各自要求 D1–D6 均有分数和已观察指标，且所有标记为必需的指标都已观察。允许可选指标弃权。缺少必要观测时会标记 `incomplete_measurement`。每场完成时间须含时区，按实际时间比较，全部 T0 须早于任一 T4。无效时间与前后顺序错误分别记为 `invalid_completion_time` 和 `timepoint_order_mismatch`。
+
+受控会话按施测时的分组、时间点和卷号分别导出。标签缺失时不能从其他会话补填。若仅需整理记录，可以显式指定 `unspecified` 退出分组，或指定 `practice` 按练习导出，这两种回执均不纳入正式分析。
+
 `sessions.csv` 与 `criteria.csv` 保留全部通过文件校验的记录。`sessions.csv` 的 `analysisMode`、`exclusionReasons` 标出分析模式和排除原因，可按 `sessionDigest` 与汇总 JSON 中的 `admission.includedDigests`、`admission.exclusions` 对账，回查受试者假名、时间点、题目和评审配置。`paired_study.csv` 只列当次模式下可配对的 AI 评分。
 
 正式汇总的 α、ICC 和主结局使用同一准入集合。`blind_packet.py collect` 单独执行时用于核对全量评分表。正式主结局采用盲评专家均分，未提供双盲评分表时标为 `missing_human_ratings`，保留入选数量和可计算的一致性信息。

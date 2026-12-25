@@ -6,7 +6,7 @@ import { announce } from "@/lib/announcer";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { useSettings, type ThemePreference } from "@/lib/settings";
 import { isTauriShell } from "@/lib/desktop";
-import { subscribeRuntimeInfo, type CareerSimRuntime } from "@/lib/runtime-info";
+import { checkDesktopService, subscribeRuntimeInfo, type CareerSimRuntime, type DesktopStatus } from "@/lib/runtime-info";
 import { api, ApiError } from "@/api/client";
 import { auth } from "@/stores/auth";
 import { errorGuidance } from "@/utils/errors";
@@ -65,6 +65,13 @@ function normalizeBaseUrl(raw: string): { ok: true; value: string } | { ok: fals
   }
 }
 
+const SERVICE_LABEL = {
+  ready: "本地服务和数据库可用",
+  database: "本地服务已响应，数据库暂不可用",
+  unavailable: "本地服务未响应，请检查日志或重启应用",
+  unknown: "无法确认当前服务，请检查是否打开了其他版本",
+};
+
 export default function AccountPage(): React.JSX.Element {
   const router = useRouter();
   const { theme, mode, apiBaseUrl, setTheme, setMode, setApiBaseUrl } = useSettings();
@@ -75,6 +82,7 @@ export default function AccountPage(): React.JSX.Element {
   const [baseUrlIssue, setBaseUrlIssue] = useState<string | undefined>(undefined);
   const [consentBusy, setConsentBusy] = useState<ConsentPurpose | null>(null);
   const [runtime, setRuntime] = useState<CareerSimRuntime | null>(null);
+  const [health, setHealth] = useState<{ runtime: CareerSimRuntime; status: DesktopStatus } | null>(null);
   const { data, loading, error, reload } = useAsyncResource(() => api.me(), []);
   const capsResource = useAsyncResource(
     () => api.modelConnectionCapabilities().catch(() => null),
@@ -85,6 +93,19 @@ export default function AccountPage(): React.JSX.Element {
 
   // 本地服务信息：桌面壳注入的 runtime.json（可能晚于挂载，故订阅事件）
   useEffect(() => subscribeRuntimeInfo(setRuntime), []);
+  useEffect(() => {
+    if (!runtime || !isTauriShell()) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh(info: CareerSimRuntime) {
+      const status = await checkDesktopService(info);
+      if (!active) return;
+      setHealth({ runtime: info, status });
+      timer = setTimeout(() => refresh(info), 15000);
+    }
+    void refresh(runtime);
+    return () => { active = false; clearTimeout(timer); };
+  }, [runtime]);
 
   async function onLogout(): Promise<void> {
     await auth.logout();
@@ -254,10 +275,20 @@ export default function AccountPage(): React.JSX.Element {
         {isTauriShell() ? (
           <Card
             title="本地服务信息"
-            subtitle="桌面壳启动时由 Tauri 注入（runtime.json）"
+            subtitle="每 15 秒检查一次本次启动的本地服务和数据库"
           >
             {runtime ? (
               <dl className="grid gap-5 sm:grid-cols-3">
+                <div className="sm:col-span-3">
+                  <dt className="sr-only">当前状态</dt>
+                  <dd role="status" className="m-0">
+                    {health?.runtime === runtime ? (
+                      <Badge variant={health.status === "ready" ? "success" : "warning"}>
+                        {SERVICE_LABEL[health.status]}
+                      </Badge>
+                    ) : "正在检查本地服务…"}
+                  </dd>
+                </div>
                 <div>
                   <dt className="text-help text-ink-soft">服务端口</dt>
                   <dd className="cs-numeric m-0 text-left text-body text-ink">

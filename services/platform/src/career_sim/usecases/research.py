@@ -285,6 +285,7 @@ def _resolve_batch_field(
     allowed: frozenset[str],
     session_values: list[str | None],
     default: str | None,
+    protect_labels: bool,
 ) -> str | None:
     if override is not None:
         if override not in allowed:
@@ -293,7 +294,18 @@ def _resolve_batch_field(
                 f"{field_name} 取值不合法。",
                 details=[FieldIssue(field=field_name, issue="invalid")],
             )
-        return override
+        if not protect_labels or override == default:
+            return override
+    if protect_labels:
+        # 缺失值按未分组、练习或无卷号处理，不从同批其他记录推定原施测条件。
+        labels = {value if value is not None else default for value in session_values}
+        if len(labels) != 1 or (override is not None and override not in labels):
+            raise ApiError(
+                E.VALIDATION_FAILED,
+                f"受控施测的 {field_name} 与原记录不一致，请按原分组、时间点和卷号分别导出。",
+                details=[FieldIssue(field=field_name, issue="conflicting_values")],
+            )
+        return next(iter(labels))
     distinct = {v for v in session_values if v is not None}
     if len(distinct) > 1:
         raise ApiError(
@@ -522,12 +534,14 @@ def build_research_receipt(
         pairs.append((row, report))
 
     resolved_pseudonym = _resolve_pseudonym(session, principal_id, study_pseudonym)
+    protect_labels = any(t.controlled_mode for t in trainings)
     resolved_arm = _resolve_batch_field(
         field_name="studyArm",
         override=study_arm,
         allowed=_ALLOWED_ARMS,
         session_values=[t.study_arm for t in trainings],
         default="unspecified",
+        protect_labels=protect_labels,
     )
     resolved_timepoint = _resolve_batch_field(
         field_name="timepoint",
@@ -535,6 +549,7 @@ def build_research_receipt(
         allowed=_ALLOWED_TIMEPOINTS,
         session_values=[t.timepoint for t in trainings],
         default="practice",
+        protect_labels=protect_labels,
     )
     resolved_form_id = _resolve_batch_field(
         field_name="formId",
@@ -542,6 +557,7 @@ def build_research_receipt(
         allowed=_ALLOWED_FORMS,
         session_values=[t.form_id for t in trainings],
         default=None,
+        protect_labels=protect_labels,
     )
     resolved_controlled = all(bool(t.controlled_mode) for t in trainings)
 

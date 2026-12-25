@@ -21,6 +21,7 @@ import sys
 import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from numbers import Integral, Real
 from pathlib import Path
 from typing import Any
@@ -603,6 +604,30 @@ class ImportedStudyData:
 _FORM_TASKS = {"form_a": {"i01", "c01"}, "form_b": {"i02", "p01"}}
 
 
+def _complete_measurement(session: dict[str, Any]) -> bool:
+    """两套核心卷的每道题均绑定 D1–D6，允许非必需指标弃权。"""
+    observed = set()
+    for item in session["criteria"]:
+        if item["status"] == "observed" and re.fullmatch(r"D[1-8]\.[1-9]", item["code"]):
+            observed.add(item["code"].split(".")[0])
+        elif item.get("required"):
+            return False
+    return all(
+        dim in observed and session["dimensions"].get(dim) is not None
+        for dim in STANDARD_DIMENSIONS
+    )
+
+
+def _completion_time(value: str) -> datetime | None:
+    """只比较带有明确时区的完成时间，避免受研究者电脑所在时区影响。"""
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d(?:\.\d+)?(?:[Zz]|[+-]\d\d:[0-5]\d)", value):
+        return None
+    try:
+        return datetime.fromisoformat(value.upper())
+    except ValueError:
+        return None
+
+
 def _admission(sessions: Sequence[dict[str, Any]], *, demo: bool) -> dict[str, Any]:
     """按完整前后测准入。保留所有导入行，正式统计只能使用核准的集合。"""
     reasons: dict[str, set[str]] = {s["sessionDigest"]: set() for s in sessions}
@@ -621,6 +646,8 @@ def _admission(sessions: Sequence[dict[str, Any]], *, demo: bool) -> dict[str, A
             why.add("not_controlled")
         if s["quality"] != "complete":
             why.add("quality_not_complete")
+        elif not _complete_measurement(s):
+            why.add("incomplete_measurement")
         version = s["releaseVersion"]
         expected_code = s["scenarioStableKey"].upper()
         if version and version > 1:
@@ -644,8 +671,15 @@ def _admission(sessions: Sequence[dict[str, Any]], *, demo: bool) -> dict[str, A
             raise ReceiptVerificationError("同一受试者在不同回执中的分组标签冲突")
         pair_errors: set[str] = set()
         forms = set()
+        times: dict[str, list[datetime]] = {"T0": [], "T4": []}
         for tp in ("T0", "T4"):
             group = [s for s in rows if s["timepoint"] == tp]
+            for s in group:
+                completed = _completion_time(s["completedAt"])
+                if completed is None:
+                    reasons[s["sessionDigest"]].add("invalid_completion_time")
+                else:
+                    times[tp].append(completed)
             form = group[0]["formId"] if group else None
             forms.add(form)
             if (
@@ -655,6 +689,8 @@ def _admission(sessions: Sequence[dict[str, Any]], *, demo: bool) -> dict[str, A
                 pair_errors.add("incomplete_form")
         if forms != set(_FORM_TASKS):
             pair_errors.add("form_order_mismatch")
+        if times["T0"] and times["T4"] and min(times["T4"]) <= max(times["T0"]):
+            pair_errors.add("timepoint_order_mismatch")
         if len({(s["judgeProvider"], s["judgeModelId"], s["scorerPolicyVersion"]) for s in rows}) != 1:
             pair_errors.add("inconsistent_judge")
         if any(reasons[s["sessionDigest"]] for s in rows):

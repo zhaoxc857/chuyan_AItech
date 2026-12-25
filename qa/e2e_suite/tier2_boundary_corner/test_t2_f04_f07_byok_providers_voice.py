@@ -968,12 +968,18 @@ def test_t2_f06_01_actor_invalid_json_over_length_leak_fallback(
     app_server_factory: Any,
     api_client_factory: Any,
 ) -> None:
-    """T2-F06-01: Actor invalid_json, over_length, and leak_hidden_ref all degrade cleanly to phase fallbackProbe."""
+    """T2-F06-01: consecutive actor faults advance through distinct reviewed prompts."""
     scen = json.loads((repo_root / "content" / "c01" / "scenario.c01.v4.json").read_text(encoding="utf-8"))
     hidden_summary = str(scen["hiddenReferences"][0]["summary"])
     fallback_impact = str(
         next(p["text"] for p in scen["fallbackProbes"] if p["phaseCode"] == "impact_ack")
     )
+    expected_replies = [
+        fallback_impact,
+        next(p for p in scen["phases"] if p["code"] == "impact_ack")["probes"][0]["text"],
+        next(p["text"] for p in scen["fallbackProbes"] if p["phaseCode"] == "deadline_probe"),
+    ]
+    assert len(set(expected_replies)) == 3
 
     db_url = pg_instance.create_database(f"t2_f06_01_{uuid.uuid4().hex[:8]}", seed_mode="default")
     srv = app_server_factory().start_api_worker(
@@ -1003,7 +1009,9 @@ def test_t2_f06_01_actor_invalid_json_over_length_leak_fallback(
             assert td["state"] == "COMPLETE"
             assert td["roleMode"] == "script_fallback"
             role_utt = next(u for u in td["utterances"] if u["role"] == "role")
-            assert role_utt["text"] == fallback_impact
+            assert role_utt["text"] == expected_replies[idx]
+            if idx:
+                assert td["question"]["text"] == expected_replies[idx - 1]
             serialized = json.dumps(td, ensure_ascii=False)
             assert "这是非JSON" not in serialized
             assert "测" * 350 not in serialized

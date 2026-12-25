@@ -39,6 +39,16 @@ def test_readyz_reports_database_state(client):
         assert response.json()["reason"] == "database_unavailable"
 
 
+@pytest.mark.parametrize("available", [True, False])
+def test_desktop_readiness_identifies_instance_even_if_database_down(client, monkeypatch, available):
+    monkeypatch.setenv("CAREER_SIM_INSTANCE", "test-start-1")
+    monkeypatch.setattr("career_sim.api.routes.health.database_ok", lambda engine: available)
+    response = client.get("/readyz")
+    assert response.status_code == (200 if available else 503)
+    assert response.headers.get("X-Career-Instance") == "test-start-1"
+    assert response.headers.get("Cache-Control") == "no-store"
+
+
 def test_unknown_path_returns_error_envelope(client):
     response = client.get("/api/v1/does-not-exist")
     assert response.status_code == 404

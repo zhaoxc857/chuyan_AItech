@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
 
@@ -36,15 +36,16 @@ def healthz(
 
 
 @router.get("/readyz")
-def readyz(request: Request, engine: Engine = Depends(get_engine)) -> JSONResponse:
+def readyz(engine: Engine = Depends(get_engine)) -> JSONResponse:
     """就绪探测：迁移与 seed 完成后才返回 200。"""
+    instance = os.environ.get("CAREER_SIM_INSTANCE")
+    headers = {"X-Career-Instance": instance} if instance else {}
     if not database_ok(engine):
         return JSONResponse(
             status_code=503,
+            headers=headers,
             content={"status": "not_ready", "reason": "database_unavailable"},
         )
-    instance = os.environ.get("CAREER_SIM_INSTANCE")
-    headers = {"X-Career-Instance": instance} if instance else {}
     return JSONResponse(status_code=200, content={"status": "ready"}, headers=headers)
 
 

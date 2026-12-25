@@ -19,6 +19,8 @@
  */
 
 export interface CareerSimRuntime {
+  /** 本次启动标识，避免将端口上的其他服务误判为当前桌面实例。 */
+  instanceId?: string;
   /** 本地后端 API 端口（UI 与 API 同源：http://127.0.0.1:<port>/）。 */
   port: number;
   /** 内嵌 PostgreSQL 端口。 */
@@ -54,6 +56,7 @@ function readGlobal(): CareerSimRuntime | null {
     version: value.version,
     logPath: typeof value.logPath === "string" ? value.logPath : "",
   };
+  if (typeof value.instanceId === "string") runtime.instanceId = value.instanceId;
   if (typeof value.dataDirFallback === "boolean") {
     runtime.dataDirFallback = value.dataDirFallback;
   }
@@ -72,6 +75,24 @@ function readGlobal(): CareerSimRuntime | null {
 /** 同步读取（可能为 null：非桌面壳或尚未注入）。 */
 export function getRuntimeInfo(): CareerSimRuntime | null {
   return readGlobal();
+}
+
+export type DesktopStatus = "ready" | "database" | "unavailable" | "unknown";
+
+export async function checkDesktopService(runtime: CareerSimRuntime): Promise<DesktopStatus> {
+  if (!runtime.instanceId || window.location.origin !== `http://127.0.0.1:${runtime.port}`) return "unknown";
+  try {
+    const response = await fetch("/readyz", {
+      cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(4000),
+    });
+    if (response.headers.get("X-Career-Instance") !== runtime.instanceId) return "unknown";
+    const body = await response.json();
+    if (response.status === 200 && body.status === "ready") return "ready";
+    if (response.status === 503 && body.reason === "database_unavailable") return "database";
+    return "unknown";
+  } catch {
+    return "unavailable";
+  }
 }
 
 /** 订阅运行时信息；立即用当前值回调一次，注入晚到时再回调。返回退订函数。 */

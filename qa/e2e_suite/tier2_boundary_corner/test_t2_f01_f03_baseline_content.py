@@ -603,7 +603,12 @@ def test_t2_f03_04_actor_fault_injection_script_fallback_client_voice(
             assert turn_detail["state"] == "COMPLETE"
             assert turn_detail["roleMode"] == "script_fallback"
             role_utt = next(u for u in turn_detail["utterances"] if u["role"] == "role")
-            assert role_utt["text"] == fallback_impact
+            # 首次使用固定话术。若下一轮再次降级，必须切回同阶段未问过的发布题文。
+            first_probe = next(p for p in scen["phases"] if p["code"] == "impact_ack")["probes"][0]
+            assert role_utt["text"] == (fallback_impact if idx == 0 else first_probe["text"])
+            if idx == 1:
+                assert turn_detail["question"]["text"] == fallback_impact
+                assert role_utt["text"] != fallback_impact
             assert hidden_summary not in json.dumps(turn_detail, ensure_ascii=False)
 
         _, _, sess_after = client.request("GET", f"/api/v1/sessions/{sess['sessionId']}")

@@ -32,7 +32,7 @@ from career_sim.domain.models import (
     Turn,
 )
 from career_sim.domain.scoring import weighted_dimension_score
-from career_sim.enums import CriterionStatus, Quality
+from career_sim.enums import CriterionStatus, Quality, TurnState
 from career_sim.usecases.evaluation import SLOT_PRIMARY
 
 #: 可比序列最少点数（少于这个不画线）。
@@ -116,7 +116,11 @@ def progress(
     """一次取回发布元数据，按报告批量取指标。session_id 仅限定当次推荐。"""
     fallback = (
         select(Turn.session_id)
-        .where(Turn.session_id == TrainingSession.id, Turn.role_mode == "script_fallback")
+        .where(
+            Turn.session_id == TrainingSession.id,
+            Turn.state == TurnState.COMPLETE.value,
+            Turn.role_mode == "script_fallback",
+        )
         .exists()
     )
     records = session.execute(

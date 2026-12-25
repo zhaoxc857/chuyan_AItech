@@ -409,6 +409,10 @@ def test_t4_01_form_ab_pre_post_controlled_and_research_pipeline(
     )
     assert sum_res.returncode == 0, f"study_summary failed: {sum_res.stderr}"
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    assert summary["admission"]["mode"] == "formal"
+    assert summary["admission"]["includedSessions"] == 24
+    assert summary["admission"]["exclusions"] == []
+    assert summary["primaryOutcomeSource"] == "human_blind_mean"
     assert summary["counts"]["pairedParticipants"] == 6
 
     for dim in STANDARD_DIMENSIONS:

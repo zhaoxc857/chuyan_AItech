@@ -172,12 +172,14 @@ def _is_postgres_pid_alive(pid: int) -> bool:
                 timeout=10,
                 check=False,
             )
+            if proc.returncode != 0 or not proc.stdout.strip():
+                raise OSError("tasklist did not complete")
             for row in csv.reader(io.StringIO(proc.stdout)):
                 if len(row) >= 2 and row[1].strip().isdigit() and int(row[1].strip()) == pid:
                     return "postgres" in row[0].strip().lower()
             return False
-        except Exception:
-            return False
+        except (OSError, subprocess.SubprocessError, csv.Error) as exc:
+            raise RuntimeError("无法确认数据库进程是否存活，已保留 postmaster.pid，请稍后重试") from exc
     proc_comm = Path(f"/proc/{pid}/comm")
     if proc_comm.is_file():
         with contextlib.suppress(OSError):
@@ -185,8 +187,10 @@ def _is_postgres_pid_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
         return True
-    except OSError:
+    except ProcessLookupError:
         return False
+    except OSError as exc:
+        raise RuntimeError("无法确认数据库进程是否存活，已保留 postmaster.pid") from exc
 
 
 def _creationflags() -> int:
@@ -504,17 +508,23 @@ class Supervisor:
         pid_file = self.pgdata / "postmaster.pid"
         if not pid_file.is_file():
             return
-        pid: int | None = None
         try:
             first_line = pid_file.read_text(encoding="utf-8", errors="replace").splitlines()[0].strip()
             pid = int(first_line)
-        except (OSError, IndexError, ValueError):
-            pid = None
-        if pid is not None and _is_postgres_pid_alive(pid):
+            if not 0 < pid <= 0x7fffffff:
+                raise ValueError("invalid PID")
+        except (OSError, IndexError, ValueError) as exc:
+            raise RuntimeError("无法确认数据库进程，已保留 postmaster.pid，请检查数据库日志") from exc
+        if _is_postgres_pid_alive(pid):
             raise RuntimeError(f"数据库仍在运行（PID {pid}），请关闭上一个实例后再试")
-        self.log("检测到崩溃残留的 postmaster.pid（pid=%s 未运行），清理后恢复：%s", pid, pid_file)
-        with contextlib.suppress(OSError):
-            pid_file.unlink(missing_ok=True)
+        # 进程查询期间另一个旧版本可能刚好关闭或启动。
+        try:
+            if pid_file.read_text(encoding="utf-8", errors="replace").splitlines()[:1] != [first_line]:
+                raise RuntimeError("数据库进程状态发生变化，已保留 postmaster.pid，请稍后重试")
+            pid_file.unlink()
+        except FileNotFoundError:
+            return
+        self.log("已清理崩溃残留的 postmaster.pid（pid=%s 未运行）：%s", pid, pid_file)
 
     def _initdb_if_needed(self) -> None:
         if (self.pgdata / "PG_VERSION").is_file():
@@ -800,6 +810,7 @@ class Supervisor:
 
     # -- 主流程 -------------------------------------------------------------
     def start(self) -> None:
+        started = time.monotonic()
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.logs_dir.mkdir(parents=True, exist_ok=True)
         lock = (self.data_dir / "service.lock").open("a+b")
@@ -819,8 +830,9 @@ class Supervisor:
         self._lock_file = lock
         self.runtime_path.unlink(missing_ok=True)
         self.log(
-            "supervisor 启动 version=%s data=%s apiPort=%s pgPort=%s",
+            "supervisor 启动 version=%s instance=%s data=%s apiPort=%s pgPort=%s",
             __version__,
+            self.instance_id,
             self.data_dir,
             self.api_port,
             self.pg_port,
@@ -854,6 +866,7 @@ class Supervisor:
                 self.api_port += 1
         self.stage = "写入服务运行信息"
         self.write_runtime()
+        self.log("启动完成 instance=%s 用时 %.2f 秒", self.instance_id, time.monotonic() - started)
         self.stage = "监测本地服务"
 
     def _stop_services(self) -> None:

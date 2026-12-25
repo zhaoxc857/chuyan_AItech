@@ -551,6 +551,70 @@ test("PracticePage 语音状态机回归：上传失败刷新恢复、转写草�
   assert.equal(uploadCalls, 2);
   assert.equal(sessionStore.has("cs_awaiting_audio_turn:v-sess-1"), false);
 
+  // ASR 队列重试会在同一 revision 下恢复。失败码的 retryable 既可能漏报，也可能在终态为真。
+  for (const manualDraft of ["", "我先核实影响，再回复解决时间。"]) {
+    const sameTurnSession = (state) => ({
+      ...baseSession,
+      revision: 3,
+      progress: { ...baseSession.progress, pendingTurn: { turnId: "v-turn-1", state } },
+    });
+    const failed = {
+      turnId: "v-turn-1", sessionId: baseSession.sessionId, ordinal: 1, revision: 3,
+      state: "FAILED", modality: "voice", phaseCode: "impact_ack", roleMode: "model",
+      utterances: [], allowedActions: ["confirm_turn", "discard_turn", "view_status"],
+      failure: { code: "ASR_TIMEOUT", message: "暂未获取转写结果", retryable: Boolean(manualDraft) },
+    };
+    const confirmations = [];
+    const recovering = mountPractice(baseSession.sessionId, (req) => {
+      if (req.method !== "PUT" || !req.path.endsWith("/confirm")) return apiHandler(req);
+      confirmations.push(req.body);
+      if (req.body.source === "typed_recovery") {
+        return {
+          status: 409, ok: false, header: () => null,
+          json: async () => ({ code: "TURN_NOT_CONFIRMABLE", message: "轮次已更新" }),
+        };
+      }
+      return { status: 202, ok: true, header: () => null, json: async () => ({ state: "ROLE_PENDING", revision: 4 }) };
+    });
+    recovering.receiveSession(sameTurnSession("FAILED"));
+    recovering.receiveTurn(failed);
+    const turnPoll = recovering.pollers[1];
+    assert.equal(turnPoll.options.isTerminal(failed), true);
+    const refreshes = turnPoll.refreshes;
+    recovering.receiveSession(sameTurnSession("FAILED"));
+    assert.equal(turnPoll.refreshes, refreshes, "终态失败保持文字补救，不循环查轮次");
+    assert.match(recovering.text(), /改用文字发送本轮/);
+    const editor = () => recovering.nodes((n) => n.type === "textarea" && n.props.id === "answer")[0];
+    if (manualDraft) {
+      editor().props.onChange({ target: { value: manualDraft } });
+      recovering.render();
+      recovering.nodes((n) => n.type === "button" && textContent(n) === "改用文字发送本轮")[0].props.onClick();
+      await recovering.settle();
+      assert.equal(turnPoll.refreshes, refreshes + 1, "提交与重试成功同时发生时立即同步");
+      assert.deepEqual(confirmations, [{ source: "typed_recovery", text: manualDraft }]);
+    }
+    const previous = turnPoll.refreshes;
+    recovering.receiveSession(sameTurnSession("TRANSCRIPT_REVIEW"));
+    assert.equal(turnPoll.refreshes, previous + 1, "后台重试成功后主动取回同一轮转写");
+    recovering.receiveTurn({
+      ...failed, state: "TRANSCRIPT_REVIEW", failure: undefined,
+      asrDraft: { text: "队列重试得到的转写", editable: true },
+    });
+    assert.match(recovering.text(), /待核对转写/);
+    assert.equal(editor().props.value, manualDraft || "队列重试得到的转写");
+    assert.doesNotMatch(recovering.text(), /该轮次已不能确认|轮次已更新/);
+    recovering.receiveSession(sameTurnSession("TRANSCRIPT_REVIEW"));
+    assert.equal(turnPoll.refreshes, previous + 1, "核对期间不重复取回同一草稿");
+    if (manualDraft) {
+      assert.match(recovering.text(), /查看原始转写/);
+      assert.match(recovering.text(), /队列重试得到的转写/);
+      assert.equal(confirmations.length, 1, "不自动提交手输的草稿");
+      recovering.nodes((n) => n.type === "button" && textContent(n) === "确认并发送作答")[0].props.onClick();
+      await recovering.settle();
+      assert.deepEqual(confirmations[1], { source: "corrected_asr", text: manualDraft });
+    }
+  }
+
   // 2) TRANSCRIPT_REVIEW 阶段 revision 变化不得覆盖用户正在编辑的转写草稿
   page2.receiveTurn({
     schemaVersion: "1.0.0",
@@ -608,6 +672,40 @@ test("PracticePage 语音状态机回归：上传失败刷新恢复、转写草�
     progress: { ...baseSession.progress, pendingTurn: { turnId: "v-turn-1", state: "TRANSCRIPT_REVIEW" } },
   });
   assert.equal(page2.text().includes("正在等待扮演回应"), false);
+
+  // 上传失败后可重传。仅当服务端确认放弃时才清理本轮试听与待上传录音。
+  shouldFailUpload = true;
+  let discardFails = true;
+  const pageDiscard = mountPractice(baseSession.sessionId, (req) => {
+    if (discardFails && req.method === "POST" && req.path.endsWith("/discard")) {
+      return {
+        status: 503, ok: false, header: () => null,
+        json: async () => ({ code: "PROVIDER_UNAVAILABLE", message: "稍后重试" }),
+      };
+    }
+    return apiHandler(req);
+  });
+  pageDiscard.receiveSession(baseSession);
+  await attachAndUpload(pageDiscard);
+  const discardRecording = async () => {
+    pageDiscard.nodes((n) => n.type === "button" && textContent(n) === "放弃本轮")[0].props.onClick();
+    await pageDiscard.settle();
+  };
+  const canUpload = () => !pageDiscard.nodes((n) =>
+    n.type === "button" && textContent(n) === "上传并转写")[0].props.disabled;
+  const preview = () => pageDiscard.nodes((n) => n.type === "audio")[0]?.props.src;
+  const originalPreview = preview();
+  assert.ok(originalPreview);
+  await discardRecording();
+  assert.equal(preview(), originalPreview, "放弃失败仍可试听及重传");
+  assert.equal(canUpload(), true);
+  assert.equal(sessionStore.get("cs_awaiting_audio_turn:v-sess-1"), "v-turn-1");
+  discardFails = false;
+  await discardRecording();
+  assert.equal(sessionStore.has("cs_awaiting_audio_turn:v-sess-1"), false);
+  assert.equal(preview(), undefined, "放弃成功后下一轮必须移除旧录音");
+  assert.doesNotMatch(pageDiscard.text(), /sample\.wav/);
+  assert.equal(canUpload(), false);
 
   // 验证 turn 离开 ASR_PENDING / pendingTurn 变化 / 非 OPEN 会话均会清理持久化条目
   sessionStore.set("cs_awaiting_audio_turn:v-sess-clear", "t-stale");

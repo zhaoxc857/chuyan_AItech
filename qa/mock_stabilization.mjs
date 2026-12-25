@@ -70,7 +70,7 @@ function loadMock(storage = memoryStorage()) {
   return { storage, db, buildProgress: load("@/lib/mock/handlers").buildProgress };
 }
 
-function reportedSession(runtime, { fallbackAt = null, turnCount = 5 } = {}) {
+function reportedSession(runtime, { fallbackAt = null, turnCount = runtime.db.MAX_COMPLETED_TURNS } = {}) {
   const { db, storage, principal } = runtime;
   const session = db.createSession(principal.id, "text");
   for (let ordinal = 1; ordinal <= turnCount; ordinal += 1) {
@@ -106,6 +106,8 @@ function pointIds(progress) {
 function assertPoints(progress, sessions) {
   assert.deepEqual(pointIds(progress), sessions.map((session) => session.sessionId).sort(),
     "trend must contain exactly the eligible sessions");
+  assert.equal(progress.baseline, null, "simulated sessions must never set a formal baseline");
+  for (const series of progress.series) assert.equal(series.assessmentMode, "simulated");
 }
 
 function assertIncomparable(progress, session, reason) {
@@ -139,7 +141,7 @@ function test(name, body) {
   }
 }
 
-test("normal complete report has no fallback and remains in trend/baseline", (runtime) => {
+test("complete mock report appears as one demo point without a formal baseline", (runtime) => {
   const session = reportedSession(runtime);
   assert.equal(session.report.quality, "complete");
   assert.equal(session.latestRoleMode, "model");
@@ -149,8 +151,8 @@ test("normal complete report has no fallback and remains in trend/baseline", (ru
   const reloaded = persisted(runtime);
   const progress = reloaded.buildProgress(runtime.principal.id);
   assertPoints(progress, [session]);
-  assert.equal(progress.baseline?.sessionId, session.sessionId);
-  assert.equal(progress.baseline?.reportId, session.report.reportId);
+  assert.equal(progress.series.length, 1);
+  assert.equal(progress.series[0].points[0].overallScore, session.report.overallScore);
   assert.equal(progress.incomparable.length, 0);
 });
 
@@ -165,12 +167,27 @@ test("report remembers an earlier fallback after the latest turn returns to mode
   assert.equal(reloaded.db.buildReport(saved).comparisonKey.scriptFallbackUsed, true);
 });
 
-test("report checks persisted fallback turns even when they are not COMPLETE", (runtime) => {
+test("discarded fallback is ignored when rebuilding the report from completed turns", (runtime) => {
   const session = reportedSession(runtime, { fallbackAt: 2 });
+  assert.equal(session.report.comparisonKey.scriptFallbackUsed, true);
   session.turns[1].state = "DISCARDED";
   const reloaded = persisted(runtime);
   assert.equal(reloaded.db.buildReport(reloaded.db.getState().sessions[session.sessionId])
-    .comparisonKey.scriptFallbackUsed, true);
+    .comparisonKey.scriptFallbackUsed, false);
+  // The original report still carries its frozen flag until it is rebuilt.
+  const original = reloaded.buildProgress(runtime.principal.id);
+  assertPoints(original, []);
+  assertIncomparable(original, session, "script_fallback_affected");
+});
+
+test("legacy flag=false and discarded fallback alone do not exclude completed work", (runtime) => {
+  const session = reportedSession(runtime, { fallbackAt: 2 });
+  assert.equal(session.turns[1].roleMode, "script_fallback");
+  session.turns[1].state = "DISCARDED";
+  legacyFlag(session, false);
+  const progress = persisted(runtime).buildProgress(runtime.principal.id);
+  assertPoints(progress, [session]);
+  assert.equal(progress.incomparable.length, 0);
 });
 
 for (const { name, flag, fallbackAt, change } of [
@@ -178,8 +195,6 @@ for (const { name, flag, fallbackAt, change } of [
   { name: "legacy missing flag with an earlier fallback", flag: undefined, fallbackAt: 2 },
   { name: "flag=true without any persisted turns", flag: true,
     change: (session) => { session.turns = []; } },
-  { name: "legacy flag=false with a discarded fallback turn", flag: false, fallbackAt: 2,
-    change: (session) => { session.turns[1].state = "DISCARDED"; } },
 ]) {
   test(`progress excludes ${name}`, (runtime) => {
     const affected = reportedSession(runtime, { fallbackAt });
@@ -190,7 +205,6 @@ for (const { name, flag, fallbackAt, change } of [
     const healthy = reportedSession(runtime);
     const progress = persisted(runtime).buildProgress(runtime.principal.id);
     assertPoints(progress, [healthy]);
-    assert.equal(progress.baseline?.sessionId, healthy.sessionId);
     assertIncomparable(progress, affected, "script_fallback_affected");
   });
 }
@@ -201,11 +215,27 @@ test("partial and insufficient reports enter neither trend nor baseline", (runti
   assert.equal(partial.report.quality, "partial");
   assert.equal(insufficient.report.quality, "insufficient");
   const healthy = reportedSession(runtime);
-  const progress = persisted(runtime).buildProgress(runtime.principal.id);
+  const reloaded = persisted(runtime);
+  const progress = reloaded.buildProgress(runtime.principal.id);
   assertPoints(progress, [healthy]);
-  assert.equal(progress.baseline?.sessionId, healthy.sessionId);
   assertIncomparable(progress, partial, "quality_not_complete");
   assertIncomparable(progress, insufficient, "quality_not_complete");
+  for (const session of [partial, insufficient]) {
+    assert.equal(session.report.overallScore, null);
+    const missing = session.report.dimensions.filter((dim) => dim.status === "not_observed");
+    assert.ok(missing.length > 0);
+    const { recommendations } = reloaded.buildProgress(runtime.principal.id, session.sessionId);
+    for (const dim of missing) {
+      assert.equal(dim.score, null, "unobserved dimensions have no numeric score");
+      assert.ok(recommendations.some((rec) =>
+        rec.dimensionCode === dim.code && rec.status === "need_measurement"));
+    }
+    for (const rec of recommendations.filter((item) => item.status === "available")) {
+      assert.ok(session.report.criteria.some((criterion) =>
+        criterion.code === rec.criterionCode && criterion.status === "observed" && criterion.level <= 3),
+      "recommendations must reference a weak observation from the selected session");
+    }
+  }
 });
 
 test("DELETING sessions are absent from trend, baseline and incomparable", (runtime) => {
@@ -214,11 +244,10 @@ test("DELETING sessions are absent from trend, baseline and incomparable", (runt
   const healthy = reportedSession(runtime);
   const progress = persisted(runtime).buildProgress(runtime.principal.id);
   assertPoints(progress, [healthy]);
-  assert.equal(progress.baseline?.sessionId, healthy.sessionId);
   assert.ok(!Array.from(progress.incomparable).some((entry) => entry.sessionId === deleting.sessionId));
 });
 
-test("baseline skips earlier flag-only and persisted-turn fallback records", (runtime) => {
+test("demo series skips earlier flag-only and persisted-turn fallback records", (runtime) => {
   const flagOnly = reportedSession(runtime);
   flagOnly.turns = [];
   legacyFlag(flagOnly, true);
@@ -228,8 +257,9 @@ test("baseline skips earlier flag-only and persisted-turn fallback records", (ru
   const laterHealthy = reportedSession(runtime);
   const progress = persisted(runtime).buildProgress(runtime.principal.id);
   assertPoints(progress, [firstHealthy, laterHealthy]);
-  assert.equal(progress.baseline?.sessionId, firstHealthy.sessionId);
-  assert.equal(progress.baseline?.reportId, firstHealthy.report.reportId);
+  assert.equal(progress.series.length, 1);
+  assert.deepEqual(Array.from(progress.series[0].points, (point) => point.sessionId),
+    [firstHealthy.sessionId, laterHealthy.sessionId], "demo points remain chronological");
   assertIncomparable(progress, flagOnly, "script_fallback_affected");
   assertIncomparable(progress, oldReport, "script_fallback_affected");
 });

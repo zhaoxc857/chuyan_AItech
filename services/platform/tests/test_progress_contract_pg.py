@@ -21,6 +21,7 @@ from career_sim.domain.models import (
     RubricVersion,
     TrainingSession,
     Turn,
+    TurnState,
 )
 from career_sim.providers.mock import MockJudgeProvider
 from career_sim.usecases.release_content import release_pack_from_db
@@ -236,6 +237,27 @@ def test_same_display_group_keeps_frozen_versions_and_dates_separate(client, app
     next_page = _get(client, f"/api/v1/me/progress?limit=1&cursor={page['nextCursor']}")
     assert next_page["series"] == [second] and next_page["nextCursor"] is None
     assert next_page["baseline"] == page["baseline"]
+
+
+def test_discarded_fallback_does_not_exclude_legacy_measurement(client, app):
+    _setup(client, "discarded-fallback")
+    sid = _run_report_pipeline(app, "discarded-fallback", now=NOW)
+    # 旧数据可能保存了一条已放弃的追问。它没有作答，不能改变正式完成轮次的测量口径。
+    with app.state.session_factory() as session:
+        last = session.scalars(
+            select(Turn).where(Turn.session_id == uuid.UUID(sid)).order_by(Turn.ordinal.desc())
+        ).first()
+        session.add(Turn(
+            session_id=last.session_id, ordinal=last.ordinal + 1, state=TurnState.DISCARDED,
+            modality=last.modality, phase_code=last.phase_code, question_kind=last.question_kind,
+            question_text=last.question_text, probe_key=last.probe_key, role_mode="script_fallback",
+        ))
+        session.commit()
+    report = _get(client, f"/api/v1/sessions/{sid}/report")
+    assert report["comparisonKey"]["scriptFallbackUsed"] is False
+    result = _get(client, "/api/v1/me/progress")
+    assert result["incomparable"] == []
+    assert [point["sessionId"] for group in result["series"] for point in group["points"]] == [sid]
 
 
 def test_partial_fallback_and_deleted_reports_do_not_become_normal_trends(client, app):
