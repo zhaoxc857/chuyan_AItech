@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import test from "node:test";
 import { buttonExpression, evaluate, openStaticBrowser, textExpression, waitFor } from "./browser-driver.mjs";
+import { behaviorFixture } from "./behavior-fixture.mjs";
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../../../contracts/fixtures/${name}.json`, import.meta.url), "utf8"));
 const baseSession = fixture("session-detail-sample");
@@ -725,7 +726,7 @@ test("真实 Chrome / React：AI 复评新稿经逐次确认，原报告和本�
     ["openai-compatible", "DeepSeek API", "API 费用", "我会请项目经理确认本轮验收范围。", "请项目经理确认本轮验收范围",
       "deepseek-v4-pro", originDS, true],
     ["openai-compatible", "OpenAI 兼容接口", "API 费用", "我会确认验收。", null, "deepseek-v4-pro", originDS],
-    ["chatgpt-plan", "ChatGPT 订阅", "套餐额度", "我会请项目经理按三条用例验收。", "请项目经理按三条用例验收",
+    ["chatgpt-plan", "ChatGPT 订阅", "套餐额度", "我会先对照清单。🧭我会请项目经理按三条用例验收。", "请项目经理按三条用例验收",
       "demo-plan-model", "https://judge.example.invalid"],
     ["openai-compatible", "OpenAI 兼容接口", "API 费用", "我准备尽快联系大家。", null,
       "team/region/deployments/qwen@prod", "https://judge.example.invalid"],
@@ -737,6 +738,8 @@ test("真实 Chrome / React：AI 复评新稿经逐次确认，原报告和本�
     await wait(() => evaluate(cdp, `!${box}`), "编辑后清除上一次反馈或确认");
     await press("查看改动");
     await wait(() => contains("AI 复评新稿"), "本地对照后才提供复评入口");
+    const choices = `document.querySelectorAll('#report-rounds [aria-label="选择新稿中的支撑句"] button')`;
+    await evaluate(cdp, `${choices}[0].click()`);
     assert.deepEqual(operations, expected);
     for (const cancel of [true, false]) {
       await press("AI 复评新稿");
@@ -780,10 +783,14 @@ test("真实 Chrome / React：AI 复评新稿经逐次确认，原报告和本�
       picked.map(ref => `“${ref.quote}”`), "只看当前轮次 D2.2 的引文，不混入 D3.1 或其他轮次");
     const citation = await evaluate(cdp, `${updated}.querySelector('blockquote')?.innerText ?? null`);
     assert.equal(citation, evidence ? `“${evidence}”` : null);
-    assert.equal(await contains("新稿中的证据不足"), !evidence);
+    assert.equal(await contains("没有可单独核对的新稿引文"), !evidence);
     if (evidence) {
       assert.equal(await evaluate(cdp, `${original}.getBoundingClientRect().right <= ${updated}.getBoundingClientRect().left`), true);
-      await evaluate(cdp, `${updated}.querySelector('summary').click()`);
+      assert.equal(await contains(provider === "chatgpt-plan" ? "你选了第 1 句，AI 引用了第 2 句" : "你和 AI 都选中了第 1 句"), true);
+      if (provider === "chatgpt-plan") {
+        await evaluate(cdp, `${choices}[1].click()`);
+        await wait(() => contains("你和 AI 都选中了第 2 句"), "本人重选不需要重新复评");
+      }
       assert.equal(await evaluate(cdp, `${updated}.querySelector('details[open] mark')?.innerText`), evidence);
       assert.equal(await evaluate(cdp, `${updated}.querySelector('details[open] p')?.textContent`), draft);
       await cdp.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -793,9 +800,16 @@ test("真实 Chrome / React：AI 复评新稿经逐次确认，原报告和本�
       assert.equal(await evaluate(cdp, `${box}.scrollWidth <= ${box}.clientWidth && ${box}.getBoundingClientRect().right <= innerWidth`), true);
       await evaluate(cdp, `document.documentElement.dataset.theme = "light"`);
       await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+      await press("定位到新稿引文末尾");
+      const cursor = draft.indexOf(evidence) + evidence.length;
+      assert.deepEqual(await evaluate(cdp, "[document.activeElement.value, document.activeElement.selectionStart, document.activeElement.selectionEnd]"),
+        [draft, cursor, cursor], "回到引文后只放置光标，保留原文与表情字符");
     } else {
       assert.equal(await evaluate(cdp, `${updated}.querySelectorAll('mark, blockquote').length`), 0);
       assert.equal(await contains("请项目经理按三条用例验收"), false, "不得残留上一稿的复评引文");
+      assert.equal(await contains("你选的第 1 句"), true);
+      await press("继续修改新稿");
+      assert.equal(await evaluate(cdp, "document.activeElement.value"), draft);
     }
     assert.equal(await evaluate(cdp, textExpression(data.report.summary)), true);
     assert.deepEqual(operations, expected);
@@ -1192,6 +1206,14 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
     const requestsBefore = [...state.requests];
     const storageBefore = await evaluate(cdp, "({ local: JSON.stringify(localStorage), session: JSON.stringify(sessionStorage) })");
 
+    await wait(() => visible("继续编辑当前新稿"), "第一轮有稿时，不从报告静默覆盖");
+    assert.equal(await visible("改写第 2 轮"), false);
+    await clickButton("动手改写", "document.getElementById('report-rounds')");
+    await wait(() => evaluate(cdp, "!document.querySelector('#report-rounds textarea')"), "收起新稿");
+    await clickButton("继续编辑当前新稿");
+    await wait(() => evaluate(cdp, "document.activeElement === document.querySelector('#report-rounds textarea')"), "恢复草稿和焦点");
+    assert.equal(await evaluate(cdp, "document.activeElement.value"), rewriteDraft);
+
     // 一次点击首屏「重答第 2 轮」
     await clickButton("重答第 2 轮", "document.querySelector('section[aria-labelledby=report-conclusion]')");
     await wait(() => evaluate(cdp, "Boolean(document.querySelector('[role=dialog] textarea'))"), "打开重答第 2 轮弹窗");
@@ -1286,10 +1308,21 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
     assert.deepEqual(narrow, { noOverflow: true, stacked: true }, "360px 窄屏弹窗无溢出且上下对照");
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 
-    // 再答一次全清草稿、提示与自检
+    // 第二项还没核对，下一次只带回相应提示，先隐藏上次的作答。
+    await evaluate(cdp, "document.querySelectorAll('[role=dialog] input[type=checkbox]')[1].click()");
     await clickButton("再答一次", "document.querySelector('[role=dialog]')");
     await wait(() => evaluate(cdp, "document.querySelector('[role=dialog] textarea')?.value === ''"), "再答一次清空输入框");
     assert.doesNotMatch(await evaluate(cdp, "document.querySelector('[role=dialog]').innerText"), /除了这个做法还有别的方案吗|重答自检/);
+    assert.match(await evaluate(cdp, "document.querySelector('[role=dialog]').innerText"), /这次先练.*同一套维度/s);
+    assert.equal(await evaluate(cdp, "document.querySelector('[role=dialog]').textContent").then(text => text.includes(substantive)), false);
+    await setDialogTextarea("标准方案需要两天，精简方案一天就够。为了赶上周五验收，我建议先交精简版。");
+    await clickButton("对照原回答", "document.querySelector('[role=dialog]')");
+    await wait(() => visible("查看上次重答"), "第二版提交后再展示上次回答");
+    await evaluate(cdp, "document.querySelector('[role=dialog] details summary').click()");
+    assert.ok((await evaluate(cdp, "document.querySelector('[role=dialog] details[open]').innerText")).includes(substantive));
+    await evaluate(cdp, "document.querySelectorAll('[role=dialog] input[type=checkbox]')[1].click()");
+    await evaluate(cdp, "document.querySelectorAll('[role=dialog] input[type=checkbox]')[0].click()");
+    await wait(async () => await visible("这次新勾选") && await visible("两次都勾选"), "能分清自检的新增项和保留项");
 
     // Escape 关闭并恢复焦点到「重答第 2 轮」按钮
     await key("Escape", "Escape", 27);
@@ -1348,6 +1381,14 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
     await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]')?.innerText.includes('工期受什么影响？')"), "第 2 轮原题");
     await key("Escape", "Escape", 27);
     await wait(() => evaluate(cdp, "!document.querySelector('[role=dialog]')"), "关闭第 2 轮");
+    assert.match(conclusion, /当时对方问.*怎么安排交付？.*周四交付.*当时对方问.*工期受什么影响？.*先评估成本/s);
+    for (const n of [2, 1, 1]) {
+      await clickButton("改写第 " + n + " 轮", "document.querySelector('section[aria-labelledby=report-conclusion]')");
+      await wait(() => evaluate(cdp, "document.activeElement === document.querySelector('#report-rounds textarea')"), "直达第 " + n + " 轮新稿并聚焦");
+      const round = await evaluate(cdp, "document.getElementById('report-rounds').innerText");
+      assert.ok(round.includes(n === 1 ? "怎么安排交付？" : "工期受什么影响？"));
+      assert.match(round, /本轮改写目标 · D4.2.*只改写上方本轮原话.*相同标准比较/s);
+    }
     assert.deepEqual(state.requests, requestsBefore);
   });
 
@@ -1361,7 +1402,7 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
       const data = makeM1Data(mutate);
       await loadReport(data);
       const conclusion = await evaluate(cdp, "document.querySelector('section[aria-labelledby=report-conclusion]').innerText");
-      assert.doesNotMatch(conclusion, /重答第|从对方的角度想/);
+      assert.doesNotMatch(conclusion, /重答第|改写第|从对方的角度想/);
       assert.equal(conclusion.includes("值得保留"), expectKeepable);
       if (label === "错引码点偏移") {
         assert.match(conclusion, /评语待核对/);
@@ -1512,6 +1553,12 @@ test("真实 Chrome / React：M2 报告页换题复练目标核对、精准放�
     if (url.pathname === `/api/v1/sessions/${state.data.session.sessionId}/report`) return fulfill(requestId, state.data.report);
     if (url.pathname === `/api/v1/sessions/${state.data.session.sessionId}`) return fulfill(requestId, state.data.session);
     if (url.pathname === state.data.detail.statusUrl) return fulfill(requestId, state.data.detail);
+    if (state.other && url.pathname.startsWith("/api/v1/sessions/original")) {
+      assert.equal(new Headers(request.headers).get("X-Expected-Principal"), state.principal.id);
+      if (url.pathname === "/api/v1/sessions/original") return fulfill(requestId, state.other.session);
+      if (url.pathname === "/api/v1/sessions/original/report") return fulfill(requestId, state.other.report);
+      if (url.pathname === "/api/v1/sessions/original/turns/original-turn-2") return fulfill(requestId, state.other.details[1]);
+    }
     assert.fail(`拒绝未知请求或跨场全文拉取：${url.pathname}`);
   });
   await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
@@ -1536,6 +1583,43 @@ test("真实 Chrome / React：M2 报告页换题复练目标核对、精准放�
     await wait(async () => !(await evaluate(cdp, "document.body.innerText.includes('正在加载作答原文…')")), "原文校验完成");
     await sleep(300);
   }
+
+  await t.test("本页核对目标再展开原话，换题自评不重新读取，Escape 逐层收起", async () => {
+    const { original, later, note } = behaviorFixture();
+    const data = makeGoalReport("later", "p04");
+    Object.assign(data.session, later.session);
+    Object.assign(data.detail, later.details[0], { statusUrl: "/api/v1/sessions/later/turns/later-turn-1" });
+    Object.assign(data.report, {
+      reportId: later.report.reportId, releaseId: later.report.releaseId,
+      generatedAt: later.report.generatedAt, scenarioTitle: later.report.scenarioTitle,
+    });
+    data.report.criteria[0].evidence = later.report.criteria[0].evidence;
+    await openReport(data, { notes: [note] });
+    state.allowNotes = true;
+    await clickLabel("核对本次复练目标");
+    await wait(() => visible("对照换题原话 · P04"), "报告页显示本次匹配目标");
+    assert.equal(state.requests.some(path => path.includes("/original")), false);
+    state.other = original;
+    await clickLabel("对照换题原话 · P04");
+    await wait(() => visible("我稍后跟进"), "原题按第二轮精准定位");
+    assert.equal(await visible("未选中的第一轮"), false);
+    const before = [...state.requests];
+    await evaluate(cdp, `(() => {
+      const choice = document.querySelectorAll("fieldset select")[1];
+      choice.focus();
+      choice.value = "later";
+      choice.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await wait(() => visible("把这个做法带回原题 C01 第 2 轮"), "自评有具体重答建议");
+    assert.deepEqual(state.requests, before);
+    assert.equal(await evaluate(cdp, "document.body.innerHTML.includes('private-local-draft')"), false);
+    for (const label of ["对照换题原话 · P04", "核对本次复练目标"]) {
+      await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await wait(() => evaluate(cdp, `document.activeElement?.textContent.trim() === ${JSON.stringify(label)}`), label);
+      assert.equal(await visible("我稍后跟进"), false);
+    }
+  });
 
   await t.test("默认零计划请求；主动点击精准放行，命中 C01→P04 D6.3 且排除同题/保留卷/他场，草稿零泄露，Escape 归还焦点", async () => {
     const data = makeGoalReport("m2-p04-session", "p04");
@@ -1574,6 +1658,7 @@ test("真实 Chrome / React：M2 报告页换题复练目标核对、精准放�
     state.allowNotes = true;
     await clickLabel("核对本次复练目标");
     await wait(() => visible("去训练中心对照换题原话"), "展示命中的 C01→P04 D6.3 复练目标");
+    assert.equal(await visible("对照换题原话 · P04"), true, "只在命中计划后显示本页原话对照入口");
     assert.equal(state.requests.filter((p) => p === notesPath).length, 1);
     assert.equal(await visible("原题 C01 第 5 轮 · 本次换题 P04"), true);
     assert.equal(await visible("核对不会自动将计划标为已完成"), true);
