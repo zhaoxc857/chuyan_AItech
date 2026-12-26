@@ -152,6 +152,10 @@ def test_primary_judge_separates_mixed_profiles_and_recommendations(client, app)
             for group in progress["series"]} == {"simulated": [demo], "external": [external]}
     assert progress["recommendations"] == []
     assert _get(client, f"/api/v1/me/progress?sessionId={demo}")["recommendations"]
+    focused = _get(client, f"/api/v1/me/progress?sessionId={external}&reportOnly=true")
+    _assert_openapi(focused, "ProgressResponse")
+    assert focused["baseline"] == progress["baseline"]
+    assert [group["assessmentMode"] for group in focused["series"]] == ["external"]
 
 
 def test_session_recommendations_are_distinct_from_history(client, app):
@@ -166,8 +170,70 @@ def test_session_recommendations_are_distinct_from_history(client, app):
     assert not _get(client, "/api/v1/me/progress")["recommendations"]
     selected = _get(client, f"/api/v1/me/progress?sessionId={weak}")
     assert selected["recommendations"][0]["status"] == "available"
+    assert len(selected["series"][0]["points"]) == 2
+    filtered = _get(client, f"/api/v1/me/progress?sessionId={weak}&reportOnly=true")
+    _assert_openapi(filtered, "ProgressResponse")
+    assert filtered["recommendations"] == selected["recommendations"]
+    assert [p["sessionId"] for s in filtered["series"] for p in s["points"]] == [weak]
+    assert client.get("/api/v1/me/progress?reportOnly=true").status_code == 422
     assert not _get(client, f"/api/v1/me/progress?sessionId={strong}")["recommendations"]
     assert not _get(client, f"/api/v1/me/progress?sessionId={uuid.uuid4()}")["recommendations"]
+
+
+def test_practice_rotation_uses_only_visible_history_for_both_views(client, app, contracts):
+    from fastapi.testclient import TestClient
+
+    from career_sim.content.loader import load_and_validate_pack
+    from career_sim.content.seed import seed_release_pack
+
+    handle = "practice-rotation"
+    _setup(client, handle)
+    releases = {}
+    with app.state.session_factory() as session:
+        for key in ("c02", "p02", "i01"):
+            path = CONTRACTS.parent / "content" / key / f"release.{key}.json"
+            pack, validation = load_and_validate_pack(path, contracts)
+            assert validation.ok, validation.errors
+            releases[key] = str(seed_release_pack(session, pack, contracts).release_id)
+        session.commit()
+
+    def complete(key, day, account=handle):
+        return _run_report_pipeline(
+            app, account, release_id=releases[key], now=NOW + timedelta(days=day),
+            judge=MockJudgeProvider(level_overrides={"D1.1": 1}),
+        )
+
+    selected = _run_report_pipeline(
+        app, handle, now=NOW, judge=MockJudgeProvider(level_overrides={"D1.1": 1}),
+    )
+
+    def check_priority(first, second):
+        for suffix in ("", f"?sessionId={selected}"):
+            progress = _get(client, "/api/v1/me/progress" + suffix)
+            [advice] = [r for r in progress["recommendations"] if r["criterionCode"] == "D1.1"]
+            keys = advice["scenarioStableKeys"]
+            assert keys.index(first) < keys.index(second) < keys.index("i01")
+
+    complete("c02", 1)
+    # 另一账号的 P02 不应让当前学生的 P02 失去「尚未练习」的优先级。
+    _setup(TestClient(app), "practice-other")
+    complete("p02", 5, "practice-other")
+    check_priority("p02", "c02")
+    complete("p02", 2)
+    check_priority("c02", "p02")
+    repeated = complete("c02", 3)
+    check_priority("p02", "c02")
+    detail = _get(client, f"/api/v1/sessions/{repeated}")
+    deleted = client.delete(
+        f"/api/v1/sessions/{repeated}",
+        headers={
+            "X-CSRF-Token": _csrf(client),
+            "Idempotency-Key": "remove-rotation-test",
+            "If-Match": f'"{detail["revision"]}"',
+        },
+    )
+    assert deleted.status_code == 202, deleted.text
+    check_priority("c02", "p02")
 
 
 def test_frozen_weighted_scores_match_report_export_and_progress(client, app, weighted_release):
@@ -300,7 +366,7 @@ def test_partial_fallback_and_deleted_reports_do_not_become_normal_trends(client
     assert client.get(f"/api/v1/sessions/{removed}/report").status_code == 404
 
 
-def test_weak_dimension_recommends_all_published_catalog_scenarios_and_excludes_retired(
+def test_weak_dimension_recommends_published_tasks_binding_criterion_and_excludes_retired(
     client, app, contracts
 ):
     from career_sim.content.loader import load_and_validate_pack, load_catalog_pack_paths
@@ -333,9 +399,11 @@ def test_weak_dimension_recommends_all_published_catalog_scenarios_and_excludes_
         if item["dimensionCode"] == "D4" and item["status"] == "available"
     )
     keys = d4_rec["scenarioStableKeys"]
-    assert "c01" in keys
-    assert len(keys) >= 2
-    target_to_retire = next(key for key in keys if key != "c01")
+    assert d4_rec["criterionCode"] == "D4.2"
+    # C02 同样能测 D4，却只绑定 D4.1、D4.3。保留卷 C01 在日常专项题之后。
+    assert "c02" not in keys
+    assert keys.index("c03") < keys.index("c01")
+    target_to_retire = "c03"
 
     with app.state.session_factory() as session:
         release = session.scalars(

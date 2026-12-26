@@ -74,7 +74,7 @@ test("真实 Chrome / React：报告导出显式操作、异常恢复与实际 J
     assert.equal(request.method, "GET", "报告导出不能创建、作答、提交、重试评分或删除");
     assert.equal(request.postData, undefined, "报告读取和导出不能发送作答");
     assert.equal(url.search, url.pathname === progressPath
-      ? `?sessionId=${encodeURIComponent(session.sessionId)}` : "",
+      ? `?sessionId=${encodeURIComponent(session.sessionId)}&reportOnly=true` : "",
     "仅当次推荐可携带查询参数，且只能指定当前报告会话");
     state.requests.push(url.pathname);
     if (url.pathname === "/api/v1/me") return fulfill(requestId, {
@@ -115,6 +115,9 @@ test("真实 Chrome / React：报告导出显式操作、异常恢复与实际 J
     await wait(() => state.turns.size === turns.length && visible(report.summary), "认证后挂载完整生产报告页并加载合成证据原文");
     await wait(() => state.requests.filter((path) => path === progressPath).length === 1, "加载当前会话的专项推荐");
     await wait(async () => (await evaluate(cdp, `(${buttonExpression(exportLabel)})?.disabled === false`)), "导出按钮可用");
+    // The fetch handler records each request before React renders its evidence.
+    // Wait only for that transient state. Unrelated statuses must still fail.
+    await wait(async () => !(await statuses()).includes("正在加载作答原文…"), "逐项作答原文加载结束");
     assert.equal(await visible("模拟评分，仅供演示"), true);
     assert.deepEqual(await statuses(), []);
     assert.deepEqual(await alerts(), []);

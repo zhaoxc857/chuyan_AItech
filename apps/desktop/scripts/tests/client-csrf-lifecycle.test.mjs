@@ -40,7 +40,7 @@ function deferred(t, fallback) {
   return { promise, resolve };
 }
 
-function setup(t, mode) {
+function setup(t, mode, getApiBaseUrl = () => "/api/v1") {
   const steps = [];
   const requests = [];
   const idempotencyKeys = new Set();
@@ -83,6 +83,11 @@ function setup(t, mode) {
       assert.equal(url.origin, origin, "禁止真实后端及外部供应商请求");
       assert.ok(url.pathname.startsWith("/api/v1/"));
       assert.equal(options.credentials, "include");
+      if (url.pathname.endsWith("/report/rewrite-review")) {
+        assert.equal(options.redirect, "error");
+        assert.equal(options.mode, "same-origin");
+        assert.equal(options.cache, "no-store");
+      }
       if (options.body !== undefined) assert.equal(options.headers["Content-Type"], "application/json");
       else assert.equal(options.headers["Content-Type"], undefined);
       return receive({
@@ -101,7 +106,7 @@ function setup(t, mode) {
   }
 
   const loadSource = createSourceLoader({ mocks: {
-    "@/lib/settings": { apiMode: () => mode, getApiBaseUrl: () => "/api/v1" },
+    "@/lib/settings": { apiMode: () => mode, getApiBaseUrl },
     "@/lib/mock/db": { getToken: () => mockToken, setToken: (value) => { mockToken = value; } },
     "@/lib/mock": { mockRequest: (request) => {
       assert.equal(mode, "mock", "live 回归不得转入 mock");
@@ -166,6 +171,88 @@ function setup(t, mode) {
   };
   return fixture;
 }
+
+test("ChatGPT 仅查询本地状态，各次主动操作独立携带 CSRF 和幂等键", async (t) => {
+  const fixture = setup(t, "live");
+  const { api } = fixture;
+  const snapshot = { connected: false, sharing: false, enabled: false, pending: false };
+  fixture.expect("GET", "/me/chatgpt", response(snapshot));
+  assert.deepEqual(await api.chatgptStatus(), snapshot);
+  assert.equal(fixture.requests.length, 1);
+  const csrf = fixture.csrf();
+  const selected = { registrationId: "saved", connectionId: "connection", modelId: "model", confirmCost: true };
+  assert.throws(() => api.chatgptTest({ ...selected, confirmCost: false }), { code: "VALIDATION_FAILED" });
+  for (const [action, perform, body] of [
+    ["login", api.chatgptLogin, {}],
+    ["cancel", api.chatgptCancel, {}],
+    ["login", () => api.chatgptLogin({ registrationId: "synthetic", ignored: true }), { registrationId: "synthetic" }],
+    ["login", () => api.chatgptLogin({ newAccount: true }), { newAccount: true }],
+    ["refresh", api.chatgptRefresh, {}],
+    ["test", () => api.chatgptTest({ ...selected, ignored: "private" }), selected],
+    ["configure", () => api.chatgptConfigure({ modelId: "example", enabled: true, ignored: true }), { modelId: "example", enabled: true }],
+    ["usage", api.chatgptUsage, {}],
+    ["configure", () => api.chatgptConfigure({ modelId: "example", enabled: false }), { modelId: "example", enabled: false }],
+    ["logout", api.chatgptLogout, {}],
+  ]) {
+    fixture.expect("POST", "/me/chatgpt/" + action, response(snapshot), { csrf, body });
+    assert.deepEqual(await perform(), snapshot);
+  }
+  await fixture.quiet();
+});
+
+test("模拟模式不会发送 ChatGPT 请求或启动登录", async (t) => {
+  const fixture = setup(t, "mock");
+  assert.throws(() => fixture.api.chatgptLogin(), { code: "FORBIDDEN" });
+  assert.throws(() => fixture.api.chatgptStatus(), { code: "FORBIDDEN" });
+  assert.throws(() => fixture.api.chatgptTest({ confirmCost: true }), { code: "FORBIDDEN" });
+  assert.equal(fixture.requests.length, 0);
+});
+
+const reviewInput = {
+  planId: "a".repeat(64), utteranceId: "answer1", criterionCode: "D2.2", draft: "谁负责验收？", confirmCost: true,
+};
+
+test("复评先只读配置，确认后同源 POST 只发送必要字段、CSRF 和幂等键", async (t) => {
+  const fixture = setup(t, "live");
+  const { api } = fixture;
+  const path = "/sessions/test%2Fsession/report/rewrite-review";
+  const plan = { planId: "a".repeat(64), provider: "chatgpt-plan", modelId: "m1" };
+  fixture.expect("GET", path, response(plan));
+  assert.deepEqual(await api.rewritePlan("test/session"), plan);
+  assert.throws(() => api.reviewRewrite("test/session", { ...reviewInput, confirmCost: false }), { code: "VALIDATION_FAILED" });
+  assert.throws(() => api.reviewRewrite("test/session", { ...reviewInput, draft: "📅".repeat(1501) }), { code: "TEXT_TOO_LONG" });
+  assert.equal(fixture.requests.length, 1);
+  const csrf = fixture.csrf();
+  const result = { provider: "chatgpt-plan", modelId: "m1", criterionCode: "D2.2",
+    status: "observed", quote: "谁负责验收", finding: "询问了验收人。", action: "补充验收标准。" };
+  fixture.expect("POST", path, response(result), { csrf, body: reviewInput });
+  assert.deepEqual(await api.reviewRewrite("test/session", { ...reviewInput, original: "原答", report: "原报告" }), result);
+  const limit = { ...reviewInput, draft: "📅".repeat(1500) };
+  fixture.expect("POST", path, response(result), { csrf, body: limit });
+  await api.reviewRewrite("test/session", limit);
+  await fixture.quiet();
+});
+
+test("复评在模拟模式下不读取配置或发送请求", (t) => {
+  const mock = setup(t, "mock");
+  assert.throws(() => mock.api.rewritePlan("s"), { code: "FORBIDDEN" });
+  assert.throws(() => mock.api.reviewRewrite("s", reviewInput), { code: "FORBIDDEN" });
+  assert.equal(mock.requests.length, 0);
+});
+
+test("复评禁止异源，等 CSRF 期间后端改址也不得发送新稿", async (t) => {
+  let base = "https://example.invalid/api/v1";
+  const fixture = setup(t, "live", () => base);
+  assert.throws(() => fixture.api.rewritePlan("s"), { code: "FORBIDDEN" });
+  assert.throws(() => fixture.api.reviewRewrite("s", reviewInput), { code: "FORBIDDEN" });
+  base = "/api/v1";
+  fixture.csrf();
+  const pending = fixture.api.reviewRewrite("s", reviewInput);
+  base = "https://example.invalid/api/v1";
+  await assert.rejects(pending, { code: "FORBIDDEN" });
+  assert.equal(fixture.requests.length, 1);
+  await fixture.quiet();
+});
 
 for (const mode of ["live", "mock"]) {
   for (const [method, status, code] of [
@@ -258,6 +345,58 @@ for (const mode of ["live", "mock"]) {
     await fixture.quiet();
   });
 }
+
+test("previewVoice：同源本机直传短 WAV，保留取消信号，字幕预览不写幂等回执", async (t) => {
+  let base = "/api/v1";
+  let mode = "live";
+  let changeDuringCsrf = false;
+  const calls = [];
+  for (const [key, value] of [["window", { location: { origin } }], ["location", { origin }]]) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+  }
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push({ url, options });
+    if (url.endsWith("/auth/csrf")) {
+      if (changeDuringCsrf) base = "https://example.invalid/api/v1";
+      return response({ csrfToken: "preview-only", headerName: "X-CSRF-Token" });
+    }
+    return response({ text: "本机字幕" });
+  });
+  const build = () => createSourceLoader({
+    mocks: {
+      "@/lib/settings": { apiMode: () => mode, getApiBaseUrl: () => base },
+      "@/lib/mock/db": { getToken: () => null, setToken: () => {} },
+      "@/lib/mock": { mockRequest: () => assert.fail("禁止模拟字幕") },
+    },
+  })("api/client.ts").api;
+  const api = build();
+  const wav = new Blob([new Uint8Array(64)], { type: "audio/wav" });
+  const { signal } = new AbortController();
+  assert.deepEqual(await api.previewVoice("s-1", wav, signal), { text: "本机字幕" });
+  assert.equal(calls.length, 2);
+  const { url, options } = calls[1];
+  assert.equal(url, origin + "/api/v1/sessions/s-1/voice-preview");
+  assert.equal(options.method, "POST");
+  assert.equal(options.headers["X-CSRF-Token"], "preview-only");
+  assert.equal(options.headers["Content-Type"], "audio/wav");
+  assert.equal(options.headers["Idempotency-Key"], undefined);
+  assert.equal(options.headers["If-Match"], undefined);
+  assert.equal(options.redirect, "error");
+  assert.equal(options.signal, signal);
+  assert.equal(options.body, wav);
+  mode = "mock";
+  await assert.rejects(api.previewVoice("s-1", wav), { code: "FORBIDDEN" });
+  mode = "live";
+  base = "https://example.invalid/api/v1";
+  await assert.rejects(build().previewVoice("s-1", wav), { code: "FORBIDDEN" });
+  assert.equal(calls.length, 2);
+  base = "/api/v1";
+  changeDuringCsrf = true;
+  await assert.rejects(build().previewVoice("s-1", wav), { code: "FORBIDDEN" });
+  assert.equal(calls.length, 3);
+});
 
 test("uploadTurnAudio：live 模式直传 FormData 且不覆盖 Content-Type", async (t) => {
   const seen = [];

@@ -11,6 +11,7 @@ import logging
 import math
 import os
 import re
+import struct
 import sys
 import tempfile
 import unicodedata
@@ -32,6 +33,7 @@ logger = logging.getLogger("career_sim.audio")
 
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
 MAX_AUDIO_BODY_BYTES = MAX_AUDIO_BYTES + 256 * 1024
+MAX_PREVIEW_BYTES = 44 + 6 * 16000 * 2
 MAX_AUDIO_DURATION_MS = 120_000
 PAUSE_MIN_SEC = 0.250
 FRAME_WINDOW_SEC = 0.020
@@ -409,6 +411,19 @@ def audio_features_from_duration(duration_ms: int | None, fmt: str) -> AudioFeat
         effective_speech_sec=0.0,
         notice="当前音频为压缩格式且未提供时长，停顿与语速指标不可用，仅统计填充词。",
     )
+
+
+def preview_samples(data: bytes) -> list[float]:
+    """预览只接受录音器输出的标准 44 字节头、16 kHz 单声道 PCM16 WAV。"""
+    if len(data) > MAX_PREVIEW_BYTES:
+        raise ApiError(E.AUDIO_TOO_LARGE, "字幕片段不能超过 6 秒。")
+    size = len(data) - 44
+    if size <= 0 or size % 2 or data[:44] != struct.pack(
+        "<4sI8sIHHIIHH4sI", b"RIFF", size + 36, b"WAVEfmt ", 16, 1, 1,
+        16000, 32000, 2, 16, b"data", size,
+    ):
+        raise ApiError(E.AUDIO_FORMAT_UNSUPPORTED, "字幕预览需要 16 kHz 单声道 PCM16 WAV 短音频。")
+    return _decode_pcm_samples(data[44:], nchannels=1, sampwidth=2, actual_frames=size // 2)
 
 
 def _decode_pcm_samples(

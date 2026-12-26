@@ -634,7 +634,8 @@ def wire(monkeypatch, public_dns):
 
     def install(response):
         class FakeConnection:
-            def __init__(self, host, address, *, deadline):
+            def __init__(self, host, address, *, deadline, allow_tun=False):
+                assert not allow_tun
                 self.host, self.address = host, address
                 self.sock = _FakeSocket()
                 self.requests = []

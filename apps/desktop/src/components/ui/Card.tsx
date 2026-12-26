@@ -35,7 +35,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "relative rounded-lg border bg-surface shadow-sm",
+        "cs-card relative rounded-lg border bg-surface shadow-sm",
         padded === "roomy" ? "p-6" : "p-5",
         selected ? "border-primary shadow-md" : "border-line",
         interactive &&

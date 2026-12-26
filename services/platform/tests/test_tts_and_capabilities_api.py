@@ -202,13 +202,14 @@ def _create_session(client: TestClient, release_id: str, *, modality: str = "tex
     return res.json()
 
 
-@pytest.mark.parametrize("mode", ["mock", "invalid", "repeat", "timeout"])
+@pytest.mark.parametrize("mode", ["mock", "invalid", "repeat", "timeout", "mixed", "adaptive"])
 def test_presented_question_round_trip_and_final_closure(sqlite_session_factory, pack, contracts, mode):
     """The next submitted answer must use the exact question seen after reload."""
     from career_sim.jobs.queue import JobQueue
     from career_sim.jobs.worker import Worker
     from career_sim.providers.base import ActorReply
     from career_sim.providers.mock import MockActorProvider
+    from career_sim.providers.openai_compatible import OpenAIActorProvider
     from career_sim.worker.handlers import ActorTurnHandler
 
     with sqlite_session_factory() as session:
@@ -230,10 +231,22 @@ def test_presented_question_round_trip_and_final_closure(sqlite_session_factory,
             return super().generate(request)
 
     actor = Actor(faults=["timeout"] if mode == "timeout" else [])
+    class TestActor(OpenAIActorProvider):
+        def generate(self, request):
+            assert request.presented_questions[-1] == question["text"]
+            if i == 1:
+                return ActorReply(reply="这点我知道了。" + request.presented_questions[-1])
+            if i == 3:
+                return ActorReply(reply="那么我们就定在凌晨03:45交接，可以吗？")
+            text = f"{request.prewritten_text or ''} {request.probe_text}".strip()
+            return ActorReply(reply=text, model_id=self.model_id)
+
+    external = TestActor(base_url="http://127.0.0.1:1/v1", model_id="org/actor-v2", api_key="unused", allow_local=True)
+    handler = ActorTurnHandler(sqlite_session_factory, actor)
     worker = Worker(
         settings,
         queue=JobQueue(sqlite_session_factory, backoff_base_seconds=0),
-        handlers={ActorTurnHandler.job_type: ActorTurnHandler(sqlite_session_factory, actor)},
+        handlers={ActorTurnHandler.job_type: handler},
     )
 
     def post(path, payload):
@@ -254,10 +267,18 @@ def test_presented_question_round_trip_and_final_closure(sqlite_session_factory,
     presented = set()
     for i in range(8):
         question = detail["nextQuestion"]
+        if mode == "mixed":
+            handler._actor = external if i < 5 else actor
+            if i == 2:
+                external.actor_source = "chatgpt-plan"
+                external.model_id = "plan-model"
+            if i == 4:
+                external.model_id = "sk-test-should-never-be-public"
         assert question["text"] not in presented
         presented.add(question["text"])
         assert [p["code"] for p in detail["progress"]["phases"] if p["status"] == "active"] == [detail["phaseCode"]]
-        accepted = post("/turns", {"modality": "text", "text": f"第{i + 1}轮作答，已核对交付事项。"})
+        answer = "影响不大。" if mode == "adaptive" and not i else f"第{i + 1}轮作答，已核对交付事项。"
+        accepted = post("/turns", {"modality": "text", "text": answer})
         assert worker.run_once() == 1
         if mode == "timeout" and i == 0:
             pending = client.get(url + "/turns/" + accepted["turnId"]).json()
@@ -270,10 +291,20 @@ def test_presented_question_round_trip_and_final_closure(sqlite_session_factory,
         assert last["turnId"] == accepted["turnId"]
         assert last["question"] == question
         assert last["phaseCode"] == detail["phaseCode"]
-        if mode == "invalid" or (mode == "repeat" and i):
+        if mode == "adaptive" and not i:
+            assert after["nextQuestion"]["probeKey"] == "probe.impact.scope"
+            assert after["nextQuestion"]["text"].endswith(pack.probe("probe.impact.scope")["text"])
+            assert "哪些安排要变" in after["nextQuestion"]["text"]
+        if mode == "invalid" or (mode == "repeat" and i) or (mode == "mixed" and i in (1, 3)):
             assert last["roleMode"] == "script_fallback"
+            assert last["actorSource"] == "script_fallback" and "actorModelId" not in last
         else:
             assert last["roleMode"] == "model"
+            if mode == "mixed" and i < 5:
+                assert last["actorSource"] == ("openai-compatible" if i == 0 else "chatgpt-plan")
+                assert last.get("actorModelId") == {0: "org/actor-v2", 2: "plan-model"}.get(i)
+            else:
+                assert last["actorSource"] == "mock" and "actorModelId" not in last
         if i < 7:
             assert after["nextQuestion"]["text"] == last["roleReply"]["text"]
         detail = after
@@ -283,6 +314,32 @@ def test_presented_question_round_trip_and_final_closure(sqlite_session_factory,
     assert all(p["status"] == "completed" for p in detail["progress"]["phases"])
     assert "结束" in last["roleReply"]["text"]
     assert "？" not in last["roleReply"]["text"]
+    if mode == "mixed":
+        # A later provider switch must not relabel older replies.
+        assert detail["recentTurns"][0]["actorModelId"] == "org/actor-v2"
+        assert detail["recentTurns"][0]["actorEndpointScope"] == "loopback"
+        assert all("actorEndpointScope" not in t for t in detail["recentTurns"][1:])
+        assert "127.0.0.1:1" not in json.dumps(detail)
+        assert detail["recentTurns"][2]["actorModelId"] == "plan-model"
+        assert "sk-test-" not in json.dumps(detail)
+        with sqlite_session_factory() as session:
+            old = session.get(Turn, uuid.UUID(detail["recentTurns"][0]["turnId"]))
+            reply = session.query(Utterance).filter_by(turn_id=old.id, kind=UtteranceKind.ROLE_REPLY).one()
+            reply.quality = None
+            session.commit()
+        legacy = client.get(url).json()["recentTurns"][0]
+        assert "actorSource" not in legacy and "actorModelId" not in legacy
+        assert "actorEndpointScope" not in legacy
+    if mode == "mock":
+        assert "scoringProgress" not in detail
+        post("/submit", {})
+        waiting = client.get(url).json()
+        assert waiting["state"] == "SUBMITTED"
+        score = waiting["scoringProgress"]
+        assert set(score) == {"stage", "completedSamples", "plannedSamples", "elapsedSeconds"}
+        assert score["stage"] == "queued" and score["elapsedSeconds"] >= 0
+        assert (score["completedSamples"], score["plannedSamples"]) == (0, 2)
+        assert waiting["revision"] == client.get(url).json()["revision"]
 
 
 def _assert_valid_wav(data: bytes) -> None:

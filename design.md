@@ -3,7 +3,7 @@
 **项目**：AI 职业情境模拟与能力诊断平台（Tauri 2 桌面应用）
 **状态**：v1.0 · 已定稿，可作为实施与验收基准
 **设计方向**：墨与纸（Ink & Paper）
-**上位文档**：[.local/design-foundation.md](.local/design-foundation.md)（设计推导全过程与 WCAG 130 对实算记录；本地工作区，不随版本库分发）
+**上位文档**：`.local/design-foundation.md`（设计推导全过程与 WCAG 130 对实算记录；本地工作区，不随版本库分发）
 **本文用途**：t4 落地 Tailwind 主题与组件样式的**直接输入**；t11 设计验收的**唯一基准**。本文所有数值与上位文档完全一致，若两者冲突，以本文为准并同步修订上位文档。
 
 ---
@@ -955,7 +955,7 @@ shell 内第一个可聚焦元素；默认 `position:absolute; left:-9999px`；`
 | [docs/architecture.md](docs/architecture.md) | 上位产品与架构决策；本文的领域约束（证据锚定、阶段推进、不可比、不排名）来自该文档及其下游 |
 | [docs/domain-and-api.md](docs/domain-and-api.md) | 状态机与接口契约，决定组件清单与状态集合 |
 | [docs/ai-and-scoring.md](docs/ai-and-scoring.md) | 6 维量表与证据结构，决定报告页与等级展示规则 |
-| [.local/design-foundation.md](.local/design-foundation.md) | 设计推导全过程与 130 对 WCAG 实算记录（本地工作区，不入版本库） |
+| `.local/design-foundation.md` | 设计推导全过程与 130 对 WCAG 实算记录（本地工作区，不入版本库） |
 | `apps/desktop/` | 实现载体；本文令牌由 t4 落地为该目录下的 Tailwind 主题与组件样式 |
 
 ---

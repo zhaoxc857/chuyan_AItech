@@ -548,6 +548,26 @@ class TestTraining:
 # ---------------------------------------------------------------------------
 
 
+def test_training_home_only_returns_latest_updated_session_per_group(client, clean):
+    _setup(client, "home-user")
+    first = _new_session(client)
+    second = _new_session(client)
+    _turn(client, first["sessionId"], first["revision"], "我会先核对当前任务目标。")
+
+    history = client.get("/api/v1/sessions").json()
+    assert [row["sessionId"] for row in history["items"]] == [
+        first["sessionId"], second["sessionId"]
+    ]
+    summary = client.get("/api/v1/sessions?view=training")
+    assert summary.status_code == 200
+    assert summary.json() == {"items": [history["items"][0]], "nextCursor": None}
+
+    _setup(client, "other-home-user")
+    assert client.get("/api/v1/sessions?view=training").json() == {
+        "items": [], "nextCursor": None
+    }
+
+
 class TestConcurrency:
     def test_cross_principal_is_404(self, client, clean):
         """跨主体访问一律 404，不暴露对象存在。

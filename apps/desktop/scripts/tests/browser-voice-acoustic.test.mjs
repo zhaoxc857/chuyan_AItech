@@ -104,6 +104,8 @@ test("真实 Chrome / React：语音入口、ConsentGate 恢复、ASR 确认/补
     if (method === "GET" && path === "/me/model-connection/capabilities") {
       return fulfill(requestId, {
         storageAvailable: true,
+        textProviders: { actor: "mock", judge: "mock" },
+        textPlan: { planId: "0".repeat(64), actor: { provider: "mock" }, judge: { provider: "mock" } },
         voice_capabilities: {
           local_asr_available: true,
           local_asr_ready: true,
@@ -264,6 +266,7 @@ test("真实 Chrome / React：语音入口、ConsentGate 恢复、ASR 确认/补
       return fulfill(requestId, state.turn);
     }
     if (method === "PUT" && path === `/sessions/${state.session.sessionId}/turns/${state.turn.turnId}/confirm`) {
+      assert.equal(new Headers(request.headers).get("x-text-plan"), "0".repeat(64));
       state.confirmedBody = JSON.parse(request.postData);
       state.session.revision += 1;
       state.turn.revision = state.session.revision;

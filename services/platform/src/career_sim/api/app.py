@@ -36,7 +36,7 @@ from starlette.types import Scope
 from career_sim import __version__
 from career_sim.api.errors import install_error_handlers, request_id_of
 from career_sim.api.routes import API_PREFIX, register_routers
-from career_sim.audio import MAX_AUDIO_BODY_BYTES
+from career_sim.audio import MAX_AUDIO_BODY_BYTES, MAX_PREVIEW_BYTES
 from career_sim.config import Settings
 from career_sim.errors import ApiError
 from career_sim.errors import ErrorCode as E
@@ -53,14 +53,18 @@ class RawBodyMiddleware(BaseHTTPMiddleware):
         self, request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
-            if request.method == "POST" and request.url.path.endswith("/audio"):
+            path = request.url.path.rstrip("/")
+            if request.method == "POST" and path.endswith(("/audio", "/voice-preview")):
+                preview = path.endswith("/voice-preview")
+                limit = MAX_PREVIEW_BYTES if preview else MAX_AUDIO_BODY_BYTES
+                too_large = "字幕片段不能超过 6 秒。" if preview else "请求体超过 8 MiB 录音上限。"
                 raw_len = request.headers.get("content-length")
                 if raw_len is not None:
                     try:
-                        if int(raw_len) > MAX_AUDIO_BODY_BYTES:
+                        if int(raw_len) > limit:
                             error = ApiError(
                                 E.AUDIO_TOO_LARGE,
-                                "请求体超过 8 MiB 录音上限。",
+                                too_large,
                                 retryable=False,
                             )
                             return JSONResponse(
@@ -71,17 +75,17 @@ class RawBodyMiddleware(BaseHTTPMiddleware):
                         pass
                 buf = bytearray()
                 async for chunk in request.stream():
-                    buf.extend(chunk)
-                    if len(buf) > MAX_AUDIO_BODY_BYTES:
+                    if len(buf) + len(chunk) > limit:
                         error = ApiError(
                             E.AUDIO_TOO_LARGE,
-                            "请求体超过 8 MiB 录音上限。",
+                            too_large,
                             retryable=False,
                         )
                         return JSONResponse(
                             status_code=error.status,
                             content=error.envelope(request_id_of(request)),
                         )
+                    buf.extend(chunk)
                 body = bytes(buf)
                 request._body = body
                 request.state.raw_body = body

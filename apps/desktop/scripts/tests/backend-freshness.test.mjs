@@ -54,6 +54,8 @@ function populateCompleteDist(distDir) {
   write(path.join("_internal", "pywin32_system32", "pythoncom312.dll"), "dll");
   write(path.join("_internal", "pywin32_system32", "pywintypes312.dll"), "dll");
   write(path.join("_internal", "win32", "win32api.pyd"), "pyd");
+  write(path.join("_internal", "win32", "win32crypt.pyd"), "pyd");
+  write(path.join("_internal", "cryptography", "hazmat", "bindings", "_rust.abi3.pyd"), "pyd");
 }
 
 import { readdirSync } from "node:fs";
@@ -61,7 +63,7 @@ function readDirPy(dir) {
   return readdirSync(dir).filter((name) => name.endsWith(".py") && name !== "__init__.py").sort();
 }
 
-test("checkBackendFreshness：完整产物（含原生 ASR/TTS 运行时）校验通过，缺失即报错", (t) => {
+test("checkBackendFreshness：完整产物含语音和 ChatGPT 登录组件，缺失任一原生依赖即报错", (t) => {
   const nextDir = path.join(desktopRoot, ".next");
   mkdirSync(nextDir, { recursive: true });
   const tempRoot = mkdtempSync(path.join(nextDir, "freshness-test-"));
@@ -81,13 +83,21 @@ test("checkBackendFreshness：完整产物（含原生 ASR/TTS 运行时）校�
     path.join("_internal", "av.libs", "avcodec-61.dll"),
     path.join("_internal", "pywin32_system32", "pythoncom312.dll"),
     path.join("_internal", "win32", "win32api.pyd"),
+    path.join("_internal", "win32", "win32crypt.pyd"),
+    path.join("_internal", "cryptography", "hazmat", "bindings", "_rust.abi3.pyd"),
   ]) {
     const partialDir = path.join(tempRoot, `missing-${path.basename(missingRel)}`);
     populateCompleteDist(partialDir);
     rmSync(path.join(partialDir, missingRel));
+    // 同名前缀的其他扩展不能冒充实际导入的 Python 模块。
+    if (missingRel.endsWith(".pyd")) {
+      const similar = path.basename(missingRel).split(".")[0] + "_other.pyd";
+      writeFileSync(path.join(partialDir, path.dirname(missingRel), similar), "pyd");
+    }
     const failRes = checkBackendFreshness(partialDir);
     assert.equal(failRes.ok, false, `${missingRel} 缺失必须被检出`);
-    assert.ok(failRes.issues.some((issue) => issue.startsWith("stale:")));
+    const moduleName = path.basename(missingRel).split(/[.-]/)[0];
+    assert.ok(failRes.issues.some((issue) => issue.startsWith("stale:") && issue.includes(moduleName)));
   }
 
   // Older career-sim.exe than prepare_offline_deps.py must fail freshness

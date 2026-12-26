@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>两轮专家审阅对照 · 雏雁计划</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f7f7;color:#17354b;font:16px/1.7 "Microsoft YaHei UI",sans-serif;overflow-wrap:anywhere}
+main,header,footer{width:min(980px,calc(100% - 40px));margin:auto}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,4vw,34px);line-height:1.4;margin:8px 0 12px}
+h2{font-size:19px}h3{font-size:16px;margin:18px 0 6px}p,footer{color:#435d70}
+header{padding:24px 0 12px}header>div:first-child{font-weight:bold;color:#085f55;margin-bottom:16px}
+.tag,.tags span{display:inline-block;font-size:14px;color:#76411a;background:#fff0ce;border-radius:6px;padding:2px 10px}
+.controls,.rounds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;margin:20px 0 14px}
+button,select,input{font:inherit;padding:7px 12px;border:1px solid #9db9bb;background:white;color:inherit;border-radius:8px;width:100%}
+label{font-size:15px}button,summary,select{cursor:pointer}button{font-size:15px;font-weight:bold;color:#075b52}
+button:hover{background:#e2f0ec}:focus-visible{outline:3px solid #195f98;outline-offset:3px}
+details{background:white;border:1px solid #d0e1e1;border-radius:12px;padding:15px 20px;margin:12px 0}
+summary{font-weight:600}strong{color:#00665a}details[open] summary{border-bottom:1px solid #e2ebed;margin-bottom:10px;padding-bottom:14px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}.tags:not(:empty){margin-top:7px}.tags span{font-weight:400}
+.note{white-space:pre-line;color:#17354b;margin-top:4px}
+.rounds div{padding:10px 12px;background:#edf4fa;border-radius:8px}.rounds div+div{background:#e4f4ee}
+.rounds+p,footer,#guide{font-size:14px}.rounds+p{margin-top:4px}
+footer{padding:10px 0 28px}a{color:#075b52}
+@media(max-width:650px){.controls,.rounds{grid-template-columns:1fr}details{padding:14px}main,header,footer{width:calc(100% - 28px)}}
+</style>
+</head>
+<body id="top"><header>
+<div>雏雁计划　/　组织者离线审阅</div>
+<!--SUMMARY-->
+</header>
+<main>
+<p id="guide">相关性和可观察性的四列数字分别为 1、2、3、4 分的人数。缺失按计划人数计算，包含未交表的编号。分歧指同一轮出现不同值。匿名编号是否对应本人、意见是否达到共识仍需人工核查。</p>
+<div class="controls">
+<label>查找条目<input id="search" type="search" placeholder="输入编号、名称或修订文字" autocomplete="off"></label>
+<label>选择范围<select id="filter" autocomplete="off">
+<option value="all">全部条目</option>
+<option value="dispute">第二轮有分歧</option>
+<option value="missing">第二轮有缺项</option>
+<option value="empty">第二轮无人表决</option>
+<option value="changed">同号意见有变化</option>
+<option value="revised">题包有变化</option>
+</select></label>
+<button id="reset" type="button">清空筛选</button>
+</div>
+<h2 role="status" id="count">逐项核对</h2>
+<section id="items"><!--ITEMS--></section>
+</main>
+<footer>仅供组织者核对两轮回收情况。文件含保留题信息，请勿转发给试用者或用于自动批准发布。　<a href="#top">回到顶部</a></footer>
+<script>
+"use strict";
+const byId=id=>document.getElementById(id);
+const query=byId("search"),range=byId("filter");
+const entries=Array.from(document.querySelectorAll("#items details"),node=>({
+  node,tags:node.dataset.tags.split(" "),text:[node.querySelector("summary").textContent,node.querySelector(".note").textContent].join(" ").toLowerCase()
+}));
+function apply(){
+  const word=query.value.trim().toLowerCase();let count=0;
+  for(const {node,tags,text} of entries){
+    node.hidden=!(text.includes(word)&&(range.value==="all"||tags.includes(range.value)));
+    if(!node.hidden)count++;
+  }
+  byId("count").textContent=count?"当前显示 "+count+" / "+entries.length+" 项":"没有符合条件的条目";
+}
+byId("reset").onclick=()=>{query.value="";range.value="all";apply();};
+query.oninput=apply;range.onchange=apply;apply();
+</script>
+</body></html>

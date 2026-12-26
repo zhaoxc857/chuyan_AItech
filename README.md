@@ -1,12 +1,42 @@
 # AI 职业情境模拟与能力诊断平台
 
-> 面向在校大学生的**纯桌面端、无服务器**职业情境训练与能力诊断原型（`v0.1.3`）。平台以「角色卡 + 任务脚本 + 行为量表 + 原文证据锚定」为核心架构，将开放式模拟对话约束为可重复、可量化、可追溯的职业能力训练闭环。平台定位为**训练与教学辅助工具**，不用于招聘筛选、心理测评、人员排名或自动淘汰决策。
+> 面向在校大学生的**纯桌面端、无服务器**职业情境训练与能力诊断原型（`v0.6.7`）。平台以「角色卡 + 任务脚本 + 行为量表 + 原文证据锚定」为核心架构，将开放式模拟对话约束为可重复、可量化、可追溯的职业能力训练闭环。平台定位为**训练与教学辅助工具**，不用于招聘筛选、心理测评、人员排名或自动淘汰决策。
 
 ---
 
-**Windows x64 [下载 v0.1.3](https://github.com/zhaoxc857/chuyan_AItech/releases/tag/v0.1.3)**　选择 MSI 或 EXE 其中一种安装。首次打开需要初始化本地数据库，等主窗口出现后再开始训练。已有用户请先关闭旧版并导出重要报告。详见[发布与验收](docs/发布与验收-0.1.3.md)和[安装包回归](qa/README.md)。
+**当前版本 v0.6.7 · Windows x64 · 简体中文 MSI**
+
+安装包 `CareerSim-0.6.7-windows-x64-zh-CN.msi` 包含 Windows 启动、ChatGPT 订阅连接与 AI 评审修复。请先在 [版本清单](VERSION.md) 核对 SHA-256。本地构建未签名。
+
+本地服务的首选端口都不可用时，程序会在本机申请空闲端口。显式指定中文数据目录时，桌面端会验证英文路径与原目录指向同一位置。ChatGPT 订阅支持本机回环代理，适配了虚拟网卡的地址解析。AI 评审要求逐项返回指标编号，缺失全部有效编号时会报告无效输出。详见 [Windows 安装与 ChatGPT 验收](docs/releases/chatgpt-windows-check.md)。
+
+v0.6.6 修正 ChatGPT 套餐在 HTTP 错误时的提示和重试。用量查询暂时中断时，保留授权并提示稍后再试。服务明确表示接口不支持时，提示核对配置。真实账号联调的范围见[模型说明](docs/chatgpt-and-feedback.md)。
+
+v0.6.6 也修复了提前交卷时雷达图把缺测画在中心的问题。已计分的维度显示分数，缺少依据的维度留空。若所选能力覆盖全部任务，任务库会解释题目数量没有变化的原因。
+
+v0.6.6 的组织者材料第 4 版更新了[独立盲评与缺评核对](docs/releases/study-check.md)。每次测量有两道题，漏掉一道题的人评综合分会单独列出。汇总可对照回执人数、完整人评人数、作答场次与未观察项。旧批次可以用原始文件重新计算。桌面端和试用者包保持不变。
+
+v0.6.5 在练习和逐轮复盘中说明 AI 回复改用预设话术的原因。评分或改写复评失败时，可以分别核对 DeepSeek API 余额、ChatGPT 套餐用量与授权。重试仍沿用本次提交的评审连接，可能再次使用额度。详见[连接与评审说明](docs/chatgpt-and-feedback.md#模型没有回复或评分失败时)。
+
+v0.6.4 修复模拟报告把量规名误作学生引文的问题，增加了对“我今天下午四点前发变更单”这类明确承诺的识别。旧报告保留原分和原始记录。试用时请对照每轮回复和本次评审的实际来源，区分 DeepSeek API、ChatGPT 订阅和模拟练习。
+
+v0.6.3 修正 Windows 系统朗读的纯文本设置。语音合成与 DeepSeek API、ChatGPT 订阅对话分开配置。[验收工具](docs/releases/cloud-review.md)可对照同一指标的引文与评语，并为组织者提供[两轮专家对照](docs/releases/expert-review.md)。
+
+本版在新稿复评确认页并排展示本轮问题和即将发送的文字，复评结果按本次确认的服务标明来源。只有实际选择直连地址和支持型号时才标注 DeepSeek API。角色每轮回复和逐轮复盘也会注明服务。直连 DeepSeek 的新回复单独显示，缺少来源的旧记录不重新标注。DeepSeek 连接测试会核对结构化输出，ChatGPT 明确返回未完成时不会自动重发该请求。详见[连接与评审说明](docs/chatgpt-and-feedback.md)和[两次反馈核对方法](docs/releases/cloud-review.md)。
+
+在「成长曲线」选择同一比较组的两次普通练习，点「对照原话和 AI 评语」，可逐项回看两次原话、角色回应和评语。只在本人展开后读取，支持改写最近一次的回答，不会重新调用模型或修改报告。需要同一组内两份完整、可比的外部评审记录。
+
+交卷后可查看等待时间、已完成的评审次数和重试状态。保持应用运行，离开练习页后可从历史记录返回。报告会分别说明对话与评审来源。对于引号内文字与本项引文不一致的评语，可结合原文核对。
+
+文本模型首选 DeepSeek API 或 ChatGPT 官方订阅。DeepSeek 可分别为角色和评审设置 Flash 或 Pro。授权并启用 ChatGPT 套餐后，角色与评审优先使用套餐。新稿复评需再次确认。未配置外部服务时保留离线演示，显示模拟或预设话术的内容不计入真实模型验收。语音识别与朗读另行设置。
+
+打开左侧「训练中心」继续练习，或从「岗位训练」开始。使用[DeepSeek API 与 ChatGPT 订阅连接说明](docs/chatgpt-and-feedback.md)可按账号授权选择套餐模型。完整的普通练习可在报告里逐轮核对证据，按已核验的点评改写，再选出新稿中回应建议的句子。本地自检不上传。使用单项 AI 复评时，先查看本轮问题、接收服务与可能的费用，单独确认后才发送新稿。反馈不写入原报告或成绩。训练数据与正式研究分开核验。参见[分版验收记录](docs/roadmap-acceptance.md)。专家校准、真实用户试用和正式签署还未完成。
+
+**历史发布 [下载 v0.1.3](https://github.com/zhaoxc857/chuyan_AItech/releases/tag/v0.1.3)**　选择 MSI 或 EXE 其中一种安装。首次打开需要初始化本地数据库，等主窗口出现后再开始训练。已有用户请先关闭旧版并导出重要报告。详见[发布与验收](docs/发布与验收-0.1.3.md)和[安装包回归](qa/README.md)。
 
 文字演示支持离线使用。首次使用本地语音识别时，如无缓存，需联网下载模型。离线演示分数不进入正式基线或正式研究分析。
+
+专项练习会按已完成记录轮换同一指标的日常题。单项复评后可并排核对原答和新稿的引文，查看待补信息。离线演示增加了对推责、拒绝比较备选等表现的识别，仍会漏判。DeepSeek API 与 ChatGPT 订阅按实际使用的服务分别验收。历史基线和改进建议见 [v0.4.2 内部评估](docs/review-0.4.2.md)。
 
 ## 核心特性
 
@@ -110,11 +140,11 @@ pnpm --dir apps/desktop desktop:build
 | [`services/platform/`](services/platform/) | FastAPI 模块化单体（API / Worker 同包双入口）、27 张表、Alembic 迁移 `0001→0007`、`ProviderResolver`、OpenAI 兼容 Actor/Judge/ASR 适配器、桌面监督器与 PyInstaller 打包脚本 |
 | [`contracts/`](contracts/) | OpenAPI 3.1 规范（`openapi/v1.json`）、12 份 JSON Schema、枚举基线、golden fixtures 与契约校验器（43 项检查） |
 | [`content/`](content/) | 「4 + 14」18 套结构化情境任务发布包（`I01–I06, C01-v4, C02–C06, P01–P06`）、162 组合成样例、230 条负例与秒级校验器 |
-| [`research/`](research/) | 纯标准库离线研究工具链：回执防篡改校验与导入（`receipt_importer.py`）、双盲评分包生成与对账（`blind_packet.py`）、完整统计推断与汇总（`metrics.py` / `study_summary.py`）及 169 项回归测试（**不含任何真人研究数据**） |
+| [`research/`](research/) | 纯标准库离线研究工具链：回执防篡改校验与导入（`receipt_importer.py`）、双盲评分包生成与对账（`blind_packet.py`）、完整统计推断与汇总（`metrics.py` / `study_summary.py`）及 196 项回归测试（**不含任何真人研究数据**） |
 | [`qa/`](qa/) | 全量 PostgreSQL 回归运行器（`run_postgres_checks.py`）、四层黑盒端到端测试套件（`qa/e2e_suite/`）、浏览器无障碍/联调脚本与验收记录 |
 | [`docs/`](docs/) | 总体架构、领域与接口契约、任务与评分设计、交付与实证计划及历史归档文档 |
 | [`design.md`](design.md) | 全站视觉与无障碍设计规范（砚蓝 / 青瓷 / 暖赭色系、浅深双主题、WCAG 2.2 AA 130 对对比度约束） |
-| [`VERSION.md`](VERSION.md) | 源码组件版本、依赖锁、契约/内容及已构建 `0.1.3` 桌面端产物的 SHA-256 校验清单 |
+| [`VERSION.md`](VERSION.md) | 源码组件版本、依赖锁、契约/内容及已构建 `0.6.7` Windows MSI的 SHA-256 校验清单 |
 
 ---
 
@@ -140,7 +170,7 @@ python research/receipt_importer.py verify --input <receipts_dir_or_zip>
 python research/receipt_importer.py import --input <receipts_dir_or_zip> --out-dir <exported_csvs>
 
 # 2. 生成双盲专家评分包（剥离身份/分组/时间点/AI 分数并乱序）与多评委评分回收对账
-python research/blind_packet.py generate --input <receipts_dir_or_zip> --out-dir <blind_pkt> --key-map <private_key_map.json>
+python research/blind_packet.py generate --input <receipts_dir_or_zip> --out-dir <blind_pkt> --key-map <private_key_map.json> --rating-page
 python research/blind_packet.py collect --key-map <private_key_map.json> --raters rater1.csv rater2.csv --out reconciled.json
 
 # 3. 端到端离线研究汇总（逐维 Cronbach's α + CI、ICC(A,1) + CI、ANCOVA p 值/d/CI、Holm 校正）
@@ -163,7 +193,7 @@ python contracts/tools/validate_contracts.py
 python content/tools/validate_content.py --self-test --check-fixture
 python -m unittest discover -s content/tests -p "test_*.py" -v
 
-# 3. 离线研究与统计回归（169 项纯标准库测试）
+# 3. 离线研究与统计回归（196 项纯标准库测试）
 python -B -I -S -X utf8 -m unittest discover -s research -p "test_*.py" -v
 
 # 4. 后端静态检查与完整临时 PostgreSQL 回归（自动启停隔离临时实例，不触碰业务库）
@@ -192,7 +222,7 @@ python qa/e2e_suite/run_e2e.py --tier all --require-ready -v
 | 文档 | 内容说明 |
 | :--- | :--- |
 | [`design.md`](design.md) | 视觉令牌、组件规范、布局与 WCAG 2.2 AA 无障碍验收基准 |
-| [`VERSION.md`](VERSION.md) | 版本基线、迁移链、关键输入与 `0.1.3` 安装包 SHA-256 清单 |
+| [`VERSION.md`](VERSION.md) | 版本基线、迁移链、关键输入与 `0.6.7` MSI SHA-256 清单 |
 | [`docs/architecture.md`](docs/architecture.md) | 总体系统边界、模块化单体架构决策与组件职责 |
 | [`docs/domain-and-api.md`](docs/domain-and-api.md) | 会话/轮次状态机、PostgreSQL 数据模型、HTTP 契约与隐私留存边界 |
 | [`docs/ai-and-scoring.md`](docs/ai-and-scoring.md) | 18 题建模、双模型隔离编排、原文证据锚定、规则计分与声学观察口径 |

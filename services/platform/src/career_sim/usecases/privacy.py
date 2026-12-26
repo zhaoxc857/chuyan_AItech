@@ -139,11 +139,13 @@ def purge_account_data(
     settings: Settings | Path | None = None,
     credential_store: CredentialStore | None = None,
 ) -> int:
+    from career_sim.providers import chatgpt_login
     from career_sim.providers.credentials import WindowsCredentialStore
     from career_sim.usecases.byok import delete_connection
 
     store = credential_store if credential_store is not None else WindowsCredentialStore()
     delete_connection(session, principal.id, store)
+    chatgpt_login.purge(principal.id)
     ids = list(session.execute(
         select(TrainingSession.id).where(TrainingSession.principal_id == principal.id)
         .order_by(TrainingSession.id).with_for_update()

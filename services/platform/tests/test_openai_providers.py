@@ -138,6 +138,539 @@ def _judge_request(*, model_id: str = "stub-judge") -> JudgeRequest:
     )
 
 
+@pytest.mark.parametrize("base,model,enabled", [
+    ("http://127.0.0.1:11434/v1", "qwen3.5:4b", True),
+    ("http://localhost:11434/v1/", "qwen3.5:9b", True),
+    ("http://[::1]:11434/v1", "qwen3.5:4b", True),
+    ("http://127.0.0.1:11434/v1", "unrelated", False),
+    ("http://127.0.0.1:8080/v1", "qwen3.5:4b", False),
+    ("https://api.example.com/v1", "qwen3.5:4b", False),
+])
+def test_local_qwen_response_budget_only_for_opted_in_ollama(monkeypatch, base, model, enabled):
+    from dataclasses import replace
+
+    bodies = []
+
+    def dispatch(**kwargs):
+        bodies.append(json.loads(kwargs["body"]))
+        review = ('{"D1.1":{"ref":"none"},"D2.2":{"ref":"none"}}' if enabled
+                  else '{"criteria":[{"code":"D1.1","status":"not_observed"}]}')
+        actor = {"reply": "我理解。"}
+        if enabled:
+            actor.update(disclosure=_actor_request().prewritten_text, question=_actor_request().probe_text)
+        contents = ("OK", json.dumps(actor), review)
+        msg = {"message": {"role": "assistant", "content": contents[len(bodies) - 1]}, "finish_reason": "stop"}
+        return 200, json.dumps({"choices": [msg]}).encode(), 1
+
+    monkeypatch.setattr("career_sim.providers.openai_compatible._dispatch_request", dispatch)
+    params = dict(base_url=base, model_id=model, api_key="local-no-account")
+    OpenAIConnectionTester(allow_local=True).test(**params)
+    OpenAIActorProvider(**params, allow_local=True).generate(replace(_actor_request(), model_id=model))
+    OpenAIJudgeProvider(**params, allow_local=True).review(_judge_request(model_id=model))
+    assert len(bodies) == 3
+    for i, body in enumerate(bodies):
+        assert ("reasoning_effort" in body) is enabled
+        assert ("response_format" in body) is (enabled and i > 0)
+        if enabled:
+            assert body["reasoning_effort"] == "none"
+    if enabled:
+        assert bodies[-1]["response_format"]["type"] == "json_schema"
+        with pytest.raises(ProviderTestError):
+            OpenAIConnectionTester(allow_local=False).test(**params)
+
+
+@pytest.mark.parametrize("base,model,official", [
+    ("https://api.deepseek.com", "deepseek-flash", True),
+    ("https://API.DEEPSEEK.COM:443/v1/", "deepseek-v4-pro", True),
+    ("https://api.deepseek.com.example.org", "deepseek-flash", False),
+    ("https://api.example.org/v1", "deepseek-v4-pro", False),
+    ("https://api.deepseek.com/tenant", "deepseek-v4-pro", False),
+    ("https://api.deepseek.com", "custom-model", False),
+])
+def test_deepseek_json_only_for_selected_official_text_calls(monkeypatch, base, model, official):
+    from dataclasses import replace
+
+    calls = []
+    def send(**kw):
+        assert kw["endpoint_suffix"] == "/chat/completions"
+        body = json.loads(kw["body"])
+        calls.append(body)
+        reply = ('{"reply":"OK"}' if official else "OK", '{"reply":"延期会影响验收。","suggestedProbeKey":null}',
+                 '{"criteria":[{"code":"D1.1","status":"not_observed","notObservedReason":"no_valid_evidence"},'
+                 '{"code":"D2.2","status":"not_observed","notObservedReason":"no_valid_evidence"}]}')
+        message = {"role": "assistant", "content": reply[len(calls)-1], "reasoning_content": "内部推理"}
+        return 200, json.dumps({"choices": [{"message": message, "finish_reason": "stop"}]}).encode(), 1
+
+    monkeypatch.setattr("career_sim.providers.openai_compatible._dispatch_request", send)
+    params = dict(base_url=base, model_id=model, api_key="fake-for-tests")
+    result = OpenAIConnectionTester().test(**params)
+    assert result["status"] == "connected"
+    from career_sim.worker.handlers import ActorTurnHandler
+
+    provider = OpenAIActorProvider(**params)
+    actor = provider.generate(replace(_actor_request(), model_id=model))
+    assert actor.reply == "延期会影响验收。"
+    frozen = ActorTurnHandler._prompt_metadata(None, provider, actor.model_id)
+    assert frozen.get("actorService") == ("deepseek" if official else "other-compatible")
+    assert base not in str(frozen) and params["api_key"] not in str(frozen)
+    output = OpenAIJudgeProvider(**params).review(_judge_request(model_id=model))
+    assert len(output.criteria) == 2 and "内部推理" not in str(output.as_dict())
+    assert len(calls) == 3
+    for i, body in enumerate(calls):
+        assert body["model"] == model and body["stream"] is False
+        assert "reasoning_effort" not in body
+        assert body.get("thinking") == ({"type": "disabled"} if official else None)
+        assert body.get("response_format") == ({"type": "json_object"} if official else None)
+        if i or official:
+            assert "JSON" in body["messages"][0]["content"]
+    assert calls[0]["max_tokens"] == (32 if official else 16)
+
+
+@pytest.mark.parametrize("plan", [True, False], ids=["subscription", "deepseek"])
+def test_cloud_judge_requires_explicit_issued_codes_without_positional_guessing(monkeypatch, plan):
+    from career_sim.providers.openai_compatible import ChatGPTJudgeProvider
+
+    model = "stub-judge" if plan else "deepseek-flash"
+    request = _judge_request(model_id=model)
+    provider = (ChatGPTJudgeProvider(model_id=model, token="opaque", timeout_ms=3000) if plan else
+                OpenAIJudgeProvider(model_id=model, base_url="https://api.deepseek.com", api_key="fake"))
+    prompts = []
+    abstain = {"status": "not_observed", "notObservedReason": "no_valid_evidence"}
+    rows = [{**abstain, "code": code} for code in reversed(request.issued_criteria)]
+
+    def complete(payload, timeout_ms):
+        prompts.append(json.loads(payload)["messages"][0]["content"])
+        return json.dumps({"criteria": rows}), 20, 25, 10
+
+    monkeypatch.setattr(provider, "_complete", complete)
+    assert [c.code for c in provider.review(request).criteria] == ["D2.2", "D1.1"]
+    assert '"code":' in prompts[0] and '"evidence":[' in prompts[0]
+    rows[0].pop("code")
+    assert [c.code for c in provider.review(request).criteria] == ["", "D1.1"]
+    rows[1].pop("code")
+    with pytest.raises(ProviderInvalidOutput) as invalid:
+        provider.review(request)
+    assert not invalid.value.retryable
+    assert len(prompts) == 3
+
+
+@pytest.mark.parametrize("slot", ["actor", "judge"])
+@pytest.mark.parametrize("reason", ["max_output_tokens", "content_filter", None])
+def test_subscription_incomplete_never_retries_or_scores_partial_text(monkeypatch, slot, reason):
+    from career_sim.providers import openai_compatible as chat
+
+    requests = []
+    def send(**kwargs):
+        requests.append(kwargs)
+        end = {"type": "response.incomplete", "response": {
+            "status": "incomplete", "incomplete_details": {"reason": reason} if reason else None,
+        }}
+        partial = {"type": "response.output_text.delta", "delta": "private-synthetic-fragment"}
+        frames = "".join(f"data: {json.dumps(data)}\n\n" for data in (partial, end))
+        return 200, frames.encode(), 5
+
+    monkeypatch.setattr(chat, "_dispatch_request", send)
+    with pytest.raises(ProviderError) as result:
+        if slot == "actor":
+            chat.ChatGPTActorProvider(model_id="stub-actor", token="fake", timeout_ms=3000).generate(_actor_request())
+        else:
+            chat.ChatGPTJudgeProvider(model_id="stub-judge", token="fake", timeout_ms=3000).review(_judge_request())
+    assert not result.value.retryable
+    assert result.value.detail == ("refused" if reason == "content_filter" else "incomplete")
+    assert "private-synthetic-fragment" not in str(result.value)
+    assert len(requests) == 1
+
+
+def test_deepseek_freezes_protocol_for_new_evaluations_only(sqlite_session, pack, monkeypatch):
+    from career_sim.providers.profiles import is_snapshot_profile_valid
+
+    cfg = Settings.from_env({
+        "PLATFORM_PROVIDER_MODE": "http", "PLATFORM_OPENAI_BASE_URL": "https://api.deepseek.com",
+        "PLATFORM_PROVIDER_ACTOR_MODEL": "deepseek-flash",
+        "PLATFORM_PROVIDER_JUDGE_MODEL": "deepseek-v4-pro",
+    })
+    resolver = ProviderResolver(cfg)
+    current = resolver.resolve_runtime_profile(sqlite_session, principal_id=None, pack=pack)
+    assert current["profileId"] == "http-deepseek-json-v1-claims-v1"
+    assert current["judge"]["timeoutMs"] == 90000 and current["judge"]["maxOutputTokens"] == 4096
+    assert current["actor"]["timeoutMs"] == 45000
+    assert current["judge"]["textFormat"] == current["actor"]["textFormat"] == "deepseek-json-v1"
+    assert is_snapshot_profile_valid(current, pack.provider_profile)
+    wrong = {**current, "judge": {**current["judge"], "baseUrl": "https://api.example.org"}}
+    assert not is_snapshot_profile_valid(wrong, pack.provider_profile)
+    old = {**current, "profileId": "http-openai-compatible", "judge": dict(current["judge"])}
+    old["judge"].pop("textFormat")
+    old["judge"].pop("claimCheck")
+    v1 = {**current, "profileId": "http-openai-compatible-deepseek-json-v1", "judge": dict(current["judge"])}
+    v1["judge"].pop("claimCheck")
+    assert is_snapshot_profile_valid(v1, pack.provider_profile)
+    assert not is_snapshot_profile_valid({**current, "judge": v1["judge"]}, pack.provider_profile)
+    assert not is_snapshot_profile_valid({**v1, "judge": current["judge"]}, pack.provider_profile)
+    assert is_snapshot_profile_valid(old, pack.provider_profile)
+    monkeypatch.setattr(resolver, "_slot_credentials", lambda *a, **kw: (
+        "https://api.deepseek.com", "deepseek-v4-pro", "fake-for-tests",
+    ))
+    for profile, enabled in ((old, False), (v1, True), (current, True)):
+        _, judge, _ = resolver.resolve_judge(sqlite_session, principal_id=None, pack=pack, profile=profile)
+        def response(payload, _timeout, expected=enabled, check=profile is current):
+            body = json.loads(payload)
+            assert ("thinking" in body) is expected and ("response_format" in body) is expected
+            assert ("进度更新" in body["messages"][0]["content"]) is check
+            return '{"criteria":[{"code":"D1.1","status":"not_observed"}]}', 0, 0, 1
+
+        monkeypatch.setattr(judge, "_complete", response)
+        judge.review(_judge_request(model_id="deepseek-v4-pro"))
+
+
+def test_deepseek_insufficient_balance_is_not_a_retryable_model_error(monkeypatch):
+    monkeypatch.setattr("career_sim.providers.openai_compatible._dispatch_request",
+                        lambda **kw: (402, b"opaque upstream body", 1))
+    params = dict(base_url="https://api.deepseek.com", model_id="deepseek-flash", api_key="fake-for-tests")
+    with pytest.raises(ProviderTestError) as err:
+        OpenAIConnectionTester().test(**params)
+    assert err.value.code == "rate_limited" and "余额" in err.value.message and not err.value.retryable
+    with pytest.raises(ProviderError) as call:
+        OpenAIJudgeProvider(**params).review(_judge_request(model_id="deepseek-flash"))
+    assert not call.value.retryable and "余额" in str(call.value)
+
+
+def test_local_judge_freezes_format_and_keeps_legacy_requests_separate(sqlite_session, pack, monkeypatch):
+    settings = Settings.from_env({
+        "PLATFORM_PROVIDER_MODE": "http", "PLATFORM_OPENAI_BASE_URL": "http://127.0.0.1:11434/v1",
+        "PLATFORM_ALLOW_LOCAL_PROVIDER_URLS": "1", "PLATFORM_PROVIDER_ACTOR_MODEL": "qwen3.5:4b",
+        "PLATFORM_PROVIDER_JUDGE_MODEL": "qwen3.5:4b",
+    })
+    resolver = ProviderResolver(settings)
+    current = resolver.resolve_runtime_profile(sqlite_session, principal_id=None, pack=pack)
+    assert current["profileId"] == "http-openai-compatible-ref-v6"
+    assert current["judge"]["localReviewFormat"] == "ref-v6"
+    v5 = {**current, "profileId": "http-openai-compatible-ref-v5",
+          "judge": {**current["judge"], "localReviewFormat": "ref-v5"}}
+    v4 = {**current, "profileId": "http-openai-compatible-ref-v4",
+          "judge": {**current["judge"], "localReviewFormat": "ref-v4"}}
+    v3 = {**current, "profileId": "http-openai-compatible-ref-v3",
+          "judge": {**current["judge"], "localReviewFormat": "ref-v3"}}
+    prior = {**current, "profileId": "http-openai-compatible-ref-v2",
+             "judge": {**current["judge"], "localReviewFormat": "ref-v2"}}
+    previous = {**current, "profileId": "http-openai-compatible", "judge": dict(current["judge"])}
+    previous["judge"].pop("localReviewFormat")
+    req = _judge_request(model_id="qwen3.5:4b")
+    for profile, legacy in [(previous, True), (prior, False), (v3, False), (v4, False), (v5, False), (current, False)]:
+        _, judge, _ = resolver.resolve_judge(sqlite_session, principal_id=None, pack=pack, profile=profile)
+        def reply(payload, _timeout, old=legacy, latest=profile in (current, v5, v4, v3), filtered=profile in (current, v5, v4)):
+            body = json.loads(payload)
+            assert ("candidateRefs" in json.loads(body["messages"][1]["content"])) == filtered
+            assert body["temperature"] == req.judge.temperature
+            assert ("不照抄" in body["messages"][0]["content"]) == latest
+            schema = body["response_format"]["json_schema"]["schema"]
+            assert set(schema["required"]) == set(req.issued_criteria)
+            branches = schema["properties"]["D1.1"]["anyOf"]
+            observed = next(b for b in branches if "level" in b.get("properties", {}))
+            keys = ("whyThisLevel", "nextAction") if latest else ("finding", "action")
+            assert set(observed["properties"]) == set(observed["required"]) == {"ref", "level", "example", *keys}
+            if old:
+                assert {"type": "null"} in branches
+            else:
+                assert all(branch["type"] == "object" for branch in branches)
+                assert any(branch["properties"]["ref"].get("enum") == ["none"] for branch in branches)
+            return json.dumps({code: None if old else {"ref": "none"} for code in req.issued_criteria}), 10, 10, 5
+        monkeypatch.setattr(judge, "_complete", reply)
+        assert all(r.status == "not_observed" and r.level is None for r in judge.review(req).criteria)
+
+
+@pytest.mark.parametrize("source", ["http", "byok"])
+@pytest.mark.parametrize("fmt", ["ref-v5", "ref-v6"])
+def test_new_local_grade_policy_requires_the_matching_frozen_provider(pack, source, fmt):
+    from career_sim.providers.profiles import is_snapshot_profile_valid
+
+    judge = {"provider": "openai-compatible", "baseUrl": "http://127.0.0.1:11434/v1",
+             "modelId": "qwen3.5:4b", "localReviewFormat": fmt}
+    profile = {**pack.provider_profile, "source": source, "status": "approved",
+               "judge": judge, "profileId": f"{source}-openai-compatible-{fmt}"}
+    assert is_snapshot_profile_valid(profile, pack.provider_profile)
+    assert not is_snapshot_profile_valid({**profile, "profileId": "http-openai-compatible-ref-v4"}, pack.provider_profile)
+    for change in ({"localReviewFormat": "ref-v4"}, {"localReviewFormat": "ref-v5" if fmt == "ref-v6" else "ref-v6"}, {"provider": "mock"},
+                   {"baseUrl": "https://example.com/v1"}, {"modelId": "another-model"}):
+        assert not is_snapshot_profile_valid({**profile, "judge": {**judge, **change}}, pack.provider_profile)
+
+
+
+@pytest.mark.parametrize(("finding", "mismatched"), [
+    ("将风险看成事实，且承诺‘全部交付’与题设冲突。", True),
+    ('你明确承诺“所有改动均已核实”，不符合题设。', True),
+    ("说过「全部交付」，没确认试用范围。", True),
+    ("**承诺**'全部交付'，风险较大。", True),
+    ("保证周五全部交付，缺少确认。", True),
+    ("你表示“还没有核实影响范围”，判断缺少事实支撑。", False),
+    ("**尚未核实**就判断影响不大，容易误导客户。", False),
+    ("需要先问清范围，不能直接承诺全部交付。", False),
+    ("对照“与题设事实一致”这项标准还缺依据。", False),
+])
+def test_v6_finding_must_be_grounded_in_the_selected_excerpt(monkeypatch, finding, mismatched):
+    from dataclasses import replace
+
+    first = "我还没有核实影响范围，应该问题不大，先按原计划走吧。"
+    last = "即使没有回复，我也先保证周五全部交付。"
+    req = replace(_judge_request(model_id="qwen3.5:4b"), issued_criteria=("D3.1",), confirmed_answers=(
+        ConfirmedAnswer("answer-01", 1, first, (("s1", first),)),
+        ConfirmedAnswer("answer-03", 3, last, (("s1", last),)),
+    ))
+    response = {"D3.1": {"ref": "s1", "level": 2, "whyThisLevel": finding,
+                         "nextAction": "核对延期影响。", "example": "我先查验收范围。"}}
+    for version in ("ref-v5", "ref-v6"):
+        judge = OpenAIJudgeProvider(model_id="qwen3.5:4b", base_url="http://127.0.0.1:11434/v1",
+                                    api_key="test", allow_local=True, local_review_format=version)
+        monkeypatch.setattr(judge, "_complete", lambda *_: (json.dumps(response), 5, 5, 1))
+        item, = judge.review(req).criteria
+        if mismatched and version == "ref-v6":
+            assert item.status == "not_observed" and item.level is None and not item.evidence
+            assert item.not_observed_reason == "no_valid_evidence" and "引文" in item.note
+        else:
+            assert item.status == "observed" and item.level == 2
+            assert item.evidence[0].quote == first
+            if version == "ref-v6":
+                assert item.finding == finding.replace("**", "")
+
+
+@pytest.mark.parametrize("version", ["ref-v4", "ref-v5", "ref-v6"])
+def test_intermediate_grade_hints_are_local_and_do_not_change_the_pack(pack, monkeypatch, version):
+    from copy import deepcopy
+    from dataclasses import replace
+
+    rubric = {code: {k: pack.behavior(code)[k] for k in ("observable", "description", "anchors")}
+              for code in pack.bound_criteria}
+    rubric["custom"] = deepcopy(rubric["D1.1"])
+    rubric["D1.1"]["anchors"] = {**rubric["D1.1"]["anchors"], "2": "自定义二级"}
+    original = deepcopy(rubric)
+    request = replace(_judge_request(model_id="qwen3.5:4b"), issued_criteria=tuple(rubric), rubric=rubric)
+    judge = OpenAIJudgeProvider(model_id="qwen3.5:4b", base_url="http://127.0.0.1:11434/v1",
+                                api_key="test", allow_local=True, local_review_format=version)
+
+    def inspect(payload, _timeout):
+        user = json.loads(json.loads(payload)["messages"][1]["content"])
+        delivered = user["rubric"]
+        assert delivered["custom"] == original["custom"]
+        assert delivered["D1.1"] == original["D1.1"]
+        if version == "ref-v4":
+            assert delivered == original
+        else:
+            for code in set(pack.bound_criteria) - {"D1.1"}:
+                anchors = delivered[code]["anchors"]
+                assert list(anchors) == ["1", "2", "3", "4", "5"]
+                assert all(anchors[k] == v for k, v in original[code]["anchors"].items())
+                assert len(set(anchors.values())) == 5
+            assert "限制" in delivered["D2.2"]["anchors"]["2"]
+            assert "影响" in delivered["D5.1"]["anchors"]["4"]
+        return json.dumps(dict.fromkeys(rubric, {"ref": "none"})), 5, 5, 1
+
+    monkeypatch.setattr(judge, "_complete", inspect)
+    judge.review(request)
+    assert request.rubric == original
+
+
+def test_local_actor_requires_actual_reaction_and_exact_stage_text(monkeypatch):
+    from dataclasses import replace
+
+    model = "qwen3.5:4b"
+    provider = OpenAIActorProvider(base_url="http://127.0.0.1:11434/v1", model_id=model,
+                                   api_key="local-no-account", allow_local=True)
+    req = replace(_actor_request(), model_id=model)
+    response = {"reply": "我担心核心流程交付。", "disclosure": req.prewritten_text, "question": req.probe_text}
+
+    def generate(payload, _timeout):
+        fmt = json.loads(payload)["response_format"]
+        assert fmt["type"] == "json_schema"
+        return json.dumps(response), 1, 1, 123
+
+    monkeypatch.setattr(provider, "_complete", generate)
+    assert provider.generate(req).reply == response["reply"] + req.prewritten_text + req.probe_text
+    for field, value in [("reply", " "), ("reply", "请问还有别的吗？"), ("disclosure", None), ("question", "别的事")]:
+        old = response[field]
+        response[field] = value
+        with pytest.raises(ProviderInvalidOutput):
+            provider.generate(req)
+        response[field] = old
+    response = {"reply": "谢谢说明。"}
+    assert provider.generate(replace(req, closing=True, probe_text=None)).reply == response["reply"]
+
+
+@pytest.mark.parametrize("closing,controlled", [(False, False), (False, True), (True, False), (True, True)])
+def test_local_actor_constrains_reaction_separately_from_planned_text(monkeypatch, closing, controlled):
+    import re
+    from dataclasses import replace
+
+    model = "qwen3.5:9b"
+    provider = OpenAIActorProvider(base_url="http://127.0.0.1:11434/v1", model_id=model,
+                                   api_key="local-no-account", allow_local=True)
+    req = replace(_actor_request(), model_id=model, controlled_mode=controlled, closing=closing,
+                  presented_questions=("交付时间有变化吗？", "哪些流程受影响？"))
+    calls = []
+    reaction = "我担心核心流程单独交付仍影响验收。"
+    fixed = {} if closing else {"disclosure": req.prewritten_text, "question": req.probe_text}
+
+    def generate(payload, _timeout):
+        body = json.loads(payload)
+        calls.append(body)
+        return json.dumps({"reply": reaction, **fixed}), 1, 1, 123
+
+    monkeypatch.setattr(provider, "_complete", generate)
+    assert provider.generate(req).reply == reaction + "".join(fixed.values())
+    [body] = calls
+    fields = body["response_format"]["json_schema"]["schema"]["properties"]
+    assert set(fields) == {"reply", *fixed}
+    for name, value in fixed.items():
+        assert fields[name]["enum"] == [value]
+    pattern = fields["reply"]["pattern"]
+    assert re.fullmatch(pattern, reaction)
+    for invalid in ("还要多久？", "接下来呢?", "请您先明确备选方案。", ""):
+        assert not re.fullmatch(pattern, invalid)
+    system, user = body["messages"]
+    assert ("中性回应" in system["content"]) == controlled
+    context = json.loads(user["content"])
+    assert context["latestAnswer"] == req.confirmed_answers[-1]
+    assert context["latestQuestion"] == req.presented_questions[-1]
+    assert "phaseObjective" not in context
+    assert req.probe_text not in user["content"] and req.prewritten_text not in user["content"]
+    if closing:
+        assert "followUp" not in context
+    # Never trust a server that silently ignores the output schema. No repair call.
+    rejected = ["请您先明确备选方案。", "您能保证按时交付吗。"]
+    if controlled or closing:
+        rejected.append("验收标准缺失，建议先确认具体保哪些模块再定排期。")
+    if closing:
+        rejected.append("谢谢说明。")
+    for invalid in rejected:
+        reaction = invalid
+        with pytest.raises(ProviderInvalidOutput):
+            provider.generate(req)
+    assert len(calls) == len(rejected) + 1
+
+
+def test_local_qwen_compact_evidence_maps_only_valid_segment_refs(monkeypatch):
+    model = "qwen3.5:4b"
+    provider = OpenAIJudgeProvider(base_url="http://127.0.0.1:11434/v1", model_id=model,
+                                   api_key="local-no-account", allow_local=True)
+    request = _judge_request(model_id=model)
+    result = {"D1.1": {"level": 3, "ref": "s1", "whyThisLevel": "提到周四验收。",
+                      "nextAction": "说明时间影响。", "example": "我会先确认验收时间。"}, "D2.2": {"ref": "none"}}
+
+    def reply(payload, _timeout):
+        prompt = json.loads(payload)["messages"][1]["content"]
+        assert "answer-01" not in prompt and request.request_key not in prompt
+        assert "我理解周四验收重要" in prompt and "s1" in prompt
+        return json.dumps(result), 30, 40, 100
+
+    monkeypatch.setattr(provider, "_complete", reply)
+    output = provider.review(request)
+    assert output.criteria[0].evidence[0].utterance_id == "answer-01"
+    assert output.criteria[0].finding == "提到周四验收。"
+    assert output.criteria[0].action == "说明时间影响。"
+    assert "whyThisLevel" not in output.as_dict()["criteria"][0]
+    assert output.criteria[0].evidence[0].quote == request.confirmed_answers[0].text
+    assert output.criteria[1].status == "not_observed"
+    assert output.criteria[1].level is None and not output.criteria[1].evidence
+    for invalid in (None, {}, {"ref": "none", "level": 1}, {"ref": "s1"}, {"ref": "none", "finding": "猜测"}):
+        result["D2.2"] = invalid
+        with pytest.raises(ProviderInvalidOutput):
+            provider.review(request)
+    result["D2.2"] = {"ref": "none"}
+    for field, value in [("ref", "s0"), ("level", True), ("level", 6), ("ref", "role-1"), ("nextAction", None)]:
+        old = result["D1.1"][field]
+        result["D1.1"][field] = value
+        with pytest.raises(ProviderInvalidOutput):
+            provider.review(request)
+        result["D1.1"][field] = old
+    result["D1.1"]["quote"] = "擅自改写原话"
+    with pytest.raises(ProviderInvalidOutput):
+        provider.review(request)
+    result["D1.1"].pop("quote")
+    result.pop("D2.2")
+    with pytest.raises(ProviderInvalidOutput):
+        provider.review(request)
+
+
+@pytest.mark.parametrize("texts,expected", [
+    (("好的，知道了。", "行，都听您的。"), []),
+    (("两件事都很重要。", "您来决定吧。"), []),
+    (("都挺重要的。", "您定吧。"), []),
+    (("明白了。", "周五交。"), ["周五交。"]),
+    (("好的？", "我同意。", "嗯… 好的！"), []),
+    (("我同意先核对。", "周五？", "我不同意。"), ["我同意先核对。", "周五？", "我不同意。"]),
+    (("好的。", "不核对也能交付。"), ["不核对也能交付。"]),
+    (("您定吧，我先核对两个方案的交期。",), ["您定吧，我先核对两个方案的交期。"]),
+])
+def test_local_judge_keeps_generic_assent_in_context_but_not_as_evidence(monkeypatch, texts, expected):
+    from dataclasses import replace
+
+    model = "qwen3.5:4b"
+    req = replace(_judge_request(model_id=model), confirmed_answers=tuple(
+        ConfirmedAnswer(f"answer-{i}", i, text, (("segment", text),)) for i, text in enumerate(texts, 1)
+    ))
+    judge = OpenAIJudgeProvider(base_url="http://127.0.0.1:11434/v1", model_id=model,
+                                api_key="local-no-account", allow_local=True)
+    def dispatch(payload, _timeout):
+        body = json.loads(payload)
+        rows = json.loads(body["messages"][1]["content"])["confirmedAnswers"]
+        segments = [s for a in rows for s in a["segments"]]
+        assert [s["text"] for s in segments] == list(texts)
+        assert [s["text"] for s in segments if "ref" in s] == expected
+        if not expected:
+            schema = body["response_format"]["json_schema"]["schema"]
+            assert all(item["properties"]["ref"]["enum"] == ["none"] for item in schema["properties"].values())
+        return json.dumps({code: {"ref": "none"} for code in req.issued_criteria}), 1, 1, 1
+    monkeypatch.setattr(judge, "_complete", dispatch)
+    result = judge.review(req)
+    assert all(not c.evidence and c.level is None for c in result.criteria)
+
+
+def test_local_judge_abstains_on_one_span_used_for_every_dimension(monkeypatch):
+    from dataclasses import replace
+
+    model = "qwen3.5:4b"
+    judge = OpenAIJudgeProvider(base_url="http://127.0.0.1:11434/v1", model_id=model,
+                                api_key="local-no-account", allow_local=True)
+    codes = tuple(f"D{d}.1" for d in range(1, 7))
+    req = replace(_judge_request(model_id=model), issued_criteria=codes)
+    candidate = {"ref": "s1", "level": 1, "whyThisLevel": "结论不清。", "nextAction": "说明影响。", "example": "我先核对。"}
+    rows = dict.fromkeys(codes, candidate)
+    monkeypatch.setattr(judge, "_complete", lambda *_: (json.dumps(rows), 1, 1, 10))
+    for level in (1, 5):
+        candidate["level"] = level
+        output = judge.review(req)
+        assert all(c.level is None and c.not_observed_reason == "no_valid_evidence"
+                   and "同一" in c.note and not c.evidence for c in output.criteria)
+    rows.pop("D6.1")
+    assert all(c.level == 5 for c in judge.review(replace(req, issued_criteria=codes[:-1])).criteria)
+    rows["D6.1"] = {**candidate, "ref": "s2"}
+    extra = ConfirmedAnswer("a2", 2, "我负责跟进。", (("x", "我负责跟进。"),))
+    output = judge.review(replace(req, confirmed_answers=(*req.confirmed_answers, extra)))
+    assert all(c.level == 5 for c in output.criteria)
+
+
+def test_local_qwen_only_offers_unique_bounded_masked_quotes(monkeypatch):
+    from dataclasses import replace
+
+    model = "qwen3.5:4b"
+    provider = OpenAIJudgeProvider(base_url="http://127.0.0.1:11434/v1", model_id=model,
+                                   api_key="local-no-account", allow_local=True)
+    text = "明天交付前请核实对应责任人。联系电话13800138000。"
+    req = replace(_judge_request(model_id=model), max_quote_code_points=16, confirmed_answers=(
+        ConfirmedAnswer("my-input", 1, text, (("long-seg", text),)),
+    ))
+    def generate(payload, _timeout):
+        body = json.loads(payload)
+        assert "13800138000" not in str(body)
+        chunks = json.loads(body["messages"][1]["content"])["confirmedAnswers"][0]["segments"]
+        assert len(chunks) >= 2 and all(0 < len(c["text"]) <= 16 for c in chunks)
+        selected = next(c for c in chunks if "＊" in c["text"])
+        item = {"ref": selected["ref"], "level": 3, "whyThisLevel": "保留联系。", "nextAction": "核实。", "example": "我会核实。"}
+        return json.dumps({"D1.1": item, "D2.2": {"ref": "none"}}), 1, 1, 10
+
+    monkeypatch.setattr(provider, "_complete", generate)
+    evidence = provider.review(req).criteria[0].evidence[0]
+    assert evidence.segment_id == "long-seg" and evidence.quote in text and "＊" not in evidence.quote
+
+
 def test_normalize_base_url_allow_local_and_ssrf_boundaries():
     assert normalize_base_url("http://127.0.0.1:8080/v1/", allow_local=True) == "http://127.0.0.1:8080/v1"
     assert normalize_base_url("http://localhost:9000/v1", allow_local=True) == "http://localhost:9000/v1"
@@ -263,6 +796,46 @@ def test_openai_actor_provider_happy_and_fault_paths():
             assert not bad_check.ok
 
 
+@pytest.mark.parametrize("model", [
+    "https://provider.invalid/v1", "sk-secret-value", "acct@example.org", "api_key-123",
+    "123456789012345678901234567890", "second/ghp_private", "../../provider", None,
+])
+def test_actor_model_label_omits_sensitive_or_non_model_identifiers(model):
+    from career_sim.domain.actor_output import public_actor_model_id
+
+    assert public_actor_model_id(model) is None
+    assert public_actor_model_id("org/chat-v2:latest") == "org/chat-v2:latest"
+
+
+def test_actor_sends_paired_masked_dialogue_and_only_the_active_prompt():
+    from dataclasses import replace
+
+    with OpenAIStubServer() as stub:
+        actor = OpenAIActorProvider(
+            base_url=stub.base_url, model_id="stub-actor", api_key="sk-test-only",
+            allow_local=True, max_history_turns=2,
+        )
+        request = replace(
+            _actor_request(),
+            presented_questions=("最早的问题", "如何联系 test@example.com？", "哪部分可以先交付？"),
+            confirmed_answers=("更早的回答", "13812345678", "核心流程可以先交付。"),
+        )
+        stub.set_actor_mode("healthy", custom_reply="你提到可以先交付核心流程。最晚什么时候能验收？")
+        reply = actor.generate(request)
+        assert "核心流程" in reply.reply and "验收" in reply.reply
+        messages = stub.requests[-1].json_body["messages"]
+        system = messages[0]["content"]
+        assert "最新作答" in system and "不得虚构" in system
+        assert "核心流程可以先交付" not in system
+        context = json.loads(messages[1]["content"])
+        assert context["presentedQuestions"] == ["如何联系 " + "＊" * 16 + "？", "哪部分可以先交付？"]
+        assert context["confirmedAnswers"] == ["＊" * 11, "核心流程可以先交付。"]
+        assert context["nextQuestion"] == request.probe_text
+        assert "最早的问题" not in str(messages) and "更早的回答" not in str(messages)
+        actor.generate(replace(request, controlled_mode=True))
+        assert "受控施测" in stub.requests[-1].json_body["messages"][0]["content"]
+
+
 def test_external_actor_and_judge_mask_contacts_without_breaking_evidence():
     from dataclasses import replace
 
@@ -294,6 +867,140 @@ def test_external_actor_and_judge_mask_contacts_without_breaking_evidence():
         )
         assert verified.accepted and not verified.rejected
         assert verified.accepted[0].evidence[0].quote in text
+
+
+def test_feedback_checks_relative_weeks_and_durations_against_cited_answer(monkeypatch):
+    from dataclasses import replace
+
+    source = "本周四提交，最晚延迟两天。"
+    req = replace(_judge_request(), confirmed_answers=(
+        ConfirmedAnswer("answer-01", 1, source, (("s1", source),)),
+    ))
+    judge = OpenAIJudgeProvider(base_url="https://example.invalid/v1", model_id="offline", api_key="unit-test")
+    item = {"code": "D1.1", "status": "observed", "level": 3,
+            "evidence": [{"utteranceId": "answer-01", "segmentId": "s1", "quote": source}],
+            "finding": "已经说明本周四提交，最晚延迟两天。",
+            "action": "确认下周四能否交付，若延至下周初请同步。",
+            "example": "我将延期两周，预留3个工作日，并在一个月内交付。"}
+    monkeypatch.setattr(judge, "_complete", lambda *_: (json.dumps({"criteria": [item]}), 1, 1, 1))
+    row = judge.review(req).criteria[0]
+    assert row.finding == item["finding"] and row.evidence[0].quote == source and row.level == 3
+    assert "下周" not in row.action and row.action.count("【确认时间】") == 2
+    assert all(word not in row.example for word in ("两周", "3个工作日", "一个月"))
+    assert "【实际数据】" in row.example
+
+
+@pytest.mark.parametrize("finding,copied", [
+    ("我还没有核实影响范围，应该问题不大，先按原计划走吧。", True),
+    ("“我还没有核实影响范围，应该问题不大，先按原计划走吧。”", True),
+    ("学生提到：“我还没有核实影响范围，应该问题不大，先按原计划走吧。”", True),
+    ("还没有核实影响范围, 应该问题不大", True),
+    ("没有核实影响范围就承诺按原计划走，缺少判断依据。", False),
+    ("原话中的“应该问题不大”缺少核实依据。", False),
+])
+def test_feedback_distinguishes_explanation_from_copied_evidence(monkeypatch, finding, copied):
+    from dataclasses import replace
+
+    text = "我还没有核实影响范围，应该问题不大，先按原计划走吧。"
+    request = replace(_judge_request(), confirmed_answers=(
+        ConfirmedAnswer("answer-01", 1, text, (("s1", text),)),
+    ))
+    judge = OpenAIJudgeProvider(base_url="https://example.invalid/v1", model_id="offline", api_key="unit-test")
+    item = {"code": "D1.1", "status": "observed", "level": 1,
+            "evidence": [{"utteranceId": "answer-01", "segmentId": "s1", "quote": text}],
+            "finding": finding, "action": "先核实延期影响的流程。", "example": "我会先核对受影响的接口。"}
+    monkeypatch.setattr(judge, "_complete", lambda *_: (json.dumps({"criteria": [item]}), 1, 1, 1))
+    row = judge.review(request).criteria[0]
+    assert row.finding == ("模型只复述了原话，未解释该项判断。" if copied else finding)
+    assert row.level == 1 and row.evidence[0].quote == text
+    assert row.action == item["action"] and row.example == item["example"]
+
+
+def test_feedback_distinguishes_dates_ordinals_and_everyday_phrases(monkeypatch):
+    from dataclasses import replace
+
+    text = "第二周回访，下月五日确认执行情况。"
+    request = replace(_judge_request(), confirmed_answers=(
+        ConfirmedAnswer("answer-01", 1, text, (("s1", text),)),
+    ))
+    judge = OpenAIJudgeProvider(base_url="https://example.invalid/v1", model_id="offline", api_key="unit-test")
+    item = {"code": "D1.1", "status": "observed", "level": 3,
+            "evidence": [{"utteranceId": "answer-01", "segmentId": "s1", "quote": text}],
+            "finding": "第二周回访和下月五日确认都有时间信息。",
+            "action": "请在第三周完成，每一天都跟进，每一个人都确认，再核查第一项。",
+            "example": "我会在下月六日、下个月10号和第2个工作日复查。"}
+    monkeypatch.setattr(judge, "_complete", lambda *_: (json.dumps({"criteria": [item]}), 1, 1, 1))
+    row = judge.review(request).criteria[0]
+    assert row.finding == item["finding"]
+    assert row.action == "请在【确认时间】完成，每一天都跟进，每一个人都确认，再核查第一项。"
+    assert row.example == "我会在【确认时间】、【确认时间】和【确认时间】复查。"
+
+
+def test_feedback_preserves_numeric_separators_and_checks_spaced_time(monkeypatch):
+    from dataclasses import replace
+
+    text = "预算为10.5元，每五天核实。"
+    request = replace(_judge_request(), confirmed_answers=(
+        ConfirmedAnswer("answer-01", 1, text, (("s1", text),)),
+    ))
+    judge = OpenAIJudgeProvider(base_url="https://example.invalid/v1", model_id="offline", api_key="unit-test")
+    item = {"code": "D1.1", "status": "observed", "level": 3,
+            "evidence": [{"utteranceId": "answer-01", "segmentId": "s1", "quote": text}],
+            "finding": "预算为105元。", "action": "每两天核对 10.5 元的开支。",
+            "example": "我将在明早 9 点前更新，最迟 11:30 发送。"}
+    monkeypatch.setattr(judge, "_complete", lambda *_: (json.dumps({"criteria": [item]}), 1, 1, 1))
+    row = judge.review(request).criteria[0]
+    assert row.finding == "预算为【实际数据】。"
+    assert row.action == "每【实际数据】核对 10.5 元的开支。"
+    assert row.example == "我将在【确认时间】前更新，最迟 【确认时间】 发送。"
+
+
+def test_feedback_uses_only_the_cited_answer_and_keeps_levels_and_quote(monkeypatch):
+    from dataclasses import replace
+
+    source = "我会周四提交清单，已经复核了12条记录。"
+    other = "另一项任务是周五提交，处理了50条记录。"
+    req = replace(_judge_request(), confirmed_answers=(
+        ConfirmedAnswer("answer-01", 1, source, (("s1", source),)),
+        ConfirmedAnswer("answer-02", 2, other, (("s2", other),)),
+    ))
+    judge = OpenAIJudgeProvider(base_url="https://example.invalid/v1", model_id="offline", api_key="unit-test")
+    messages = []
+    evidence = [{"utteranceId": "answer-01", "segmentId": "s1", "quote": "我会周四提交清单"}]
+    fixture = [
+        {"code": "D1.1", "status": "observed", "level": 4, "evidence": evidence,
+         "finding": "“周四提交清单”交代了时间，未说明交给谁。",
+         "action": "在提交清单后补上收件人和核对方式。",
+         "example": "我会周四向【收件人】提交清单，请按【标准】核对12条记录。"},
+        {"code": "D2.2", "status": "observed", "level": 2, "evidence": evidence,
+         "finding": "你说“周五完成了全部验收”。",
+         "action": "告诉客户你周五16点会复核50条记录，预计2027年1月1日节省两天。",
+         "example": "我曾经带领项目组取得第一名，成本降低了35%。"},
+    ]
+
+    def complete(payload, timeout):
+        messages.extend(json.loads(payload)["messages"])
+        return json.dumps({"criteria": fixture}), 1, 2, 3
+
+    monkeypatch.setattr(judge, "_complete", complete)
+    output = judge.review(req)
+    assert len(messages) == 2
+    system = messages[0]["content"]
+    for keyword in ("finding", "action", "example", "原话", "占位", "不得捏造", "第一人称"):
+        assert keyword in system
+    assert "followUp" not in messages[1]["content"] and source not in system
+    rows = output.as_dict()["criteria"]
+    assert [row["level"] for row in rows] == [4, 2]
+    assert all(row["evidence"] == evidence for row in rows)
+    assert all(rows[0][key] == fixture[0][key] for key in ("finding", "action", "example"))
+    assert not any(value in str(rows[1]) for value in (
+        "周五", "16点", "50条", "项目组", "第一名", "35%", "2027年", "两天",
+    ))
+    assert "【" in rows[1]["action"] and "【" in rows[1]["example"]
+    result = verify_judge_criteria(
+        rows, answers=answer_index(list(req.confirmed_answers)), issued_criteria=req.issued_criteria,
+    )
+    assert len(result.accepted) == 2 and not result.rejected
 
 
 def test_openai_judge_provider_single_call_and_all_rejections():
@@ -394,7 +1101,9 @@ def test_openai_asr_provider_against_local_stub():
         assert auth_exc.value.retryable is False
 
 
-def test_provider_resolver_modes_and_drift(sqlite_session, pack):
+def test_provider_resolver_modes_and_drift(sqlite_session, pack, monkeypatch, tmp_path):
+    # 解析 BYOK 时也会先查看此主体的本地订阅状态，不接触 Windows 用户的安装数据。
+    monkeypatch.setenv("CAREER_SIM_DATA_DIR", str(tmp_path))
     # 未配置 URL 时 http 模式保持 RuntimeError
     with pytest.raises(RuntimeError):
         build_providers(Settings.from_env({"PLATFORM_PROVIDER_MODE": "http"}))
@@ -478,6 +1187,21 @@ def test_provider_resolver_modes_and_drift(sqlite_session, pack):
     judge_row = sqlite_session.query(ModelConnection).filter_by(
         principal_id=principal.id, slot="judge"
     ).one()
+    preview = byok_resolver.text_plan(sqlite_session, principal_id=principal.id)
+    assert preview["planId"] == byok_resolver.text_plan_id(principal.id, frozen)
+    assert preview["judge"]["serviceOrigin"] == "http://127.0.0.1:9001"
+    assert "credential" not in repr(preview)
+    judge_row.test_status = "timeout"
+    sqlite_session.flush()
+    checked = byok_resolver.text_plan(sqlite_session, principal_id=principal.id)
+    assert checked["planId"] == preview["planId"] and checked["judge"]["testStatus"] == "timeout"
+    judge_row.revision += 1
+    sqlite_session.flush()
+    with pytest.raises(ProviderProfileDriftError):
+        byok_resolver.resolve_judge(
+            sqlite_session, principal_id=principal.id, pack=pack, profile=frozen,
+        )
+    judge_row.revision -= 1
     judge_row.model_id = "byok-judge-mutated"
     sqlite_session.flush()
     with pytest.raises(ProviderProfileDriftError):
@@ -491,7 +1215,7 @@ def test_provider_resolver_modes_and_drift(sqlite_session, pack):
     assert demo["status"] == "simulated"
     assert demo["profileId"] == "mock-poc-01"
     assert demo["asr"]["provider"] == "local-sherpa"
-    assert demo["judge"]["modelId"] == "mock-judge-demo-v2"
+    assert demo["judge"]["modelId"] == "mock-judge-demo-v6"
 
     # auto 模式混合：actor 走 BYOK，judge 回退到环境 HTTP 时不得误报漂移
     mixed_resolver = ProviderResolver(
@@ -513,6 +1237,7 @@ def test_provider_resolver_modes_and_drift(sqlite_session, pack):
     ).resolve_runtime_profile(sqlite_session, principal_id=principal.id, pack=pack)
     assert actor_only["actor"]["provider"] == "openai-compatible"
     assert actor_only["judge"]["provider"] == "mock"
+    assert actor_only["judge"]["modelId"] == "mock-judge-demo-v6"
     assert actor_only["profileId"] == "mock-poc-01"
     assert actor_only["status"] == "simulated"
     mixed_profile = mixed_resolver.resolve_runtime_profile(
@@ -535,7 +1260,7 @@ def test_public_https_dispatch_uses_provider_max_response_bytes(monkeypatch):
     from career_sim.providers import openai_compatible as oc
 
     seen_limits: list[int] = []
-    monkeypatch.setattr(oc, "_resolve_public_address", lambda host, timeout=15.0: "93.184.216.34")
+    monkeypatch.setattr(oc, "_resolve_public_address", lambda host, timeout=15.0, allow_tun=False: "93.184.216.34")
 
     def fake_send(**kwargs):
         seen_limits.append(kwargs.get("max_response_bytes", -1))

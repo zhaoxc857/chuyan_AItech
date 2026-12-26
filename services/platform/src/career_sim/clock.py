@@ -18,6 +18,15 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def iso_utc(value: datetime | None) -> str:
+    """练习、成长和报告共用的 UTC 秒级时间。SQLite 会丢掉写入时的 UTC 标记。"""
+    if value is None:
+        return ""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
 class Clock:
     """可注入时钟。"""
 
@@ -75,6 +84,7 @@ __all__ = [
     "FixedClock",
     "default_jitter",
     "deterministic_jitter",
+    "iso_utc",
     "new_lease_token",
     "new_request_id",
     "utcnow",

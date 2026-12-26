@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from sqlalchemy import MetaData, select
 
 from career_sim.clock import FixedClock
@@ -40,7 +41,7 @@ from career_sim.providers.registry import build_providers
 from career_sim.providers.resolver import ProviderResolver
 from career_sim.textutil import segment_text, text_digest
 from career_sim.usecases import catalog, identity, privacy, training
-from career_sim.usecases.evaluation import resolve_and_publish
+from career_sim.usecases.evaluation import report_for_session, report_payload, resolve_and_publish
 from career_sim.worker.handlers import PurgePrivacyHandler, build_default_handlers
 
 NOW = datetime(2026, 12, 6, 13, 0, tzinfo=UTC)
@@ -214,8 +215,14 @@ def test_purge_account_data_and_handlers_use_injected_credential_store(
         assert pr is not None and pr.status == "completed"
 
 
+@pytest.mark.parametrize(("fmt", "levels", "expected"), [
+    (None, (), None), ("ref-v4", (1, 5, 5), 5), ("ref-v5", (1, 5, 5), None),
+    ("ref-v4", (1, 1, 5), 1), ("ref-v6", (4, 4, 3), 4),
+    ("ref-v6", (5, 5, 1), None), ("ref-v6", (1, 5, 5), None),
+    ("ref-v5", (5, 5, 1), None), ("ref-v5", (1, 5), None), ("ref-v5", (1, 1, 1), 1),
+])
 def test_resolve_and_publish_counts_three_samples_when_adjudicated(
-    sqlite_session_factory, pack, contracts
+    sqlite_session_factory, pack, contracts, fmt, levels, expected
 ) -> None:
     with sqlite_session_factory() as session:
         seeded = seed_release_pack(session, pack, contracts)
@@ -264,7 +271,14 @@ def test_resolve_and_publish_counts_three_samples_when_adjudicated(
             )
         )
         release_digest = digest_of(pack)
-        profile_digest = provider_profile_digest(release.provider_profile)
+        profile = dict(release.provider_profile)
+        if fmt:
+            profile.update(
+                source="http", status="approved", profileId=f"http-openai-compatible-{fmt}",
+                judge={"provider": "openai-compatible", "modelId": "qwen3.5:4b",
+                       "localReviewFormat": fmt, "baseUrl": "http://127.0.0.1:11434/v1"},
+            )
+        profile_digest = provider_profile_digest(profile)
         snapshot = AssessmentSnapshot(
             session_id=training_row.id,
             principal_id=principal.id,
@@ -272,7 +286,7 @@ def test_resolve_and_publish_counts_three_samples_when_adjudicated(
             rubric_version_id=release.rubric_version_id,
             prompt_version_id=release.prompt_version_id,
             scorer_policy_version=release.scorer_policy_version,
-            provider_profile=dict(release.provider_profile),
+            provider_profile=profile,
             answer_utterance_ids=["answer-01"],
             content_digest="sha256:" + "1" * 64,
             release_content_digest=release_digest,
@@ -281,29 +295,36 @@ def test_resolve_and_publish_counts_three_samples_when_adjudicated(
         session.add(snapshot)
         session.flush()
 
-        for slot, kind in (
+        slots = (
             ("primary", SampleKind.PRIMARY),
             ("resample", SampleKind.RESAMPLE),
             ("adjudicate", SampleKind.ADDITIONAL_REVIEW),
-        ):
+        )
+        for i, (slot, kind) in enumerate(slots[:len(levels) or 3]):
+            accepted = [{
+                "code": "D1.1", "status": "observed", "level": levels[i],
+                "finding": "说明延期。", "action": "确认影响。", "example": "我会核对。",
+                "evidence": [{"utteranceId": "answer-01", "segmentId": "s1", "quote": answer_text,
+                              "startCp": 0, "endCp": len(answer_text), "textDigest": text_digest(answer_text)}],
+            }] if levels else []
             session.add(
                 AssessmentSample(
                     snapshot_id=snapshot.id,
                     slot=slot,
                     kind=kind,
-                    judge_provider="mock",
-                    judge_model_id="mock-judge",
+                    judge_provider=profile["judge"]["provider"],
+                    judge_model_id=profile["judge"]["modelId"],
                     judge_temperature=0.2,
                     request_key=f"rk-{slot}",
                     status=SampleStatus.SUCCEEDED.value,
                     raw_output={"slot": slot},
                     parsed={
-                        "accepted": [],
+                        "accepted": accepted,
                         "rejected": [],
                         "providerProfileDigest": profile_digest,
                         "releaseContentDigest": release_digest,
                     },
-                    accepted_count=0,
+                    accepted_count=len(accepted),
                     completed_at=NOW,
                 )
             )
@@ -311,7 +332,27 @@ def test_resolve_and_publish_counts_three_samples_when_adjudicated(
 
         out = resolve_and_publish(session, snapshot=snapshot, training=training_row, now=NOW)
         assert out["status"] == "published"
-        assert out["payload"]["generatedBy"]["samples"] == 3
+        payload = out["payload"]
+        assert payload["generatedBy"]["samples"] == (len(levels) or 3)
+        session.commit()
+        report = report_for_session(session, training_row)
+        saved = report_payload(session, report)
+        assert saved["summary"] == payload["summary"]
+        assert saved["criteria"] == payload["criteria"]
+        if fmt:
+            row = next(item for item in saved["criteria"] if item["code"] == "D1.1")
+            assert saved["comparisonKey"]["providerProfileId"] == profile["profileId"]
+            if expected is None:
+                assert row["notObservedReason"] == "rater_disagreement"
+                assert "level" not in row and "evidence" not in row and "stability" not in row
+                assert "分歧" in saved["summary"]
+                assert saved["dimensions"][0]["score"] is None and saved["overallScore"] is None
+            else:
+                assert row["level"] == expected and row["stability"]["agreement"] == "exact"
+                assert row["stability"]["samples"] == 3
+                assert row["stability"]["adjudicationLevel"] == levels[2]
+                assert row["evidence"][0]["quote"] == answer_text
+                assert saved["dimensions"][0]["score"] == 25 * (expected - 1)
 
 
 def test_catalog_list_scenarios_and_submit_session_regression(
@@ -382,3 +423,50 @@ def test_catalog_list_scenarios_and_submit_session_regression(
         snap = session.get(AssessmentSnapshot, sub.snapshot_id)
         assert snap is not None
         assert snap.rubric_version_id == release.rubric_version_id
+        from career_sim.domain.models import Job, JobState
+
+        jobs = session.scalars(select(Job).where(Job.target_id == ts.id)).all()
+        assert len(jobs) == 2
+        primary, resample = sorted(jobs, key=lambda job: job.logical_key)
+
+        def progress(stage, done=0, count=2):
+            session.flush()
+            assert training._scoring_progress(session, ts, NOW + timedelta(seconds=11)) == {
+                "stage": stage, "elapsedSeconds": 11, "plannedSamples": count, "completedSamples": done,
+            }
+
+        progress("queued")
+        assert training._scoring_progress(session, ts, NOW - timedelta(seconds=1))["elapsedSeconds"] == 0
+        primary.state = JobState.LEASED
+        primary.attempts = 1
+        progress("reviewing")
+        primary.state = JobState.PENDING
+        progress("retrying")
+        primary.state = JobState.LEASED
+        primary.attempts = 2
+        progress("retrying")
+
+        def success(slot, kind):
+            session.add(AssessmentSample(
+                snapshot_id=snap.id, slot=slot, kind=kind, judge_provider="mock", judge_model_id="mock",
+                judge_temperature=0.2, request_key="progress-" + slot, status=SampleStatus.SUCCEEDED,
+            ))
+
+        success("primary", SampleKind.PRIMARY)
+        progress("reviewing", 1)
+        primary.state = resample.state = JobState.SUCCEEDED
+        success("resample", SampleKind.RESAMPLE)
+        # An old, cancelled adjudication must not create a phantom third sample.
+        third = Job(job_type=primary.job_type, logical_key=f"snapshot:{snap.id}:adjudicate",
+                    target_kind=primary.target_kind, target_id=ts.id, state=JobState.CANCELLED)
+        session.add(third)
+        progress("finalizing", 2)
+        third.state = JobState.PENDING
+        progress("adjudicating", 2, 3)
+        third.state = JobState.LEASED
+        third.attempts = 2
+        progress("retrying", 2, 3)
+        success("adjudicate", SampleKind.ADDITIONAL_REVIEW)
+        progress("finalizing", 3, 3)
+        ts.state = SessionState.SCORE_FAILED
+        assert "scoringProgress" not in training.session_detail(session, ts, "account")

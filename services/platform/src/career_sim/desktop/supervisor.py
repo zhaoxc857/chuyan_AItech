@@ -13,7 +13,7 @@
 - **幂等 bootstrap**：``alembic upgrade head`` 与 content seed 都可重复执行，因此每次
   启动都跑一遍，不引入「版本升级」分支。
 - **端口自适应**：PG 与 API 端口都可能被占用（例如用户本机装有 PostgreSQL 且
-  用了 55432），顺序向上扫描并把最终端口写进 ``runtime.json``。
+  用了 55432），依次尝试首选区间和系统动态分配，把最终端口写进 ``runtime.json``。
 - **注册已开放**（t14 移除邀请码）：``runtime.json`` 只含端口/版本/日志路径，
   不含任何邀请码字段。
 """
@@ -37,6 +37,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
@@ -69,6 +70,10 @@ PG_BIN_ENV = "CAREER_SIM_PG_BIN"
 PG_PORT_ENV = "CAREER_SIM_PG_PORT"
 #: 关闭指令（Rust 写入 supervisor 的 stdin）。
 SHUTDOWN_COMMAND = "shutdown"
+# 日志尚不可用，无法写本次启动标记。与桌面 main.rs 的 log_startup_failure 一一对应。
+EXIT_LOG_PERMISSION = 81
+EXIT_LOG_BUSY = 82
+EXIT_LOG_UNAVAILABLE = 83
 #: 回环健康检查专用无代理 opener（绕过 HTTP_PROXY 与 Windows 系统代理）。
 _NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -304,13 +309,19 @@ def _port_is_free(port: int, host: str = "127.0.0.1") -> bool:
 
 
 def _pick_port(preferred: int, host: str = "127.0.0.1") -> int:
-    """从 preferred 起顺序扫描第一个可用端口。"""
-    for port in range(preferred, min(preferred + PORT_SCAN_LIMIT, 65536)):
-        if _port_is_free(port, host):
-            return port
-    raise RuntimeError(
-        f"{preferred}–{preferred + PORT_SCAN_LIMIT - 1} 全部被占用，无法启动本地服务"
-    )
+    """优先复用惯用范围，整段不可用或显式指定 0 时由系统在原地址分配。"""
+    if preferred:
+        for port in range(preferred, min(preferred + PORT_SCAN_LIMIT, 65536)):
+            if _port_is_free(port, host):
+                return port
+    # Windows 可整段保留或占用端口。让系统挑选可绑定的动态端口，仍只使用
+    # 同一回环地址。探测与子进程绑定之间的竞争由原有启动重试处理。
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind((host, 0))
+            return probe.getsockname()[1]
+    except OSError as exc:
+        raise RuntimeError("系统未能分配本地端口，无法启动本地服务") from exc
 
 
 def _require_ascii_path(path: Path, label: str) -> None:
@@ -413,6 +424,10 @@ class Supervisor:
     def record_failure(self, error: Exception) -> None:
         # 只把可读的阶段和已知错误传给桌面，详细堆栈仍留在本地日志。
         detail = str(error).splitlines()[0][:180] if isinstance(error, RuntimeError) and str(error) else type(error).__name__
+        if getattr(error, "winerror", None) in (32, 33):
+            detail = "文件持续被占用。请关闭其他安装或升级窗口，稍后重试。请保留数据目录。"
+        elif isinstance(error, PermissionError):
+            detail = "当前账号无权操作该目录，请检查安装目录和数据目录的读写权限。"
         with contextlib.suppress(OSError):
             (self.logs_dir / "startup-error.txt").write_text(
                 f"{self.instance_id}\n{self.stage}失败：{detail}", encoding="utf-8"
@@ -526,6 +541,28 @@ class Supervisor:
             return
         self.log("已清理崩溃残留的 postmaster.pid（pid=%s 未运行）：%s", pid, pid_file)
 
+    def _set_stage(self, stage: str) -> None:
+        self.stage = stage
+        self.log("启动阶段：%s", stage)
+        # 锁已归本实例持有。桌面只接受当前启动标识和固定的阶段名称。
+        with contextlib.suppress(OSError):
+            (self.logs_dir / "startup-stage.txt").write_text(
+                f"{self.instance_id}\n{stage}", encoding="utf-8"
+            )
+
+    def _retry_sharing(self, operation: Callable[[], object]) -> None:
+        """只重试本地文件共享/锁冲突，不重放数据库初始化、迁移或进程启动。"""
+        delays = (0.08, 0.16, 0.32, 0.64, 1.28)
+        for attempt in range(len(delays) + 1):
+            try:
+                operation()
+                return
+            except OSError as exc:
+                if getattr(exc, "winerror", None) not in (32, 33) or attempt == len(delays):
+                    raise
+                self.log("%s：文件被占用，等待后重试（%s/%s）", self.stage, attempt + 1, len(delays))
+                time.sleep(delays[attempt])
+
     def _initdb_if_needed(self) -> None:
         if (self.pgdata / "PG_VERSION").is_file():
             self.log("复用已有数据目录 %s（跳过 initdb）", self.pgdata)
@@ -537,6 +574,7 @@ class Supervisor:
         # 在同一卷的独立目录初始化。中断或失败时，下次不会把半成品当成原有数据库。
         staging = self.data_dir / f"pg-init-{uuid.uuid4().hex}"
         self._ensure_pg_writable_acls(staging)
+        self._set_stage("初始化本地数据库")
         self.log("首启：initdb -> %s", self.pgdata)
         self._first_run = True
         command = [
@@ -554,7 +592,7 @@ class Supervisor:
         self._run(command, self.logs_dir / "initdb.log", "initdb")
         if not (staging / "PG_VERSION").is_file():
             raise RuntimeError("初始化未生成 PG_VERSION，已保留临时目录")
-        staging.rename(self.pgdata)
+        self._retry_sharing(lambda: staging.rename(self.pgdata))
 
     def _run(self, command: list[str], log_path: Path, name: str) -> None:
         self.log("exec %s: %s", name, " ".join(command))
@@ -572,6 +610,7 @@ class Supervisor:
 
     def start_postgres(self) -> None:
         self._initdb_if_needed()
+        self._set_stage("启动数据库")
         self._ensure_pg_writable_acls()
         self._cleanup_stale_postmaster_pid()
         for attempt in range(3):
@@ -811,7 +850,7 @@ class Supervisor:
                 payload["originalLocalAppData"] = self._original_local_appdata
         pending = self.runtime_path.with_suffix(".tmp")
         pending.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        pending.replace(self.runtime_path)
+        self._retry_sharing(lambda: pending.replace(self.runtime_path))
         self.log("runtime.json -> %s %s", self.runtime_path, payload)
 
     # -- 主流程 -------------------------------------------------------------
@@ -834,7 +873,8 @@ class Supervisor:
             lock.close()
             raise RuntimeError("此目录的本地服务已在运行，请稍后重试") from exc
         self._lock_file = lock
-        self.runtime_path.unlink(missing_ok=True)
+        self._set_stage("检查安装和数据路径")
+        self._retry_sharing(lambda: self.runtime_path.unlink(missing_ok=True))
         self.log(
             "supervisor 启动 version=%s instance=%s data=%s apiPort=%s pgPort=%s",
             __version__,
@@ -853,11 +893,11 @@ class Supervisor:
         # PostgreSQL 的 Windows 限制：路径必须 ASCII（见 _require_ascii_path）。
         _require_ascii_path(self.pg_bin, "PostgreSQL bin/ 目录")
         _require_ascii_path(self.data_dir, "数据目录")
-        self.stage = "启动数据库"
+        self._set_stage("检查数据库目录")
         self.start_postgres()
-        self.stage = "数据库迁移与题库导入"
+        self._set_stage("数据库迁移与题库导入")
         self.bootstrap()
-        self.stage = "启动 API 和后台任务"
+        self._set_stage("启动 API 和后台任务")
         for attempt in range(3):
             self.api_port = _pick_port(self.api_port)
             self.start_services()
@@ -870,7 +910,7 @@ class Supervisor:
                 self.log("API 端口 %s 冲突，重新选端口", self.api_port)
                 self._stop_services()
                 self.api_port += 1
-        self.stage = "写入服务运行信息"
+        self._set_stage("写入服务运行信息")
         self.write_runtime()
         self.log("启动完成 instance=%s 用时 %.2f 秒", self.instance_id, time.monotonic() - started)
         self.stage = "监测本地服务"
@@ -1093,9 +1133,22 @@ def main(argv: list[str] | None = None) -> int:
 
     data_dir = resolution.data_dir
     logs_dir = data_dir / "logs"
-    logs_dir.mkdir(parents=True, exist_ok=True)
     orig_stdout, orig_stderr = sys.stdout, sys.stderr
-    log_stream = _redirect_console_to_log(logs_dir / "supervisor.log")
+    # mkdir 与追加打开都在重定向函数中。只重试短暂的 Windows 共享冲突，不启动任何子进程。
+    for attempt in range(3):
+        try:
+            log_stream = _redirect_console_to_log(logs_dir / "supervisor.log")
+            break
+        except OSError as exc:
+            winerror = getattr(exc, "winerror", None)
+            if winerror in (32, 33):
+                if attempt == 2:
+                    return EXIT_LOG_BUSY
+                time.sleep(0.08 * (attempt + 1))
+                continue
+            if winerror == 5 or (winerror is None and isinstance(exc, PermissionError)):
+                return EXIT_LOG_PERMISSION
+            return EXIT_LOG_UNAVAILABLE
 
     supervisor = Supervisor(
         data_dir=data_dir,

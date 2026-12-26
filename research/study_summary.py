@@ -3,7 +3,7 @@
 串联：
 1. 研究回执包完整性校验、脱敏扫描与配对（receipt_importer.py）
 2. 可选双盲专家评分表回收、人评均分与一致性矩阵（blind_packet.py）
-3. 逐维 Cronbach's α + Feldt 95% CI、ICC(A,1) + 95% CI、ANCOVA 推断 + Holm 校正（metrics.py）
+3. 逐维 Cronbach's α、ICC(A,1)、按受试者估计区间、ANCOVA 推断与六维 Holm 校正
 """
 
 from __future__ import annotations
@@ -12,14 +12,14 @@ import argparse
 import json
 import math
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from numbers import Real
 from pathlib import Path
 from typing import Any
 
 try:
-    from .blind_packet import BlindPacketError, collect_rater_sheets
-    from .metrics import ancova_analysis, cronbach_alpha_ci, holm_bonferroni, icc_a1_ci
+    from .blind_packet import BlindMappingError, BlindPacketError, collect_rater_sheets
+    from .metrics import ancova_analysis, cronbach_alpha_ci, holm_bonferroni, icc_a1_ci, participant_bootstrap
     from .receipt_importer import (
         ReceiptVerificationError,
         STANDARD_DIMENSIONS,
@@ -29,8 +29,8 @@ except ImportError:
     _RESEARCH_DIR = str(Path(__file__).resolve().parent)
     if _RESEARCH_DIR not in sys.path:
         sys.path.insert(0, _RESEARCH_DIR)
-    from blind_packet import BlindPacketError, collect_rater_sheets
-    from metrics import ancova_analysis, cronbach_alpha_ci, holm_bonferroni, icc_a1_ci
+    from blind_packet import BlindMappingError, BlindPacketError, collect_rater_sheets
+    from metrics import ancova_analysis, cronbach_alpha_ci, holm_bonferroni, icc_a1_ci, participant_bootstrap
     from receipt_importer import (
         ReceiptVerificationError,
         STANDARD_DIMENSIONS,
@@ -51,106 +51,74 @@ def _validate_unit_float(value: Any, name: str) -> float:
     return num
 
 
+def _reliability_interval(
+    matrix: Sequence[Sequence[float]], people: Sequence[str], *, confidence: float, is_icc: bool,
+) -> dict[str, Any]:
+    """每人一行时复用解析区间。重复测量按受试者整组重抽，不拆散同人的作答或评委列。"""
+    groups: dict[str, list[Sequence[float]]] = {}
+    for person, row in zip(people, matrix, strict=True):
+        groups.setdefault(person, []).append(row)
+    # 按假名、同人行内容排序，文件顺序、发放盲号和重复运行不改变抽样。
+    clusters = [sorted(groups[person]) for person in sorted(groups)]
+    rows = [row for cluster in clusters for row in cluster]
+    result: dict[str, Any] = {
+        "status": "undefined", "participants": len(clusters),
+        "n": len(rows), "k": len(rows[0]) if rows else 0, "confidence": confidence,
+    }
+    if len(clusters) < 2:
+        return {**result, "reason": "有完整观测的受试者少于 2 人"}
+    repeated = len(clusters) != len(rows)
+    if not repeated:
+        analytic = icc_a1_ci if is_icc else cronbach_alpha_ci
+        result["intervalMethod"] = "mcgraw_wong" if is_icc else "feldt"
+        try:
+            return {**result, **analytic(rows, confidence=confidence), "status": "ok"}
+        except ValueError as exc:
+            return {**result, "reason": str(exc)}
+
+    try:
+        return {**result, **participant_bootstrap(clusters, confidence=confidence, is_icc=is_icc)}
+    except ValueError as exc:
+        return {**result, "reason": str(exc)}
+
+
 def _compute_per_dimension_alpha(
-    sessions: Sequence[dict[str, Any]],
-    *,
-    confidence: float,
+    sessions: Sequence[dict[str, Any]], *, confidence: float,
 ) -> dict[str, dict[str, Any]]:
-    # 对 T0/T4 按 (studyPseudonym, timepoint) 聚合等值题组（如 Form A = I01 + C01-v4），
-    # 对 practice 按单个会话聚合，以获取每维完整的行为指标矩阵。
-    units: dict[tuple[str, ...], dict[str, int]] = {}
+    # 一人、一次测量、一个指标只能形成一个条目。同卷两题均观察到时取等级均值。
+    units: dict[tuple[str, ...], dict[str, list[int]]] = {}
     for sess in sessions:
         tp = str(sess.get("timepoint", ""))
-        pseudo = str(sess.get("studyPseudonym", ""))
-        if tp in ("T0", "T4"):
-            unit_key = (pseudo, tp)
-        else:
-            unit_key = (pseudo, tp, str(sess.get("sessionDigest", "")))
-        bucket = units.setdefault(unit_key, {})
-        for crit in sess.get("criteria") or []:
-            if crit.get("status") == "observed" and crit.get("level") is not None:
-                bucket[str(crit["code"])] = int(crit["level"])
+        key = (str(sess["studyPseudonym"]), tp)
+        if tp not in ("T0", "T4"):
+            key += (str(sess["sessionDigest"]),)
+        bucket = units.setdefault(key, {})
+        for crit in sess["criteria"]:
+            if crit["status"] == "observed":
+                bucket.setdefault(crit["code"], []).append(crit["level"])
 
-    results: dict[str, dict[str, Any]] = {}
+    results = {}
     for dim in STANDARD_DIMENSIONS:
-        prefix = f"{dim}."
-        all_codes = sorted({code for unit in units.values() for code in unit if code.startswith(prefix)})
-        if len(all_codes) < 2:
-            results[dim] = {
-                "status": "undefined",
-                "reason": "可用指标条目数少于 2（k < 2）",
-                "n": 0,
-                "k": len(all_codes),
-            }
-            continue
-
-        # 优先取包含全部维度条目的完整观测单元；若不足 2 条，则退化为覆盖 >=2 个单元的公共条目子集。
-        complete_rows = [
-            [float(unit[code]) for code in all_codes]
-            for unit in units.values()
-            if all(code in unit for code in all_codes)
-        ]
-        used_codes = all_codes
-        if len(complete_rows) < 2:
-            common_codes = [
-                code for code in all_codes
-                if sum(1 for unit in units.values() if code in unit) >= 2
-            ]
-            if len(common_codes) >= 2:
-                candidate_rows = [
-                    [float(unit[code]) for code in common_codes]
-                    for unit in units.values()
-                    if all(code in unit for code in common_codes)
-                ]
-                if len(candidate_rows) >= 2:
-                    complete_rows = candidate_rows
-                    used_codes = common_codes
-
-        if len(complete_rows) < 2:
-            results[dim] = {
-                "status": "undefined",
-                "reason": "完整观测单元少于 2（n < 2）",
-                "n": len(complete_rows),
-                "k": len(used_codes),
-            }
-            continue
-
-        try:
-            alpha_res = cronbach_alpha_ci(complete_rows, confidence=confidence)
-        except ValueError as exc:
-            results[dim] = {
-                "status": "undefined",
-                "reason": str(exc),
-                "n": len(complete_rows),
-                "k": len(used_codes),
-            }
-        else:
-            results[dim] = {
-                "status": "ok",
-                "items": used_codes,
-                **alpha_res,
-            }
+        codes = [f"{dim}.{item}" for item in (1, 2, 3)]
+        rows, people = [], []
+        repeated_cells = 0
+        for key, bucket in units.items():
+            repeated_cells += sum(len(bucket.get(code, ())) > 1 for code in codes)
+            if all(code in bucket for code in codes):
+                rows.append([sum(bucket[code]) / len(bucket[code]) for code in codes])
+                people.append(key[0])
+        results[dim] = {
+            **_reliability_interval(rows, people, confidence=confidence, is_icc=False),
+            "items": codes, "k": len(codes), "incompleteUnits": len(units) - len(rows),
+            "repeatedItemCells": repeated_cells,
+        }
     return results
 
 
-def _safe_icc_ci(matrix: Sequence[Sequence[float]], *, confidence: float) -> dict[str, Any]:
-    if len(matrix) < 2 or not matrix[0] or len(matrix[0]) < 2:
-        return {
-            "status": "undefined",
-            "reason": "有效配对目标数或评委数不足（需 n >= 2 且 k >= 2）",
-            "n": len(matrix),
-            "k": len(matrix[0]) if matrix else 0,
-        }
-    try:
-        res = icc_a1_ci(matrix, confidence=confidence)
-    except ValueError as exc:
-        return {
-            "status": "undefined",
-            "reason": str(exc),
-            "n": len(matrix),
-            "k": len(matrix[0]),
-        }
-    return {"status": "ok", **res}
+def _safe_icc_ci(
+    matrix: Sequence[Sequence[float]], people: Sequence[str], *, confidence: float,
+) -> dict[str, Any]:
+    return _reliability_interval(matrix, people, confidence=confidence, is_icc=True)
 
 
 def _safe_ancova(
@@ -201,35 +169,74 @@ def _safe_ancova(
     }
 
 
-def _validate_reconciled_consistency(
-    imported_sessions: Sequence[Mapping[str, Any]],
-    reconciled_sessions: Sequence[Mapping[str, Any]],
-) -> None:
-    imported_by_digest: dict[str, Mapping[str, Any]] = {}
-    for sess in imported_sessions:
-        digest = sess.get("sessionDigest")
-        if not isinstance(digest, str) or not digest:
-            raise StudySummaryError("导入回执缺少有效的 sessionDigest")
-        imported_by_digest[digest] = sess
+def _adjust_dimensions(
+    dimensions: dict[str, dict[str, Any]], *, alpha: float,
+) -> dict[str, Any] | None:
+    valid = [d for d in STANDARD_DIMENSIONS if dimensions[d]["status"] == "ok"]
+    missing = [d for d in STANDARD_DIMENSIONS if d not in valid]
+    if not valid:
+        return None
+    # 预定六次比较。空位排在有效 p 值之后，仅保留校正次数，不输出虚构的检验值。
+    raw = [float(dimensions[d]["p_value"]) for d in valid]
+    adjusted = holm_bonferroni(raw + [1.0] * len(missing), alpha=alpha)
+    for name in ("raw_p_values", "adjusted_p_values", "rejected"):
+        adjusted[name] = adjusted[name][:len(valid)]
+    for i, dim in enumerate(valid):
+        dimensions[dim].update(
+            p_adjusted_holm=adjusted["adjusted_p_values"][i], rejected_holm=adjusted["rejected"][i],
+        )
+    return {"dimensions": valid, "undefinedDimensions": missing, **adjusted}
 
-    reconciled_digests: set[str] = set()
-    for rec_sess in reconciled_sessions:
-        digest = rec_sess.get("sessionDigest")
-        if not isinstance(digest, str) or not digest or digest not in imported_by_digest:
-            raise StudySummaryError("双盲映射表中的 sessionDigest 与导入研究回执不匹配")
-        if digest in reconciled_digests:
-            raise StudySummaryError("双盲映射表中存在重复的 sessionDigest")
-        reconciled_digests.add(digest)
 
-        imp_sess = imported_by_digest[digest]
-        for field in ("studyPseudonym", "timepoint", "taskCode", "studyArm"):
-            if rec_sess.get(field) != imp_sess.get(field):
-                raise StudySummaryError("双盲映射表与导入研究回执的受试者或任务元数据不一致")
-        if rec_sess.get("packageId") is not None and rec_sess.get("packageId") != imp_sess.get("packageId"):
-            raise StudySummaryError("双盲映射表与导入研究回执的回执包标识不一致")
-
-    if reconciled_digests != set(imported_by_digest.keys()):
-        raise StudySummaryError("导入研究回执与双盲映射表包含的会话集合不一致")
+def _coverage(
+    sessions: Sequence[dict[str, Any]], ratings: Sequence[dict[str, Any]] | None,
+) -> dict[str, Any]:
+    """按最终报告的适用项与人评表单元格分别计数。回执不含逐次模型候选或失败作业。"""
+    criteria = [item for s in sessions for item in s["criteria"] if item["status"] != "not_applicable"]
+    observed = sum(item["status"] == "observed" for item in criteria)
+    required = [item for item in criteria if item.get("required") is True]
+    unknown = sum(item.get("required") is None for item in criteria)
+    required_observed = sum(item["status"] == "observed" for item in required)
+    bound = len(criteria)
+    summary: dict[str, Any] = {
+        "sessions": len(sessions),
+        "participants": len({s["studyPseudonym"] for s in sessions}),
+        "ai": {
+            "boundCriteria": bound, "observedCriteria": observed, "notObserved": bound - observed,
+            "coverageRatio": observed / bound if bound else None,
+            "notObservedRatio": (bound - observed) / bound if bound else None,
+            "requiredCriteria": len(required), "requiredObservedCriteria": required_observed,
+            "unknownRequirement": unknown,
+            "requiredCoverageRatio": required_observed / len(required) if required and not unknown else None,
+            "completeReports": sum(s["quality"] == "complete" for s in sessions),
+            "partialReports": sum(s["quality"] == "partial" for s in sessions),
+            "insufficientReports": sum(s["quality"] == "insufficient" for s in sessions),
+        },
+        "human": None,
+    }
+    if ratings is not None:
+        scope = {s["sessionDigest"] for s in sessions}
+        selected = [r for r in ratings if r["sessionDigest"] in scope]
+        unscored = [r for r in selected if r["humanOverallScore"] is None]
+        levels = [level for r in selected for score in r["perRater"].values()
+                  for level in score["levels"].values()]
+        missing = levels.count(None)
+        pre, post = (
+            {r["studyPseudonym"] for r in selected if r["timepoint"] == tp}
+            for tp in ("T0", "T4")
+        )
+        affected = {r["studyPseudonym"] for r in unscored if r["timepoint"] in ("T0", "T4")}
+        summary["human"] = {
+            "criterionRatings": len(levels), "notObserved": missing,
+            "notObservedRatio": missing / len(levels) if levels else None,
+            "scoredSessions": len(selected) - len(unscored),
+            "missingOverallSessions": len(unscored),
+            "missingOverallByTimepoint": {
+                tp: sum(r["timepoint"] == tp for r in unscored) for tp in ("T0", "T4")
+            },
+            "pairsMissingOverall": len(pre & post & affected),
+        }
+    return summary
 
 
 def summarize_study(
@@ -258,22 +265,40 @@ def summarize_study(
 
     inter_rater_icc: dict[str, Any] | None = None
     ai_vs_human_icc: dict[str, Any] | None = None
+    ratings = None
     if has_key_map and has_raters:
         assert key_map_path is not None
-        reconciled = collect_rater_sheets(rater_sheets, key_map_path, eligible_digests=eligible)
-        _validate_reconciled_consistency(imported.sessions, reconciled.reconciled_sessions)
+        try:
+            reconciled = collect_rater_sheets(
+                rater_sheets, key_map_path, eligible_digests=eligible, source_sessions=imported.sessions,
+            )
+        except BlindMappingError as exc:
+            raise StudySummaryError(str(exc)) from exc
+        ratings = reconciled.reconciled_sessions
         inter_rater_icc = {
             "raters": reconciled.raters,
-            "overall": _safe_icc_ci(reconciled.inter_rater_overall_matrix, confidence=conf_val),
+            "overall": _safe_icc_ci(
+                reconciled.inter_rater_overall_matrix, reconciled.inter_rater_subjects["overall"],
+                confidence=conf_val,
+            ),
             "dimensions": {
-                dim: _safe_icc_ci(reconciled.inter_rater_dim_matrices[dim], confidence=conf_val)
+                dim: _safe_icc_ci(
+                    reconciled.inter_rater_dim_matrices[dim], reconciled.inter_rater_subjects[dim],
+                    confidence=conf_val,
+                )
                 for dim in STANDARD_DIMENSIONS
             },
         }
         ai_vs_human_icc = {
-            "overall": _safe_icc_ci(reconciled.ai_vs_human_overall_matrix, confidence=conf_val),
+            "overall": _safe_icc_ci(
+                reconciled.ai_vs_human_overall_matrix, reconciled.ai_vs_human_subjects["overall"],
+                confidence=conf_val,
+            ),
             "dimensions": {
-                dim: _safe_icc_ci(reconciled.ai_vs_human_dim_matrices[dim], confidence=conf_val)
+                dim: _safe_icc_ci(
+                    reconciled.ai_vs_human_dim_matrices[dim], reconciled.ai_vs_human_subjects[dim],
+                    confidence=conf_val,
+                )
                 for dim in STANDARD_DIMENSIONS
             },
         }
@@ -297,25 +322,19 @@ def summarize_study(
     ancova_primary = compare("overallScore")
     ancova_dimensions = {dim: compare(dim) for dim in STANDARD_DIMENSIONS}
 
-    valid_dims = [dim for dim in STANDARD_DIMENSIONS if ancova_dimensions[dim].get("status") == "ok"]
-    holm_summary: dict[str, Any] | None = None
-    if valid_dims:
-        raw_ps = [float(ancova_dimensions[dim]["p_value"]) for dim in valid_dims]
-        holm_res = holm_bonferroni(raw_ps, alpha=alpha_val)
-        for idx, dim in enumerate(valid_dims):
-            ancova_dimensions[dim]["p_adjusted_holm"] = holm_res["adjusted_p_values"][idx]
-            ancova_dimensions[dim]["rejected_holm"] = holm_res["rejected"][idx]
-        holm_summary = {
-            "dimensions": valid_dims,
-            **holm_res,
-        }
-
     summary: dict[str, Any] = {
         "schemaVersion": "study-summary.v1",
+        "calculationRevision": 2,
         "admission": imported.admission,
+        "coverage": {
+            "imported": _coverage(imported.sessions, ratings),
+            "admitted": _coverage(selected, ratings),
+        },
         "counts": {
             "packages": len(imported.packages),
             "sessions": len(imported.sessions),
+            "receiptPairs": len(imported.paired_rows),
+            "humanPairs": len(paired_rows) if ratings is not None else None,
             "pairedParticipants": len(paired_rows),
             "controlParticipants": sum(1 for row in paired_rows if row.get("groupCode") == 0),
             "interventionParticipants": sum(1 for row in paired_rows if row.get("groupCode") == 1),
@@ -328,7 +347,7 @@ def summarize_study(
         "aiVsHumanIcc": ai_vs_human_icc,
         "ancovaPrimary": ancova_primary,
         "ancovaDimensions": ancova_dimensions,
-        "holmCorrection": holm_summary,
+        "holmCorrection": _adjust_dimensions(ancova_dimensions, alpha=alpha_val),
     }
     # 强制确认零 NaN/Infinity 泄漏
     json.dumps(summary, ensure_ascii=False, allow_nan=False)
@@ -337,9 +356,10 @@ def summarize_study(
 
 def format_study_summary_text(summary: dict[str, Any]) -> str:
     counts = summary["counts"]
+    interval = f"{100 * summary['confidence']:g}% CI"
     lines = [
         f"研究汇总报告 ({summary['schemaVersion']})",
-        "演示数据，仅用于流程验证" if summary["admission"]["mode"] == "demo" else "正式分析",
+        "演示数据，仅用于流程验证" if summary["admission"]["mode"] == "demo" else "按正式准入规则筛选，数据来源和研究授权须另行核实",
         f"纳入 {summary['admission']['includedSessions']} 场，排除 {summary['admission']['excludedSessions']} 场",
         (
             f"样本统计: packages={counts['packages']}, sessions={counts['sessions']}, "
@@ -348,10 +368,31 @@ def format_study_summary_text(summary: dict[str, Any]) -> str:
         ),
         f"主结局来源: {summary['primaryOutcomeSource']}",
     ]
+    if "coverage" in summary:
+        for key, label in (("imported", "全部导入"), ("admitted", "当次纳入")):
+            scope = summary["coverage"][key]
+            ai = scope["ai"]
+            ratio = f"{ai['notObservedRatio']:.1%}" if ai["boundCriteria"] else "无适用项"
+            lines.append(
+                f"{label} {scope['participants']} 人、{scope['sessions']} 场，"
+                f"AI 报告未观察到 {ai['notObserved']}/{ai['boundCriteria']} 项（{ratio}）"
+            )
+        human = summary["coverage"]["admitted"]["human"]
+        if human is None:
+            lines.append("未提供盲评。可配对的回执数不代表人评样本数。")
+        else:
+            missing = human["missingOverallByTimepoint"]
+            lines.append(
+                f"回执配对 {counts['receiptPairs']} 人，盲评配对 {counts['humanPairs']} 人。"
+                f"缺少人评综合分的场次为前测 {missing['T0']}、后测 {missing['T4']}，"
+                f"影响 {human['pairsMissingOverall']} 人。"
+            )
+            lines.append(f"评委未观察到 {human['notObserved']}/{human['criterionRatings']} 个适用评分项。")
+        lines.append("同人多条观测按人整组重抽估计区间。样本少时请谨慎解释。")
     prim = summary["ancovaPrimary"]
     if prim.get("status") == "ok":
         lines.append(
-            f"主比较 ANCOVA: d={prim['d']:.4f} (95% CI [{prim['ci_low_d']:.4f}, {prim['ci_high_d']:.4f}]), "
+            f"主比较 ANCOVA: d={prim['d']:.4f} ({interval} [{prim['ci_low_d']:.4f}, {prim['ci_high_d']:.4f}]), "
             f"p={prim['p_value']:.6g}, t={prim['t_stat']:.4f}, df={prim['df']}"
         )
     else:
@@ -362,7 +403,7 @@ def format_study_summary_text(summary: dict[str, Any]) -> str:
         if ov.get("status") == "ok":
             lines.append(
                 f"AI 对人一致性 ICC(A,1): {ov['icc_a1']:.4f} "
-                f"(95% CI [{ov['ci_low']:.4f}, {ov['ci_high']:.4f}], n={int(ov['n'])})"
+                f"({interval} [{ov['ci_low']:.4f}, {ov['ci_high']:.4f}], n={int(ov['n'])} 场，{ov.get('participants', '未知')} 人)"
             )
         else:
             lines.append(f"AI 对人一致性 ICC(A,1): undefined ({ov.get('reason')})")
@@ -373,7 +414,7 @@ def format_study_summary_text(summary: dict[str, Any]) -> str:
         if entry.get("status") == "ok":
             lines.append(
                 f"  {dim}: α={entry['alpha']:.4f} "
-                f"(95% CI [{entry['ci_low']:.4f}, {entry['ci_high']:.4f}], n={int(entry['n'])}, k={int(entry['k'])})"
+                f"({interval} [{entry['ci_low']:.4f}, {entry['ci_high']:.4f}], n={int(entry['n'])} 次测量，{entry.get('participants', '未知')} 人, k={int(entry['k'])})"
             )
         else:
             lines.append(f"  {dim}: undefined ({entry.get('reason')})")

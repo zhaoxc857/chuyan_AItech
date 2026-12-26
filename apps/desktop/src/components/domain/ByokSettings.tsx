@@ -12,6 +12,12 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Input, Select } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 
+const DEEPSEEK_BASE = "https://api.deepseek.com";
+const DEEPSEEK_MODELS = [
+  { name: "DeepSeek Flash", id: "deepseek-flash" },
+  { name: "DeepSeek Pro", id: "deepseek-v4-pro" },
+];
+
 const SLOTS: ByokSlot[] = ["actor", "judge", "asr"];
 
 const SLOT_META: Record<
@@ -127,7 +133,9 @@ function statusBadgeVariant(status: string | undefined | null): BadgeVariant {
 }
 
 /** 明文 Key 仅保留在此表单内存；账号/后端切换时父组件重挂载。 */
-export function ByokSettings({ guest, onAsrChange }: { guest: boolean; onAsrChange?: () => void }): React.JSX.Element {
+export function ByokSettings({ guest, onAsrChange, planEnabled }: {
+  guest: boolean; onAsrChange?: () => void; planEnabled?: boolean | null;
+}): React.JSX.Element {
   const enabled = !guest && canManageModelConnection();
   const [activeSlot, setActiveSlot] = useState<ByokSlot>("actor");
   const [slots, setSlots] = useState<Record<ByokSlot, ModelConnection | null>>(initialSlots);
@@ -287,6 +295,20 @@ export function ByokSettings({ guest, onAsrChange }: { guest: boolean; onAsrChan
     }));
   }
 
+  function chooseDeepSeek(modelId: string): void {
+    if (!editable || activeSlot === "asr") return;
+    const changed = normalizedBase !== DEEPSEEK_BASE;
+    updateActiveDraft({
+      baseUrl: DEEPSEEK_BASE, modelId,
+      ...(changed ? { apiKey: "", copyKeyFromSlot: "" as const } : {}),
+    });
+    setResults(prev => ({ ...prev, [activeSlot]: null }));
+    setError("");
+    setNotice(changed && (draft.apiKey || draft.copyKeyFromSlot)
+      ? "已清空原地址的 Key 草稿和复用选项。请核对后保存。"
+      : "已填入 DeepSeek 的地址和型号。请核对后保存。");
+  }
+
   async function save(): Promise<void> {
     const targetSlot = activeSlot;
     const targetConn = slots[targetSlot];
@@ -336,7 +358,7 @@ export function ByokSettings({ guest, onAsrChange }: { guest: boolean; onAsrChan
           copyKeyFromSlot: "",
         },
       }));
-      setNotice("配置已保存。未调用模型，也未改变当前训练或评分方式。");
+      setNotice("配置已保存，未调用模型。请在新练习开始前核对对话和评审来源。");
       announce("模型配置已保存，未发起模型调用");
     } catch (cause) {
       if (mounted.current) setError(messageOf(cause));
@@ -481,9 +503,33 @@ export function ByokSettings({ guest, onAsrChange }: { guest: boolean; onAsrChan
 
           <div role="tabpanel" aria-label={meta.label} className="space-y-5">
             <p className="text-help text-ink-soft">{meta.description}</p>
+            {activeSlot !== "asr" && (
+              <section aria-label="DeepSeek API 快速配置" className="space-y-2 rounded-lg border border-line bg-canvas p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong className="text-body text-ink">DeepSeek API</strong>
+                  {DEEPSEEK_MODELS.map(({ name, id }) => (
+                    <Button key={id} type="button" size="sm" disabled={!editable}
+                      aria-pressed={normalizedBase === DEEPSEEK_BASE && draft.modelId === id}
+                      variant={normalizedBase === DEEPSEEK_BASE && draft.modelId === id ? "primary" : "secondary"}
+                      onClick={() => chooseDeepSeek(id)}>{name}</Button>
+                  ))}
+                </div>
+                <p className="text-help text-ink-soft">
+                  选择型号只填入当前栏。对话和评分都用 DeepSeek 时，请分别保存角色和评审配置。同地址可复用已保存的 Key。
+                  API 用量由 DeepSeek 账户支付。
+                </p>
+                <p className="text-help font-medium text-ink">
+                  {planEnabled === true
+                    ? "已启用 ChatGPT 套餐。保存 API 配置不会切换模型。若要改用 DeepSeek，请在上方停用套餐。"
+                    : planEnabled === false
+                      ? "ChatGPT 套餐未启用。请在新练习前核对角色和评审是否都已配置。"
+                      : "ChatGPT 套餐启用时优先用于对话和评审。请在上方核对套餐状态。"}
+                </p>
+              </section>
+            )}
             <div className="flex flex-wrap items-center gap-3">
-              <Badge variant={statusBadgeVariant(status)}>
-                {STATUS_LABELS[status] ?? "尚未测试"}
+              <Badge variant={dirty ? "neutral" : statusBadgeVariant(status)}>
+                {dirty ? "未保存的修改" : STATUS_LABELS[status] ?? "尚未测试"}
               </Badge>
               <span className="text-help text-ink-soft">协议：{meta.protocolLabel}</span>
               {connection ? (
@@ -510,11 +556,12 @@ export function ByokSettings({ guest, onAsrChange }: { guest: boolean; onAsrChan
                     nextNorm.length > 0;
                   updateActiveDraft({
                     baseUrl: nextUrl,
+                    ...(normalizedBase !== nextNorm && draft.apiKey ? { apiKey: "" } : {}),
                     ...(copyValid ? {} : { copyKeyFromSlot: "" }),
                   });
                   setResults((prev) => ({ ...prev, [activeSlot]: null }));
                 }}
-                placeholder="https://api.openai.com/v1"
+                placeholder={activeSlot === "asr" ? "https://api.openai.com/v1" : DEEPSEEK_BASE}
                 help="填写供应商公开的 HTTPS API 基址，可使用 OpenAI、DeepSeek 等兼容服务；不要包含 /chat/completions、/audio/transcriptions、Key 或查询参数。"
               />
               <Input

@@ -67,7 +67,7 @@
     },
     "Status": {
       "type": "string",
-      "enum": ["untested", "testing", "interrupted", "connected", "auth_failed", "rate_limited", "timeout", "network_error", "provider_error", "unsupported", "invalid_response", "refused", "incomplete", "unsafe_endpoint", "superseded"]
+      "enum": ["untested", "testing", "interrupted", "connected", "auth_failed", "rate_limited", "usage_unavailable", "timeout", "network_error", "provider_error", "unsupported", "invalid_response", "refused", "incomplete", "unsafe_endpoint", "superseded"]
     },
     "TestResult": {
       "type": "object",
@@ -106,12 +106,44 @@
         "local_tts_provider": { "type": "string", "enum": ["local-windows", "mock"] }
       }
     },
+    "TextService": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider"],
+      "properties": {
+        "provider": { "enum": ["mock", "openai-compatible", "chatgpt-plan", "unavailable"] },
+        "modelId": { "type": "string", "maxLength": 100 },
+        "serviceOrigin": { "type": "string" },
+        "deepseek": { "type": "boolean" },
+        "testStatus": { "$ref": "#/$defs/Status" }
+      }
+    },
     "Capabilities": {
       "type": "object",
       "additionalProperties": false,
       "required": ["voice_capabilities"],
       "properties": {
         "storageAvailable": { "type": "boolean" },
+        "textPlan": {
+          "type": "object",
+          "description": "本机当前文本服务选择，不触发推理。不可用时省略 planId。上次测试结果不能保证当前额度或可用性。",
+          "additionalProperties": false,
+          "required": ["actor", "judge"],
+          "properties": {
+            "planId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "actor": { "$ref": "#/$defs/TextService" },
+            "judge": { "$ref": "#/$defs/TextService" }
+          }
+        },
+        "textProviders": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["actor", "judge"],
+          "properties": {
+            "actor": { "enum": ["mock", "openai-compatible", "chatgpt-plan", "unavailable"] },
+            "judge": { "enum": ["mock", "openai-compatible", "chatgpt-plan", "unavailable"] }
+          }
+        },
         "voice_capabilities": { "$ref": "#/$defs/VoiceCapabilities" }
       }
     }

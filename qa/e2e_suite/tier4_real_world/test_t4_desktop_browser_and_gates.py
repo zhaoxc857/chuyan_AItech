@@ -167,6 +167,27 @@ def test_t4_05_windows_desktop_non_ascii_cold_start_crash_recovery_native_save(
     bundle_dir = repo_root / "apps" / "desktop" / "src-tauri" / "target" / "release" / "bundle"
     tauri_conf = json.loads((repo_root / "apps" / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
 
+    # Opt in to the actual versioned MSI payload, without changing the user's installed product.
+    from_msi = os.environ.get("CAREER_SIM_VERIFY_MSI") == "1"
+    if from_msi:
+        version = os.environ.get("CAREER_SIM_MSI_VERSION", tauri_conf["version"])
+        assert re.fullmatch(r"\d+\.\d+\.\d+", version)
+        package = bundle_dir / "msi" / f"{tauri_conf['productName']}_{version}_x64_zh-CN.msi"
+        assert package.is_file(), package
+        image = tmp_path / "安装镜像 with spaces"
+        # MSI properties require quoting only the value. Python would quote the whole assignment.
+        command = subprocess.list2cmdline([
+            "msiexec.exe", "/a", str(package), "/qn", "/L*v", str(tmp_path / "image.log"),
+            "REBOOT=ReallySuppress",
+        ])
+        extract = subprocess.run(
+            command + f' TARGETDIR="{image}"', shell=False, timeout=180, check=False,
+        )
+        assert extract.returncode == 0, f"MSI administrative extraction failed ({extract.returncode})"
+        (desktop_exe,) = image.rglob("career-sim-desktop.exe")
+        dist_dir = desktop_exe.parent / "career-sim"
+        assert (dist_dir / "ui" / "index.html").is_file()
+
     # 1. Parity & Cargo tests
     assert (dist_dir / "career-sim.exe").is_file()
     assert (dist_dir / "content" / "catalog.json").is_file()
@@ -233,6 +254,10 @@ def test_t4_05_windows_desktop_non_ascii_cold_start_crash_recovery_native_save(
         assert bool(rt1.get("resolvedDataDir")) and str(rt1["resolvedDataDir"]).isascii(), (
             f"runtime.json resolvedDataDir not ASCII: {rt1}"
         )
+        if from_msi:
+            assert rt1["firstRun"] is True
+            stage = (resolved_dir / "logs" / "startup-stage.txt").read_text(encoding="utf-8")
+            assert stage.splitlines() == [rt1["instanceId"], "写入服务运行信息"]
         assert rt1.get("dataDirFallback") is True
         assert rt1.get("reason") == "non_ascii_localappdata"
         assert rt1.get("originalLocalAppData") == str(non_ascii_local)
@@ -311,6 +336,10 @@ def test_t4_05_windows_desktop_non_ascii_cold_start_crash_recovery_native_save(
         rt2, resolved_dir_2 = _discover_runtime_json(env2, search_dirs, after_mtime=mtime1, timeout=120.0)
         assert resolved_dir_2 == resolved_dir
         assert rt2.get("firstRun") is False
+        if from_msi:
+            stage = (resolved_dir_2 / "logs" / "startup-stage.txt").read_text(encoding="utf-8")
+            assert rt1["instanceId"] != rt2["instanceId"]
+            assert stage.splitlines() == [rt2["instanceId"], "写入服务运行信息"]
 
         client2 = ApiClient(f"http://127.0.0.1:{int(rt2['port'])}")
         ApiClient.poll_until(lambda: client2.request("GET", "/healthz")[0] == 200, timeout=30.0, interval=0.25)

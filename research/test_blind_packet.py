@@ -1,6 +1,7 @@
 """纯标准库回归测试：双盲评分包生成（防泄露验证）、1–5 级量表回收校验与一致性矩阵对账。"""
 from __future__ import annotations
 
+import copy
 import csv
 import hashlib
 import json
@@ -133,6 +134,104 @@ class BlindPacketTests(unittest.TestCase):
             (r_dir / f"r{idx}.json").write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
         self.imported = receipt_importer.import_receipts(r_dir)
 
+    def _complete_sheets(self, paths, stem):
+        with paths["rater_sheet_template_csv"].open(encoding="utf-8", newline="") as handle:
+            template = list(csv.DictReader(handle))
+        sheets = []
+        for number in (1, 2):
+            sheet = self.root / f"{stem}-{number}.csv"
+            with sheet.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=list(template[0]))
+                writer.writeheader()
+                for row in template:
+                    data = dict(row, raterId=f"R{number}")
+                    for code in blind_packet.STANDARD_CRITERIA:
+                        if not data[code]:
+                            data[code] = str(2 * number)
+                    writer.writerow(data)
+            sheets.append(sheet)
+        return sheets
+
+    def test_same_seed_same_task_order_cannot_mix_batches_or_reissues(self):
+        before = blind_packet.generate_blind_packets(self.imported, out_dir=self.root / "before", seed=88)
+        sessions = copy.deepcopy(self.imported.sessions)
+        for i, entry in enumerate(sessions):
+            entry["studyPseudonym"] = "OTHER"
+            entry["transcriptTurns"][0]["userConfirmedText"] = "另一份作答"
+            entry["sessionDigest"] = f"{i:064x}"
+        after = blind_packet.generate_blind_packets(sessions, out_dir=self.root / "after", seed=88)
+        reissue = blind_packet.generate_blind_packets(sessions, out_dir=self.root / "again", seed=88)
+        old = self._complete_sheets(before, "old")
+        new = self._complete_sheets(after, "new")
+        mapping = after["blind_key_map_json"]
+        for sheets in (old, [old[0], new[1]], self._complete_sheets(reissue, "reissued")):
+            with self.subTest(sheets=sheets), self.assertRaises(blind_packet.BlindPacketError):
+                blind_packet.collect_rater_sheets(sheets, mapping, source_sessions=sessions)
+        result = blind_packet.collect_rater_sheets(new, mapping, source_sessions=sessions)
+        self.assertEqual([50.0, 50.0], [s["humanOverallScore"] for s in result.reconciled_sessions])
+
+    def test_mapping_binds_prompt_and_confirmed_answer_and_blind_assignment(self):
+        paths = blind_packet.generate_blind_packets(self.imported, out_dir=self.root / "packet")
+        sheets = self._complete_sheets(paths, "good")
+        mapping = paths["blind_key_map_json"]
+        for field in ("rolePrompt", "userConfirmedText"):
+            changed = copy.deepcopy(self.imported.sessions)
+            changed[0]["transcriptTurns"][0][field] += "已更正"
+            with self.subTest(field=field), self.assertRaises(blind_packet.BlindMappingError):
+                blind_packet.collect_rater_sheets(sheets, mapping, source_sessions=changed)
+        obj = json.loads(mapping.read_text("utf-8"))
+        a, b = obj["mapping"]
+        obj["mapping"][a], obj["mapping"][b] = obj["mapping"][b], obj["mapping"][a]
+        mapping.write_text(json.dumps(obj), encoding="utf-8")
+        with self.assertRaises(blind_packet.BlindMappingError):
+            blind_packet.collect_rater_sheets(sheets, mapping, source_sessions=self.imported.sessions)
+
+    def test_private_map_outside_distribution_no_overwriting_old_material(self):
+        folder = self.root / "盲评包"
+        paths = blind_packet.generate_blind_packets(self.imported, out_dir=folder)
+        private = paths["blind_key_map_json"]
+        self.assertEqual(self.root / "盲评包-private" / "blind_key_map.json", private)
+        self.assertFalse(private.resolve().is_relative_to(folder.resolve()))
+        original = {path: path.read_bytes() for path in paths.values()}
+        for target, key_map in ((folder, None), (self.root / "new", private),
+                                (folder, self.root / "new_map.json")):
+            with self.subTest(target=target), self.assertRaises(blind_packet.BlindPacketError):
+                blind_packet.generate_blind_packets(self.imported, out_dir=target, key_map_path=key_map)
+            self.assertTrue(all(f.read_bytes() == raw for f, raw in original.items()))
+        fresh = self.root / "fresh"
+        for path in (fresh / "blind_key_map.json", fresh / "sub" / "map.json", fresh / "blind_packet.json"):
+            with self.subTest(path=path), self.assertRaises(blind_packet.BlindPacketError):
+                blind_packet.generate_blind_packets(self.imported, out_dir=fresh, key_map_path=path)
+            self.assertFalse(fresh.exists())
+
+    def test_legacy_map_and_numbered_sheets_still_reconcile(self):
+        paths = blind_packet.generate_blind_packets(self.imported, out_dir=self.root / "archive", seed=9)
+        sheets = self._complete_sheets(paths, "legacy")
+        mapping = paths["blind_key_map_json"]
+        obj = json.loads(mapping.read_text("utf-8"))
+        legacy = {}
+        for number, (key, item) in enumerate(obj["mapping"].items(), 1):
+            old_id = f"BLIND-{number:04}"
+            item.pop("itemDigest", None)
+            legacy[old_id] = item
+            for sheet in sheets:
+                text = sheet.read_text("utf-8").replace(key, old_id)
+                sheet.write_text(text, encoding="utf-8")
+        mapping.write_text(json.dumps({"schemaVersion": "blind-key-map.v1", "mapping": legacy}), encoding="utf-8")
+        result = blind_packet.collect_rater_sheets(sheets, mapping, source_sessions=self.imported.sessions)
+        self.assertEqual(["R1", "R2"], result.raters)
+
+    def test_markdown_renders_submitted_text_as_plain_text(self):
+        sessions = copy.deepcopy(self.imported.sessions)
+        answer = "第一段\n\n# 伪造标题\n![伪图](fake)\n\n```\n第二段"
+        sessions[0]["transcriptTurns"][0]["userConfirmedText"] = answer
+        paths = blind_packet.generate_blind_packets(sessions, out_dir=self.root / "plain")
+        text = paths["blind_packet_md"].read_text("utf-8")
+        self.assertNotIn("\n# 伪造标题", text)
+        self.assertNotIn("\n![伪图]", text)
+        packet = json.loads(paths["blind_packet_json"].read_text("utf-8"))
+        self.assertIn(answer, [i["transcriptTurns"][0]["userConfirmedText"] for i in packet["items"]])
+
     def test_generate_strips_all_identifying_ai_and_acoustic_fields(self):
         out_dir = self.root / "packet"
         key_map_path = self.root / "private" / "blind_key_map.json"
@@ -167,7 +266,11 @@ class BlindPacketTests(unittest.TestCase):
         self.assertEqual("blind-packet.v1", packet["schemaVersion"])
         self.assertEqual({"min": 1, "max": 5, "anchors": [1, 3, 5]}, packet["scale"])
         self.assertEqual(2, len(packet["items"]))
-        self.assertEqual(["BLIND-0001", "BLIND-0002"], [i["blindId"] for i in packet["items"]])
+        private = json.loads(key_map_path.read_text(encoding="utf-8"))
+        self.assertEqual("blind-key-map.v2", private["schemaVersion"])
+        self.assertRegex(private["batchId"], "^[0-9a-f]{16}$")
+        self.assertEqual([f"BLIND-{private['batchId']}-{i:04d}" for i in (1, 2)],
+                         [item["blindId"] for item in packet["items"]])
 
         # Template CSV marks inactive criteria as not_applicable
         with paths["rater_sheet_template_csv"].open(encoding="utf-8", newline="") as handle:

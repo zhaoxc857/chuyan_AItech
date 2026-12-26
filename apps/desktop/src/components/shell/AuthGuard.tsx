@@ -24,7 +24,9 @@ import { Skeleton } from "@/components/ui/Skeleton";
 
 /** 需要登录的路径前缀（其余均为公开页）。 */
 const PROTECTED_PATHS = [
+  "/home",
   "/catalog",
+  "/career",
   "/scenario",
   "/practice",
   "/report",

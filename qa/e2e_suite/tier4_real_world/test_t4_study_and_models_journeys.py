@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import sys
 import time
@@ -344,6 +345,7 @@ def test_t4_01_form_ab_pre_post_controlled_and_research_pipeline(
             str(receipts_dir),
             "--out-dir",
             str(blind_dir),
+            "--rating-page",
             "--key-map",
             str(key_map_path),
             "--seed",
@@ -352,7 +354,12 @@ def test_t4_01_form_ab_pre_post_controlled_and_research_pipeline(
     )
     assert gen_res.returncode == 0, f"blind_packet generate failed: {gen_res.stderr}"
 
+    rating_html = (blind_dir / "blind_rating.html").read_text(encoding="utf-8")
+    data = json.loads(rating_html.split('<script type="application/json" id="dataset">')[1].split("</script>")[0])
+    assert set(data["rubrics"]) == {"C01-v4", "I01", "I02", "P01"}
+    assert data["demo"] is False
     packet_json_txt = (blind_dir / "blind_packet.json").read_text(encoding="utf-8")
+    assert data["items"] == json.loads(packet_json_txt)["items"]
     packet_md_txt = (blind_dir / "blind_packet.md").read_text(encoding="utf-8")
     template_csv = blind_dir / "rater_sheet_template.csv"
     template_txt = template_csv.read_text(encoding="utf-8")
@@ -372,6 +379,7 @@ def test_t4_01_form_ab_pre_post_controlled_and_research_pipeline(
         assert secret not in packet_json_txt, f"blind_packet.json leaked {secret!r}"
         assert secret not in packet_md_txt, f"blind_packet.md leaked {secret!r}"
         assert secret not in template_txt, f"rater_sheet_template.csv leaked {secret!r}"
+        assert secret not in json.dumps(data, ensure_ascii=False), "Blind rating page contains private metadata"
 
     rater1_csv, rater2_csv = write_synthetic_rater_csvs(template_csv, key_map_path, tmp_path / "raters")
     reconciled_path = tmp_path / "reconciled.json"
@@ -414,14 +422,27 @@ def test_t4_01_form_ab_pre_post_controlled_and_research_pipeline(
     assert summary["admission"]["exclusions"] == []
     assert summary["primaryOutcomeSource"] == "human_blind_mean"
     assert summary["counts"]["pairedParticipants"] == 6
+    assert summary["counts"]["receiptPairs"] == summary["counts"]["humanPairs"] == 6
+    coverage = summary["coverage"]["admitted"]
+    assert coverage == summary["coverage"]["imported"]
+    assert coverage["ai"]["boundCriteria"] == (11 + 12 + 12 + 12) * 6
+    assert coverage["human"]["criterionRatings"] == 2 * coverage["ai"]["boundCriteria"]
+    assert coverage["human"]["pairsMissingOverall"] == 0
+    assert coverage["ai"]["requiredCoverageRatio"] == 1
+    assert sum(item["repeatedItemCells"] for item in summary["perDimensionCronbachAlpha"].values()) == 66
 
     for dim in STANDARD_DIMENSIONS:
         alpha_entry = summary["perDimensionCronbachAlpha"][dim]
         assert alpha_entry["status"] == "ok", f"{dim} Cronbach alpha undefined: {alpha_entry}"
         assert alpha_entry["ci_low"] <= alpha_entry["alpha"] <= alpha_entry["ci_high"]
+        assert alpha_entry["participants"] == 6 and alpha_entry["n"] == 12
+        assert alpha_entry["intervalMethod"] == "participant_bootstrap"
 
     inter = summary["interRaterIcc"]["overall"]
     ai_hum = summary["aiVsHumanIcc"]["overall"]
+    for agreement in (inter, ai_hum):
+        assert agreement["n"] == 24 and agreement["participants"] == 6
+        assert agreement["intervalMethod"] == "participant_bootstrap"
     assert inter["status"] == "ok" and inter["ci_low"] <= inter["icc_a1"] <= inter["ci_high"]
     assert ai_hum["status"] == "ok" and ai_hum["ci_low"] <= ai_hum["icc_a1"] <= ai_hum["ci_high"]
 
@@ -437,6 +458,37 @@ def test_t4_01_form_ab_pre_post_controlled_and_research_pipeline(
     expected_holm = metrics.holm_bonferroni(raw_dim_ps, alpha=0.05)
     assert holm["adjusted_p_values"] == pytest.approx(expected_holm["adjusted_p_values"], abs=1e-9)
     assert holm["rejected"] == expected_holm["rejected"]
+
+    # Same authorized receipts, one synthetic rater unable to observe a required P01 item.
+    # Only the affected participant loses the primary pair. Other sessions remain in agreement counts.
+    with rater2_csv.open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    partial_path = tmp_path / "one-unobserved.csv"
+    mapping = json.loads(key_map_path.read_text(encoding="utf-8"))["mapping"]
+    row = next(r for r in rows if r["taskCode"] == "P01")
+    meta = mapping[row["blindId"]]
+    assert meta["aiCriteria"]["D1.1"]["required"] is True
+    row["D1.1"] = "not_observed"
+    with partial_path.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(row))
+        writer.writeheader()
+        writer.writerows(rows)
+    check_path = tmp_path / "partial-summary.json"
+    check = run_cli([
+        sys.executable, str(RESEARCH_DIR / "study_summary.py"), "--receipts", str(receipts_dir),
+        "--key-map", str(key_map_path), "--raters", str(rater1_csv), str(partial_path),
+        "--out", str(check_path),
+    ])
+    assert check.returncode == 0, check.stderr
+    partial = json.loads(check_path.read_text(encoding="utf-8"))
+    assert partial["counts"]["receiptPairs"] == 6
+    assert partial["counts"]["humanPairs"] == partial["ancovaPrimary"]["n"] == 5
+    assert partial["aiVsHumanIcc"]["overall"]["n"] == 23
+    assert partial["aiVsHumanIcc"]["dimensions"]["D2"]["n"] == 24
+    human = partial["coverage"]["admitted"]["human"]
+    assert human["notObserved"] == human["pairsMissingOverall"] == 1
+    assert human["missingOverallByTimepoint"] == {"T0": 0, "T4": 1}
+    assert meta["studyPseudonym"] not in check.stdout + check_path.read_text(encoding="utf-8")
 
 
 @pytest.mark.tier4
@@ -634,7 +686,12 @@ def test_t4_02_multislot_byok_voice_asr_fallback_tiebreaker_and_acoustic_separat
 
         assert report_voice["state"] == "REPORT_READY"
         assert report_voice["quality"] == "complete"
-        assert report_voice["generatedBy"]["actorModelId"] == "actor-t402"
+        # 本轮次集合同时包含外部模型与预审话术。核实实际调用的型号和整场标识。
+        turns = get_session(client, sid_v)["recentTurns"]
+        assert any(turn.get("actorModelId") == "actor-t402" for turn in turns)
+        assert any(turn["turnId"] == t3_done["turnId"] and turn["actorSource"] == "script_fallback" for turn in turns)
+        assert report_voice["generatedBy"]["actorProvider"] == "mixed"
+        assert report_voice["generatedBy"]["actorModelId"] == "mixed"
         assert report_voice["generatedBy"]["judgeModelId"] == "judge-t402"
         assert int(report_voice["generatedBy"].get("samples") or 0) == 3
         assert report_voice["overallScore"] == pytest.approx(100.0)
@@ -683,6 +740,38 @@ def test_t4_02_multislot_byok_voice_asr_fallback_tiebreaker_and_acoustic_separat
         cleanup_new_cmdkey_targets(before_targets)
 
 
+def _check_t403_rewrite(
+    repo_root: Path, calls: list[Any], original_report: dict, turn: dict, draft: str,
+) -> None:
+    """Inspect the loopback provider's actual wire payload, not the UI's request object."""
+    assert len(calls) == 1, f"Expected exactly one provider call for one confirmation, got {len(calls)}"
+    call = calls[0]
+    assert call.method == "POST" and call.path.endswith("/chat/completions")
+    assert call.model == "gpt-judge-t403"
+    body = call.json_body
+    assert [message["role"] for message in body["messages"]] == ["system", "user"]
+    payload = json.loads(body["messages"][1]["content"])
+    assert payload["scenarioStableKey"] == "rewrite"
+    assert payload["scenarioTitle"] == payload["scenarioGoal"] == ""
+    assert payload["publicConstraints"] == payload["approvedReferenceFacts"] == []
+    assert payload["issuedCriteria"] == ["D4.2"]
+    rubric_path = repo_root / "content" / "c01" / "rubric.c01-rubric.v4.json"
+    rubric = json.loads(rubric_path.read_text(encoding="utf-8"))
+    metric = next(b for dim in rubric["dimensions"] for b in dim["behaviors"] if b["code"] == "D4.2")
+    assert payload["rubric"] == {
+        "D4.2": {key: metric[key] for key in ("description", "observable", "anchors")},
+    }
+    assert payload["confirmedAnswers"] == [{
+        "utteranceId": "rewrite-01", "turnOrdinal": turn["ordinal"],
+        "question": turn["question"]["text"],
+        "segments": [{"segmentId": "s1", "text": draft}],
+    }]
+    outgoing = json.dumps(body, ensure_ascii=False)
+    for forbidden in (*C01_EIGHT_TURN_ANSWERS, original_report["summary"],
+                      original_report["sessionId"], original_report["reportId"]):
+        assert forbidden not in outgoing
+
+
 @pytest.mark.tier4
 @pytest.mark.feature("F03")
 @pytest.mark.feature("F08")
@@ -706,8 +795,7 @@ def test_t4_03_weak_point_diagnosis_targeted_practice_comparable_growth(
     if not (ui_dir / "index.html").is_file():
         pytest.skip("[capability:has_desktop_out] apps/desktop/out/index.html missing")
 
-    before_targets = snapshot_byok_cmdkey_targets()
-    harness, client = start_stubbed_stack(
+    harness, client, db_url = start_stubbed_stack_with_db(
         pg_instance,
         app_server_factory,
         openai_stub,
@@ -769,7 +857,15 @@ def test_t4_03_weak_point_diagnosis_targeted_practice_comparable_growth(
         assert rec_keys.issubset(published_keys)
         assert any(k != "c01" for k in rec_keys), f"Expected non-c01 recommendations: {rec_keys}"
 
-        # Browser CDP: /report -> targeted practice CTA -> /scenario -> /practice
+        # Browser CDP: /report -> one explicitly confirmed rewrite -> targeted practice.
+        target = next(item for item in r1["criteria"] if item["code"] == "D4.2")
+        utterance_id = target["evidence"][0]["utteranceId"]
+        original = get_session(client, sid1)
+        turn = next(t for t in original["recentTurns"] if t["studentAnswer"]["utteranceId"] == utterance_id)
+        draft = "我建议分批验收以保住核心试用，但需要额外安排一次联测并请负责人确认。"
+        rewrite_file = tmp_path / "rewrite_t403.json"
+        rewrite_file.write_text(json.dumps([{"ordinal": turn["ordinal"], "draft": draft}]), encoding="utf-8")
+        before_rewrite = len(openai_stub.requests)
         cdp_script = Path(__file__).resolve().parent / "cdp_accessibility_journey.mjs"
         cta_res = run_cli(
             [
@@ -777,6 +873,8 @@ def test_t4_03_weak_point_diagnosis_targeted_practice_comparable_growth(
                 str(cdp_script),
                 "--scenario",
                 "t4_03_report_cta_to_practice",
+                "--answers-json",
+                str(rewrite_file),
                 "--url",
                 f"{harness.base_url}/report?session={sid1}",
                 "--handle",
@@ -795,6 +893,12 @@ def test_t4_03_weak_point_diagnosis_targeted_practice_comparable_growth(
         assert target_sid, f"Missing targetSessionId in CDP output: {cta_json}"
         l_status, _h, _lb = client.login(handle, password)
         assert l_status == 200
+        _check_t403_rewrite(repo_root, openai_stub.requests[before_rewrite:], r1, turn, draft)
+        status, _, after = client.request("GET", f"/api/v1/sessions/{sid1}/report")
+        assert status == 200 and after == r1, "Practice feedback must not change any original report field"
+        assert get_session(client, sid1) == original
+        status, _, unchanged = client.request("GET", "/api/v1/me/progress")
+        assert status == 200 and unchanged == progress_1, "Practice feedback must not affect growth"
         target_sess = get_session(client, target_sid)
         target_key = str(target_sess["scenarioStableKey"])
         assert target_key in rec_keys and target_key != "c01"
@@ -858,13 +962,32 @@ def test_t4_03_weak_point_diagnosis_targeted_practice_comparable_growth(
         assert prog_res.returncode == 0, f"t4_03_progress_check failed:\n{prog_res.stdout}\n{prog_res.stderr}"
         prog_json = json.loads(prog_res.stdout.strip().splitlines()[-1])
         assert prog_json.get("ok") is True, f"CDP /progress checks failed: {prog_json}"
+        summary = prog_json["extra"]["progressSummary"]
+        assert sorted(summary["excluded"]) == sorted(row["sessionId"] for row in progress_2["incomparable"])
+        assert summary["trendRows"] == sum(len(row["points"]) for row in progress_2["series"])
     finally:
         try:
             client.login(handle, password)
         except Exception:
             pass
         cleanup_byok_slots(client)
-        cleanup_new_cmdkey_targets(before_targets)
+        # If normal API cleanup failed, restrict the fallback to this synthetic account's
+        # two slots in the isolated database. Never diff global credential targets.
+        if sys.platform == "win32":
+            from sqlalchemy import create_engine, text
+            from career_sim.providers.credentials import WindowsCredentialStore
+
+            engine = create_engine(db_url)
+            try:
+                with engine.connect() as conn:
+                    refs = conn.scalars(text(
+                        "SELECT m.credential_ref FROM model_connections m "
+                        "JOIN accounts a ON a.principal_id = m.principal_id WHERE a.handle_norm = :handle"
+                    ), {"handle": handle}).all()
+                for ref in refs:
+                    WindowsCredentialStore().delete(ref)
+            finally:
+                engine.dispose()
 
 
 @pytest.mark.tier4

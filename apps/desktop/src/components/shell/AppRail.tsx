@@ -88,29 +88,19 @@ export function AppRail({
     <nav
       aria-label="主导航"
       className={cn(
-        "flex h-dvh flex-col overflow-y-auto border-r border-line bg-surface",
+        "cs-rail flex h-dvh flex-col overflow-y-auto border-r border-line bg-surface",
         variant === "drawer" && "fixed top-0 left-0 z-40 w-rail shadow-lg",
         variant === "compact" && "w-rail-compact",
         variant === "full" && "w-rail",
         className,
       )}
     >
-      {/* 品牌区：高 56px，28px 方形标志 + 字标（compact 档只留标志） */}
-      <div
-        className={cn(
-          "flex h-14 shrink-0 items-center px-5",
-          compact && "justify-center px-0",
-        )}
-      >
-        <span
-          aria-hidden="true"
-          className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-help font-bold text-on-primary"
-        >
-          雁
-        </span>
-        {compact ? null : (
-          <span className="ml-2 truncate text-body font-bold text-ink">雏雁计划</span>
-        )}
+      <div className={cn("rail-lockup flex shrink-0 items-center", compact ? "justify-center" : "px-5")}>
+        <span aria-hidden="true" className="brand-mark" />
+        {!compact && <div className="ml-3">
+          <strong>雏雁计划</strong>
+          <p>职业情境练习</p>
+        </div>}
         {variant === "drawer" ? (
           <Button variant="ghost" size="sm" iconOnly icon={<IconClose size={18} />}
             aria-label="关闭导航菜单" onClick={onNavigate} className="ml-auto" />

@@ -3,6 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { extname, join, relative, resolve, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -107,7 +108,8 @@ export async function openStaticBrowser(t, page) {
   assert.ok(existsSync(join(outputRoot, page, "index.html")), "请先执行 pnpm --dir apps/desktop build");
   const chromeExe = process.env.QA_CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
   assert.ok(existsSync(chromeExe), "需要本机 Chrome；可用 QA_CHROME 指定浏览器可执行文件");
-  const temporary = mkdtempSync(join(desktopRoot, ".next", `${page}-browser-`));
+  // Next.js 构建会清理 .next，不能让它碰到 Chrome 正在使用的配置和下载文件。
+  const temporary = mkdtempSync(join(tmpdir(), "career-sim-browser-"));
   const errors = [];
   let chrome;
   let cdp;

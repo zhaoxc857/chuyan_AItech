@@ -80,10 +80,10 @@ async function logout(): Promise<void> {
 
 async function setConsent(purpose: ConsentPurpose, granted: boolean): Promise<void> {
   // 告知版本以服务端当前登记为准（GET /me 的 retention/consents 携带）
-  const noticeVersion =
-    snapshot.principal?.consents.find((c) => c.purpose === purpose)?.noticeVersion ??
-    snapshot.principal?.retention.noticeVersion ??
-    "1.0.0";
+  const current = snapshot.principal?.retention.noticeVersion ?? "1.0.0";
+  // 研究同意可能对应旧告知，重签必须使用界面向用户展示的当前版本。
+  const noticeVersion = purpose === "research_participation" ? current
+    : snapshot.principal?.consents.find((c) => c.purpose === purpose)?.noticeVersion ?? current;
   await api.putConsent(purpose, { granted, noticeVersion });
   await refresh();
 }

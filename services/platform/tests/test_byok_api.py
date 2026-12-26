@@ -350,6 +350,41 @@ def test_failed_provider_does_not_retry_or_fake_success(setup):
     assert client.get(PATH).json()["connection"]["testStatus"] == "auth_failed"
 
 
+@pytest.mark.parametrize("content,expected", [
+    ('  { "reply": "OK" } ', "connected"),
+    ("OK", "invalid_response"),
+    ('{"reply":"private-synthetic-fragment"}', "invalid_response"),
+    ('{"reply":"bad","reply":"OK"}', "invalid_response"),
+    ('{"reply":"OK","extra":42}', "invalid_response"),
+    ('{"reply":"OK"} trailing', "invalid_response"),
+])
+def test_deepseek_test_checks_actual_json_mode_once(setup, monkeypatch, content, expected):
+    from career_sim.providers import openai_compatible as chat
+
+    client, *_ = setup
+    assert save(client, base_url="https://api.deepseek.com/v1", model="deepseek-flash").status_code == 200
+    calls = []
+
+    def send(**kw):
+        calls.append(json.loads(kw["body"]))
+        choice = {"finish_reason": "stop", "message": {"role": "assistant", "content": content}}
+        return 200, json.dumps({"choices": [choice]}).encode(), 5
+
+    monkeypatch.setattr(chat, "_dispatch_request", send)
+    monkeypatch.setattr(client.app.app.state, "connection_tester", chat.OpenAIConnectionTester())
+    auth = headers(client, uuid.uuid4().hex)
+    for _ in range(2):
+        result = client.post(PATH + "/test", json={"revision": 1, "confirmCost": True}, headers=auth)
+        assert result.status_code == 200
+        assert result.json()["status"] == expected
+        assert "private-synthetic-fragment" not in result.text and SECRET not in result.text
+    assert client.get(PATH).json()["connection"]["testStatus"] == expected
+    assert len(calls) == 1
+    assert calls[0]["response_format"] == {"type": "json_object"}
+    assert calls[0]["thinking"] == {"type": "disabled"}
+    assert all(x not in str(calls) for x in ("api.deepseek.com", SECRET))
+
+
 def test_duplicate_provider_fields_persist_safe_failure_and_replay(setup, monkeypatch):
     from career_sim.providers import openai_compatible as chat
 

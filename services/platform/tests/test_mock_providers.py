@@ -134,6 +134,26 @@ def test_mock_actor_respects_max_reply_chars():
     assert len(reply.reply) <= 80
 
 
+def test_mock_actor_reflects_only_recognized_topics_once_and_never_in_controlled_mode():
+    from dataclasses import replace
+
+    actor = MockActorProvider()
+    question = "能给出可核对的依据吗？"
+    request = replace(
+        _actor_request(), probe_text=question,
+        confirmed_answers=("我会先准备验收清单。邮箱是 user@example.com。",),
+    )
+    reply = actor.generate(request).reply
+    assert "验收清单" in reply and reply.endswith(question)
+    assert "user@example.com" not in reply
+    second = actor.generate(replace(request, confirmed_answers=("我安排了复测。",))).reply
+    assert "复测" in second and second != reply
+    assert actor.generate(replace(request, presented_questions=(reply,))).reply == question
+    assert actor.generate(replace(request, controlled_mode=True)).reply == question
+    assert actor.generate(replace(request, max_reply_chars=len(question))).reply == question
+    assert actor.generate(replace(request, confirmed_answers=("明白。",))).reply == question
+
+
 def test_mock_actor_picks_first_probe_candidate_when_unknown_phase():
     reply = MockActorProvider().generate(_actor_request(phase_code="unknown_phase"))
     assert reply.suggested_probe_key in {"probe.impact.scope", "probe.impact.constraint"}

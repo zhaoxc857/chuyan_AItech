@@ -111,6 +111,11 @@ HIDDEN_IMPORTS = [
     "argon2",
     "_argon2_cffi_bindings._ffi",
     "cffi",
+    # ChatGPT 官方 OAuth 登录、ID Token 签名校验及本机凭据保护
+    "jwt",
+    "cryptography.hazmat.bindings._rust",
+    *collect_submodules("filelock"),
+    "win32crypt",
     # Starlette 静态挂载（桌面同源模式 PLATFORM_UI_DIR）与 multipart 上传
     "starlette.staticfiles",
     "python_multipart",

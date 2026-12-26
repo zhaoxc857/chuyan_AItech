@@ -944,14 +944,16 @@ for (const c of reportSample.criteria) {
   }
 }
 
-const GOLDEN_TEXT: Record<string, { finding: string; action: string; example: string; note?: string }> = {};
+const GOLDEN_TEXT: Record<string, { example: string; note?: string }> = {};
 for (const c of reportSample.criteria) {
-  GOLDEN_TEXT[c.code] = { finding: c.finding ?? "", action: c.action ?? "", example: c.example ?? "", note: c.note };
+  GOLDEN_TEXT[c.code] = { example: c.example ?? "", note: c.note };
 }
 
 interface BoundBehavior {
   code: string;
   dimensionCode: string;
+  description: string;
+  observable: string;
   required: boolean;
   probeKeys: string[];
 }
@@ -960,8 +962,15 @@ const BOUND_BEHAVIORS: BoundBehavior[] = [];
 for (const dim of rubric.dimensions) {
   for (const beh of dim.behaviors) {
     if (!beh.bound) continue;
-    BOUND_BEHAVIORS.push({ code: beh.code, dimensionCode: dim.code, required: beh.required === true, probeKeys: beh.probeKeys ?? [] });
+    BOUND_BEHAVIORS.push({
+      code: beh.code, dimensionCode: dim.code, description: beh.description, observable: beh.observable,
+      required: beh.required === true, probeKeys: beh.probeKeys ?? [],
+    });
   }
+}
+
+export function mockBindsCriterion(dimensionCode: string, criterionCode: string): boolean {
+  return BOUND_BEHAVIORS.some(item => item.dimensionCode === dimensionCode && item.code === criterionCode);
 }
 
 export function buildReport(session: MockSession): Report {
@@ -1013,8 +1022,9 @@ export function buildReport(session: MockSession): Report {
           endCp: quoteEndCp,
         },
       ],
-      finding: GOLDEN_TEXT[beh.code]?.finding ?? "本次观察到了对应行为。",
-      action: GOLDEN_TEXT[beh.code]?.action ?? "下次可以继续强化该行为。",
+      // 浏览器演示只借用样例等级。样例人物的表现不能当作当前用户的评语。
+      finding: `本项演示如何评价「${beh.description}」。`,
+      action: `对照原话自查。${beh.observable}`,
       example: GOLDEN_TEXT[beh.code]?.example ?? "",
       stability: {
         samples: 2,
@@ -1068,7 +1078,7 @@ export function buildReport(session: MockSession): Report {
 
   const summary =
     quality === "complete"
-      ? reportSample.summary
+      ? "本次浏览器演示使用固定样例的等级和改写示例。请对照自己的作答，逐项核对练习重点。"
       : quality === "partial"
         ? `本次完成 ${completed.length} 轮作答，观察到 ${observedCount}/${BOUND_BEHAVIORS.length} 个指标。未覆盖的指标显示为「未观察到」，不计入低分；必需指标未覆盖的维度不计维度分，因此不给出任务综合分。`
         : "本次作答没有覆盖到可评分指标，未生成维度分与任务综合分。建议完成更多轮次、回应角色追问后再提交。";
@@ -1188,6 +1198,7 @@ export function toTurnSummary(turn: MockTurn): TurnSummary {
     state: turn.state,
     modality: turn.modality,
     roleMode: turn.roleMode,
+    actorSource: turn.roleMode === "script_fallback" ? "script_fallback" : "mock",
     phaseCode: turn.phaseCode,
     question: { probeKey: turn.question.probeKey, text: turn.question.text },
     roleReply:

@@ -15,15 +15,19 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import datetime
+from uuid import UUID
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import case, func, select
+from sqlalchemy.orm import Session, load_only, selectinload
 
+from career_sim.clock import iso_utc
 from career_sim.domain.models import (
     AssessmentSample,
     AssessmentSnapshot,
     CriterionResult,
+    PromptVersion,
     Release,
     ReleaseStatus,
     Report,
@@ -32,7 +36,8 @@ from career_sim.domain.models import (
     Turn,
 )
 from career_sim.domain.scoring import weighted_dimension_score
-from career_sim.enums import CriterionStatus, Quality, TurnState
+from career_sim.enums import CriterionStatus, Quality, SessionState, TurnState
+from career_sim.providers.profiles import provider_profile_digest
 from career_sim.usecases.evaluation import SLOT_PRIMARY
 
 #: 可比序列最少点数（少于这个不画线）。
@@ -41,18 +46,16 @@ MIN_SERIES_POINTS = 2
 #: 推荐时考虑的维度缺口下限（分越低越优先，但只推荐 observed 的维度）。
 RECOMMENDATION_LIMIT = 5
 
+# content/catalog.json 中的 A/B 保留卷。专项复练优先用其余日常题。
+_RESERVED_FORMS = frozenset({"c01", "i01", "i02", "p01"})
+_EXTERNAL_JUDGES = ("openai-compatible", "chatgpt-plan")
+
 _NOTICE = (
     "趋势只对同口径（同任务版本、同量规、同评分策略与模型、同输入约定）的练习绘制；"
     f"同组 1 次只标点，达到 {MIN_SERIES_POINTS} 次才连线。未观察到的维度不计为低分。"
-    "模拟评分仅作演示，不进入正式基线。已有外部评审记录时，历史推荐只采用外部评审。"
+    "模拟评分仅作演示，不进入正式基线。历史推荐优先采用最近一次合格外部评审的口径，"
+    "没有合格外部评审时才用模拟评审。不同题目分别计算，建议中标注依据的题号。"
 )
-
-
-def _iso(value: datetime | None) -> str:
-    """RFC 3339 UTC；报告未发布时为 None，返回空串。"""
-    if value is None:
-        return ""
-    return value.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def _dimension_scores_for_rubric(
@@ -98,22 +101,91 @@ def _series_key(report: Report, session: TrainingSession, mode: str) -> str:
 
 def _assessment_mode(profile: dict, actual_provider: str | None) -> str:
     """优先核对主评审来源，样本已清理时仍可读取快照冻结的评审槽位。"""
-    configured = (profile.get("judge") or {}).get("provider")
+    judge = profile.get("judge")
+    configured = judge.get("provider") if isinstance(judge, dict) else None
     if "mock" in (actual_provider, configured) or profile.get("status") == "simulated":
         return "simulated"
     if (
-        (actual_provider or configured) == configured == "openai-compatible"
+        configured in _EXTERNAL_JUDGES
+        and actual_provider in (None, configured)
         and profile.get("status") == "approved"
     ):
         return "external"
     return "unknown"
 
 
+@dataclass(frozen=True)
+class _Measurement:
+    scenario: str
+    series: str
+    protocol: str
+    report: Report
+    scores: dict[str, float | None]
+
+
+def _recommendation_protocol(
+    profile: dict, provider: str | None, model: str | None, *, policy: str,
+    prompt: str, language: str, input_contract: str, modality: str, series: str,
+) -> str:
+    """比较键的摘要包含题目专属量规，跨题筛选只能用冻结的公共评审字段。"""
+    judge = profile.get("judge")
+    if not isinstance(judge, dict):
+        judge = {}
+    # 旧记录缺少身份字段时，仅在原可比序列内使用，不从当前账号设置补全。
+    fields = {
+        "profileId": profile.get("profileId"), "provider": provider or judge.get("provider"),
+        "modelId": model or judge.get("modelId"), "policy": policy, "prompt": prompt,
+        "language": language, "inputContract": input_contract, "modality": modality,
+    }
+    if any(
+        not isinstance(v, str) or v.strip().lower() in ("", "unknown", "[redacted]")
+        for v in fields.values()
+    ):
+        fields["legacySeries"] = series
+    # 旧版可能使用相同 profileId。保留实际服务和评审格式，不按登录或连接编号拆组。
+    return provider_profile_digest({
+        **fields, "localReviewFormat": judge.get("localReviewFormat"),
+        "baseUrl": judge.get("baseUrl"), "temperature": judge.get("temperature"),
+    })
+
+
+def _latest_compatible(history: list[_Measurement]) -> list[_Measurement]:
+    """按发布时间和报告 ID 升序，每题只保留最新合格口径下最近使用的版本。"""
+    if not history:
+        return []
+    current = [item for item in history if item.protocol == history[-1].protocol]
+    latest = {item.scenario: item.series for item in current}
+    return [item for item in current if item.series == latest[item.scenario]]
+
+
 def progress(
     session: Session, principal_id, *, cursor: str | None, limit: int,
-    session_id: str | None = None,
+    session_id: str | None = None, report_only: bool = False,
 ) -> dict:
-    """一次取回发布元数据，按报告批量取指标。session_id 仅限定当次推荐。"""
+    """默认 session_id 仅限定推荐，报告页显式请求单次数据时保留全局基线和轮换口径。"""
+    if report_only and not session_id:
+        raise ValueError("查看单份报告必须提供 sessionId")
+    visible = (
+        select(Report)
+        .join(TrainingSession, TrainingSession.id == Report.session_id)
+        .join(Release, Release.id == Report.release_id)
+        .join(AssessmentSnapshot, AssessmentSnapshot.id == Report.snapshot_id)
+        .where(
+            Report.principal_id == principal_id,
+            Report.status == "published",
+            TrainingSession.principal_id == principal_id,
+            AssessmentSnapshot.principal_id == principal_id,
+            TrainingSession.deleted_at.is_(None),
+        )
+    )
+    with_judge = visible.outerjoin(
+        AssessmentSample,
+        (AssessmentSample.snapshot_id == AssessmentSnapshot.id)
+        & (AssessmentSample.slot == SLOT_PRIMARY),
+    )
+    target = with_judge
+    if report_only and session_id:
+        target = target.where(Report.session_id == UUID(session_id))
     fallback = (
         select(Turn.session_id)
         .where(
@@ -123,44 +195,56 @@ def progress(
         )
         .exists()
     )
+    # 量表是冻结的，单个系列可能有数千份报告。每个可见版本只传输一份量表正文。
+    # 按本次查询确定首行，即使首行不能计分，也不能丢掉该版本后续报告的量表。
+    order = (Report.published_at.asc().nulls_first(), Report.id.asc())
+    first_for_rubric = func.row_number().over(partition_by=RubricVersion.id, order_by=order) == 1
     records = session.execute(
-        select(
-            Report, TrainingSession, Release.scenario_stable_key, RubricVersion.dimensions,
-            AssessmentSnapshot.provider_profile, AssessmentSample.judge_provider, fallback,
-        )
-        .join(TrainingSession, TrainingSession.id == Report.session_id)
-        .join(Release, Release.id == Report.release_id)
-        .join(AssessmentSnapshot, AssessmentSnapshot.id == Report.snapshot_id)
-        .outerjoin(
-            AssessmentSample,
-            (AssessmentSample.snapshot_id == AssessmentSnapshot.id)
-            & (AssessmentSample.slot == SLOT_PRIMARY),
+        target.add_columns(
+            TrainingSession, Release.scenario_stable_key, RubricVersion.id,
+            case((first_for_rubric, RubricVersion.dimensions)),
+            AssessmentSnapshot.provider_profile, AssessmentSample.judge_provider,
+            AssessmentSample.judge_model_id, AssessmentSnapshot.scorer_policy_version,
+            PromptVersion.version, RubricVersion.language, RubricVersion.input_contract, fallback,
         )
         .join(RubricVersion, RubricVersion.id == AssessmentSnapshot.rubric_version_id)
+        .outerjoin(PromptVersion, PromptVersion.id == AssessmentSnapshot.prompt_version_id)
+        .options(
+            load_only(Report.session_id, Report.release_id, Report.quality, Report.comparison_key,
+                      Report.published_at, Report.overall_score),
+            load_only(TrainingSession.release_id, TrainingSession.modality, TrainingSession.state,
+                      TrainingSession.report_ready_at),
+        )
         .options(selectinload(Report.criterion_results).load_only(
             CriterionResult.dimension_code, CriterionResult.criterion_code,
             CriterionResult.level, CriterionResult.status,
         ))
-        .where(
-            Report.principal_id == principal_id,
-            Report.status == "published",
-            TrainingSession.deleted_at.is_(None),
-        )
-        .order_by(Report.published_at.asc(), Report.id.asc())
+        .order_by(*order)
     ).all()
 
     groups: dict[str, dict] = {}
     incomparable: list[dict] = []
-    candidates: dict[str, list[tuple[Report, dict[str, float | None]]]] = {
+    candidates: dict[str, list[_Measurement]] = {
         "simulated": [], "external": [],
     }
     baseline = None
-    for report, training, scenario, dimensions, profile, judge, used_fallback in records:
+    last_practice: dict[str, datetime] = {}
+    frozen_dimensions: dict[UUID, list[dict]] = {}
+    for (
+        report, training, scenario, rubric_id, dimensions, profile, judge, model, policy, prompt,
+        language, input_contract, used_fallback,
+    ) in records:
+        if dimensions is not None:
+            frozen_dimensions[rubric_id] = dimensions
+        # 只用可见的完成时间决定复练顺序。不可比记录的分数仍不参与下方弱项计算。
+        completed = report.published_at or training.report_ready_at
+        if training.state == SessionState.REPORT_READY.value and completed is not None:
+            last_practice[scenario] = max(completed, last_practice.get(scenario, completed))
         mode = _assessment_mode(profile, judge)
         identity = {
             "sessionId": str(report.session_id),
             "scenarioStableKey": scenario,
-            "measuredAt": _iso(report.published_at),
+            "measuredAt": iso_utc(report.published_at),
         }
         reasons = []
         if used_fallback:
@@ -177,17 +261,21 @@ def progress(
             continue
 
         scores = _dimension_scores_for_rubric(
-            {"dimensions": dimensions}, report.criterion_results
+            {"dimensions": frozen_dimensions[rubric_id]}, report.criterion_results
         )
-        candidates[mode].append((report, scores))
         if mode == "external" and baseline is None:
             baseline = {
                 "sessionId": str(report.session_id),
                 "reportId": str(report.id),
-                "measuredAt": _iso(report.published_at),
+                "measuredAt": iso_utc(report.published_at),
                 "quality": report.quality,
             }
         key = _series_key(report, training, mode)
+        protocol = _recommendation_protocol(
+            profile, judge, model, policy=policy, prompt=prompt, language=language,
+            input_contract=input_contract, modality=training.modality, series=key,
+        )
+        candidates[mode].append(_Measurement(scenario, key, protocol, report, scores))
         group = groups.setdefault(key, {
             "seriesId": key,
             "scenarioStableKey": scenario,
@@ -197,7 +285,7 @@ def progress(
         })
         group["points"].append({
             "sessionId": str(report.session_id),
-            "measuredAt": _iso(report.published_at),
+            "measuredAt": iso_utc(report.published_at),
             "quality": report.quality,
             "overallScore": float(report.overall_score)
             if report.overall_score is not None else None,
@@ -206,23 +294,54 @@ def progress(
         })
 
     # 单次有效测量也返回点。前端只为同组的两次及以上测量连线。
-    keys = sorted(key for key in groups if not cursor or key > cursor)
+    keys = sorted(key for key in groups if report_only or not cursor or key > cursor)
     page = [groups[key] for key in keys[:max(1, limit)]]
     next_cursor = page[-1]["seriesId"] if page and len(page) < len(keys) else None
-    source = "external" if candidates["external"] else "simulated"
-    selected = candidates[source]
     if session_id:
         selected = [
-            pair for bucket in candidates.values() for pair in bucket
-            if str(pair[0].session_id) == session_id
+            item for bucket in candidates.values() for item in bucket
+            if str(item.report.session_id) == session_id
         ]
+    else:
+        selected = _latest_compatible(candidates["external"] or candidates["simulated"])
+
+    if report_only and baseline:
+        # 与 _assessment_mode 的 external 条件保持一致。已清理的样本仍可依冻结配置判定。
+        profile = AssessmentSnapshot.provider_profile
+        configured = profile["judge"]["provider"].as_string()
+        actual = AssessmentSample.judge_provider
+        first_external = session.scalar(
+            with_judge.with_only_columns(Report.id)
+            .where(
+                Report.quality == Quality.COMPLETE.value, Report.comparison_key != "",
+                ~fallback, profile["status"].as_string() == "approved",
+                configured.in_(_EXTERNAL_JUDGES), actual.is_(None) | (actual == configured),
+            )
+            .order_by(*order).limit(1)
+        )
+        if str(first_external) != baseline["reportId"]:
+            baseline = None
+
+    if report_only and selected:
+        # 轮换还需知道各题最近完成时间，包括不可比的练习。数据库只返回每题一行。
+        latest = func.max(func.coalesce(Report.published_at, TrainingSession.report_ready_at))
+        rows = session.execute(
+            visible.with_only_columns(Release.scenario_stable_key, latest)
+            .where(TrainingSession.state == SessionState.REPORT_READY.value)
+            .group_by(Release.scenario_stable_key)
+        )
+        last_practice = {key: value for key, value in rows if value is not None}
 
     return {
         "schemaVersion": "1.0.0",
         "baseline": baseline,
         "series": page,
         "incomparable": incomparable,
-        "recommendations": _recommendations(session, selected, single=bool(session_id)),
+        "recommendations": _recommendations(
+            session, [(item.report, item.scores) for item in selected],
+            single=bool(session_id), last_practice=last_practice,
+            source_by_release={item.report.release_id: item.scenario for item in selected},
+        ),
         "notice": _NOTICE,
         "nextCursor": next_cursor,
     }
@@ -246,6 +365,8 @@ def _recommendations(
     reports: list[tuple[Report, dict[str, float | None]]],
     *,
     single: bool,
+    last_practice: dict[str, datetime] | None = None,
+    source_by_release: dict[UUID, str] | None = None,
 ) -> list[dict]:
     if not reports:
         return [] if single else [{
@@ -253,48 +374,86 @@ def _recommendations(
             "scenarioStableKeys": [],
             "status": "need_measurement",
         }]
-    scores: dict[str, list[float]] = {}
-    levels: dict[str, dict[str, list[int]]] = {}
+    # 不同任务可能用同一个维度代码绑定不同指标或权重，只在同一发布与比较键内求均值。
+    scores: dict[tuple[UUID, str | None, str], list[float]] = {}
+    levels: dict[tuple[UUID, str | None, str], dict[str, list[int]]] = {}
     for report, dimension_scores in reports:
+        series = (report.release_id, report.comparison_key)
         for code, score in dimension_scores.items():
             if score is not None:
-                scores.setdefault(code, []).append(score)
+                scores.setdefault((*series, code), []).append(score)
         for row in report.criterion_results:
+            if dimension_scores.get(row.dimension_code) is None:
+                continue
             if row.status == CriterionStatus.OBSERVED.value and row.level is not None:
-                levels.setdefault(row.dimension_code, {}).setdefault(row.criterion_code, []).append(row.level)
+                observed = levels.setdefault((*series, row.dimension_code), {})
+                observed.setdefault(row.criterion_code, []).append(row.level)
     ranked = []
-    for code, values in scores.items():
+    for scope, values in scores.items():
         average = sum(values) / len(values)
-        observed = levels.get(code, {})
+        observed = levels.get(scope, {})
         if not observed:
             continue
         level, criterion = min((sum(v) / len(v), c) for c, v in observed.items())
         if average < 75 or level <= 3:
-            ranked.append((average, level, -len(values), code, criterion))
+            release, _, code = scope
+            source = (source_by_release or {}).get(release, "").upper()
+            ranked.append((average, level, -len(values), code, criterion, source))
     if not ranked:
         return []
     scenarios = _published_scenarios(session)
-    results = []
-    for average, level, _, code, criterion in sorted(ranked)[:RECOMMENDATION_LIMIT]:
-        reason = f"{'本次' if single else '历次平均'}维度分 {average:.1f}/100，指标 {criterion} 为 {level:.1f} 级。"
+    practiced = last_practice or {}
+    first_choices: dict[str, int] = {}
+    results: list[dict] = []
+    seen: set[str] = set()
+    for average, level, neg_count, code, criterion, source in sorted(ranked):
+        if len(results) >= RECOMMENDATION_LIMIT:
+            break
+        if code in seen:
+            continue
+        seen.add(code)
+        basis = "本次" if neg_count == -1 else f"同组 {-neg_count} 次平均"
+        origin = f"{source} {basis}" if source and not single else basis
+        reason = f"{origin}维度分 {average:.1f}/100，指标 {criterion} 为 {level:.1f} 级。"
+        matches = {
+            key for key, dimensions in scenarios
+            if _rubric_binds_dimension(dimensions, code, criterion)
+        }
+        # 先日常后保留，优先尚未练过的题。在同档中分散首选，再优先最久未练。
+        # 同等条件按指标与题号的固定摘要打破编号偏置，不使用用户标识或随机数。
+        ordered = sorted(matches, key=lambda key: (
+            key in _RESERVED_FORMS,
+            key in practiced,
+            first_choices.get(key, 0),
+            practiced.get(key),
+            hashlib.sha256(f"{criterion}|{key}".encode()).digest(),
+            key,
+        ))
+        if ordered:
+            first_choices[ordered[0]] = first_choices.get(ordered[0], 0) + 1
+        else:
+            reason += "当前没有可练习该指标的已发布任务，可先回看报告并改写作答。"
         results.append({
             "dimensionCode": code,
             "criterionCode": criterion,
             "reason": reason,
-            "scenarioStableKeys": sorted({
-                key for key, dimensions in scenarios if _rubric_binds_dimension(dimensions, code)
-            }),
+            "scenarioStableKeys": ordered,
             "status": "available",
         })
     return results
 
 
-def _rubric_binds_dimension(dimensions: list[dict] | None, dimension_code: str) -> bool:
+def _rubric_binds_dimension(
+    dimensions: list[dict] | None, dimension_code: str, criterion_code: str | None = None,
+) -> bool:
+    """指定指标时，只有该指标在对应维度可评分才算匹配。"""
     for item in dimensions or []:
         if str(item.get("code", "")) != dimension_code:
             continue
         for behavior in item.get("behaviors") or []:
-            if behavior.get("bound") is True:
+            if behavior.get("bound") is True and (
+                criterion_code is None or behavior.get("code") == criterion_code
+            ):
                 return True
     return False
 

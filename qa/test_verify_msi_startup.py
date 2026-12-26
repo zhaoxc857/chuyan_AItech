@@ -14,6 +14,20 @@ class DesktopChecks(TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
+    def test_targetdir_quotes_value_not_whole_assignment(self):
+        if os.name != "nt" or not str(self.root).isascii():
+            self.skipTest("MSI 命令行需要 Windows 及 ASCII 临时目录")
+        msi = self.root / "新版 app.msi"
+        msi.touch()
+        with patch.object(verify.subprocess, "run") as command, self.assertRaises(SystemExit):
+            # No image produced by the stub installer.
+            verify.main([str(msi), "--version", "0.1.5"], logs=self.root / "log with space")
+        actual = command.call_args.args[0]
+        self.assertIsInstance(actual, str)
+        self.assertIn(' TARGETDIR="', actual)
+        self.assertIn("log with space", actual)
+        self.assertFalse(command.call_args.kwargs.get("shell"))
+
     def test_reuse_image_without_touching_it(self):
         if os.name != "nt" or not str(self.root).isascii():
             self.skipTest("MSI 命令行需要 Windows 及 ASCII 临时目录")
@@ -46,6 +60,69 @@ class DesktopChecks(TestCase):
         scratch.cleanup.side_effect = FileNotFoundError("unexpected")
         with self.assertRaises(FileNotFoundError):
             verify.cleanup_work(scratch)
+
+    def test_cleanup_warns_for_known_files_without_reading_contents_or_reporting_clean(self):
+        root = self.root / "work"
+        log = root / "one/LocalLow/ChatterflyPY/LOG/APP/FyTool_123.log"
+        beacon = root / "two/Roaming/Tencent/beacon"
+        log.parent.mkdir(parents=True)
+        log.touch()
+        beacon.mkdir(parents=True)
+        for suffix in ("", "-wal", "-shm"):
+            (beacon / ("bc_123WINABC_42.db" + suffix)).touch()
+        scratch = Mock()
+        scratch.name = str(root)
+        locked = PermissionError("locked")
+        locked.winerror, locked.filename = 32, str(log)
+        scratch.cleanup.side_effect = locked
+        with (
+            patch.object(verify.time, "sleep"),
+            patch.object(Path, "open", side_effect=AssertionError("不读取第三方文件")),
+            patch("builtins.print") as printed,
+        ):
+            self.assertFalse(verify.cleanup_work(scratch, appdata=("one", "two")))
+        self.assertEqual(scratch.cleanup.call_count, 21)
+        warning = str(printed.call_args)
+        for text in ("警告", "清理未完成", "ChatterflyPY=1", "Tencent/beacon=3"):
+            self.assertIn(text, warning)
+        self.assertNotIn("123", warning)
+        self.assertTrue(log.exists())
+
+    def test_residual_check_refuses_unknown_files_and_directories_even_after_silent_cleanup(self):
+        for i, path in enumerate((
+            "LocalLow/ChatterflyPY/supervisor.log", "LocalLow/ChatterflyPY/LOG/APP/FyTool_1.log.tmp",
+            "Roaming/Tencent/beacon/test.db", "Roaming/Tencent/beacon/bc_postgres_1.db",
+            "Roaming/Tencent/beacon/bc_123_1.db.bak", "Local/com.career-sim.desktop/pgdata/PG_VERSION",
+            "image/career-sim.exe", "LocalLow/ChatterflyPY/pgdata/",
+        )):
+            with self.subTest(path=path):
+                root = self.root / str(i)
+                item = root / "one" / path
+                item.parent.mkdir(parents=True)
+                if path.endswith("/"):
+                    item.mkdir()
+                else:
+                    item.touch()
+                scratch = Mock()
+                scratch.name = str(root)
+                with self.assertRaises(AssertionError):
+                    verify.cleanup_work(scratch, appdata=("one", "two"))
+
+    def test_cleanup_rejects_hard_link_and_foreign_lock(self):
+        root = self.root / "work"
+        log = root / "one/LocalLow/ChatterflyPY/LOG/APP/FyTool_123.log"
+        log.parent.mkdir(parents=True)
+        log.touch()
+        log.with_name("FyTool_456.log").hardlink_to(log)
+        scratch = Mock()
+        scratch.name = str(root)
+        with self.assertRaises(AssertionError):
+            verify.cleanup_work(scratch, appdata=("one", "two"))
+        locked = PermissionError("outside")
+        locked.winerror, locked.filename = 32, str(self.root / log.relative_to(root))
+        scratch.cleanup.side_effect = locked
+        with patch.object(verify.time, "sleep"), self.assertRaises(PermissionError):
+            verify.cleanup_work(scratch, appdata=("one", "two"))
 
     def test_incomplete_image_must_not_use_source_tree_fallback(self):
         app = self.root / "career-sim-desktop.exe"
@@ -94,7 +171,7 @@ class DesktopChecks(TestCase):
         (pg / "global/pg_control").write_bytes(b"original")
         error = desktop.data / "logs/startup-error.txt"
         error.parent.mkdir()
-        detail = "启动数据库失败：数据库目录非空但缺少 PG_VERSION，已保留原数据"
+        detail = "检查数据库目录失败：数据库目录非空但缺少 PG_VERSION，已保留原数据"
 
         def launch():
             self.assertFalse((pg / "PG_VERSION").exists())

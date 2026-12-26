@@ -524,8 +524,8 @@ async function main() {
 
     /* ---------------- 4. 键盘提交 + 报告 ---------------- */
     section('纯键盘：提交封存 → 报告 → 证据定位')
-    const submitHit = await tabUntil(cdp, '提交封存并评分', { maxTabs: 20 })
-    check('Tab 可到达「提交封存并评分」', Boolean(submitHit), submitHit?.descriptor ?? '未命中')
+    const submitHit = await tabUntil(cdp, '结束并评分', { maxTabs: 20 })
+    check('Tab 可到达「结束并评分」', Boolean(submitHit), submitHit?.descriptor ?? '未命中')
     await key(cdp, 'Enter')
     const ready = await waitFor(
       cdp,

@@ -1178,7 +1178,7 @@ test('离线报告：即使真实数据基准一致，重复短引也不能唯�
 test('离线接线静态防回退：保留真实六轮 UI，不注入壳或伪 invoke', () => {
   const source = readFileSync(join(COPY_ROOT, 'qa', 'browser_e2e.mjs'), 'utf8')
   assert.doesNotMatch(source, /window\.__TAURI\w*\s*=|Fetch\.fulfillRequest|Fetch\.enable|save_json_file/)
-  for (const text of ['round <= 6', "'提交本轮'", "'提交封存并评分'", "'定位证据'", "'下载脱敏报告'", "'下载已加载记录'", 'Page.addScriptToEvaluateOnNewDocument', "mode: 'live'", 'captureApiJson', 'validateReportDownload', 'validateHistoryDownload']) {
+  for (const text of ['round <= 6', "'发送回答'", "'结束并评分'", "'定位证据'", "'下载脱敏报告'", "'下载已加载记录'", 'Page.addScriptToEvaluateOnNewDocument', "mode: 'live'", 'captureApiJson', 'validateReportDownload', 'validateHistoryDownload']) {
     assert(source.includes(text), `缺少真实接线: ${text}`)
   }
 })

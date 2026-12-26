@@ -56,14 +56,18 @@ def _register(client: TestClient, handle: str) -> dict:
     return resp.json()
 
 
+def _set_consent(client: TestClient, purpose: str, granted: bool, version: str = "1.0.0") -> None:
+    resp = client.put(
+        f"/api/v1/me/consents/{purpose}",
+        json={"granted": granted, "noticeVersion": version},
+        headers={"Idempotency-Key": f"consent-{purpose}-{uuid.uuid4().hex}"},
+    )
+    assert resp.status_code == 200, resp.text
+
+
 def _grant_consents(client: TestClient) -> None:
     for purpose in ("training_notice", "text_egress", "research_participation"):
-        resp = client.put(
-            f"/api/v1/me/consents/{purpose}",
-            json={"granted": True, "noticeVersion": "1.0.0"},
-            headers={"Idempotency-Key": f"consent-{purpose}-{uuid.uuid4().hex[:6]}"},
-        )
-        assert resp.status_code == 200, resp.text
+        _set_consent(client, purpose, True)
 
 
 def _setup(client: TestClient, handle: str) -> None:
@@ -216,6 +220,99 @@ def _validate_receipt_schema(receipt: dict) -> list[str]:
 
 
 class TestControlledModeAndReceiptExport:
+    @pytest.mark.parametrize("batch", [False, True], ids=["single", "batch"])
+    def test_research_consent_lifecycle(self, client, clean, app, batch):
+        handle = "ctrl-consent-01"
+        _register(client, handle)
+        for purpose in ("training_notice", "text_egress"):
+            _set_consent(client, purpose, True)
+        sid = _run_controlled_report_pipeline(app, handle)
+        base = f"/api/v1/sessions/{sid}"
+
+        def export():
+            if not batch:
+                return client.get(base + "/research-receipt")
+            return client.post(
+                "/api/v1/research-receipts",
+                json={"sessionIds": [sid]},
+                headers={"X-CSRF-Token": _csrf(client), "Idempotency-Key": uuid.uuid4().hex},
+            )
+
+        original = client.get(base + "/report")
+        assert original.status_code == 200
+        for granted in (None, True, False, True):
+            if granted is not None:
+                _set_consent(client, "research_participation", granted)
+            response = export()
+            if granted:
+                assert response.status_code == 200
+                assert _validate_receipt_schema(response.json()) == []
+            else:
+                assert response.status_code == 403
+                assert response.json()["code"] == "CONSENT_REQUIRED"
+                assert "payload" not in response.json()
+            assert client.get(base).status_code == 200
+            assert client.get(base + "/report").json() == original.json()
+            assert client.get(base + "/report/export").status_code == 200
+
+    def test_batch_replay_rechecks_research_consent_and_session_visibility(self, client, clean, app):
+        handle = "ctrl-consent-02"
+        _setup(client, handle)
+        ids = [_run_controlled_report_pipeline(app, handle) for _ in range(2)]
+        headers = {"X-CSRF-Token": _csrf(client), "Idempotency-Key": uuid.uuid4().hex}
+
+        def replay():
+            return client.post("/api/v1/research-receipts", json={"sessionIds": ids}, headers=headers)
+
+        original = replay()
+        assert original.status_code == 200
+        assert replay().json() == original.json()
+        _set_consent(client, "research_participation", False)
+        blocked = replay()
+        assert blocked.status_code == 403
+        assert blocked.json()["code"] == "CONSENT_REQUIRED"
+        assert "payload" not in blocked.json()
+        _set_consent(client, "research_participation", True, "0.9.0")
+        assert replay().status_code == 403
+        assert client.get(f"/api/v1/sessions/{ids[0]}/research-receipt").status_code == 403
+        _set_consent(client, "research_participation", True)
+        assert replay().json() == original.json()
+        path = f"/api/v1/sessions/{ids[-1]}"
+        revision = client.get(path).json()["revision"]
+        deletion = client.delete(
+            path,
+            headers={
+                "X-CSRF-Token": _csrf(client),
+                "Idempotency-Key": uuid.uuid4().hex,
+                "If-Match": f'"{revision}"',
+            },
+        )
+        assert deletion.status_code == 202
+        _set_consent(client, "research_participation", False)
+        assert replay().status_code == 404
+        assert client.get(path + "/research-receipt").status_code == 404
+
+    def test_unpublished_report_still_not_ready_without_research_consent(self, client, clean):
+        _register(client, "ctrl-consent-03")
+        for purpose in ("training_notice", "text_egress"):
+            _set_consent(client, purpose, True)
+        created = client.post(
+            "/api/v1/sessions",
+            json={"scenarioId": "c01", "releaseId": RELEASE_ID, "modality": "text"},
+            headers={"X-CSRF-Token": _csrf(client), "Idempotency-Key": uuid.uuid4().hex},
+        )
+        assert created.status_code == 201
+        sid = created.json()["sessionId"]
+        single = client.get(f"/api/v1/sessions/{sid}/research-receipt")
+        batch = client.post(
+            "/api/v1/research-receipts",
+            json={"sessionIds": [sid]},
+            headers={"X-CSRF-Token": _csrf(client), "Idempotency-Key": uuid.uuid4().hex},
+        )
+        for response in (single, batch):
+            assert response.status_code == 409
+            assert response.json()["code"] == "REPORT_NOT_READY"
+
     def test_openapi_registers_single_receipt_before_batch(self, app):
         paths = list(app.openapi().get("paths", {}).keys())
         single_idx = paths.index("/api/v1/sessions/{sessionId}/research-receipt")

@@ -9,6 +9,8 @@ import { errorGuidance } from "@/utils/errors";
 import { AppShell } from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { ConsentGate } from "@/components/domain/ConsentGate";
+import { useAuth } from "@/stores/auth";
+import { checkResearchConsent, hasResearchConsent, receiptErrorMessage } from "@/lib/research-consent";
 import { HistorySessionNavigation } from "@/components/domain/HistorySessionNavigation";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -78,6 +80,8 @@ export default function HistoryPage(): React.JSX.Element {
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
   const [receiptExporting, setReceiptExporting] = useState(false);
   const [receiptError, setReceiptError] = useState<unknown>(null);
+  const { principal } = useAuth();
+  const researchGranted = hasResearchConsent(principal, receiptError);
   const [receiptStatus, setReceiptStatus] = useState<string | null>(null);
   const [studyPseudonym, setStudyPseudonym] = useState("");
   const [studyArm, setStudyArm] = useState<StudyArm | "">("");
@@ -199,6 +203,7 @@ export default function HistoryPage(): React.JSX.Element {
     setReceiptError(null);
     setReceiptStatus(null);
     try {
+      checkResearchConsent(principal?.id, receiptError);
       const cleanedPseudonym = studyPseudonym.trim();
       const { rawText } = selectedSessionIds.length === 1
         ? await api.exportResearchReceiptFile(selectedSessionIds[0], {
@@ -214,6 +219,7 @@ export default function HistoryPage(): React.JSX.Element {
             ...(timepoint ? { timepoint } : {}),
             ...(formId ? { formId } : {}),
           });
+      checkResearchConsent(principal?.id);
       const filename = researchReceiptFilename(
         cleanedPseudonym || formId || "batch",
         "research-receipt",
@@ -225,9 +231,7 @@ export default function HistoryPage(): React.JSX.Element {
       setReceiptDialogOpen(false);
     } catch (cause) {
       setReceiptError(cause);
-      const message = cause instanceof ApiError
-        ? `${cause.message}${errorGuidance(cause.code)}`
-        : jsonSaveError(cause);
+      const message = receiptErrorMessage(cause);
       announce(`研究回执导出失败。${message}`, "assertive");
     } finally {
       setReceiptExporting(false);
@@ -444,7 +448,7 @@ export default function HistoryPage(): React.JSX.Element {
             </Button>
             <Button
               variant="primary"
-              disabled={selectedSessionIds.length === 0}
+              disabled={!researchGranted || selectedSessionIds.length === 0}
               loading={receiptExporting}
               loadingLabel="正在导出回执"
               onClick={() => void onExportReceipt()}
@@ -527,14 +531,13 @@ export default function HistoryPage(): React.JSX.Element {
             options={RECEIPT_FORM_OPTIONS}
           />
           {receiptError ? (
-            <ErrorAlert title="研究回执导出失败" onRetry={() => void onExportReceipt()}>
-              {receiptError instanceof ApiError
-                ? `${receiptError.message}${errorGuidance(receiptError.code)}`
-                : jsonSaveError(receiptError)}
+            <ErrorAlert title="研究回执导出失败" onRetry={researchGranted ? () => void onExportReceipt() : undefined}>
+              {receiptErrorMessage(receiptError)}
             </ErrorAlert>
           ) : null}
-          {receiptError instanceof ApiError && receiptError.code === "CONSENT_REQUIRED" ? (
+          {!researchGranted ? (
             <ConsentGate
+              reconfirmResearch
               className="mt-4"
               purposes={["research_participation"]}
               onGranted={() => setReceiptError(null)}

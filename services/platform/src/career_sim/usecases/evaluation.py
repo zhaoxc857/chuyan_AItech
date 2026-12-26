@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
@@ -47,6 +48,7 @@ from career_sim.errors import ApiError
 from career_sim.errors import ErrorCode as E
 from career_sim.jobs.queue import EnqueueRequest
 from career_sim.providers.profiles import is_snapshot_profile_valid, provider_profile_digest
+from career_sim.usecases.actor_provenance import actor_summary
 from career_sim.usecases.release_content import release_pack_from_db
 
 
@@ -332,21 +334,28 @@ def _generated_by(
     profile: dict[str, Any],
     judge_model_id: str,
     primary: AssessmentSample | None,
+    actor: dict[str, str],
 ) -> dict[str, Any]:
-    """仅用冻结的槽位与实际评审回执标记来源，兼容旧版混合配置。"""
-    actor = profile.get("actor") or pack.actor_config
+    """角色取实际回复，评审取采样回执，提交配置仅用于标识评审方案。"""
     judge = profile.get("judge") or pack.judge_config
     provider = (primary.judge_provider if primary else None) or judge.get("provider", "unknown")
     return {
         "providerProfileId": "mock-poc-01" if provider == "mock" else str(profile.get("profileId", "unknown")),
-        "actorProvider": str(actor.get("provider", "unknown")),
+        **actor,
         "judgeProvider": str(provider),
-        "actorModelId": str(actor.get("modelId", "")),
         "judgeModelId": judge_model_id,
         "scorerPolicyVersion": pack.scorer_policy_version,
         "promptVersion": pack.prompt_version,
         "pipeline": "actor_judge_separated",
     }
+
+
+def _snapshot_policy(pack: ReleasePack, snapshot: AssessmentSnapshot) -> SamplingPolicy:
+    """Use only the validated frozen profile here, never the current default."""
+    policy = SamplingPolicy.from_pack(pack.sampling_policy)
+    if snapshot.provider_profile["judge"].get("localReviewFormat") in ("ref-v5", "ref-v6"):
+        return replace(policy, abstain_on_extremes=True)
+    return policy
 
 
 def resolve_and_publish(
@@ -376,7 +385,7 @@ def resolve_and_publish(
         pack, samples, frozen_digest=snapshot.release_content_digest
     )
     # 先拒绝内容漂移，避免畸形策略的解析异常绕过永久失败门禁而触发技术重试。
-    policy = SamplingPolicy.from_pack(pack.sampling_policy)
+    policy = _snapshot_policy(pack, snapshot)
 
     primary = samples.get(SLOT_PRIMARY)
     resample = samples.get(SLOT_RESAMPLE)
@@ -435,7 +444,9 @@ def resolve_and_publish(
         comparable=aggregation.quality == Quality.COMPLETE.value,
         profile=frozen_profile,
     )
-    generated_by = _generated_by(pack, frozen_profile, judge_model_id, primary)
+    generated_by = _generated_by(
+        pack, frozen_profile, judge_model_id, primary, actor_summary(session, training.id, completed_turns)
+    )
 
     report = session.execute(
         select(Report).where(Report.snapshot_id == snapshot.id)
@@ -499,7 +510,7 @@ def resolve_and_publish(
         comparison_key=comparison,
         generated_by=generated_by,
         generated_at=now,
-        summary=build_summary(aggregation, pack.title),
+        summary=build_summary(aggregation, pack.title, explain_disagreements=policy.abstain_on_extremes),
         samples_used=samples_used,
         auxiliary_metrics=report.auxiliary_metrics,
     )
@@ -579,7 +590,8 @@ def _needs_adjudication(resolved: list[ResolvedCriterion], policy: SamplingPolic
     if policy.max_additional_reviews <= 0:
         return False
     return any(
-        item.not_observed_reason == "rater_disagreement" for item in resolved
+        item.not_observed_reason == "rater_disagreement" and not item.terminal_conflict
+        for item in resolved
     )
 
 
@@ -740,6 +752,7 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
 
     # 仅从已校验的冻结采样恢复稳定性。保留原报告采信的等级、证据与文案；
     # 历史裁决与新规则冲突时不得将新裁决冒充为旧报告的依据。
+    policy = _snapshot_policy(pack, snapshot)
     sample_results = {
         item.code: item
         for item in resolve_criteria(
@@ -747,7 +760,7 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
             primary=_sample_verification(samples.get(SLOT_PRIMARY)),
             resample=_sample_verification(samples.get(SLOT_RESAMPLE)),
             adjudicate=_sample_verification(samples.get(SLOT_ADJUDICATE)),
-            policy=SamplingPolicy.from_pack(pack.sampling_policy),
+            policy=policy,
         )
     }
     criteria_rows = list(
@@ -846,7 +859,10 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
             "报告配置或发布内容与原评分记录不一致，已停止读取和导出；不会自动重评。",
             retryable=False,
         )
-    generated_by = _generated_by(pack, frozen_profile, judge_model_id, samples.get(SLOT_PRIMARY))
+    generated_by = _generated_by(
+        pack, frozen_profile, judge_model_id, samples.get(SLOT_PRIMARY),
+        actor_summary(session, training.id, aggregation.coverage.completed_turns),
+    )
     return build_report_payload(
         report_id=report.id,
         session_id=training.id,
@@ -859,7 +875,7 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
         comparison_key=comparison,
         generated_by=generated_by,
         generated_at=report.published_at,
-        summary=build_summary(aggregation, pack.title),
+        summary=build_summary(aggregation, pack.title, explain_disagreements=policy.abstain_on_extremes),
         samples_used=len(samples) or 1,
         auxiliary_metrics=report.auxiliary_metrics,
     )

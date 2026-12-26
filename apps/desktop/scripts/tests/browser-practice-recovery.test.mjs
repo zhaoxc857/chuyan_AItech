@@ -46,6 +46,11 @@ test("真实 Chrome / React：评分重试版本冲突后的自动只读恢复",
     }
     if (entry.method === "GET" && entry.path === sessionPath) {
       state.reads += 1;
+      if (state.disconnect) {
+        return fulfill(requestId, {
+          code: "PROVIDER_UNAVAILABLE", message: "合成查询中断", requestId: "synthetic-disconnect", retryable: true,
+        }, 503);
+      }
       if (state.retries.length === 1) {
         assert.equal(state.pendingRead, null, "恢复查询不能并行");
         state.pendingRead = requestId;
@@ -94,7 +99,7 @@ test("真实 Chrome / React：评分重试版本冲突后的自动只读恢复",
     state = { current: snapshot("SCORE_FAILED", 19, ["retry_score"]), requests: [], retries: [], reads: 0,
       pendingRetry: null, pendingRead: null, allowSecondRetry: false, acceptedReads: 0 };
     await cdp.send("Page.navigate", { url: `${origin}/practice/?session=${encodeURIComponent(sessionId)}` });
-    await wait(() => state.reads > 0 && visible("你的作答已保留，可以重试同一快照"), "挂载真实练习页并自动取得失败终态");
+    await wait(() => state.reads > 0 && visible("你的作答已保留，可以按原内容重新评分"), "挂载真实练习页并自动取得失败终态");
     assert.equal(state.reads, 1);
     await assertStopped();
     assert.equal(state.retries.length, 0, "初次读到评分失败不能自动重试");
@@ -117,7 +122,11 @@ test("真实 Chrome / React：评分重试版本冲突后的自动只读恢复",
     const requestId = state.pendingRead;
     state.pendingRead = null;
     await fulfill(requestId, next);
-    await wait(() => visible(next.state), "页面采用最新服务端状态");
+    const label = { SCORE_FAILED: "评分失败", REPORT_READY: "报告就绪", SUBMITTED: "评分进行中" }[next.state];
+    await wait(async () => await visible(label) && await evaluate(cdp,
+      `document.querySelector('.practice-room')?.dataset.state === ${JSON.stringify(next.state)} &&
+       document.querySelector('.practice-room')?.dataset.revision === '${next.revision}'`
+    ), "页面展示对应状态并采用最新服务端版本");
   }
 
   await t.test("冲突刷新到新失败版本后，仅手动重试使用最新 If-Match，自动查询至报告就绪", async () => {
@@ -167,5 +176,145 @@ test("真实 Chrome / React：评分重试版本冲突后的自动只读恢复",
     await assertStopped();
     assert.equal(state.retries.length, 1);
   });
+  await t.test("长等待从服务端恢复计时，断线后只读重连，重试与追加复核不重发作答", async () => {
+    const pending = (stage, elapsedSeconds, completedSamples, plannedSamples = 2) => ({
+      ...snapshot("SUBMITTED", 31, []),
+      scoringProgress: { stage, elapsedSeconds, completedSamples, plannedSamples },
+    });
+    state = { current: pending("reviewing", 80, 0), requests: [], retries: [], reads: 0 };
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: false });
+    await cdp.send("Page.navigate", { url: `${origin}/practice/?session=${encodeURIComponent(sessionId)}` });
+    await wait(() => state.reads > 0 && visible("正在评审作答"), "加载评分进度");
+    assert.equal(await visible("已等待 1 分 20 秒"), true);
+    state.disconnect = true;
+    await wait(() => visible("暂时无法更新评分进度"), "中断期间不显示过时状态");
+    assert.equal(await visible("已等待"), false);
+    state.current = pending("retrying", 358, 1);
+    state.disconnect = false;
+    await wait(() => visible("正在自动重试"), "状态恢复后按服务端耗时继续显示");
+    assert.equal(await visible("已等待 5 分 58 秒"), true);
+    assert.equal(await visible("已完成 1 / 2 次评审"), true);
+    assert.equal(await evaluate(cdp, `Boolean(${buttonExpression("重试评分")})`), false);
+    const panel = 'section[aria-label="评分进度"]';
+    const display = await evaluate(cdp, `(() => {
+      const node = document.querySelector('${panel}');
+      const link = node.querySelector("a");
+      link.focus();
+      return {
+        timer: node.querySelector('[role="timer"]')?.getAttribute('aria-live'),
+        focused: document.activeElement === link,
+        history: link.getAttribute('href'),
+        overflow: node.scrollWidth > node.clientWidth,
+        hasPercentage: node.innerText.includes('%'),
+      };
+    })()`);
+    assert.deepEqual(display, { timer: "off", focused: true, history: "/history/", overflow: false, hasPercentage: false });
+    const reads = state.reads;
+    state.current = pending("adjudicating", 368, 2, 3);
+    await cdp.send("Page.reload", { ignoreCache: true });
+    await wait(() => state.reads > reads && visible("正在追加复核"), "刷新后显示本场追加复核进度");
+    assert.equal(await visible("已等待 6 分 8 秒"), true);
+    assert.equal(await visible("已完成 2 / 3 次评审"), true);
+    state.current = pending("finalizing", 390, 3, 3);
+    await wait(() => visible("正在生成报告"), "会话版本不变也刷新评审进度");
+    assert.equal(await visible("已等待 6 分 30 秒"), true);
+    state.current = snapshot("REPORT_READY", 32, ["view_report"]);
+    await wait(() => visible("查看诊断报告"), "终态只提供已有报告入口");
+    assert.equal(await evaluate(cdp, `Boolean(document.querySelector('${panel}'))`), false);
+    await assertStopped();
+    assert.ok(state.requests.every(r => r.method === "GET"), "重连和查看进度只能读取，不能自动确认或重新评分");
+  });
+  assert.deepEqual(errors.map(String), []);
+});
+
+// 仅服务端回执由测试提供，保留正式页面、请求头、输入法事件和确认按钮。
+test("真实 Chrome / React：切换模型后保留草稿，重新确认不代替发送和评分", { timeout: 70000 }, async (t) => {
+  const { cdp, origin, errors } = await openStaticBrowser(t, "practice");
+  const wait = (fn, message) => waitFor(fn, message, errors);
+  const visible = (text) => evaluate(cdp, textExpression(text));
+  const click = async (label) => {
+    await wait(() => evaluate(cdp, `(${buttonExpression(label)})?.disabled === false`), label);
+    await evaluate(cdp, `(${buttonExpression(label)}).click()`);
+  };
+  const ds = { provider: "openai-compatible", modelId: "deepseek-flash", serviceOrigin: "https://api.deepseek.com", deepseek: true };
+  const plan = { provider: "chatgpt-plan", modelId: "test-plan" };
+  const old = { planId: "1".repeat(64), actor: ds, judge: { ...ds, modelId: "deepseek-v4-pro" } };
+  const next = { planId: "2".repeat(64), actor: plan, judge: plan };
+  let chosen = old;
+  const data = structuredClone(fixture);
+  Object.assign(data, { state: "OPEN", allowedActions: ["create_turn", "submit", "abandon"], recentTurns: [],
+    links: { statusUrl: sessionPath }, quality: undefined, report: undefined });
+  Object.assign(data.progress, { completedTurns: 4, maxCompletedTurns: 8, pendingTurn: null });
+  const writes = [];
+  const draft = "我会在今天下午四点前向客户更新进度。";
+  const answerBox = 'document.querySelector(".chat-draft textarea")';
+  cdp.on("Fetch.requestPaused", async ({ requestId, request }) => {
+    const url = new URL(request.url);
+    const respond = (body, responseCode = 200) => cdp.send("Fetch.fulfillRequest", {
+      requestId, responseCode, responseHeaders: [{ name: "Content-Type", value: "application/json; charset=utf-8" }],
+      body: Buffer.from(JSON.stringify(body)).toString("base64"),
+    });
+    assert.equal(url.origin, origin);
+    if (!url.pathname.startsWith("/api/")) return cdp.send("Fetch.continueRequest", { requestId });
+    const path = url.pathname;
+    if (request.method === "GET") {
+      if (path === sessionPath) return respond(data);
+      if (path === "/api/v1/me") return respond({ id: "11111111-1111-4111-8111-111111111111", kind: "account",
+        handle: "synthetic-user", state: "active", consents: [], statusUrl: path,
+        retention: { profileDays: 180, guestHours: 24, noticeVersion: "1.0.0" },
+        deletion: { requested: false, state: null, requestedAt: null } });
+      if (path === "/api/v1/auth/csrf") return respond({ csrfToken: "synthetic-browser-csrf", headerName: "X-CSRF-Token" });
+      if (path === "/api/v1/me/model-connection/capabilities") {
+        if (!chosen) return respond({ code: "PROVIDER_UNAVAILABLE", message: "暂不可用", requestId: "temporary", retryable: true }, 503);
+        return respond({ textPlan: chosen, textProviders: { actor: chosen.actor.provider, judge: chosen.judge.provider },
+          voice_capabilities: { active_asr_mode: "mock", asr_requires_egress_consent: false } });
+      }
+      assert.fail("未知的只读请求 " + path);
+    }
+    assert.equal(request.method, "POST");
+    const headers = new Headers(request.headers);
+    assert.ok(headers.get("idempotency-key"));
+    assert.equal(headers.get("x-csrf-token"), "synthetic-browser-csrf");
+    const index = writes.length;
+    writes.push(path);
+    if (index === 0) {
+      assert.equal(path, sessionPath + "/turns");
+      assert.equal(JSON.parse(request.postData).text, draft);
+      assert.equal(headers.get("x-text-plan"), old.planId);
+      chosen = next;
+    } else {
+      assert.equal(index, 1, "不允许自动重发");
+      assert.equal(path, sessionPath + "/submit");
+      assert.equal(request.postData, undefined);
+      assert.equal(headers.get("x-text-plan"), next.planId);
+      chosen = null;
+    }
+    return respond({ code: "STALE_REVISION", message: "配置已变化", retryable: false, requestId: "changed",
+      details: [{ field: "textPlan", issue: "changed" }] }, 412);
+  });
+  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+  await cdp.send("Page.navigate", { url: origin + "/practice/?session=" + sessionId + "&textPlan=" + old.planId });
+  await wait(() => visible("deepseek-v4-pro"), "显示预选评审服务");
+  await evaluate(cdp, `(${answerBox}).focus()`);
+  await cdp.send("Input.insertText", { text: draft });
+  await click("结束并评分");
+  await click("发送后再结束");
+  await wait(() => visible("确认使用以上模型"), "发送前拦下已变化的服务");
+  assert.equal(await visible("test-plan"), true);
+  assert.equal(await evaluate(cdp, `(${answerBox}).value`), draft);
+  assert.equal(await evaluate(cdp, `(${buttonExpression("发送回答")}).disabled`), true);
+  await click("确认使用以上模型");
+  await sleep(240);
+  assert.equal(writes.length, 1);
+  await click("结束并评分");
+  await click("放弃草稿并结束");
+  await wait(() => visible("模型连接暂不可用"), "评分前拦下已变化的服务，读取失败可重试");
+  assert.equal(await evaluate(cdp, `(${answerBox}).value`), draft);
+  assert.equal(await evaluate(cdp, `(${buttonExpression("结束并评分")}).disabled`), true);
+  chosen = old;
+  await click("重新读取模型");
+  await click("确认使用以上模型");
+  await sleep(300);
+  assert.deepEqual(writes, [sessionPath + "/turns", sessionPath + "/submit"]);
   assert.deepEqual(errors.map(String), []);
 });

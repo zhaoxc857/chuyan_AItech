@@ -10,12 +10,18 @@
  * register 入参只有 handle + password，无邀请码）。
  */
 import type { ErrorCode, ErrorEnvelope } from "@/types/models";
+import type { components } from "@/types/api";
 import { newIdempotencyKey } from "@/utils/uuid";
+import { ANSWER_CODE_POINT_LIMIT, countCodePoints } from "@/lib/answer-counter";
 import { getToken, setToken } from "@/lib/mock/db";
 import { mockRequest } from "@/lib/mock";
 import { apiMode, getApiBaseUrl, type ApiMode } from "@/lib/settings";
 
 export type { ApiMode };
+export type ChatGPTConnection = components["schemas"]["ChatGPTConnection"];
+export type ChatGPTConnectionTestRequest = components["schemas"]["ChatGPTConnectionTestRequest"];
+export type ChatGPTPlanConfiguration = components["schemas"]["ChatGPTPlanConfiguration"];
+export type ChatGPTLoginOptions = { registrationId: string } | { newAccount: true };
 
 /** 统一包装 fetch / mock 响应，并保留发出请求时的 CSRF 缓存代次。 */
 interface MinimalResponse {
@@ -72,11 +78,15 @@ async function ensureCsrf(): Promise<void> {
 
 interface RequestOptions {
   body?: unknown;
+  /** 本机临时字幕专用，直接发送 WAV，不生成业务回执。 */
+  previewWav?: Blob;
   query?: Record<string, string | number | undefined>;
   /** 写操作：自动生成并回带 Idempotency-Key */
   idempotencyScope?: string;
   /** 会话写操作：基于 revision 的乐观锁 */
   ifMatch?: number;
+  /** 仅传回本人核对过的文本配置标识。 */
+  textPlanId?: string;
   /** 是否需要 CSRF（默认：非 GET 即需要） */
   csrf?: boolean;
   /** 可选取消信号 */
@@ -94,16 +104,23 @@ async function rawRequest(
   if (options.idempotencyScope) {
     headers["Idempotency-Key"] = newIdempotencyKey(options.idempotencyScope);
   }
+  if (options.textPlanId !== undefined) {
+    headers["X-Text-Plan"] = options.textPlanId;
+  }
   if (options.ifMatch !== undefined) {
     headers["If-Match"] = `"${options.ifMatch}"`;
   }
   if (needsCsrf) {
+    if (options.previewWav) requireLocalVoicePreview();
     await ensureCsrf();
     headers[csrfHeaderName] = csrfToken as string;
   }
 
   // CSRF 初始化是异步的，等待期间后端设置可能已变；发送凭据前再次检查。
-  if (path.startsWith("/me/model-connection") && path !== "/me/model-connection/capabilities") {
+  if (options.previewWav) requireLocalVoicePreview();
+  const rewrite = path.endsWith("/report/rewrite-review");
+  if (rewrite || path.startsWith("/me/chatgpt") ||
+    (path.startsWith("/me/model-connection") && path !== "/me/model-connection/capabilities")) {
     requireLocalModelBackend();
   }
   const requestCsrfGeneration = csrfGeneration;
@@ -160,7 +177,10 @@ async function rawRequest(
   }
   const fetchHeaders: Record<string, string> = { ...headers };
   let body: BodyInit | undefined;
-  if (options.body !== undefined) {
+  if (options.previewWav) {
+    body = options.previewWav;
+    fetchHeaders["Content-Type"] = "audio/wav";
+  } else if (options.body !== undefined) {
     if (typeof FormData !== "undefined" && options.body instanceof FormData) {
       body = options.body;
     } else {
@@ -171,6 +191,7 @@ async function rawRequest(
   const response = await fetch(url.toString(), {
     method,
     credentials: "include",
+    ...(options.previewWav || rewrite ? { mode: "same-origin" as const, redirect: "error" as const, cache: "no-store" as const } : {}),
     headers: fetchHeaders,
     body,
     signal: options.signal,
@@ -298,8 +319,25 @@ export function canManageModelConnection(): boolean {
 
 function requireLocalModelBackend(): void {
   if (!canManageModelConnection()) {
-    throw new ApiError(403, "FORBIDDEN", "请连接同源本机服务后管理模型 Key；模拟和远程模式不可用。", "byok-local-only", false);
+    throw new ApiError(403, "FORBIDDEN", "请连接同源本机服务后管理模型连接。", "byok-local-only", false);
   }
+}
+
+function requireLocalVoicePreview(): void {
+  if (!canManageModelConnection()) {
+    throw new ApiError(403, "FORBIDDEN", "临时字幕仅在本机同源服务中可用。", "voice-preview-local-only", false);
+  }
+}
+
+function chatgptAction(
+  action: "login" | "cancel" | "refresh" | "logout" | "configure" | "usage",
+  body: ChatGPTPlanConfiguration | ChatGPTLoginOptions | Record<string, never> = {},
+): Promise<ChatGPTConnection> {
+  requireLocalModelBackend();
+  return request("POST", `/me/chatgpt/${action}`, {
+    body,
+    idempotencyScope: `chatgpt-${action}`,
+  });
 }
 
 export interface ConsentUpdate {
@@ -351,6 +389,29 @@ export const api = {
   /* BYOK & 本机能力：保存与启动不调用模型，capabilities 可在访客/模拟模式读取。 */
   modelConnectionCapabilities(): Promise<ModelConnectionCapabilities> {
     return request("GET", "/me/model-connection/capabilities");
+  },
+  chatgptStatus(signal?: AbortSignal): Promise<ChatGPTConnection> {
+    requireLocalModelBackend();
+    return request("GET", "/me/chatgpt", { signal });
+  },
+  chatgptLogin(input?: ChatGPTLoginOptions): Promise<ChatGPTConnection> {
+    if (!input) return chatgptAction("login");
+    return chatgptAction("login", "registrationId" in input ? { registrationId: input.registrationId } : { newAccount: true });
+  },
+  chatgptCancel: () => chatgptAction("cancel"),
+  chatgptRefresh: () => chatgptAction("refresh"),
+  chatgptLogout: () => chatgptAction("logout"),
+  chatgptUsage: () => chatgptAction("usage"),
+  chatgptConfigure: ({ modelId, enabled }: ChatGPTPlanConfiguration) => chatgptAction("configure", { modelId, enabled }),
+  chatgptTest({ registrationId, connectionId, modelId, confirmCost }: ChatGPTConnectionTestRequest): Promise<ModelConnectionTestResult> {
+    requireLocalModelBackend();
+    if (confirmCost !== true) {
+      throw new ApiError(422, "VALIDATION_FAILED", "请先确认测试会使用套餐额度。", "chatgpt-confirm-cost", false);
+    }
+    return request("POST", "/me/chatgpt/test", {
+      body: { registrationId, connectionId, modelId, confirmCost },
+      idempotencyScope: "chatgpt-test",
+    });
   },
   modelConnection(): Promise<ModelConnectionSettings> {
     requireLocalModelBackend();
@@ -410,7 +471,7 @@ export const api = {
   ): Promise<SessionDetail> {
     return request("POST", "/sessions", { body: input, idempotencyScope: "create-session" });
   },
-  sessions(query: { cursor?: string; limit?: number } = {}): Promise<SessionPage> {
+  sessions(query: { cursor?: string; limit?: number; view?: "training" } = {}): Promise<SessionPage> {
     return request("GET", "/sessions", { query });
   },
   session(sessionId: string): Promise<SessionDetail> {
@@ -421,8 +482,8 @@ export const api = {
   },
 
   /* turns */
-  createTurn(sessionId: string, revision: number, input: TurnCreateRequest): Promise<TurnAccepted> {
-    return request("POST", `/sessions/${encodeURIComponent(sessionId)}/turns`, { body: input, ifMatch: revision, idempotencyScope: "create-turn" });
+  createTurn(sessionId: string, revision: number, input: TurnCreateRequest, textPlanId?: string): Promise<TurnAccepted> {
+    return request("POST", `/sessions/${encodeURIComponent(sessionId)}/turns`, { body: input, ifMatch: revision, textPlanId, idempotencyScope: "create-turn" });
   },
   uploadTurnAudio(
     sessionId: string,
@@ -446,10 +507,11 @@ export const api = {
   turn(sessionId: string, turnId: string): Promise<TurnDetail> {
     return request("GET", `/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}`);
   },
-  confirmTurn(sessionId: string, turnId: string, revision: number, input: TurnConfirmRequest): Promise<TurnAccepted> {
+  confirmTurn(sessionId: string, turnId: string, revision: number, input: TurnConfirmRequest, textPlanId?: string): Promise<TurnAccepted> {
     return request("PUT", `/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}/confirm`, {
       body: input,
       ifMatch: revision,
+      textPlanId,
       idempotencyScope: "confirm-turn",
     });
   },
@@ -458,6 +520,9 @@ export const api = {
       ifMatch: revision,
       idempotencyScope: "discard-turn",
     });
+  },
+  previewVoice(sessionId: string, wav: Blob, signal?: AbortSignal): Promise<{ text: string }> {
+    return request("POST", `/sessions/${encodeURIComponent(sessionId)}/voice-preview`, { previewWav: wav, signal });
   },
   async synthesizeSessionTts(
     sessionId: string,
@@ -477,8 +542,8 @@ export const api = {
   },
 
   /* submit / retry / abandon */
-  submit(sessionId: string, revision: number): Promise<SubmitAccepted> {
-    return request("POST", `/sessions/${encodeURIComponent(sessionId)}/submit`, { ifMatch: revision, idempotencyScope: "submit" });
+  submit(sessionId: string, revision: number, textPlanId?: string): Promise<SubmitAccepted> {
+    return request("POST", `/sessions/${encodeURIComponent(sessionId)}/submit`, { ifMatch: revision, textPlanId, idempotencyScope: "submit" });
   },
   retryScore(sessionId: string, revision: number): Promise<SubmitAccepted> {
     return request("POST", `/sessions/${encodeURIComponent(sessionId)}/retry-score`, { ifMatch: revision, idempotencyScope: "retry-score" });
@@ -490,6 +555,26 @@ export const api = {
   /* reports */
   report(sessionId: string): Promise<Report> {
     return request("GET", `/sessions/${encodeURIComponent(sessionId)}/report`);
+  },
+  rewritePlan(sessionId: string, signal?: AbortSignal): Promise<components["schemas"]["RewritePlan"]> {
+    requireLocalModelBackend();
+    return request("GET", `/sessions/${encodeURIComponent(sessionId)}/report/rewrite-review`, { signal });
+  },
+  reviewRewrite(
+    sessionId: string, input: components["schemas"]["RewriteReviewRequest"], signal?: AbortSignal,
+  ): Promise<components["schemas"]["RewriteReviewResult"]> {
+    requireLocalModelBackend();
+    const { planId, utteranceId, criterionCode, draft, confirmCost } = input;
+    if (confirmCost !== true) {
+      throw new ApiError(422, "VALIDATION_FAILED", "请先确认复评用量和费用。", "rewrite-confirm-cost", false);
+    }
+    if (countCodePoints(draft) > ANSWER_CODE_POINT_LIMIT) {
+      throw new ApiError(422, "TEXT_TOO_LONG", "请先精简新稿后再复评。", "rewrite-length", false);
+    }
+    return request("POST", `/sessions/${encodeURIComponent(sessionId)}/report/rewrite-review`, {
+      body: { planId, utteranceId, criterionCode, draft, confirmCost },
+      idempotencyScope: "rewrite-review", signal,
+    });
   },
   reportExport(sessionId: string): Promise<ReportExport> {
     return request("GET", `/sessions/${encodeURIComponent(sessionId)}/report/export`);
@@ -537,7 +622,9 @@ export const api = {
 
   /* growth */
   async progress(sessionId?: string): Promise<ProgressResponse> {
-    const first = await request<ProgressResponse>("GET", "/me/progress", { query: { sessionId } });
+    const first = await request<ProgressResponse>("GET", "/me/progress", {
+      query: sessionId ? { sessionId, reportOnly: "true" } : {},
+    });
     if (sessionId || !first.nextCursor) return first;
     const seen = new Set<string>();
     const series = [...first.series];

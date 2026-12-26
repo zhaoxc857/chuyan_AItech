@@ -196,6 +196,8 @@ def test_t2_f10_04_blind_packet_hides_metadata_and_rejects_duplicate_ratings(
     gen = _run_blind_cli(repo_root, "generate", "--input", str(in_dir), "--out-dir", str(blind_dir), "--seed", "11")
     assert gen.returncode == 0, gen.stderr
 
+    assert not (blind_dir / "blind_key_map.json").exists()
+    assert (tmp_path / "blind-private" / "blind_key_map.json").is_file()
     for fname in ("blind_packet.json", "blind_packet.md", "rater_sheet_template.csv"):
         txt = (blind_dir / fname).read_text(encoding="utf-8")
         for forbidden in ("SUBJ-B-01", "SUBJ-B-02", "intervention", "control", "T0", "T4", "84.0", "61.5", "overallScore", "dimensions"):
@@ -231,7 +233,7 @@ def test_t2_f10_04_blind_packet_hides_metadata_and_rejects_duplicate_ratings(
         repo_root,
         "collect",
         "--key-map",
-        str(blind_dir / "blind_key_map.json"),
+        str(blind_dir.with_name(blind_dir.name + "-private") / "blind_key_map.json"),
         "--raters",
         str(dup_r1),
         str(good_r2),
@@ -250,13 +252,18 @@ def test_t2_f10_04_blind_packet_hides_metadata_and_rejects_duplicate_ratings(
         repo_root,
         "collect",
         "--key-map",
-        str(blind_dir / "blind_key_map.json"),
+        str(blind_dir.with_name(blind_dir.name + "-private") / "blind_key_map.json"),
         "--raters",
         str(miss_r1),
         str(good_r2),
     )
     assert col_miss.returncode == 2
     assert "错误：双盲评分包生成或回收对账失败" in col_miss.stderr
+    for result, reason in ((col_dup, "重复"), (col_miss, "漏评")):
+        assert reason in result.stderr
+        assert result.stdout == ""
+        for private in (str(tmp_path), "rater_1", "rater_2", *(row["blindId"] for row in tmpl_rows)):
+            assert private not in result.stderr
 
 
 @pytest.mark.tier2

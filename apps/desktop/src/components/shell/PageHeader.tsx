@@ -31,7 +31,7 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "flex min-h-header flex-col items-start justify-between gap-3 border-b border-line bg-canvas px-4 py-4 min-compact:flex-row min-compact:gap-6 lg:px-7 xl:px-8",
+        "cs-header flex min-h-header flex-col items-start justify-between gap-3 border-b border-line bg-canvas px-4 py-4 min-compact:flex-row min-compact:gap-6 lg:px-7 xl:px-8",
         className,
       )}
     >

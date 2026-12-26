@@ -5,17 +5,23 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { announce } from "@/lib/announcer";
 import { usePolling } from "@/hooks/usePolling";
 import { ApiError, api } from "@/api/client";
-import { useSettings } from "@/lib/settings";
+import { getSettings, useSettings } from "@/lib/settings";
+import { canPreviewVoice } from "@/lib/voice-preview";
 import { ttsPlayer, useTtsPlayer } from "@/lib/tts-player";
 import { errorGuidance, turnFailureText } from "@/utils/errors";
 import { countCodePoints } from "@/lib/answer-counter";
-import { formatDateTime } from "@/utils/time";
+import { RolePortrait, roleProfile } from "@/components/domain/RolePortrait";
+import { PracticeThread } from "@/components/domain/PracticeThread";
+import { ScoringWait } from "@/components/domain/ScoringWait";
+import { TextPlanSummary, textPlanLabel } from "@/components/domain/TextPlanSummary";
+import { modelIssueMessage } from "@/lib/actor-source";
+import { ChatGPTUsage } from "@/components/domain/ChatGPTUsage";
+import { IconFocus, IconBulb, IconProgress, IconSend } from "@/components/ui/icons";
 import { AppShell } from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { AnswerComposer } from "@/components/domain/AnswerComposer";
 import { ConsentGate } from "@/components/domain/ConsentGate";
 import { VoiceTurnPanel } from "@/components/domain/VoiceTurnPanel";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Switch } from "@/components/ui/Choice";
@@ -35,8 +41,9 @@ import type {
   StudyArm,
   StudyFormId,
   StudyTimepoint,
+  TextPlan,
   TurnDetail,
-  TurnSummary,
+  VoiceCapabilities,
 } from "@/types/models";
 
 /** 终态：评分就绪 / 评分失败 / 已放弃——轮询到此即停（docs/domain-and-api.md §4）。 */
@@ -89,11 +96,11 @@ function PracticeFallback(): React.JSX.Element {
 
 export default function PracticePage(): React.JSX.Element {
   return (
-    <AppShell
+    <AppShell className="practice-shell"
       header={
         <PageHeader
           title="作答练习"
-          subtitle="Ctrl+Enter 提交本轮；全程可键盘完成"
+          subtitle="从任务库开始练习，也可以在历史记录中继续上次的对话。"
           breadcrumb={[{ label: "任务库", href: "/catalog" }, { label: "作答练习" }]}
         />
       }
@@ -117,6 +124,8 @@ function PracticeContent(): React.JSX.Element {
   const sessionId = params.get("session");
   const scenarioId = params.get("scenario");
   const releaseId = params.get("release");
+  const routePlan = params.get("textPlan");
+  const initialPlan = routePlan && /^[a-f0-9]{64}$/.test(routePlan) ? routePlan : null;
   const modalityParam: Modality = params.get("modality") === "voice" ? "voice" : "text";
   const controlledParam = params.get("controlled") === "1";
   const armRaw = params.get("arm");
@@ -129,14 +138,28 @@ function PracticeContent(): React.JSX.Element {
   const formIdParam: StudyFormId | undefined =
     formRaw === "form_a" || formRaw === "form_b" ? formRaw : undefined;
 
-  const { ttsAutoPlay, setTtsAutoPlay } = useSettings();
+  const { mode, apiBaseUrl, ttsAutoPlay, setTtsAutoPlay } = useSettings();
   const tts = useTtsPlayer();
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [answer, setAnswer] = useState("");
   const [answerError, setAnswerError] = useState<string | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
+  const [focused, setFocused] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [acceptedText, setAcceptedText] = useState<{ id: string; text: string } | null>(null);
+  const [providerHint, setProviderHint] = useState<{ label: string; usesPlan: boolean }>();
+  // undefined 表示正在读取，null 表示本机服务未能提供可信的选择。
+  const [textPlan, setTextPlan] = useState<TextPlan | null>();
+  const [acceptedPlanId, setAcceptedPlanId] = useState<string | null>(initialPlan);
+  const [planRefresh, setPlanRefresh] = useState(0);
+  const localText = mode === "live" && apiBaseUrl === "";
+  const textPlanId = mode === "live" ? textPlan?.planId : undefined;
+  const planBlocked = (localText || !!textPlanId) && (!textPlanId || textPlanId !== acceptedPlanId);
+
   const [abandonOpen, setAbandonOpen] = useState(false);
+  const [finishDraftRevision, setFinishDraftRevision] = useState<number | null>(null);
   const [pendingTurnId, setPendingTurnId] = useState<string | null>(null);
   const [awaitingAudioTurnId, setAwaitingAudioTurnId] = useState<string | null>(null);
   const [lastDiscardedTurnId, setLastDiscardedTurnId] = useState<string | null>(null);
@@ -145,17 +168,37 @@ function PracticeContent(): React.JSX.Element {
   const [createError, setCreateError] = useState<unknown>(null);
   const [createNonce, setCreateNonce] = useState(0);
   const [sessionPollPaused, setSessionPollPaused] = useState(false);
+  const [scoringRefreshFailed, setScoringRefreshFailed] = useState(false);
   const [turnPollPaused, setTurnPollPaused] = useState(false);
   const [isVoiceRecording, setIsVoiceRecording] = useState(false);
   const [asrRequiresEgressConsent, setAsrRequiresEgressConsent] = useState<boolean | null>(null);
   const [asrModelMissing, setAsrModelMissing] = useState(false);
+  const [previewCaps, setPreviewCaps] = useState<VoiceCapabilities | null>(null);
   const lastPhaseRef = useRef<string | null>(null);
   const lastStateRef = useRef<SessionState | null>(null);
   const initializedDraftKeyRef = useRef<string | null>(null);
   const hydratedTurnRef = useRef<string | null>(null);
   const dismissedTurnIdsRef = useRef<Set<string>>(new Set());
   const latestSessionRevisionRef = useRef<number>(0);
+  const activeRef = useRef(true);
+  const writingRef = useRef(false);
+  const finishAfterTurnRef = useRef<{ sessionId: string; turnId: string; completedTurns: number; textPlanId?: string } | null>(null);
   const lastAutoPlayedKeyRef = useRef<string | null>(null);
+
+  function refreshPlan(requireConfirmation = false): void {
+    if (requireConfirmation) setAcceptedPlanId("");
+    setTextPlan(undefined);
+    setPlanRefresh((previous) => previous + 1);
+  }
+
+  function handleTextFailure(cause: unknown): void {
+    if (cause instanceof ApiError && cause.details?.some((item) => item.field === "textPlan")) {
+      finishAfterTurnRef.current = null;
+      setSubmitError(null);
+      refreshPlan(true);
+      announce("模型配置已变化。未发送，请核对后重新操作。", "assertive");
+    } else setSubmitError(cause);
+  }
 
   /* ---------------- 阶段名（播报与展示都不出现裸代码） ---------------- */
 
@@ -179,13 +222,22 @@ function PracticeContent(): React.JSX.Element {
 
   const sessionPolling = usePolling<SessionDetail | null>({
     fn: pollSession,
-    isTerminal: (result) => result === null || TERMINAL_STATES.has(result.state),
+    isTerminal: (result) => {
+      if (!result) return true;
+      // 用户已重试时，旧版本的终态也不能让新一轮查询停止。
+      if (result.sessionId !== sessionId || result.revision < latestSessionRevisionRef.current) return false;
+      return TERMINAL_STATES.has(result.state);
+    },
+    onError: () => {
+      if (session?.state === "SUBMITTED") setScoringRefreshFailed(true);
+    },
     onResult: (result) => {
-      if (!result) return;
+      if (!result || !activeRef.current || result.sessionId !== sessionId) return;
       if (result.revision < latestSessionRevisionRef.current) return;
       latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, result.revision);
       setSession(result);
       setSessionPollPaused(false);
+      setScoringRefreshFailed(false);
 
       // 阶段推进：只播「阶段变化」这一种中间态（design.md §6.3 允许清单），
       // 播报用阶段名与序号，不播 phaseCode 原值。
@@ -205,6 +257,7 @@ function PracticeContent(): React.JSX.Element {
 
       const storedAwaitingId = readAwaitingAudioTurnId(result.sessionId);
       if (result.state !== "OPEN") {
+        finishAfterTurnRef.current = null;
         if (storedAwaitingId) writeAwaitingAudioTurnId(result.sessionId, null);
         if (awaitingAudioTurnId !== null) setAwaitingAudioTurnId(null);
         return;
@@ -258,6 +311,20 @@ function PracticeContent(): React.JSX.Element {
       // 刷新恢复：仅在 OPEN 会话中从 progress.pendingTurn 或末尾 FAILED 轮次水合未决轮次。
       const activePending = pendingTurn?.turnId ?? null;
       const lastTurn = result.recentTurns[result.recentTurns.length - 1];
+      // 轮次与会话回执可能乱序。只用含本次完整回答的会话快照交卷，且仅消费一次。
+      const finish = finishAfterTurnRef.current;
+      if (finish && finish.sessionId === result.sessionId && !writingRef.current) {
+        if (activePending && activePending !== finish.turnId) {
+          finishAfterTurnRef.current = null;
+        } else if (!activePending && (result.progress.completedTurns >= finish.completedTurns ||
+            (lastTurn?.turnId === finish.turnId && ["FAILED", "DISCARDED"].includes(lastTurn.state)))) {
+          finishAfterTurnRef.current = null;
+          if (finish.textPlanId === textPlanId && !planBlocked && result.progress.completedTurns === finish.completedTurns &&
+              lastTurn?.turnId === finish.turnId && lastTurn.state === "COMPLETE") {
+            submitSession(result);
+          }
+        }
+      }
       const failedTurnId = !activePending && lastTurn?.state === "FAILED" ? lastTurn.turnId : null;
       const targetTurnId = activePending ?? failedTurnId;
       if (
@@ -271,11 +338,15 @@ function PracticeContent(): React.JSX.Element {
       }
     },
     onStop: (reason) => {
-      if (reason === "error-limit") setSessionPollPaused(true);
+      if (reason === "error-limit") {
+        finishAfterTurnRef.current = null;
+        setSessionPollPaused(true);
+      }
     },
   });
 
   useEffect(() => {
+    activeRef.current = true;
     hydratedTurnRef.current = null;
     initializedDraftKeyRef.current = null;
     dismissedTurnIdsRef.current = new Set();
@@ -284,6 +355,8 @@ function PracticeContent(): React.JSX.Element {
     ttsPlayer.stop();
     if (sessionId && sessionId !== "new") sessionPolling.start();
     return () => {
+      activeRef.current = false;
+      finishAfterTurnRef.current = null;
       sessionPolling.stop();
       ttsPlayer.stop();
     };
@@ -300,19 +373,47 @@ function PracticeContent(): React.JSX.Element {
       submitError instanceof ApiError &&
       submitError.code === "CONSENT_REQUIRED");
 
+  const checkText = mode === "live" && session?.state === "OPEN";
+  // 首次完整转写可能刚把本机模型准备好，下一轮再核实可用性。
+  const completedVoiceTurns = session?.modality === "voice" ? session.progress.completedTurns : null;
   useEffect(() => {
-    if (!needsVoiceCapabilities) return;
+    if (!needsVoiceCapabilities && !checkText) return;
     let cancelled = false;
     void api
       .modelConnectionCapabilities()
       .then((caps) => {
         if (!cancelled) {
+          const sources = caps.textProviders;
+          const plan = caps.textPlan;
+          setTextPlan(plan ?? null);
+          if (plan?.planId && plan.actor.provider === "mock" && plan.judge.provider === "mock") {
+            // 从历史直接进入纯模拟练习时，没有外部接收方。
+            setAcceptedPlanId((previous) => previous ?? plan.planId ?? null);
+          }
+          if (plan) {
+            setProviderHint({
+              usesPlan: plan.actor.provider === "chatgpt-plan" || plan.judge.provider === "chatgpt-plan",
+              label: textPlanLabel(plan),
+            });
+          } else if (sources) {
+            const names = { "chatgpt-plan": "ChatGPT 订阅", "openai-compatible": "兼容接口", mock: "本地模拟", unavailable: "未连接" };
+            setProviderHint({
+              usesPlan: sources.actor === "chatgpt-plan" || sources.judge === "chatgpt-plan",
+              label: sources.actor === sources.judge
+                ? names[sources.actor] + (sources.actor === "mock" ? " · 连接 AI" : " · 对话与评估")
+                : "对话 " + names[sources.actor] + " · 评估 " + names[sources.judge],
+            });
+          } else setProviderHint(undefined);
           setAsrRequiresEgressConsent(caps.voice_capabilities.asr_requires_egress_consent);
           setAsrModelMissing(caps.voice_capabilities.active_asr_mode === "local" && !caps.voice_capabilities.local_asr_ready);
+          setPreviewCaps(mode === "live" && apiBaseUrl === "" ? caps.voice_capabilities : null);
         }
       })
       .catch(() => {
         if (cancelled) return;
+        setProviderHint(undefined);
+        setTextPlan(null);
+        setPreviewCaps(null);
         const error = submitError ?? createError;
         const needsConsent = error instanceof ApiError && error.code === "CONSENT_REQUIRED" &&
           /语音(识别|转写).*外发/.test(error.message);
@@ -322,7 +423,7 @@ function PracticeContent(): React.JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [needsVoiceCapabilities, createError, submitError]);
+  }, [checkText, needsVoiceCapabilities, createError, submitError, mode, apiBaseUrl, completedVoiceTurns, planRefresh]);
 
   /* ---------------- 轮次轮询 ---------------- */
 
@@ -340,13 +441,19 @@ function PracticeContent(): React.JSX.Element {
       result.state === "TRANSCRIPT_REVIEW" ||
       result.state === "DISCARDED",
     onResult: (result) => {
-      if (!result || dismissedTurnIdsRef.current.has(result.turnId) ||
+      if (!result || !activeRef.current || result.sessionId !== sessionId ||
+          (pendingTurnId && result.turnId !== pendingTurnId) ||
+          dismissedTurnIdsRef.current.has(result.turnId) ||
           result.revision < latestSessionRevisionRef.current) return;
       latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, result.revision);
       if (actorRetryPending(result)) {
         setTurnDetail({ ...result, state: "ROLE_PENDING" });
         setTurnPollPaused(false);
         return;
+      }
+      if (finishAfterTurnRef.current?.turnId === result.turnId &&
+          (result.state === "FAILED" || result.state === "DISCARDED")) {
+        finishAfterTurnRef.current = null;
       }
       setTurnDetail(result);
       setTurnPollPaused(false);
@@ -376,6 +483,7 @@ function PracticeContent(): React.JSX.Element {
           const confirmedStudent = result.utterances.find((u) => u.role === "student" && u.confirmed);
           if (confirmedStudent && canConfirmFailed) {
             setAnswer(confirmedStudent.text);
+            if (localText) refreshPlan();
           }
           setAnswerError(undefined);
         }
@@ -411,7 +519,10 @@ function PracticeContent(): React.JSX.Element {
       }
     },
     onStop: (reason) => {
-      if (reason === "error-limit") setTurnPollPaused(true);
+      if (reason === "error-limit") {
+        finishAfterTurnRef.current = null;
+        setTurnPollPaused(true);
+      }
     },
   });
 
@@ -492,7 +603,8 @@ function PracticeContent(): React.JSX.Element {
         announce(
           `已创建练习会话，进入第 ${phaseIndex(created, created.phaseCode)} 阶段：${phaseName(created, created.phaseCode)}`,
         );
-        router.replace(`/practice?session=${encodeURIComponent(created.sessionId)}`);
+        const selected = initialPlan ? `&textPlan=${initialPlan}` : "";
+        router.replace(`/practice?session=${encodeURIComponent(created.sessionId)}${selected}`);
       } catch (cause) {
         if (cancelled) return;
         setCreateError(cause);
@@ -511,6 +623,7 @@ function PracticeContent(): React.JSX.Element {
     timepointParam,
     formIdParam,
     missingCreateParams,
+    initialPlan,
     createNonce,
     router,
     phaseIndex,
@@ -527,10 +640,26 @@ function PracticeContent(): React.JSX.Element {
   const codepoints = countCodePoints(answer);
   const overLimit = codepoints > TEXT_MAX_CODEPOINTS;
   const emptyDraft = !answer.trim();
-  const turnBlocked = !canCreateTurn || submitting || emptyDraft || overLimit;
+  const turnBlocked = !canCreateTurn || submitting || emptyDraft || overLimit || planBlocked;
 
-  function onSubmitTurn(): void {
-    if (!session || submitting || !canCreateTurn) return;
+  // 等待期间浏览器会让禁用的输入框失焦。只在用户没有移向其他控件时交还焦点。
+  const returnToAnswer = useRef(false);
+  useEffect(() => {
+    if (!returnToAnswer.current || submitting || pendingTurnId || !session) return;
+    if (session.state !== "OPEN") {
+      returnToAnswer.current = false;
+      return;
+    }
+    const done = session.progress.completedTurns >= session.progress.maxCompletedTurns;
+    if (!canCreateTurn && !done) return;
+    returnToAnswer.current = false;
+    if (typeof document === "undefined" || document.activeElement !== document.body || abandonOpen || infoOpen) return;
+    document.getElementById(done ? "finish-session" : "answer")?.focus({ preventScroll: true });
+  }, [submitting, pendingTurnId, session, canCreateTurn, abandonOpen, infoOpen]);
+
+  function onSubmitTurn(finishAfter = false): void {
+    if (planBlocked || !session || !activeRef.current || writingRef.current || submitting || !canCreateTurn ||
+        session.revision < latestSessionRevisionRef.current) return;
     if (emptyDraft) {
       setAnswerError("请输入作答内容，不能只输入空白字符。");
       return;
@@ -539,13 +668,26 @@ function PracticeContent(): React.JSX.Element {
       setAnswerError(`作答需为 1–${TEXT_MAX_CODEPOINTS} 码点，当前 ${codepoints}。`);
       return;
     }
+    writingRef.current = true;
+    setFinishDraftRevision(null);
+    returnToAnswer.current = !finishAfter;
     setAnswerError(undefined);
     setSubmitting(true);
     setSubmitError(null);
     api
-      .createTurn(session.sessionId, session.revision, { modality: "text", text: answer })
+      .createTurn(session.sessionId, session.revision, { modality: "text", text: answer }, textPlanId)
       .then((accepted) => {
+        if (!activeRef.current) return;
+        if (accepted.sessionId !== session.sessionId) throw new Error("会话已变更，请刷新后确认作答。");
+        if (finishAfter) {
+          finishAfterTurnRef.current = {
+            sessionId: session.sessionId, turnId: accepted.turnId,
+            completedTurns: session.progress.completedTurns + 1, textPlanId,
+          };
+          announce("回答已发送，收到本轮回复后将结束练习。");
+        }
         // 只清除本次已受理的草稿，完成通知晚到时不得再操作输入框。
+        setAcceptedText({ id: accepted.turnId, text: answer });
         setAnswer((draft) => draft === answer ? "" : draft);
         const nextRevision = accepted.revision ?? session.revision + 1;
         latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, nextRevision);
@@ -561,18 +703,23 @@ function PracticeContent(): React.JSX.Element {
         setTurnDetail(null);
       })
       .catch((cause) => {
-        setSubmitError(cause);
+        if (!activeRef.current) return;
+        handleTextFailure(cause);
         if (cause instanceof ApiError && cause.code === "STALE_REVISION") {
           sessionPolling.pollNow();
         }
       })
       .finally(() => {
+        writingRef.current = false;
+        if (!activeRef.current) return;
         setSubmitting(false);
+        if (finishAfterTurnRef.current) sessionPolling.pollNow();
       });
   }
 
   async function onUploadVoice(file: File | Blob, durationMs: number): Promise<boolean> {
-    if (!session || submitting) return false;
+    if (!session || !activeRef.current || submitting || writingRef.current) return false;
+    writingRef.current = true;
     setAnswerError(undefined);
     setSubmitting(true);
     setSubmitError(null);
@@ -581,6 +728,7 @@ function PracticeContent(): React.JSX.Element {
       let targetRevision = session.revision;
       if (!targetTurnId) {
         const accepted = await api.createTurn(session.sessionId, session.revision, { modality: "voice" });
+        if (!activeRef.current || accepted.sessionId !== session.sessionId) return false;
         targetTurnId = accepted.turnId;
         targetRevision = accepted.revision ?? session.revision + 1;
         latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, targetRevision);
@@ -592,6 +740,7 @@ function PracticeContent(): React.JSX.Element {
         setPendingTurnId(targetTurnId);
       }
       const uploaded = await api.uploadTurnAudio(session.sessionId, targetTurnId, targetRevision, file, durationMs);
+      if (!activeRef.current) return false;
       const nextRevision = uploaded.revision ?? targetRevision + 1;
       latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, nextRevision);
       setSession((current) =>
@@ -610,22 +759,26 @@ function PracticeContent(): React.JSX.Element {
       }
       return false;
     } finally {
+      writingRef.current = false;
       setSubmitting(false);
     }
   }
 
   async function onConfirmTurn(source: ConfirmSource, text: string): Promise<void> {
-    if (!session || !turnDetail || submitting) return;
+    if (planBlocked || !session || !activeRef.current || !turnDetail || submitting || writingRef.current) return;
     const cp = countCodePoints(text);
     if (!text.trim() || cp > TEXT_MAX_CODEPOINTS) {
       setAnswerError(`作答需为 1–${TEXT_MAX_CODEPOINTS} 码点，当前 ${cp}。`);
       return;
     }
+    writingRef.current = true;
     setAnswerError(undefined);
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const accepted = await api.confirmTurn(session.sessionId, turnDetail.turnId, turnDetail.revision, { text, source });
+      const accepted = await api.confirmTurn(session.sessionId, turnDetail.turnId, turnDetail.revision, { text, source }, textPlanId);
+      if (!activeRef.current) return;
+      setAcceptedText({ id: turnDetail.turnId, text });
       setAnswer((draft) => draft === text ? "" : draft);
       const nextRevision = accepted.revision ?? Math.max(session.revision, turnDetail.revision) + 1;
       latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, nextRevision);
@@ -640,7 +793,7 @@ function PracticeContent(): React.JSX.Element {
       turnPolling.start();
       sessionPolling.pollNow();
     } catch (cause) {
-      setSubmitError(cause);
+      handleTextFailure(cause);
       if (cause instanceof ApiError && (
         cause.code === "STALE_REVISION" ||
         (source === "typed_recovery" && cause.code === "TURN_NOT_CONFIRMABLE")
@@ -649,18 +802,22 @@ function PracticeContent(): React.JSX.Element {
         sessionPolling.pollNow();
       }
     } finally {
+      writingRef.current = false;
       setSubmitting(false);
     }
   }
 
   async function onDiscardTurn(): Promise<void> {
     const targetTurnId = turnDetail?.turnId ?? awaitingAudioTurnId ?? pendingTurnId;
-    if (!session || !targetTurnId || submitting) return;
+    if (!session || !activeRef.current || !targetTurnId || submitting || writingRef.current) return;
+    writingRef.current = true;
+    finishAfterTurnRef.current = null;
     const targetRevision = Math.max(session.revision, turnDetail?.revision ?? 0);
     setSubmitting(true);
     setSubmitError(null);
     try {
       await api.discardTurn(session.sessionId, targetTurnId, targetRevision);
+      if (!activeRef.current) return;
       const nextRevision = targetRevision + 1;
       dismissedTurnIdsRef.current.add(targetTurnId);
       setLastDiscardedTurnId(targetTurnId);
@@ -685,57 +842,90 @@ function PracticeContent(): React.JSX.Element {
         sessionPolling.pollNow();
       }
     } finally {
+      writingRef.current = false;
       setSubmitting(false);
     }
   }
 
   function onSubmitSession(): void {
-    if (!session) return;
+    if (planBlocked || !session || !canSubmit || submitting || writingRef.current) return;
+    if (session.modality !== "voice" && !emptyDraft) {
+      setFinishDraftRevision(session.revision);
+      return;
+    }
+    submitSession(session);
+  }
+
+  function submitSession(snapshot: SessionDetail): void {
+    if (planBlocked || !activeRef.current || writingRef.current || snapshot.sessionId !== sessionId ||
+        snapshot.revision < latestSessionRevisionRef.current || snapshot.state !== "OPEN" ||
+        snapshot.progress.pendingTurn || !snapshot.allowedActions.includes("submit")) return;
+    writingRef.current = true;
+    setFinishDraftRevision(null);
+    setEnding(true);
     setSubmitting(true);
     setSubmitError(null);
     api
-      .submit(session.sessionId, session.revision)
+      .submit(snapshot.sessionId, snapshot.revision, textPlanId)
       .then((accepted) => {
+        if (!activeRef.current || accepted.sessionId !== snapshot.sessionId ||
+            accepted.revision < latestSessionRevisionRef.current) return;
         latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, accepted.revision);
         setSession((current) => current ? { ...current, state: accepted.state, revision: accepted.revision } : current);
         setSessionPollPaused(false);
-        announce("已提交封存，评分作业已创建");
+        announce("已提交回答，正在评分");
         sessionPolling.start();
       })
       .catch((cause) => {
+        if (!activeRef.current) return;
+        handleTextFailure(cause);
+        if (cause instanceof ApiError && cause.code === "STALE_REVISION") {
+          sessionPolling.pollNow();
+        }
+      })
+      .finally(() => {
+        writingRef.current = false;
+        setEnding(false);
+        setSubmitting(false);
+      });
+  }
+
+  function onRetryScore(): void {
+    if (!session || !activeRef.current || submitting || writingRef.current ||
+        session.state !== "SCORE_FAILED" || session.revision < latestSessionRevisionRef.current ||
+        !session.allowedActions.includes("retry_score")) return;
+    writingRef.current = true;
+    setSubmitting(true);
+    setSubmitError(null);
+    api.retryScore(session.sessionId, session.revision)
+      .then((accepted) => {
+        if (!activeRef.current || accepted.sessionId !== session.sessionId ||
+            accepted.revision < latestSessionRevisionRef.current) return;
+        latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, accepted.revision);
+        setSession((current) => current
+          ? { ...current, state: accepted.state, revision: accepted.revision, scoringProgress: undefined, scoreIssue: undefined }
+          : current);
+        setSessionPollPaused(false);
+        setScoringRefreshFailed(false);
+        announce("已重新排队评分");
+        sessionPolling.start();
+      })
+      .catch((cause) => {
+        if (!activeRef.current || session.revision < latestSessionRevisionRef.current) return;
         setSubmitError(cause);
         if (cause instanceof ApiError && cause.code === "STALE_REVISION") {
           sessionPolling.pollNow();
         }
       })
       .finally(() => {
+        writingRef.current = false;
         setSubmitting(false);
       });
   }
 
-  function onRetryScore(): void {
-    if (!session || submitting || !session.allowedActions.includes("retry_score")) return;
-    setSubmitting(true);
-    setSubmitError(null);
-    api.retryScore(session.sessionId, session.revision)
-      .then((accepted) => {
-        latestSessionRevisionRef.current = Math.max(latestSessionRevisionRef.current, accepted.revision);
-        setSession((current) => current ? { ...current, state: accepted.state, revision: accepted.revision } : current);
-        setSessionPollPaused(false);
-        announce("已重新排队评分");
-        sessionPolling.start();
-      })
-      .catch((cause) => {
-        setSubmitError(cause);
-        if (cause instanceof ApiError && cause.code === "STALE_REVISION") {
-          sessionPolling.pollNow();
-        }
-      })
-      .finally(() => setSubmitting(false));
-  }
-
   function onAbandon(): void {
-    if (!session || submitting) return;
+    if (!session || submitting || writingRef.current) return;
+    finishAfterTurnRef.current = null;
     setSubmitting(true);
     setSubmitError(null);
     setAbandonOpen(false);
@@ -762,9 +952,8 @@ function PracticeContent(): React.JSX.Element {
   if (!sessionId) {
     return (
       <div className="mx-auto max-w-content-answer">
-        <Notice variant="warning" title="链接里缺少会话 ID">
-          请从情境详情页开始练习；查询参数形式为{" "}
-          <code className="cs-numeric">/practice?session=&lt;id&gt;</code>。
+        <Notice variant="info" title="请选择练习任务">
+          选择一个情境，再决定用文字还是语音作答。
         </Notice>
         <div className="mt-6">
           <LinkButton href="/catalog" variant="primary">
@@ -781,9 +970,8 @@ function PracticeContent(): React.JSX.Element {
   if (missingCreateParams) {
     return (
       <div className="mx-auto max-w-content-answer">
-        <Notice variant="warning" title="链接里缺少任务或发布版本参数">
-          请从情境详情页点「开始文字练习」或「开始语音练习」进入；查询参数形式为{" "}
-          <code className="cs-numeric">/practice?session=&lt;id&gt;</code>。
+        <Notice variant="info" title="请选择练习任务">
+          选择一个情境，再决定用文字还是语音作答。
         </Notice>
         <div className="mt-6">
           <LinkButton href="/catalog" variant="primary">
@@ -810,8 +998,8 @@ function PracticeContent(): React.JSX.Element {
     const isConsentRequired = createError instanceof ApiError && createError.code === "CONSENT_REQUIRED";
     return (
       <div className="mx-auto max-w-content-answer">
-        <ErrorAlert
-          title="无法创建练习会话"
+        {!isConsentRequired && <ErrorAlert
+          title="暂时无法开始练习"
           onRetry={() => {
             // 保留查询参数重试：router.replace(pathname) 会丢掉 scenario/release，
             // 退化成「缺少任务参数」的死路。
@@ -820,10 +1008,10 @@ function PracticeContent(): React.JSX.Element {
           }}
         >
           {errorText(createError)}
-        </ErrorAlert>
+        </ErrorAlert>}
         {isConsentRequired ? (
           <ConsentGate
-            className="mt-6"
+            className="cs-card rounded-xl border border-line p-6"
             purposes={
               modalityParam === "voice" && asrRequiresEgressConsent
                 ? ["training_notice", "text_egress", "voice_asr_egress"]
@@ -869,15 +1057,14 @@ function PracticeContent(): React.JSX.Element {
     );
   }
 
-  const turns: TurnSummary[] = session.recentTurns.filter((turn) => turn.state !== "DISCARDED");
+  const modelInfo = mode === "mock" ? "本地模拟 · 连接 AI" : providerHint?.label;
+  const scoreIssue = modelIssueMessage(session.scoreIssue);
   const progress = session.progress;
   const steps = progress.phases.map((phase) => ({ key: phase.code, label: phase.name }));
   const activeIndex = progress.phases.findIndex((phase) => phase.status === "active");
   const currentStep = progress.completedTurns >= progress.maxCompletedTurns
     ? steps.length
     : activeIndex >= 0 ? activeIndex : progress.phases.findIndex((phase) => phase.code === session.phaseCode);
-  const latestReply = turns.at(-1)?.roleReply?.text;
-  const nextText = session.nextQuestion?.text;
   const retryAnswer = turnDetail?.state === "FAILED" && turnDetail.allowedActions.includes("confirm_turn")
     ? turnDetail.utterances.find((u) => u.role === "student" && u.confirmed)?.text
     : undefined;
@@ -892,478 +1079,363 @@ function PracticeContent(): React.JSX.Element {
     awaitingAudioTurnId !== null ||
     turnDetail?.modality === "voice" ||
     turnDetail?.state === "TRANSCRIPT_REVIEW";
+  const previewAllowed = showVoicePanel && typeof window !== "undefined" &&
+    canPreviewVoice(session, previewCaps, mode, apiBaseUrl, window.location?.origin ?? "");
   const submitConsentPurposes: ConsentPurpose[] =
     session.modality === "voice" &&
     (asrRequiresEgressConsent || (session.consent?.missingPurposes ?? []).includes("voice_asr_egress"))
       ? ["training_notice", "text_egress", "voice_asr_egress"]
       : ["training_notice", "text_egress"];
 
-  return (
-    <div className="mx-auto max-w-content-answer">
-      <Card
-        className="mb-6"
-        title={session.scenarioTitle}
-        subtitle={`发布版本 ${session.releaseId}`}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {session.controlledMode ? <Badge variant="neutral">受控施测模式</Badge> : null}
-            <LinkButton
-              href={`/scenario?id=${encodeURIComponent(session.scenarioStableKey)}`}
-              variant="ghost"
-              size="sm"
-            >
-              查看任务详情
-            </LinkButton>
-          </div>
-        }
-      >
-        <Stepper steps={steps} current={currentStep} />
-        <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-help text-ink-soft">
-          <div className="flex items-center gap-1">
-            <dt>已完成轮次</dt>
-            <dd className="cs-numeric m-0 text-left text-ink">
-              {progress.completedTurns}/{progress.maxCompletedTurns}
-            </dd>
-          </div>
-          <div className="flex items-center gap-1">
-            <dt>当前阶段</dt>
-            <dd className="m-0 text-left text-ink">{phaseName(session, session.phaseCode)}</dd>
-          </div>
-          <div className="flex items-center gap-1">
-            <dt>会话状态</dt>
-            <dd className="m-0 text-left text-ink">{session.state}</dd>
-          </div>
-          <div className="flex items-center gap-1">
-            <dt>会话 ID</dt>
-            <dd className="cs-numeric m-0 text-left text-ink">{session.sessionId}</dd>
-          </div>
-          {session.controlledMode && session.formId ? (
-            <div className="flex items-center gap-1">
-              <dt>等值卷</dt>
-              <dd className="m-0 text-left text-ink">
-                {session.formId === "form_a" ? "等值卷 A" : "等值卷 B"}
-              </dd>
-            </div>
-          ) : null}
-          {session.controlledMode && session.timepoint ? (
-            <div className="flex items-center gap-1">
-              <dt>施测时点</dt>
-              <dd className="cs-numeric m-0 text-left text-ink">{session.timepoint}</dd>
-            </div>
-          ) : null}
+  const who = roleProfile(session.scenarioStableKey);
+  const activePhase = turnLimitReached ? "已完成" : phaseName(session, session.phaseCode);
+  const progressPanel = (
+    <div className="practice-info">
+      <div className="practice-landscape" aria-hidden="true" />
+      <div className="practice-info-body">
+        <div className="flex items-center justify-between gap-2">
+          <h2>练习进度</h2>
+          <span className="progress-percent">{Math.round(progress.completedTurns * 100 / Math.max(1, progress.maxCompletedTurns))}%</span>
+        </div>
+        <progress className="chat-meter" value={progress.completedTurns} max={progress.maxCompletedTurns} aria-label="已完成轮次" />
+        <dl className="chat-stats">
+          <div><dt>已完成轮次</dt><dd>{progress.completedTurns}/{progress.maxCompletedTurns}</dd></div>
+          <div><dt>当前阶段</dt><dd>{activePhase}</dd></div>
         </dl>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-          <Switch
-            label="自动朗读角色台词"
-            checked={ttsAutoPlay}
-            onChange={setTtsAutoPlay}
-            onText="自动朗读已开启"
-            offText="自动朗读已关闭（默认手动播放）"
-          />
-        </div>
-      </Card>
-
-      {phaseNotice ? (
-        <Notice variant="info" title="阶段已推进" className="mb-6">
-          {phaseNotice}
-        </Notice>
-      ) : null}
-
-      {turnLimitReached && session.state === "OPEN" ? (
-        <Notice variant="warning" title="已达到轮次上限" className="mb-6">
-          已完成 {progress.completedTurns}/{progress.maxCompletedTurns} 轮，不再接受新轮次；
-          可以提交封存并评分，或放弃本次练习。
-        </Notice>
-      ) : null}
-
-      {submitError ? (
-        <div className="mb-6 space-y-4">
-          <ErrorAlert onRetry={() => setSubmitError(null)}>
-            {errorText(submitError)}
-          </ErrorAlert>
-          {submitError instanceof ApiError && submitError.code === "CONSENT_REQUIRED" ? (
-            <ConsentGate
-              purposes={submitConsentPurposes}
-              onGranted={() => {
-                setSubmitError(null);
-                sessionPolling.pollNow();
-              }}
-            />
-          ) : null}
-        </div>
-      ) : null}
-
-      {sessionPollPaused || turnPollPaused ? (
-        <ErrorAlert className="mb-6" title="自动刷新已暂停" retryLabel="恢复自动刷新" onRetry={() => {
-          if (sessionPollPaused) sessionPolling.start();
-          if (turnPollPaused && pendingTurnId) turnPolling.start();
-          setSessionPollPaused(false);
-          setTurnPollPaused(false);
-        }}>
-          连续连接失败，暂时无法获取最新状态。已提交的作答与评分进度仍保存在服务端，恢复连接后可继续查询。
-        </ErrorAlert>
-      ) : null}
-
-      {waitingTurn ? (
-        <Notice variant="info" title={`第 ${turnDetail?.ordinal ?? progress.completedTurns + 1} 轮正在处理`} className="mb-6">
-          {turnDetail?.state === "ASR_PENDING"
-            ? "正在上传并转写录音，页面会自动刷新；转写完成后会由你核对并确认文本。"
-            : turnDetail?.failure?.retryable
-              ? "角色回应暂未成功，系统正在自动重试。已保留原作答，无需重复提交。"
-              : "正在等待扮演回应，页面会自动刷新。你可以先离开，稍后回来继续。短时断网不会丢作答。"}
-        </Notice>
-      ) : null}
-
-      {tts.status === "error" && tts.errorMessage ? (
-        <Notice
-          variant="danger"
-          assertive
-          title="语音播报暂不可用"
-          onDismiss={() => tts.stop()}
-          className="mb-6"
-        >
-          {tts.errorMessage}
-        </Notice>
-      ) : null}
-
-      <section aria-label="对话记录" className="space-y-4">
-        {turns.length === 0 ? (
-          <Card className="shadow-xs">
-            <p className="text-help font-medium text-ink-soft">固定开场 · 角色</p>
-            <p className="mt-1 text-body text-ink">{session.opening.roleText}</p>
-            {session.opening.roleText ? (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={isVoiceRecording}
-                  aria-busy={tts.activeKey === "opening" && tts.status === "loading" ? true : undefined}
-                  onClick={() => tts.toggle(session.sessionId, { key: "opening", source: "opening" })}
-                >
-                  {tts.activeKey === "opening" && (tts.status === "loading" || tts.status === "playing")
-                    ? "停止朗读"
-                    : "朗读开场"}
-                </Button>
-                {tts.activeKey === "opening" && tts.status === "loading" ? (
-                  <span role="status" className="text-help text-ink-soft">正在合成语音…</span>
-                ) : null}
-              </div>
-            ) : null}
-            {!session.controlledMode && session.opening.studentHint ? (
-              <p className="mt-3 text-help text-ink-soft">提示：{session.opening.studentHint}</p>
-            ) : null}
-          </Card>
-        ) : (
-          turns.map((turn, index) => {
-            const degraded = turn.roleMode === "script_fallback";
-            const turnTtsKey = `turn:${turn.turnId}`;
-            const turnTtsActive =
-              tts.activeKey === turnTtsKey && (tts.status === "loading" || tts.status === "playing");
-            const roleReplyText = turn.roleReply?.text?.trim() ? turn.roleReply.text : null;
-            return (
-              <Card key={turn.turnId} className="shadow-xs">
-                {/* 头部行（design.md §4.9）：左徽标 + 阶段名，右时间（等宽） */}
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="neutral">第 {turn.ordinal} 轮</Badge>
-                    <span className="text-help text-ink-soft">
-                      {phaseName(session, turn.phaseCode)}
-                    </span>
-                    {degraded ? <Badge variant="warning">固定话术</Badge> : null}
-                  </div>
-                  <time
-                    dateTime={turn.createdAt}
-                    className="font-mono text-micro text-ink-faint"
-                  >
-                    {formatDateTime(turn.createdAt)}
-                  </time>
-                </div>
-                {/* 当轮角色提问：sunken 底 + radius-md + sp-3，与学生作答区分权重 */}
-                {turn.question && turn.question.text !== turns[index - 1]?.roleReply?.text ? (
-                  <div className="rounded-md bg-sunken p-3">
-                    <p className="text-help font-medium text-ink-soft">角色提问</p>
-                    <p className="mt-1 text-body text-ink-soft">{turn.question.text}</p>
-                  </div>
-                ) : null}
-                {turn.studentAnswer ? (
-                  <p className="mt-3 text-body text-ink">{turn.studentAnswer.text}</p>
-                ) : (
-                  <p className="mt-3 text-help text-ink-faint">本轮尚未确认作答。</p>
-                )}
-                {turn.studentAnswer ? (
-                  <p className="mt-3 font-mono text-micro text-ink-faint">
-                    {turn.studentAnswer.utteranceId}
-                  </p>
-                ) : null}
-                {/* 角色回复：仅展示已审定可见角色回复，并在旁提供朗读按钮（故障仍可阅读全文） */}
-                {roleReplyText ? (
-                  <div className="mt-3 rounded-md bg-sunken p-3">
-                    <p className="text-help font-medium text-ink-soft">
-                      角色回复{canCreateTurn && turns.at(-1)?.turnId === turn.turnId && roleReplyText === nextText
-                        ? ` · 请回答第 ${progress.completedTurns + 1} 轮` : ""}
-                    </p>
-                    <p className="mt-1 text-body text-ink">{roleReplyText}</p>
-                    {turn.state === "COMPLETE" ? (
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={isVoiceRecording}
-                          aria-busy={tts.activeKey === turnTtsKey && tts.status === "loading" ? true : undefined}
-                          onClick={() =>
-                            tts.toggle(session.sessionId, {
-                              key: turnTtsKey,
-                              source: "turn",
-                              turnId: turn.turnId,
-                            })
-                          }
-                        >
-                          {turnTtsActive ? "停止朗读" : "朗读回复"}
-                        </Button>
-                        {tts.activeKey === turnTtsKey && tts.status === "loading" ? (
-                          <span role="status" className="text-help text-ink-soft">正在合成语音…</span>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    {degraded ? (
-                      <p className="mt-2 text-help text-ink-faint">
-                        本轮为预审固定追问，不是模型实时生成；你的作答照常计入评分。
-                      </p>
-                    ) : null}
-                  </div>
-                ) : degraded ? (
-                  <p className="mt-3 text-help text-ink-faint">
-                    本轮为预审固定追问，不是模型实时生成；你的作答照常计入评分。
-                  </p>
-                ) : null}
-              </Card>
-            );
-          })
-        )}
-
-        {pendingTurnId && turnDetail && !turns.some((turn) => turn.turnId === pendingTurnId) ? (
-          <Card className="shadow-xs">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="info">第 {turnDetail.ordinal} 轮</Badge>
-                <span className="text-help text-ink-soft">
-                  {phaseName(session, turnDetail.phaseCode)}
-                </span>
-                {turnDetail.roleMode === "script_fallback" ? (
-                  <Badge variant="warning">固定话术</Badge>
-                ) : null}
-              </div>
-              <span className="font-mono text-micro text-ink-faint">{turnDetail.state}</span>
-            </div>
-            {turnDetail.utterances.map((utterance) => (
-              <div
-                key={utterance.utteranceId}
-                className={
-                  utterance.role === "student"
-                    ? "mt-2 text-body text-ink"
-                    : "mt-2 rounded-md bg-sunken p-3 text-body text-ink-soft"
-                }
-              >
-                {utterance.role === "student" ? null : (
-                  <p className="text-help font-medium text-ink-soft">角色</p>
-                )}
-                <p className={utterance.role === "student" ? undefined : "mt-1"}>
-                  {utterance.text}
-                </p>
-              </div>
-            ))}
-          </Card>
+        <Stepper steps={steps} current={currentStep} className="chat-phases"/>
+        {!session.controlledMode && session.opening.studentHint && progress.completedTurns === 0 ? (
+          <div className="practice-tip">
+            <h3><IconBulb size={18}/>开场提示</h3>
+            <p>{session.opening.studentHint}</p>
+          </div>
         ) : null}
-      </section>
+        {session.controlledMode ? (
+          <div className="practice-tip">
+            <h3>受控施测模式</h3>
+            <p>{[session.formId && (session.formId === "form_a" ? "等值卷 A" : "等值卷 B"), session.timepoint].filter(Boolean).join(" · ")}</p>
+          </div>
+        ) : null}
+        <div className="practice-meta">
+          <LinkButton href={`/scenario?id=${encodeURIComponent(session.scenarioStableKey)}`} variant="ghost" size="sm">查看任务详情</LinkButton>
+          <details>
+            <summary>练习信息</summary>
+            <dl>
+              <dt>会话 ID</dt><dd>{session.sessionId}</dd>
+              <dt>发布版本</dt><dd>{session.releaseId}</dd>
+            </dl>
+          </details>
+        </div>
+        <p className="practice-ethics">练习反馈仅供自我提升，不用于招聘筛选或排名。</p>
+      </div>
+    </div>
+  );
 
-      {session.state === "OPEN" ? (
-        <Card className="mt-6" title="本轮作答">
-          {canCreateTurn && nextText && nextText !== latestReply &&
-            (turns.length > 0 || nextText !== session.opening.roleText) ? (
-            <p className="mb-4 rounded-md bg-sunken p-3 text-body text-ink">{nextText}</p>
-          ) : null}
-          {showVoicePanel && asrRequiresEgressConsent === null ? (
-            <p role="status" className="mb-3 text-help text-ink-soft">语音处理方式尚未确认，请核实账号页的语音配置与授权。</p>
-          ) : null}
-          {showVoicePanel && asrModelMissing ? (
-            <p role="status" className="mb-3 text-help text-ink-soft">
-              首次转写需要联网准备本机识别模型，录音在本机处理。下载失败可重试或改用文字练习。
-            </p>
-          ) : null}
-          {showVoicePanel && turnDetail?.state === "TRANSCRIPT_REVIEW" && turnDetail.asrDraft?.text &&
-          turnDetail.asrDraft.text !== answer ? (
-            <details className="mb-3 text-help text-ink-soft">
-              <summary className="cursor-pointer">已保留编辑内容，查看原始转写</summary>
-              <p className="mt-2 whitespace-pre-wrap break-words">{turnDetail.asrDraft.text}</p>
-            </details>
-          ) : null}
-          {showVoicePanel ? (
-            <VoiceTurnPanel
-              key={`${session.sessionId}:${lastDiscardedTurnId ?? ""}`}
-              canCreateTurn={canCreateTurn}
-              canSubmit={canSubmit}
-              turnLimitReached={turnLimitReached}
-              remainingTurns={remainingTurns}
-              nextOrdinal={turnDetail?.ordinal ?? progress.completedTurns + 1}
-              pendingTurnId={pendingTurnId}
-              awaitingAudioTurnId={awaitingAudioTurnId}
-              turnDetail={turnDetail}
-              draftText={answer}
-              onDraftChange={(value) => {
-                setAnswer(value);
-                if (answerError) setAnswerError(undefined);
-              }}
-              draftError={answerError}
-              submitting={submitting}
-              onUploadVoice={onUploadVoice}
-              onConfirmTurn={(source, text) => void onConfirmTurn(source, text)}
-              onDiscardTurn={() => void onDiscardTurn()}
-              onSubmitSession={onSubmitSession}
-              onAbandonRequest={() => setAbandonOpen(true)}
-              onBeforeRecordStart={() => ttsPlayer.stop()}
-              onRecordingChange={setIsVoiceRecording}
-            />
-          ) : turnDetail?.state === "FAILED" ? (
-            <div className="space-y-4">
-              <Notice
-                variant="danger"
-                assertive
-                title={turnFailureText(turnDetail.failure?.code ?? "") || "本轮处理失败"}
-              >
-                {retryAnswer
-                  ? "原作答已保留。请确认训练与文本外发授权后，用原作答重试。"
-                  : turnDetail.failure?.message ?? "本轮角色回应失败，请放弃本轮后重新作答。"}
-              </Notice>
-              <div className="flex flex-wrap items-center gap-3">
-                {retryAnswer ? (
-                  <Button variant="primary" disabled={submitting}
-                    onClick={() => void onConfirmTurn("typed_recovery", retryAnswer)}>
-                    用原作答重试
-                  </Button>
-                ) : null}
-                <Button
-                  variant="primary"
-                  loading={submitting}
-                  loadingLabel="正在放弃"
-                  disabled={submitting || !turnDetail.allowedActions.includes("discard_turn")}
-                  onClick={() => void onDiscardTurn()}
-                >
-                  放弃本轮
-                </Button>
-                <Button variant="ghost" disabled={submitting} onClick={() => setAbandonOpen(true)}>
-                  放弃练习
-                </Button>
-              </div>
+  return (
+    <div className="practice-room" data-state={session.state} data-revision={session.revision} data-immersive={focused || undefined}>
+      <div className="chat-glass">
+        <div className="chat-header">
+          <RolePortrait person={who.key}/>
+          <div className="chat-title">
+            <h1>{session.scenarioTitle}</h1>
+            <p><span>{who.label}</span><span>{session.modality === "voice" ? "语音练习" : "文字练习"}</span>
+              {session.controlledMode && <span>受控施测</span>}</p>
+          </div>
+          <Switch className="chat-auto" label="自动朗读角色台词" checked={ttsAutoPlay}
+            onChange={setTtsAutoPlay} onText="自动朗读" offText="自动朗读" />
+          <button type="button" className="chat-tool chat-progress-toggle" aria-label="查看练习进度" onClick={() => setInfoOpen(true)}>
+            <IconProgress size={18}/>{progress.completedTurns}/{progress.maxCompletedTurns}
+          </button>
+          <button type="button" className="chat-tool chat-focus" aria-pressed={focused}
+            aria-label={focused ? "退出专注" : "专注模式"} title={focused ? "退出专注模式" : "专注模式"} onClick={() => setFocused(value => !value)}>
+            <IconFocus size={19}/><span>{focused ? "退出专注" : "专注模式"}</span>
+          </button>
+        </div>
+        <PracticeThread session={session}
+          pending={pendingTurnId && turnDetail?.turnId === pendingTurnId ? turnDetail : null}
+          accepted={acceptedText?.id === pendingTurnId ? acceptedText : null}
+          waiting={waitingTurn} recording={isVoiceRecording} tts={tts}>
+          {phaseNotice && !turnLimitReached && session.state === "OPEN" && <p className="chat-phase-update">{phaseNotice}</p>}
+        </PracticeThread>
+        <div className="chat-composer" data-mode={showVoicePanel ? "voice" : "text"}>
+          {session.state === "OPEN" && <div className="chat-mode">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+              <a className="min-w-0 [overflow-wrap:anywhere]" href="/account#model-connections">{modelInfo ?? "对话与评估设置"}<span aria-hidden="true"> ↗</span></a>
+              {mode === "live" && providerHint?.usesPlan && <ChatGPTUsage />}
             </div>
-          ) : (
-            <>
-              <AnswerComposer
-                value={answer}
-                onChange={(value) => {
-                  setAnswer(value);
-                  if (answerError) setAnswerError(undefined);
-                }}
-                onSubmit={onSubmitTurn}
-                error={answerError ?? (emptyDraft && codepoints > 0 ? "不能只输入空白字符。" : undefined)}
-                disabled={!canCreateTurn || submitting}
-                help={
-                  canCreateTurn
-                    ? "写清你的判断与理由；报告中的证据会引用你在这里写下的原话。"
-                    : "当前阶段不接受新轮次，请等待本轮完成或直接提交封存。"
-                }
-              />
+            <span>{turnLimitReached ? "已达到轮次上限" : `还可回答 ${remainingTurns} 轮`}</span>
+          </div>}
+          {session.state === "OPEN" && planBlocked && (
+            <div className="mb-3 rounded-lg border border-line bg-surface p-3 text-help text-ink" role="status">
+              {textPlan === undefined ? "正在核对对话和评审服务…" : (
+                <>
+                  <p className="mb-2 font-semibold">{!textPlanId
+                    ? "模型连接暂不可用，请先检查账号设置。"
+                    : acceptedPlanId === null ? "继续练习前，请确认本次使用的模型。"
+                      : "对话或评审配置已变化，请重新确认。"}</p>
+                  {textPlan && <TextPlanSummary plan={textPlan} />}
+                  <p className="mt-2 text-ink-soft">确认只更新选择，不会自动发送作答。后续回复和评分可能产生用量。</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {textPlanId && <Button size="sm" variant="primary" disabled={submitting}
+                      onClick={() => { setAcceptedPlanId(textPlanId); announce("已确认模型，可继续作答或评分。"); }}>
+                      确认使用以上模型
+                    </Button>}
+                    <Button size="sm" variant="secondary" disabled={submitting}
+                      onClick={() => refreshPlan()}>重新读取模型</Button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          {submitError ? (
+            <div className="mb-6 space-y-4">
+              <ErrorAlert onRetry={() => setSubmitError(null)}>
+                {errorText(submitError)}
+              </ErrorAlert>
+              {submitError instanceof ApiError && submitError.code === "CONSENT_REQUIRED" ? (
+                <ConsentGate
+                  purposes={submitConsentPurposes}
+                  onGranted={() => {
+                    setSubmitError(null);
+                    sessionPolling.pollNow();
+                  }}
+                />
+              ) : null}
+            </div>
+          ) : null}
+
+          {sessionPollPaused || turnPollPaused ? (
+            <ErrorAlert className="mb-6" title="自动刷新已暂停" retryLabel="恢复自动刷新" onRetry={() => {
+              if (sessionPollPaused) sessionPolling.start();
+              if (turnPollPaused && pendingTurnId) turnPolling.start();
+              setSessionPollPaused(false);
+              setTurnPollPaused(false);
+            }}>
+              连续连接失败，暂时无法获取最新状态。已提交的作答与评分进度仍保存在服务端，恢复连接后可继续查询。
+            </ErrorAlert>
+          ) : null}
+
+          {tts.status === "error" && tts.errorMessage ? (
+            <Notice
+              variant="danger"
+              assertive
+              title="语音播报暂不可用"
+              onDismiss={() => tts.stop()}
+              className="mb-6"
+            >
+              {tts.errorMessage}
+            </Notice>
+          ) : null}
+
+          {session.state === "OPEN" ? (
+            <div className="chat-input">
+              {showVoicePanel && asrRequiresEgressConsent === null ? (
+                <p role="status" className="mb-3 text-help text-ink-soft">语音处理方式尚未确认，请核实账号页的语音配置与授权。</p>
+              ) : null}
+              {showVoicePanel && asrModelMissing ? (
+                <p role="status" className="mb-3 text-help text-ink-soft">
+                  首次转写需要联网准备本机识别模型，录音在本机处理。下载失败可重试或改用文字练习。
+                </p>
+              ) : null}
+              {showVoicePanel && turnDetail?.state === "TRANSCRIPT_REVIEW" && turnDetail.asrDraft?.text &&
+              turnDetail.asrDraft.text !== answer ? (
+                <details className="mb-3 text-help text-ink-soft">
+                  <summary className="cursor-pointer">已保留编辑内容，查看原始转写</summary>
+                  <p className="mt-2 whitespace-pre-wrap break-words">{turnDetail.asrDraft.text}</p>
+                </details>
+              ) : null}
+              {!session.controlledMode && canSubmit && !turnLimitReached && !submitting && (
+                <p className="mb-2 text-help text-ink-soft">提前结束可能让部分能力缺少评估依据。</p>
+              )}
+              {showVoicePanel ? (
+                <VoiceTurnPanel
+                  key={`${session.sessionId}:${lastDiscardedTurnId ?? ""}`}
+                  canCreateTurn={canCreateTurn}
+                  canSubmit={canSubmit && !planBlocked}
+                  textBlocked={planBlocked}
+                  turnLimitReached={turnLimitReached}
+                  remainingTurns={remainingTurns}
+                  nextOrdinal={turnDetail?.ordinal ?? progress.completedTurns + 1}
+                  pendingTurnId={pendingTurnId}
+                  awaitingAudioTurnId={awaitingAudioTurnId}
+                  turnDetail={turnDetail}
+                  draftText={answer}
+                  onDraftChange={(value) => {
+                    setAnswer(value);
+                    if (answerError) setAnswerError(undefined);
+                  }}
+                  draftError={answerError}
+                  submitting={submitting}
+                  ending={ending}
+                  onUploadVoice={onUploadVoice}
+                  onPreviewVoice={previewAllowed ? async (wav, signal) => {
+                    const settings = getSettings();
+                    if (!activeRef.current || signal.aborted ||
+                        !canPreviewVoice(session, previewCaps, settings.mode, settings.apiBaseUrl, window.location.origin)) {
+                      throw new Error("本机字幕已停用");
+                    }
+                    return api.previewVoice(session.sessionId, wav, signal);
+                  } : undefined}
+                  onConfirmTurn={(source, text) => void onConfirmTurn(source, text)}
+                  onDiscardTurn={() => void onDiscardTurn()}
+                  onSubmitSession={onSubmitSession}
+                  onAbandonRequest={() => setAbandonOpen(true)}
+                  onBeforeRecordStart={() => ttsPlayer.stop()}
+                  onRecordingChange={setIsVoiceRecording}
+                />
+              ) : turnDetail?.state === "FAILED" ? (
+                <div className="space-y-4">
+                  <Notice
+                    variant="danger"
+                    assertive
+                    title={turnFailureText(turnDetail.failure?.code ?? "") || "本轮处理失败"}
+                  >
+                    {retryAnswer
+                      ? "原作答已保留。请核对当前模型、训练与文本外发授权，确认后可用原作答重试。"
+                      : turnDetail.failure?.message ?? "本轮角色回应失败，请放弃本轮后重新作答。"}
+                  </Notice>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {retryAnswer ? (
+                      <Button variant="primary" disabled={submitting || planBlocked}
+                        onClick={() => void onConfirmTurn("typed_recovery", retryAnswer)}>
+                        用原作答重试
+                      </Button>
+                    ) : null}
+                    <Button
+                      variant="primary"
+                      loading={submitting}
+                      loadingLabel="正在放弃"
+                      disabled={submitting || !turnDetail.allowedActions.includes("discard_turn")}
+                      onClick={() => void onDiscardTurn()}
+                    >
+                      放弃本轮
+                    </Button>
+                    <Button variant="ghost" disabled={submitting} onClick={() => setAbandonOpen(true)}>
+                      放弃练习
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <AnswerComposer
+                    value={answer}
+                    onChange={(value) => {
+                      setAnswer(value);
+                      if (answerError) setAnswerError(undefined);
+                    }}
+                    onSubmit={() => onSubmitTurn()}
+                    error={answerError ?? (emptyDraft && codepoints > 0 ? "不能只输入空白字符。" : undefined)}
+                    disabled={!canCreateTurn || submitting}
+                    className="chat-draft"
+                    placeholder={turnLimitReached ? "对话已完成，可以结束并查看评分" : waitingTurn ? "请稍等，正在生成回复…" : "输入你的回答…"}
+                    help=""
+                  />
+                  <div className="chat-actions">
+                    <Button variant="ghost" size="sm" onClick={() => setAbandonOpen(true)}>放弃练习</Button>
+                    <Button id="finish-session" variant={turnLimitReached ? "primary" : "secondary"} size="sm"
+                      loading={ending} loadingLabel="正在结束"
+                      disabled={!canSubmit || submitting || planBlocked} onClick={onSubmitSession}>结束并评分</Button>
+                    <span className="chat-shortcut">Ctrl + Enter 发送</span>
+                    <Button className="chat-send" variant="primary" icon={<IconSend size={18}/>}
+                      loading={submitting && !ending} loadingLabel="发送中" disabled={turnBlocked} onClick={() => onSubmitTurn()}>发送回答</Button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
+
+          {session.state === "SUBMITTED" ? (
+            <ScoringWait session={session} refreshFailed={sessionPollPaused || scoringRefreshFailed} />
+          ) : null}
+
+          {session.state === "REPORT_READY" ? (
+            <Card className="mt-6" title="报告就绪">
+              <p className="text-body text-ink-soft">
+                看看哪些回答有说服力，哪些地方还可以说得更具体。
+              </p>
+              <div className="mt-5">
+                <LinkButton href={`/report?session=${encodeURIComponent(session.sessionId)}`} variant="primary">
+                  查看诊断报告
+                </LinkButton>
+              </div>
+            </Card>
+          ) : null}
+
+          {session.state === "SCORE_FAILED" ? (
+            <Card className="mt-6" title="评分失败">
+              {scoreIssue && (
+                <div className="mb-3 space-y-2">
+                  <p role="status" className="text-body text-ink">{scoreIssue}</p>
+                  <p className="text-help text-ink-soft">重试沿用提交时的评审连接和模型，可能再次使用额度。</p>
+                  {mode === "live" && (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <a href="/account#model-connections" className="text-primary underline">检查模型连接</a>
+                      {session.scoreIssue === "chatgpt_usage_limit" && <ChatGPTUsage />}
+                    </div>
+                  )}
+                </div>
+              )}
+              <p className="text-body text-ink-soft">
+                你的作答已保留，可以按原内容重新评分，无需再次作答。
+              </p>
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 <Button
                   variant="primary"
                   loading={submitting}
-                  loadingLabel="提交中"
-                  disabled={turnBlocked}
-                  onClick={onSubmitTurn}
+                  loadingLabel="正在重试"
+                  disabled={!session.allowedActions.includes("retry_score")}
+                  onClick={onRetryScore}
                 >
-                  提交本轮
-                </Button>
-                <Button variant="primary" disabled={!canSubmit || submitting} onClick={onSubmitSession}>
-                  提交封存并评分
+                  重试评分
                 </Button>
                 <Button variant="ghost" onClick={() => setAbandonOpen(true)}>
                   放弃练习
                 </Button>
               </div>
-              <p className="mt-3 text-help text-ink-soft">
-                {overLimit
-                  ? `作答已超过 ${TEXT_MAX_CODEPOINTS} 码点上限，删减后才能提交本轮。`
-                  : turnLimitReached
-                    ? "已达到轮次上限，请提交封存并评分。"
-                    : `还可以再写 ${remainingTurns} 轮；阶段结束后仍可提前提交封存。`}
+            </Card>
+          ) : null}
+
+          {session.state === "ABANDONED" ? (
+            <Card className="mt-6" title="练习已放弃">
+              <p className="text-body text-ink-soft">
+                本次练习已结束，不会生成报告。你仍可在历史记录中查看或删除这段对话。
               </p>
-            </>
-          )}
-        </Card>
-      ) : null}
+              <div className="mt-5">
+                <LinkButton href="/history" variant="primary">
+                  查看历史
+                </LinkButton>
+              </div>
+            </Card>
+          ) : null}
 
-      {session.state === "SUBMITTED" ? (
-        /* 评分等待（design.md §5.5）：居中容器 + info 徽标 + 进度提示，不用全屏遮罩 */
-        <div className="mx-auto max-w-[400px] px-6 py-12 text-center">
-          <Badge variant="info">评分中</Badge>
-          <h2 className="mt-4 text-h3 font-semibold text-ink">评分进行中</h2>
-          <p className="mt-2 text-help text-ink-soft">
-            作答快照已封存，评分作业已创建。页面会自动刷新，报告就绪后自动停止轮询并展示入口；
-            刷新或关闭页面都不会丢失进度。
-          </p>
-          <p className="mt-2 text-help text-ink-faint">
-            已完成 {progress.completedTurns}/{progress.maxCompletedTurns} 轮作答。
-          </p>
         </div>
-      ) : null}
+      </div>
+      <aside className="chat-sidebar" aria-label="练习详情">{progressPanel}</aside>
+      <Dialog open={infoOpen} onClose={() => setInfoOpen(false)} title="练习详情">
+        {progressPanel}
+      </Dialog>
 
-      {session.state === "REPORT_READY" ? (
-        <Card className="mt-6" title="报告就绪">
-          <p className="text-body text-ink-soft">
-            评分已完成。提交后锁定已完成作答与发布版本，评审只看冻结快照，看不到扮演模型的内部思考。
-          </p>
-          <div className="mt-5">
-            <LinkButton href={`/report?session=${encodeURIComponent(session.sessionId)}`} variant="primary">
-              查看诊断报告
-            </LinkButton>
-          </div>
-        </Card>
-      ) : null}
-
-      {session.state === "SCORE_FAILED" ? (
-        <Card className="mt-6" title="评分失败">
-          <p className="text-body text-ink-soft">
-            本次评分未能完成。你的作答已保留，可以重试同一快照，无需重新作答。
-          </p>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Button
-              variant="primary"
-              loading={submitting}
-              loadingLabel="正在重试"
-              disabled={!session.allowedActions.includes("retry_score")}
-              onClick={onRetryScore}
-            >
-              重试评分
+      <Dialog
+        open={finishDraftRevision === session.revision && session.state === "OPEN" && canSubmit && !submitting && !emptyDraft}
+        onClose={() => setFinishDraftRevision(null)}
+        title="还有一条回答未发送"
+        initialFocusSelector='button[data-autofocus="edit"]'
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" data-autofocus="edit" onClick={() => setFinishDraftRevision(null)}>
+              继续编辑
             </Button>
-            <Button variant="ghost" onClick={() => setAbandonOpen(true)}>
-              放弃练习
+            <Button variant="primary" disabled={turnBlocked} onClick={() => onSubmitTurn(true)}>
+              发送后再结束
+            </Button>
+            <Button variant="danger" disabled={planBlocked} onClick={() => submitSession(session)}>
+              放弃草稿并结束
             </Button>
           </div>
-        </Card>
-      ) : null}
-
-      {session.state === "ABANDONED" ? (
-        <Card className="mt-6" title="练习已放弃">
-          <p className="text-body text-ink-soft">
-            放弃的练习不生成报告；本次会话不再接受新轮次。记录仍会出现在历史里，可随时删除。
-          </p>
-          <div className="mt-5">
-            <LinkButton href="/history" variant="primary">
-              查看历史
-            </LinkButton>
-          </div>
-        </Card>
-      ) : null}
-
+        }
+      >
+        {overLimit ? "草稿过长，请先缩短回答再发送。" : "选择发送后，会等本轮回复完成再结束练习。"}
+        放弃草稿将只提交此前已完成的回答。
+      </Dialog>
       <Dialog
         open={abandonOpen}
         onClose={() => setAbandonOpen(false)}
@@ -1382,11 +1454,7 @@ function PracticeContent(): React.JSX.Element {
         }
       >
         <p>
-          放弃后本次会话不会生成报告，已确认的作答仍会按账号留存策略保留到删除为止。
-          这个操作不可撤销。
-        </p>
-        <p className="mt-2">
-          默认焦点放在「继续练习」上——破坏性确认需要你多按一次 Tab 才能到达确认按钮。
+          放弃后不能继续回答，也不会生成报告。已确认的回答仍保存在历史记录中，你可以随时删除。
         </p>
       </Dialog>
     </div>

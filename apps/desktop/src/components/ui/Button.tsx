@@ -26,7 +26,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
  * 视觉完全一致（不复制一套类名，避免两处漂移）。
  */
 export const BUTTON_BASE =
-  "inline-flex items-center justify-center rounded-md border font-semibold " +
+  "cs-button inline-flex items-center justify-center rounded-md border font-semibold " +
   "transition-[background-color,border-color,color] duration-120 ease-out select-none";
 
 export const BUTTON_VARIANTS: Record<ButtonVariant, string> = {

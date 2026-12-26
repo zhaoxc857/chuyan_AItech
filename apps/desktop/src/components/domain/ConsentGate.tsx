@@ -20,6 +20,8 @@ export interface ConsentGateProps {
   purposes: ConsentPurpose[];
   /** 全部授权后触发 */
   onGranted?: () => void;
+  /** 研究导出被拒绝时，允许重新确认，避免旧的已同意缓存阻塞操作。 */
+  reconfirmResearch?: boolean;
   className?: string;
 }
 
@@ -45,12 +47,13 @@ const PURPOSE_TEXT: Record<ConsentPurpose, { title: string; detail: string }> = 
   },
 };
 
-export function ConsentGate({ purposes, onGranted, className }: ConsentGateProps): React.JSX.Element {
+export function ConsentGate({ purposes, onGranted, className, reconfirmResearch }: ConsentGateProps): React.JSX.Element {
   const { principal } = useAuth();
   const [pending, setPending] = useState<ConsentPurpose | null>(null);
 
   const noticeVersion = principal?.retention.noticeVersion ?? "1.0.0";
   const isGranted = (purpose: ConsentPurpose): boolean =>
+    !(reconfirmResearch && purpose === "research_participation") &&
     Boolean(principal?.consents.find((c) => c.purpose === purpose)?.granted);
 
   async function grant(purpose: ConsentPurpose): Promise<void> {

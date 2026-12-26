@@ -3,7 +3,7 @@
 职责（与 ``packaging/`` 的 PyInstaller 产物配套）：
 
 1. 解析数据目录（Rust 经环境变量/argv 传入，默认 ``%LOCALAPPDATA%\\com.career-sim.desktop``）；
-2. 选 PG 端口（默认 55432，被占则顺序扫描）；
+2. 选 PG 端口（默认 55432，首选范围不可用时由系统动态分配）；
 3. 首启 ``initdb``（此后检测到 ``PG_VERSION`` 即跳过）；
 4. 以 ``CREATE_NO_WINDOW`` 启动 postgres 并等待就绪；
 5. 进程内执行 bootstrap（``alembic upgrade head`` + C01 seed，幂等）；
@@ -29,7 +29,7 @@ DEFAULT_APP_ID = "com.career-sim.desktop"
 DEFAULT_PG_PORT = 55432
 #: 默认 API 端口。
 DEFAULT_API_PORT = 48080
-#: 端口扫描上限（默认端口起最多试这么多个）。
+#: 首选区间尝试次数，整段不可用时由系统动态分配。
 PORT_SCAN_LIMIT = 50
 #: Windows 上不弹控制台窗口的进程创建标志。
 CREATE_NO_WINDOW = 0x08000000

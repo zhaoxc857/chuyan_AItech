@@ -486,7 +486,7 @@ async function runScenario(opts, { cdp, browserCdp, downloadDir, shotsDir, answe
       check(`round_${round}_complete`, Boolean(done))
     }
 
-    const submitHit = await tabUntil(cdp, '提交封存并评分', { maxTabs: 20 })
+    const submitHit = await tabUntil(cdp, '结束并评分', { maxTabs: 20 })
     check('tab_submit', Boolean(submitHit))
     await key(cdp, 'Enter')
     const ready = await waitFor(cdp, `document.body.innerText.includes('查看诊断报告') && (document.body.innerText.includes('报告就绪') || document.body.innerText.includes('报告已就绪'))`, { timeout: 180000, interval: 1000 })
@@ -555,7 +555,7 @@ async function runScenario(opts, { cdp, browserCdp, downloadDir, shotsDir, answe
     for (let round = 1; round <= 6; round += 1) {
       await waitFor(cdp, `!!document.querySelector('#answer') && !document.querySelector('#answer').disabled`, { timeout })
       await evaluate(cdp, `(${setInputSource.toString()})('#answer', ${JSON.stringify(answers[round - 1])})`)
-      await evaluate(cdp, `(${clickByTextSource.toString()})('提交本轮')`)
+      await evaluate(cdp, `(${clickByTextSource.toString()})('发送回答')`)
       const done = await waitFor(cdp, `/已完成轮次\\s*${round}\\/[1-9]\\d*/.test(document.body.innerText)`, { timeout: 60000 })
       check(`turn_${round}_complete`, Boolean(done))
       if (round === 3) {
@@ -566,7 +566,7 @@ async function runScenario(opts, { cdp, browserCdp, downloadDir, shotsDir, answe
       }
     }
 
-    await evaluate(cdp, `(${clickByTextSource.toString()})('提交封存并评分')`)
+    await evaluate(cdp, `(${clickByTextSource.toString()})('结束并评分')`)
     const ready = await waitFor(cdp, `document.body.innerText.includes('查看诊断报告') && (document.body.innerText.includes('报告就绪') || document.body.innerText.includes('报告已就绪'))`, { timeout: 180000, interval: 1000 })
     check('async_scoring_ready', Boolean(ready))
     await evaluate(cdp, `(${clickByTextSource.toString()})('查看诊断报告')`)

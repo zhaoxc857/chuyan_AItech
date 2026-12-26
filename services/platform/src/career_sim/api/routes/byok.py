@@ -456,6 +456,7 @@ def get_model_connection_capabilities(
     resolver=Depends(get_provider_resolver),
 ) -> JSONResponse:
     with factory() as session:
+        text_plan = resolver.text_plan(session, principal_id=principal.principal_id)
         voice_caps = resolver.voice_capabilities(
             session, principal_id=principal.principal_id
         )
@@ -464,5 +465,7 @@ def get_model_connection_capabilities(
         content={
             "storageAvailable": bool(store.available),
             "voice_capabilities": voice_caps,
+            "textProviders": {slot: text_plan[slot]["provider"] for slot in ("actor", "judge")},
+            "textPlan": text_plan,
         },
     )

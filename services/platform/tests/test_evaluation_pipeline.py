@@ -347,7 +347,9 @@ class TestPipeline:
             assert 0 <= float(report.overall_score) <= 100
             receipt = report_payload(session, report)
             assert receipt["generatedBy"]["judgeProvider"] == "mock"
-            assert receipt["generatedBy"]["actorProvider"] == "mock"
+            # 历史夹具只有学生作答，没有可证实的角色来源，不能用提交时的模拟配置补写。
+            assert receipt["generatedBy"]["actorProvider"] == "unknown"
+            assert receipt["generatedBy"]["actorModelId"] == "unknown"
             assert all(c["stability"]["samples"] == 2 for c in receipt["criteria"])
             assert export_payload(session, report, now=NOW)["criteria"] == receipt["criteria"]
 

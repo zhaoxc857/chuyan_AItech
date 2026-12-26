@@ -193,6 +193,36 @@ def test_windows_tts_winrt_powershell_timeout_raises_provider_timeout(
         provider.synthesize(TtsRequest(request_key="to", text="超时测试", timeout_ms=1000))
 
 
+def test_sapi_reads_literal_text_without_enabling_xml(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows SDK sapi.h: SVSFlagsAsync = 1, SVSFIsXML = 8, SVSFIsNotXML = 16."""
+    from types import SimpleNamespace
+
+    from career_sim.providers import tts
+
+    calls = []
+    voice = SimpleNamespace(
+        Speak=lambda text, flags: calls.append((text, flags)),
+        WaitUntilDone=lambda ms: ms > 0,
+    )
+    objects = {
+        "SAPI.SpVoice": voice,
+        "SAPI.SpMemoryStream": SimpleNamespace(GetData=lambda: bytes(4410)),
+        "SAPI.SpAudioFormat": SimpleNamespace(),
+    }
+    client = SimpleNamespace(Dispatch=objects.__getitem__)
+    com = SimpleNamespace(COINIT_APARTMENTTHREADED=2, CoInitializeEx=lambda mode: None, CoUninitialize=lambda: None)
+    monkeypatch.setitem(sys.modules, "win32com", SimpleNamespace(client=client))
+    monkeypatch.setitem(sys.modules, "win32com.client", client)
+    monkeypatch.setitem(sys.modules, "pythoncom", com)
+    monkeypatch.setattr(tts, "_bootstrap_pywin32", lambda: None)
+    monkeypatch.setattr(tts, "_match_sapi_voice", lambda *args, **kwargs: "test")
+    provider = WindowsLocalTtsProvider(allow_powershell_fallback=False)
+    text = "<说明>预计 2 < 3 天，A & B 同时验收。</说明>"
+    result = provider._synthesize_sapi5(TtsRequest(request_key="literal", text=text))
+    assert calls == [(text, 1 | 16)]
+    assert _assert_valid_pcm_wav(result.audio_bytes) == (22050, 2205, 1)
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="需要真实 Windows SAPI5/WinRT 语音引擎")
 def test_windows_tts_real_zh_en_ssml_unsafe_and_concurrent() -> None:
     provider = WindowsLocalTtsProvider(timeout_ms=10000)

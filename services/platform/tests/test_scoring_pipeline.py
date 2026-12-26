@@ -23,8 +23,13 @@ from career_sim.domain.evidence import (
     verify_judge_criteria,
 )
 from career_sim.domain.scoring import (
+    Aggregation,
+    Coverage,
+    DimensionResult,
     Quality,
+    SamplingPolicy,
     aggregate,
+    build_summary,
     resolve_criteria,
 )
 
@@ -497,6 +502,18 @@ class TestAggregationAgainstSamples:
         assert all(item.level is None for item in resolved)
         assert all(item.status == "not_observed" for item in resolved)
 
+    def test_summary_distinguishes_missing_dimensions_from_missing_answers(self):
+        _v, _resolved, aggregation, _c = _run(_load_samples()["empty"])
+        assert "暂未找到足以评分的作答依据" in build_summary(aggregation, "面试")
+        # 一轮已有逐项反馈，但没有任何维度覆盖了全部必需项。
+        coverage = aggregation.coverage
+        coverage.observed_criteria = 3
+        coverage.not_observed_criteria = coverage.bound_criteria - 3
+        summary = build_summary(aggregation, "面试")
+        assert f"3/{coverage.bound_criteria} 项指标有作答依据" in summary
+        assert "暂不计算维度分和综合分" in summary
+        assert "没有可采信" not in summary
+
     def test_good_sample_overall_is_recomputable(self):
         """综合分必须能按 25×(加权等级均值−1) 与冻结权重复算出来。"""
         sample = _load_samples()["good"]
@@ -517,11 +534,118 @@ class TestAggregationAgainstSamples:
 
 
 # ---------------------------------------------------------------------------
+# 报告摘要
+# ---------------------------------------------------------------------------
+
+
+class TestSummary:
+    @staticmethod
+    def _summary(scores, overall=None):
+        """只输入已给出的维度分和综合分，独立验证摘要文案。"""
+        dimensions = [
+            DimensionResult(f"D{i}", f"维度{i}", "observed" if score is not None else "not_observed", score, 1)
+            for i, score in enumerate(scores, 1)
+        ]
+        count = len(scores)
+        observed = sum(score is not None for score in scores)
+        coverage = Coverage(
+            completed_turns=2, max_completed_turns=8, bound_criteria=count, observed_criteria=observed,
+            not_observed_criteria=count - observed, not_applicable_criteria=0,
+            required_criteria=count, required_observed_criteria=observed,
+            coverage_ratio=observed / count, required_coverage_ratio=observed / count,
+            insufficient_coverage=observed < count,
+        )
+        quality = Quality.COMPLETE if observed == count else Quality.PARTIAL if observed else Quality.INSUFFICIENT
+        result = Aggregation(
+            dimensions, coverage, quality.value, overall, None if overall is None else f"{overall:.1f}",
+        )
+        return build_summary(result, "面试")
+
+    def test_six_zero_scores_are_neither_praise_nor_missing_evidence(self):
+        summary = self._summary([0.0] * 6, 0.0)
+        assert "表现最好" not in summary and "还有提升空间" not in summary
+        assert "6 个维度均为 0.0 分" in summary and "任务综合分 0.0" in summary
+        assert "暂未找到" not in summary and "「维度" not in summary
+
+    def test_equal_display_scores_have_no_ranking_even_with_missing_dimensions(self):
+        summary = self._summary([75.04, None, 74.96])
+        assert "2 个维度均为 75.0 分" in summary and "「维度" not in summary
+        assert "1 项必需指标未观察到" in summary and "不给出任务综合分" in summary
+
+    @pytest.mark.parametrize(("scores", "overall", "high", "low"), [
+        ([90.01, 90.04, 30], 70, "2 个维度并列最高", "「维度3」还有提升空间"),
+        ([90, 30.01, 30.04], 50, "「维度1」表现最好", "2 个维度并列最低"),
+        ([90, 30, 90, 30], 60, "2 个维度并列最高", "2 个维度并列最低"),
+    ])
+    def test_only_unique_extremes_are_named(self, scores, overall, high, low):
+        summary = self._summary(scores, overall)
+        assert high in summary and low in summary
+        assert summary.count("「维度") == high.count("「维度") + low.count("「维度")
+
+    def test_one_scored_dimension_does_not_win_by_default(self):
+        summary = self._summary([None, 0, None])
+        assert "仅「维度2」有维度分" in summary and "无法比较" in summary
+        assert "表现最好" not in summary and "还有提升空间" not in summary
+        assert "2 项必需指标未观察到" in summary and "不给出任务综合分" in summary
+
+    def test_distinct_scores_keep_previous_summary(self):
+        assert self._summary([50, 0, 100], 50) == (
+            "本次「面试」练习中，「维度3」表现最好，「维度2」还有提升空间。"
+            "已观察 3/3 项绑定指标，任务综合分 50.0。"
+        )
+
+    def test_no_scores_do_not_become_zero_or_a_ranking(self):
+        summary = self._summary([None] * 6)
+        assert "暂未找到足以评分的作答依据" in summary and "未观察到的指标不计为零分" in summary
+        assert "表现最好" not in summary and "任务综合分" not in summary
+
+
+# ---------------------------------------------------------------------------
 # 稳定性
 # ---------------------------------------------------------------------------
 
 
 class TestStability:
+    @pytest.mark.parametrize("levels", [
+        (1, 5, None), (5, 1, 1), (1, 5, 5), (1, 1, 5), (5, 5, 1),
+        (3, 1, 5), (1, 2, 5), (5, None, 1),
+    ])
+    def test_opposite_extremes_are_unresolved_even_if_a_pair_agrees(self, pack, levels):
+        from career_sim.usecases.evaluation import _needs_adjudication
+
+        primary, repeat, third = [
+            self._verification(self._criterion(n)) if n is not None else None for n in levels
+        ]
+        policy = SamplingPolicy(abstain_on_extremes=True)
+        rows = resolve_criteria(bound_criteria=("D1.1",), primary=primary,
+                                resample=repeat, adjudicate=third, policy=policy)
+        result, = rows
+        assert result.status == "not_observed"
+        assert result.level is None and not result.evidence and result.stability is None
+        assert result.not_observed_reason == "rater_disagreement"
+        assert "1 级" in result.note and "5 级" in result.note
+        assert not _needs_adjudication(rows, policy)
+        agg = aggregate(pack.rubric, rows, completed_turns=3, max_completed_turns=8)
+        assert agg.dimensions[0].score is None and agg.overall_score is None
+        assert "分歧" in build_summary(agg, "沟通")
+
+    def test_legacy_pair_rule_and_non_extreme_disagreements(self):
+        from career_sim.usecases.evaluation import _needs_adjudication
+
+        def grade(main, other, third=None, *, strict=True):
+            return resolve_criteria(
+                bound_criteria=("D1.1",), primary=self._verification(self._criterion(main)),
+                resample=self._verification(self._criterion(other)),
+                adjudicate=self._verification(self._criterion(third)) if third is not None else None,
+                policy=SamplingPolicy(abstain_on_extremes=strict),
+            )[0]
+
+        assert grade(1, 5, 5, strict=False).level == 5
+        assert grade(1, 1, 5, strict=False).level == 1
+        assert grade(1, 1, 4).level == 1
+        assert grade(2, 5, 4).level == 5
+        assert _needs_adjudication([grade(1, 5), grade(2, 5)], SamplingPolicy(abstain_on_extremes=True))
+
     def _criterion(self, level: int | None, status: str = "observed") -> AcceptedCriterion:
         evidence = (
             [

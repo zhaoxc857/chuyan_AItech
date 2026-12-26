@@ -432,6 +432,12 @@ def run_text_turn(
     def _poll_turn() -> dict[str, Any] | None:
         s, _h, d = client.request("GET", f"/api/v1/sessions/{session_id}/turns/{turn_id}")
         if s == 200 and isinstance(d, dict) and d.get("state") in ("COMPLETE", "FAILED"):
+            # A failed generation can still have an active retry. Mirror the
+            # desktop's actorRetryPending rule without re-posting the answer.
+            if (d["state"] == "FAILED" and (d.get("failure") or {}).get("retryable") is True
+                    and any(u.get("role") == "student" and u.get("confirmed") is True
+                            for u in (d.get("utterances") or []))):
+                return None
             return d
         return None
 

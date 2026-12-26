@@ -114,6 +114,8 @@ ID 对外用 UUID；时间用 UTC `timestamptz`，展示按客户端时区。可
 | `POST /sessions/{id}/turns/{turnId}/discard` | `204`；确认前的 `TRANSCRIPT_REVIEW` / `FAILED` 可放弃；等待中的语音可选择放弃整个练习或待该轮状态可操作，不开始并行轮次 |
 | `POST /sessions/{id}/submit`; `POST /sessions/{id}/retry-score`; `POST /sessions/{id}/abandon` | 提交/评分失败重试 `202`；放弃开放会话 `204`。提交后 GET 状态与报告；重试保留快照并限制频率，不强迫学生重新作答 |
 | `GET /sessions/{id}/report`; `GET /sessions/{id}/report/export` | 报告就绪 `200`；未就绪 `409 REPORT_NOT_READY`，用会话状态决定后续操作。导出本人的脱敏副本，不带系统内部标识和被其他方授权的数据；注明仅培训用途 |
+| `GET /sessions/{id}/report/rewrite-review` | 本机正式账号预览当次单项复评的模型、服务来源和确认标识。仅限已发布的普通练习。需当前训练告知和文本外发授权。 |
+| `POST /sessions/{id}/report/rewrite-review` | 核对 CSRF、确认标识、费用确认、本轮原文和改写目标，单次返回不计分反馈。受理后仅存摘要和空回执，同键重放返回 `409`，并发重复确认返回 `429`，授权或配置变更时停止处理。 |
 | `GET /me/progress`; `DELETE /sessions/{id}` | 返回可比序列、不可比理由及专项推荐；删除异步 `202`，立即从普通 API 隐藏并取消未发布作业；不保证用户已下载的文件能被远程追回 |
 
 约定：

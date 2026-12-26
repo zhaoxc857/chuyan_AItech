@@ -1,59 +1,78 @@
-"use client";
-
-import { baseOption, useEcharts } from "./useEcharts";
-import { ChartCanvas } from "./ChartCanvas";
 import type { DimensionResult } from "@/types/models";
+import { dimensionScoreText } from "../DimensionTable";
 
 export interface DimensionRadarProps {
   dimensions: DimensionResult[];
-  /** 任务名（提示用）。 */
   scenarioTitle?: string;
 }
 
-/**
- * 六维雷达（design.md §4.12）：
- * - 序列色 = `--cs-chart-1`，填充 18% 不透明度 + 2px 描边；
- * - **未观察到的维度不画成 0**：data 里给 null，ECharts 留缺口，
- *   等价的文字说明由 figcaption 与等价数据表承担（§0.2-2 / §6.4）；
- * - 单序列（本次报告），不虚构「任务基线」第二序列。
- */
+const CENTER = 180;
+const RADIUS = 116;
+const SERIES = "var(--cs-chart-1)";
+
+/** 只在相邻两个维度都有分数时连线。缺测不落点，真实的零分落在中心。 */
 export function DimensionRadar({ dimensions, scenarioTitle }: DimensionRadarProps): React.JSX.Element {
-  const { containerRef, ready, failed } = useEcharts({
-    deps: [dimensions.map((d) => `${d.code}:${d.score ?? "na"}`).join("|"), scenarioTitle],
-    build: (palette) => ({
-      ...baseOption(),
-      grid: { left: 8, right: 8, top: 16, bottom: 8 },
-      color: [palette.series[0]],
-      radar: {
-        indicator: dimensions.map((dimension) => ({
-          name: dimension.name,
-          max: 100,
-        })),
-        center: ["50%", "52%"],
-        radius: "68%",
-        axisName: { color: palette.axisText, fontSize: 12 },
-        splitLine: { lineStyle: { color: palette.grid } },
-        splitArea: { show: false },
-        axisLine: { lineStyle: { color: palette.grid } },
-      },
-      series: [
-        {
-          type: "radar",
-          data: [
-            {
-              value: dimensions.map((dimension) => dimension.score),
-              name: scenarioTitle ? `${scenarioTitle} · 本次报告` : "本次报告",
-              areaStyle: { color: palette.series[0], opacity: 0.18 },
-              lineStyle: { color: palette.series[0], width: 2 },
-              itemStyle: { color: palette.series[0] },
-            },
-          ],
-        },
-      ],
-    }),
+  const axes = dimensions.map((dimension, index) => {
+    const angle = (index * 2 * Math.PI) / dimensions.length;
+    const at = (r: number) => ({
+      x: CENTER - r * Math.sin(angle),
+      y: CENTER - r * Math.cos(angle),
+    });
+    const score = dimension.score;
+    return {
+      dimension, at, label: at(144),
+      dot: score === null ? null : at(RADIUS * score / 100),
+    };
   });
+  const complete = axes.length === 6 && axes.every(({ dot }) => dot !== null);
+  const empty = axes.every(({ dot }) => dot === null);
+  const points = (vertices: { x: number; y: number }[]) =>
+    vertices.map(({ x, y }) => `${x},${y}`).join(" ");
 
   return (
-    <ChartCanvas containerRef={containerRef} ready={ready} failed={failed} minHeight="radar" />
+    <div className="flex w-full justify-center" data-chart-ready="true">
+      <svg aria-hidden="true" className="h-[360px] w-full max-w-[400px]" viewBox="0 0 360 360">
+        <title>{scenarioTitle} 六维雷达</title>
+        <g stroke="var(--cs-chart-grid)" fill="none">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <polygon key={n} points={points(axes.map(({ at }) => at(RADIUS * n / 5)))} />
+          ))}
+          {axes.map(({ dimension, at }) => {
+            const end = at(RADIUS);
+            return <line key={dimension.code} x1={CENTER} y1={CENTER} x2={end.x} y2={end.y} />;
+          })}
+        </g>
+        {complete && (
+          <polygon fill={SERIES} fillOpacity={0.18} points={points(axes.flatMap(({ dot }) => dot ? [dot] : []))} />
+        )}
+        <g stroke={SERIES} strokeWidth={2.4}>
+          {axes.map(({ dimension, dot }, index) => {
+            const next = axes[(index + 1) % axes.length];
+            if (!dot || !next.dot || axes.length < 3) return null;
+            return (
+              <line key={dimension.code} data-from={dimension.code} data-to={next.dimension.code}
+                x1={dot.x} y1={dot.y} x2={next.dot.x} y2={next.dot.y} />
+            );
+          })}
+        </g>
+        {axes.map(({ dimension, dot, label }) => (
+          <g key={dimension.code}>
+            {dot && <circle data-code={dimension.code} cx={dot.x} cy={dot.y} r={4.5} fill={SERIES} />}
+            <text textAnchor="middle" x={label.x} y={label.y - 3} fontSize={16} fill="var(--cs-chart-axis-text)">
+              {dimension.name}
+              <tspan x={label.x} dy={19} fontSize={15} fontWeight={dot ? 600 : 400}>
+                {dimension.notObservedReason === "rater_disagreement" && !dot ? "分歧未计分" : dimensionScoreText(dimension)}
+              </tspan>
+            </text>
+          </g>
+        ))}
+        {empty && (
+          <g>
+            <rect x={90} y={159} width={180} height={42} rx={8} fill="var(--cs-canvas)" />
+            <text x={CENTER} y={186} textAnchor="middle" fontSize={17} fill="var(--cs-chart-axis-text)">暂无可计分的维度</text>
+          </g>
+        )}
+      </svg>
+    </div>
   );
 }

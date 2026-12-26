@@ -8,7 +8,7 @@
 - 所有函数都可被独立复算（预注册分析脚本的可执行部分）。
 
 为什么自己实现而不用 scipy：研究环境未必装得齐科学计算栈，而这里需要的四个量
-（α、ICC(A,1)、ANCOVA 效应量、覆盖率/弃权率）都能用标准库在几十行内写清，
+（α、ICC(A,1)、ANCOVA 效应量、覆盖率和采样拒收率）均使用标准库复算，
 且**口径必须与预注册文本逐字对应**——借用库函数反而容易在自由度/分母上悄悄不一致。
 
 用法::
@@ -25,6 +25,7 @@ import argparse
 import csv
 import json
 import math
+import random
 import re
 import sys
 from numbers import Integral, Real
@@ -127,7 +128,10 @@ def cronbach_alpha(matrix: Sequence[Sequence[float]]) -> float:
     每列先减去该列首个观测，避免条目常数偏移在均值/总分中吞掉可表示的差异。
     中间量须有限，非零平方项/方差下溢为零时也以 ValueError 拒绝；不裁剪负 α。
     """
-    matrix = _measurement_matrix(matrix)
+    return _alpha_validated(_measurement_matrix(matrix))
+
+
+def _alpha_validated(matrix: list[list[float]]) -> float:
     n, k = len(matrix), len(matrix[0])
     origins = matrix[0]
     matrix = [[_reliability_finite(value - origin) for value, origin in zip(row, origins)]
@@ -161,7 +165,10 @@ def icc_a1(targets: Sequence[Sequence[float]]) -> dict[str, float]:
     中间量须有限；非零平方项/均方/分母项/系数下溢为零时以 ValueError 拒绝。均方保留原始
     计分单位的平方，不静默归一化分量，也不保证任意量级或病态矩阵的计算精度。
     """
-    targets = _measurement_matrix(targets)
+    return _icc_validated(_measurement_matrix(targets))
+
+
+def _icc_validated(targets: list[list[float]]) -> dict[str, float]:
     n, k = len(targets), len(targets[0])
     # 统一平移不改变平方和，先去掉公共大偏移，避免在原始量级上抵消小差异。
     origin = targets[0][0]
@@ -697,6 +704,50 @@ def icc_a1_ci(
         "df_num": float(n - 1),
         "df_den": float(v),
     }
+
+
+def participant_bootstrap(
+    clusters: Sequence[Sequence[Sequence[float]]], *, confidence: float, is_icc: bool,
+) -> dict[str, Any]:
+    """输入按受试者分组的矩阵。只在校验完整矩阵后，整组复用已验证的只读行。"""
+    confidence = _validate_confidence(confidence)
+    if len(clusters) < 2 or any(not group for group in clusters):
+        raise ValueError("至少需要两位有完整观测的受试者")
+    rows = _measurement_matrix([row for group in clusters for row in group])
+    source = iter(rows)
+    groups = [[next(source) for _ in group] for group in clusters]
+    result: dict[str, Any] = {
+        "status": "undefined", "participants": len(groups),
+        "n": len(rows), "k": len(rows[0]), "confidence": confidence,
+    }
+    draws, seed = 1000, 20261226
+    result.update(intervalMethod="participant_bootstrap", draws=draws, seed=seed)
+    if is_icc:
+        result.update(_icc_validated(rows))
+    else:
+        result["alpha"] = _alpha_validated(rows)
+
+    rng = random.Random(seed)
+    estimates = []
+    for _ in range(draws):
+        sample = [row for group in rng.choices(groups, k=len(groups)) for row in group]
+        try:
+            estimates.append(_icc_validated(sample)["icc_a1"] if is_icc else _alpha_validated(sample))
+        except ValueError:
+            # 常数样本可能无法计算。计入无定义次数，不补抽，不按零值处理。
+            continue
+    result["undefinedDraws"] = draws - len(estimates)
+    tail = (1.0 - confidence) / 2
+    if tail * draws < 1 or result["undefinedDraws"] / draws >= tail:
+        return {**result, "reason": "重抽样无法支撑所选区间，已保留点估计和无定义次数"}
+    estimates.sort()
+
+    def quantile(p: float) -> float:
+        pos = p * (len(estimates) - 1)
+        i = math.floor(pos)
+        return estimates[i] + (estimates[math.ceil(pos)] - estimates[i]) * (pos - i)
+
+    return {**result, "status": "ok", "ci_low": quantile(tail), "ci_high": quantile(1.0 - tail)}
 
 
 def ancova_analysis(

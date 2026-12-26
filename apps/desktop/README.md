@@ -5,7 +5,7 @@ TypeScript 5.7 + Tailwind CSS 4，**纯静态导出**，由本地后端以同源
 （`PLATFORM_UI_DIR`），Tauri 2 窗口加载 `http://127.0.0.1:<port>/`。
 
 设计基准：[design.md](../../design.md)（「墨与纸 Ink & Paper」）。上位推导文档
-[.local/design-foundation.md](../../.local/design-foundation.md) 为本地工作区材料，不入版本库。
+`.local/design-foundation.md` 为本地工作区材料，不入版本库。
 
 ## 版本
 
@@ -127,7 +127,7 @@ career-sim-desktop.exe（Tauri 壳，windowed，无控制台窗口）
 同源校验、`Origin` 校验全部原生成立——**不需要** Tauri 的 http scope，也不需要 CORS 放行。
 前端因此一律用同源相对基址 `/api/v1`（`src/lib/settings.ts`），不硬编码端口。
 
-**端口不硬编码**：supervisor 会从 48080 / 55432 起顺序扫描可用端口，把最终端口写进
+**端口不硬编码**：supervisor 分别从 48080 / 55432 起尝试 50 个本机端口。若整段不可用，会在同一个 127.0.0.1 地址上申请系统分配的动态端口。最终端口写进
 `runtime.json`（`{port, pgPort, firstRun, version, logPath}`）。外壳读到才创建主窗口，
 前端只依赖同源相对路径。
 
@@ -181,11 +181,11 @@ career-sim-desktop.exe（Tauri 壳，windowed，无控制台窗口）
 >    `<bin>/../share`，只包住 `bin/` 会让 `..` 在 junction 之外结算而找不到 share。
 >    这层兜底覆盖 MSI（默认目录同为中文名）与任意自定义安装路径。
 
+从 v0.6.7 起，显式配置中文数据目录时，桌面壳会优先使用同一个目录的 ASCII 短路径，也可以在当前用户可用的 ASCII 本机应用目录下建立目录链接。每次启动都会核对实际目标，保留冲突路径和原数据库。无法安全取得别名时，显示路径诊断。直接运行后端需要提供有效的 ASCII 路径。
+
 ### 已知限制（如实记录）
 
-- **mock 适配器 ≠ 真实双模型**：随附后端默认 `PLATFORM_PROVIDER_MODE=mock`，
-  扮演 / 评审 / ASR 全是离线确定性 mock。**不得用于结题研究主分数**；接入真实供应商
-  需先完成授权与数据处理条款。
+- **模型来源**取决于当前账号设置。普通练习可启用 ChatGPT 订阅或配置 DeepSeek API。单独核对角色回复与报告中的评审来源，离线演示不能作为外部模型或研究验收结果。
 - **依赖 WebView2 运行时**：Windows 11 与近期 Windows 10 已预装；未安装的应用会在
   首次启动时由系统提示安装（在线安装程序由微软分发）。
 - **安装包体积较大**：随附 PostgreSQL 16.4 二进制（约 120 MiB）+ 冻结后端

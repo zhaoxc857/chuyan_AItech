@@ -618,6 +618,27 @@ def _complete_measurement(session: dict[str, Any]) -> bool:
     )
 
 
+def _has_confirmed_evidence(session: dict[str, Any]) -> bool:
+    """每项已观察行为至少要有一条可在单轮脱敏学生原话中核对的短引。"""
+    answers = [turn["userConfirmedText"] for turn in session["transcriptTurns"]]
+    for item in session["criteria"]:
+        if item["status"] != "observed":
+            continue
+        # 角色提示、跨轮拼接和只有脱敏占位符的短引不能证明学生作答。
+        if not any(
+            re.sub(r"\[REDACTED(?:_[A-Z_]+)?\]", "", quote).strip()
+            and any(quote in answer for answer in answers)
+            for quote in item.get("evidenceQuotes") or []
+        ):
+            return False
+    return True
+
+
+def _judge_protocol(session: dict[str, Any]) -> tuple[str | None, ...]:
+    # 同一型号与评分策略可能采用不同版本的评审提示及引文格式。
+    return tuple(session[key] for key in ("judgeProvider", "providerProfileId", "judgeModelId", "scorerPolicyVersion"))
+
+
 def _completion_time(value: str) -> datetime | None:
     """只比较带有明确时区的完成时间，避免受研究者电脑所在时区影响。"""
     if not re.fullmatch(r"\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d(?:\.\d+)?(?:[Zz]|[+-]\d\d:[0-5]\d)", value):
@@ -648,6 +669,8 @@ def _admission(sessions: Sequence[dict[str, Any]], *, demo: bool) -> dict[str, A
             why.add("quality_not_complete")
         elif not _complete_measurement(s):
             why.add("incomplete_measurement")
+        elif not _has_confirmed_evidence(s):
+            why.add("unverified_evidence")
         version = s["releaseVersion"]
         expected_code = s["scenarioStableKey"].upper()
         if version and version > 1:
@@ -691,7 +714,7 @@ def _admission(sessions: Sequence[dict[str, Any]], *, demo: bool) -> dict[str, A
             pair_errors.add("form_order_mismatch")
         if times["T0"] and times["T4"] and min(times["T4"]) <= max(times["T0"]):
             pair_errors.add("timepoint_order_mismatch")
-        if len({(s["judgeProvider"], s["judgeModelId"], s["scorerPolicyVersion"]) for s in rows}) != 1:
+        if len({_judge_protocol(s) for s in rows}) != 1:
             pair_errors.add("inconsistent_judge")
         if any(reasons[s["sessionDigest"]] for s in rows):
             pair_errors.add("ineligible_pair")
@@ -701,7 +724,7 @@ def _admission(sessions: Sequence[dict[str, Any]], *, demo: bool) -> dict[str, A
     if not demo:
         # 没有指定基准版本时不能按导入顺序挑选某批模型，提示按方案拆分后重跑。
         comparable = [s for s in sessions if not reasons[s["sessionDigest"]]]
-        protocols = {(s["judgeModelId"], s["scorerPolicyVersion"]) for s in comparable}
+        protocols = {_judge_protocol(s) for s in comparable}
         task_versions = {(s["scenarioStableKey"], s["releaseVersion"]) for s in comparable}
         if len(protocols) > 1 or len(task_versions) > sum(map(len, _FORM_TASKS.values())):
             for s in comparable:

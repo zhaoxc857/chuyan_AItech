@@ -13,6 +13,7 @@ export interface AnswerComposerProps {
   disabled?: boolean;
   label?: string;
   help?: string;
+  placeholder?: string;
   error?: string;
   limit?: number;
   className?: string;
@@ -34,6 +35,7 @@ export function AnswerComposer({
   disabled = false,
   label = "你的作答",
   help = "写清你的判断与理由；报告中的证据会引用你在这里写下的原话。",
+  placeholder = "写下你的回答…",
   error,
   limit = ANSWER_CODE_POINT_LIMIT,
   className,
@@ -66,7 +68,7 @@ export function AnswerComposer({
         >
           {count}/{limit}
           {level === "near" ? " · 接近上限" : null}
-          {level === "over" ? " · 已达上限，需删减" : null}
+          {level === "over" ? (over ? " · 已达上限，需删减" : " · 已达上限") : null}
         </span>
       </div>
       <textarea
@@ -74,15 +76,16 @@ export function AnswerComposer({
         value={value}
         disabled={disabled}
         aria-invalid={invalid || undefined}
-        aria-describedby={cn(help && helpId, "answer-counter") || undefined}
+        aria-describedby={cn((help || invalid) && helpId, "answer-counter") || undefined}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
+          if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
           if (onSubmit && (event.ctrlKey || event.metaKey) && event.key === "Enter") {
             event.preventDefault();
             onSubmit();
           }
         }}
-        placeholder="例如：我会先确认对方最关心的交付时间，再给出两个可选项……"
+        placeholder={placeholder}
         className={cn(
           "min-h-24 w-full resize-y rounded-md border border-line-strong bg-surface px-3 py-2 text-body leading-[1.7] text-ink",
           "placeholder:text-ink-faint transition-[border-color] duration-120 ease-out",
@@ -96,7 +99,7 @@ export function AnswerComposer({
         <p id={helpId} className="mt-1.5 flex items-start gap-1.5 text-help text-danger">
           <IconWarning size={16} className="mt-0.5 shrink-0" />
           <span>
-            已超过上限 {overBy} 码点，请删减到 {limit} 码点以内再提交；可以分多轮表达。
+            超出 {overBy} 个字，请精简到 {limit} 字以内或分多轮发送。
           </span>
         </p>
       ) : invalid ? (

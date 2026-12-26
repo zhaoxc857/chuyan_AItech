@@ -18,10 +18,10 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from career_sim.clock import iso_utc
 from career_sim.domain.evidence import (
     AcceptedCriterion,
     EvidenceVerification,
@@ -70,6 +70,8 @@ class SamplingPolicy:
     tie_break: str = "first_valid_primary"
     max_additional_reviews: int = 1
     on_disagreement: str = "abstain_with_disagreement"
+    # Ref-v5 resolves opposite endpoints before applying the ordinary pair rule.
+    abstain_on_extremes: bool = False
 
     @classmethod
     def from_pack(cls, raw: dict[str, Any]) -> SamplingPolicy:
@@ -103,6 +105,8 @@ class ResolvedCriterion:
     example: str | None = None
     note: str | None = None
     stability: dict[str, Any] | None = None
+    # A third sample cannot undo a conflict between the two endpoints.
+    terminal_conflict: bool = False
 
 
 def _accepted_by_code(
@@ -170,6 +174,21 @@ def resolve_criteria(
             )
             continue
 
+        # An additional review can have been requested for a different item.
+        # Check *all* accepted observations before selecting an agreeing pair.
+        if policy.abstain_on_extremes and {1, 5}.issubset(
+            item.level for item in (main, other, third)
+            if item is not None and item.status == CriterionStatus.OBSERVED.value
+        ):
+            resolved.append(ResolvedCriterion(
+                code=code,
+                status=CriterionStatus.NOT_OBSERVED.value,
+                not_observed_reason=NotObservedReason.RATER_DISAGREEMENT.value,
+                terminal_conflict=True,
+                note="同一份作答的评审结果中同时出现 1 级和 5 级。分歧过大，本项暂不评分，不计为零分。",
+            ))
+            continue
+
         if main.status != CriterionStatus.OBSERVED.value or main.level is None:
             resolved.append(
                 ResolvedCriterion(
@@ -209,12 +228,12 @@ def resolve_criteria(
         delta = abs(int(main.level) - int(other.level))
         if delta <= tolerance:
             agreement = "exact" if delta == 0 else "within_tolerance"
-            resolved.append(
-                _observed(
-                    main,
-                    stability=_stability_block(main.level, other.level, delta, agreement),
-                )
-            )
+            stability = _stability_block(main.level, other.level, delta, agreement)
+            # Another criterion may have required an extra sample. Retain that
+            # observation without changing the agreeing pair or its original score.
+            if third is not None and third.status == CriterionStatus.OBSERVED.value and third.level is not None:
+                stability.update(samples=3, adjudicationLevel=third.level)
+            resolved.append(_observed(main, stability=stability))
             continue
 
         # ---- 超过容忍度：最多追加一次复评 ----
@@ -300,6 +319,7 @@ class Aggregation:
     quality: str
     overall_score: float | None
     overall_score_display: str | None
+    disagreements: int = 0
 
 
 def _dimension_weight(dimension: dict[str, Any]) -> float:
@@ -501,20 +521,16 @@ def aggregate(
         quality=quality,
         overall_score=overall_score,
         overall_score_display=overall_display,
+        disagreements=sum(
+            by_code[c].not_observed_reason == NotObservedReason.RATER_DISAGREEMENT.value
+            for c in bound_codes if c in by_code
+        ),
     )
 
 
 # ---------------------------------------------------------------------------
 # 报告组装
 # ---------------------------------------------------------------------------
-
-
-def _iso(value) -> str:
-    if value is None:
-        return ""
-    if getattr(value, "tzinfo", None) is None:
-        value = value.replace(tzinfo=UTC)
-    return value.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def build_report_payload(
@@ -615,7 +631,7 @@ def build_report_payload(
         },
         "comparisonKey": comparison_key,
         "generatedBy": {**generated_by, "samples": samples_used},
-        "generatedAt": _iso(generated_at),
+        "generatedAt": iso_utc(generated_at),
         "notice": notice,
     }
     if auxiliary_metrics is not None:
@@ -623,35 +639,57 @@ def build_report_payload(
     return payload
 
 
-def build_summary(aggregation: Aggregation, scenario_title: str) -> str:
+def build_summary(aggregation: Aggregation, scenario_title: str, *, explain_disagreements: bool = True) -> str:
     """模板生成的整体结论；证据不足时明确说明，不给分。"""
     coverage = aggregation.coverage
+    conflicts = aggregation.disagreements if explain_disagreements else 0
+    caution = f"有 {conflicts} 项评审存在分歧，暂不评分，不计为零分。" if conflicts else ""
     if aggregation.quality == Quality.INSUFFICIENT.value:
+        if conflicts:
+            return (
+                f"本次「{scenario_title}」练习中，{coverage.observed_criteria}/{coverage.bound_criteria} "
+                f"项指标已采纳。{caution}各维度的必需指标尚未全部确认，暂不计算维度分和综合分。"
+            )
+        if coverage.observed_criteria:
+            return (
+                f"本次「{scenario_title}」练习中，{coverage.observed_criteria}/{coverage.bound_criteria} "
+                "项指标有作答依据。你可以先看这些指标的评语和原话。"
+                "各维度的必需指标还没有覆盖完整，暂不计算维度分和综合分。"
+            )
         return (
-            f"本次「{scenario_title}」练习中没有可采信的有效作答证据，"
-            "因此不给分也不做维度结论；请完成一次完整练习后再查看诊断。"
+            f"本次「{scenario_title}」练习中，暂未找到足以评分的作答依据。"
+            "下次可以结合具体例子回答追问。未观察到的指标不计为零分。"
         )
-    strong = sorted(
-        (d for d in aggregation.dimensions if d.score is not None),
-        key=lambda d: d.score or 0,
-        reverse=True,
-    )
-    weak = sorted(
-        (d for d in aggregation.dimensions if d.score is not None),
-        key=lambda d: d.score or 0,
-    )
+    # 只按展示精度比较有分的维度。相同分数不按量规顺序挑出一个代表。
+    by_score: dict[float, list[str]] = {}
+    for dimension in aggregation.dimensions:
+        if dimension.score is not None:
+            shown = _round(dimension.score, DISPLAY_DECIMALS)
+            by_score.setdefault(shown, []).append(dimension.name)
     parts: list[str] = []
-    if strong:
-        parts.append(f"「{strong[0].name}」表现最好")
-    if weak and (not strong or weak[0].code != strong[0].code):
-        parts.append(f"「{weak[0].name}」还有提升空间")
+    if len(by_score) == 1:
+        score, names = next(iter(by_score.items()))
+        if len(names) == 1:
+            parts.append(f"仅「{names[0]}」有维度分，暂时无法比较各维度表现")
+        else:
+            parts.append(f"已计分的 {len(names)} 个维度均为 {score:.{DISPLAY_DECIMALS}f} 分")
+    elif by_score:
+        high, low = by_score[max(by_score)], by_score[min(by_score)]
+        parts.append(f"「{high[0]}」表现最好" if len(high) == 1 else f"{len(high)} 个维度并列最高")
+        parts.append(f"「{low[0]}」还有提升空间" if len(low) == 1 else f"{len(low)} 个维度并列最低")
     if coverage.insufficient_coverage:
         parts.append(
-            f"本次提前结束，{coverage.required_criteria - coverage.required_observed_criteria} "
-            "项必需指标未观察到，相关维度不计分"
+            f"本次有 {coverage.required_criteria - coverage.required_observed_criteria} "
+            + ("项必需指标未确认，相关维度不计分" if conflicts else "项必需指标未观察到，相关维度不计分")
         )
-    body = "；".join(parts) if parts else "各维度表现接近"
+    body = "，".join(parts) if parts else "各维度表现接近"
     if aggregation.quality == Quality.PARTIAL.value:
+        if conflicts:
+            return (
+                f"本次「{scenario_title}」练习中，{body}。"
+                f"已采纳 {coverage.observed_criteria}/{coverage.bound_criteria} 项指标。"
+                f"{caution}部分维度暂未计分，因此不给出任务综合分。"
+            )
         return (
             f"本次「{scenario_title}」练习中，{body}。"
             f"已观察 {coverage.observed_criteria}/{coverage.bound_criteria} 项绑定指标，"
@@ -660,7 +698,7 @@ def build_summary(aggregation: Aggregation, scenario_title: str) -> str:
     return (
         f"本次「{scenario_title}」练习中，{body}。"
         f"已观察 {coverage.observed_criteria}/{coverage.bound_criteria} 项绑定指标，"
-        f"任务综合分 {aggregation.overall_score_display}。"
+        f"任务综合分 {aggregation.overall_score_display}。{caution}"
     )
 
 

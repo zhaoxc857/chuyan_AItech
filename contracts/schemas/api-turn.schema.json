@@ -92,6 +92,10 @@
     "updatedAt": { "$ref": "common.schema.json#/$defs/Timestamp" }
   },
   "$defs": {
+    "TextModelIssue": {
+      "type": "string",
+      "enum": ["deepseek_balance", "chatgpt_usage_limit", "chatgpt_usage_unavailable", "chatgpt_access", "api_access", "api_rate_limit", "unsupported", "connection_changed", "timeout", "service_unavailable", "invalid_output", "incomplete", "refused"]
+    },
     "Utterance": {
       "title": "话轮片段",
       "type": "object",
@@ -141,6 +145,27 @@
         "state": { "$ref": "../enums.json#/$defs/TurnState" },
         "modality": { "$ref": "../enums.json#/$defs/Modality" },
         "roleMode": { "$ref": "../enums.json#/$defs/RoleMode" },
+        "actorSource": {
+          "description": "本轮实际回复来源。未记录来源的旧会话省略此字段，不能据 roleMode=model 推断 AI 生成。",
+          "type": "string", "enum": ["openai-compatible", "chatgpt-plan", "mock", "script_fallback"]
+        },
+        "actorEndpointScope": {
+          "description": "兼容接口在该轮实际使用的连接类别。旧会话可能未记录。回环地址仅说明直接连接目标，不保证下游不转发。",
+          "type": "string",
+          "enum": [
+            "loopback",
+            "remote"
+          ]
+        },
+        "actorIssue": { "$ref": "#/$defs/TextModelIssue" },
+        "actorService": {
+          "description": "仅标记该轮实际调用的兼容服务类别。旧记录可缺省，不按型号推断。",
+          "type": "string", "enum": ["deepseek", "other-compatible"]
+        },
+        "actorModelId": {
+          "description": "本轮模型适配器实际请求的模型标识，仅在适合公开时提供。",
+          "type": "string", "minLength": 1, "maxLength": 100
+        },
         "phaseCode": { "$ref": "common.schema.json#/$defs/PhaseCode" },
         "question": {
           "type": "object",

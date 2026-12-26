@@ -1,7 +1,24 @@
 # qa/ — 联调、联合验收与质量门（QA 工作线）
 
-本目录放联调、回归与验收脚本。当前版本见 [0.1.3 发布与验收](../docs/发布与验收-0.1.3.md)。
+本目录放联调、回归与验收脚本。当前试用版见[分版验收记录](../docs/roadmap-acceptance.md)。[0.1.3 发布与验收](../docs/发布与验收-0.1.3.md)保留原版操作说明。
 [0.1.1 稳定化](STABILIZATION-v0.1.1.md) 和 [t7 联调](ACCEPTANCE.md) 保留原版本的历史结果。
+
+## 0.6.6 试用与评审
+
+用本版安装包和对应试用表复查异常提示。余额、限额和权限错误使用隔离测试响应复现。`services/platform/tests/cloud_http_peer.py` 只替换 DNS 和 HTTPS 连接，用标准库解析合成 HTTP 响应，覆盖普通和分块正文。套餐返回 403 或 503 时分别核对接口、权限、用量查询和服务故障。查看用量、查看旧报告、切换复盘轮次均不应重新发出模型请求。
+
+[核对两次 AI 反馈](../docs/releases/cloud-review.md)说明试用者、组织者的分工和离线回归方法。[两轮匿名内容审阅](../docs/releases/expert-review.md)附逐人生成页面和两轮对照命令。本版沿用 0.6.2 的第 2 版验收方式，支持按同一指标检查两稿反馈和按回收编号复核专家两轮意见。请将演练与真实记录分开。0.6.4 的[试用表](pilot-feedback.html)新增同份报告的来源核验和系统朗读记录，旧表保留原字段。
+
+组织者材料第 4 版更新[作答盲评与复算](../docs/releases/study-check.md)。对照前后测回执与人评人数，核对缺项不会被其他题的分数掩盖。试用者材料和安装包均标注实际版本。打开组织者目录中的「盲评演练.html」可用两份虚构作答试填。批次、题目版本和原回执的对应关系由组织者核对。不要把题库或私有映射发给评委。
+
+在项目根目录或组织者包的「增补源码」下可执行以下回归。浏览器测试需要 Node.js 能找到 `playwright-core`，可通过 `NODE_PATH` 指定其父目录。Chrome 安装在其他位置时用 `CHROME_PATH` 指向可执行文件。
+
+```powershell
+python -B -I -S -X utf8 -m unittest discover -s research -p "test_*.py"
+python -B -X utf8 qa/verify_blind_ratings.py
+```
+
+浏览器脚本在临时目录生成两个合成批次，检查离线显示、窄屏导航、进度恢复与错批拒收。两位模拟评委分别导出 CSV，再由 Python 核对等级、缺失项和综合分。该测试不会读取真实研究回执。
 
 ## Windows 打包与 MSI 回归
 
@@ -21,6 +38,20 @@ python qa/verify_msi_startup.py $package.FullName --version $version
 脚本先检查包内后端与静态首页，再检查首次初始化和就绪后两次重复打开、并行数据目录的服务身份及端口、18 题目录、连续关窗、缺失数据库版本文件时的可见错误提示、数据保护和恢复重开。也可用 `python qa/verify_msi_startup.py --image <已完整解包的目录> --version $version` 复用镜像。
 正式分发前还要在干净的 Windows 虚拟机中走完安装向导，验证完成页启动、快捷方式、WebView2 依赖与旧版升级。
 
+### 跨版数据保留
+
+以下三种回归只在临时目录内操作。需要 Windows、两个版本的 MSI 与联测依赖，使用虚构账号与本地模拟评审。若 MSI 同目录存在 SHA256SUMS.txt，脚本会先核对版本文件名和摘要。
+
+```powershell
+$old = ".local/release-0.1.4/CareerSim-0.1.4-windows-x64-zh-CN.msi"
+$new = ".local/release-0.4.2/CareerSim-0.4.2-windows-x64-zh-CN.msi"
+python -u qa/verify_msi_upgrade.py $old $new
+python -u qa/verify_msi_upgrade.py $old $new --same-path
+python -u qa/verify_msi_upgrade.py $old $new --retired-path
+```
+
+三条命令应逐条执行。默认变更中文安装路径，第二条沿用安装路径，第三条在临时目录移走旧版安装镜像，保留原目录联接并验证新安装可以接管旧数据。脚本要求服务从当前镜像启动、数据库未重建、旧账号可登录、八轮对话和报告可复核、未提交的练习还能继续。角色来源与型号单独核验，允许有逐轮依据的模拟、混合或未知标记修正，拒绝把模拟记录改为真实模型。保留首轮结果，失败重开不计为首启通过。
+
 ## 现行自动化测试与 5 级 E2E 总入口（v0.1.1+）
 
 ### 1. 静态校验、单元测试与全量 PostgreSQL 回归
@@ -37,6 +68,14 @@ cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --offline
 python qa/run_postgres_checks.py -ra
 ```
 
+### 备份恢复与撤回演练
+
+在项目根目录执行 `python -u qa/e2e_suite/run_e2e.py --tier 4 -k test_t4_10 --require-ready -v`。使用项目 PostgreSQL 中的 pg_dump、pg_restore 和 Python 的 cryptography 包。入口仅创建独立的临时测试集群及两个新库，不接收用户数据目录、数据库地址或外部备份。
+
+在源库注册两名模拟用户。通过回环 API 生成含证据的报告并授权研究导出，逻辑备份后撤回文本外发和研究授权、删除一场练习。单独保存同意事件顺序与已完成删除回执标识。备份和回放清单分别加密，临时密钥仅用于当前测试进程，音频目录不参与逻辑备份。
+
+恢复到空库后，先在事务中核对备份摘要、对象归属和事件顺序，回放撤回与删除请求，再启动恢复库的服务。重新登录核对两位使用者各自的历史列表、保留报告的所有原文片段、个人脱敏报告、已删除练习的状态、撤回后新练习与研究回执的限制，并等待后台物理清除回执。演练只覆盖这组固定事件，不提供任意生产备份的恢复接口，也未证明生产环境的数据恢复时间。
+
 ### 2. 5 级不透明盒端到端测试套件（`qa/e2e_suite/`）
 
 主入口：`python qa/e2e_suite/run_e2e.py`（支持 `--tier {0,1,2,3,4,all}`、`--baseline-only`、`--require-ready`、`-k <expr>`、`-v`、`--json-report`、`--junit-xml`）。
@@ -47,8 +86,8 @@ python qa/run_postgres_checks.py -ra
 | Tier 1 | `tier1_feature_coverage/` | 75 | F01–F15 单特性覆盖（含 `t1_f15_*` 免配置本地 ASR/TTS 与条件授权） |
 | Tier 2 | `tier2_boundary_corner/` | 77 | F01–F15 边界与 R2 UI/状态/分页回归（空/损坏音频、`ASR_PENDING` 丢弃、TTS 503、文本 `FAILED` 路由、`/history` 分页、`/report` 独立推荐、TTS/麦克风互斥） |
 | Tier 3 | `tier3_cross_feature/` | 18 | 成对跨特性交互（含 `t3_17` 本地↔BYOK ASR 切换、`t3_18` 本地语音+TTS+受控回执导出） |
-| Tier 4 | `tier4_real_world/` | 9 | 端到端真实应用闭环（研究管线、多槽 BYOK、桌面冷启动/崩恢复、`t4_09` 零配置本地语音+TTS+声学卡浏览器全链路） |
-| **合计** | `qa/e2e_suite/` | **202** | 零外部商业 API 依赖（`LocalAsrProvider` + `WindowsLocalTtsProvider` + `Mock*` + `OpenAIStubServer`） |
+| Tier 4 | `tier4_real_world/` | 10 | 端到端真实应用闭环（研究管线、多槽 BYOK、桌面冷启动/崩恢复、`t4_09` 零配置本地语音+TTS+声学卡浏览器全链路、`t4_10` 隔离数据库备份恢复与删除撤回回放） |
+| **合计** | `qa/e2e_suite/` | **203** | 零外部商业 API 依赖（`LocalAsrProvider` + `WindowsLocalTtsProvider` + `Mock*` + `OpenAIStubServer`） |
 
 常用命令：
 

@@ -46,7 +46,8 @@ logger = logging.getLogger("career_sim.providers.tts")
 _RPC_E_CHANGED_MODE = -2147417850
 _SAFT_22KHZ_16BIT_MONO = 22
 _SVS_FLAGS_ASYNC = 1
-_SVS_F_IS_NOT_XML = 8
+# Windows SDK sapi.h: SPF_IS_NOT_XML is bit 4. Bit 3 forces XML parsing.
+_SVS_F_IS_NOT_XML = 1 << 4
 _MAX_TTS_TIMEOUT_MS = 60_000
 _MIN_TTS_TIMEOUT_MS = 200
 _DEFAULT_SAMPLE_RATE = 22050

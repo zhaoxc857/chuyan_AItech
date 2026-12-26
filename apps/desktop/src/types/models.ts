@@ -32,6 +32,7 @@ export type ModelConnectionSettings = components["schemas"]["ModelConnectionSett
 export type ModelConnectionUpdate = components["schemas"]["ModelConnectionUpdate"];
 export type ModelConnectionTestResult = components["schemas"]["ModelConnectionTestResult"];
 export type ModelConnectionCapabilities = components["schemas"]["ModelConnectionCapabilities"];
+export type TextPlan = NonNullable<ModelConnectionCapabilities["textPlan"]>;
 export type VoiceCapabilities = components["schemas"]["VoiceCapabilities"];
 export type TtsSynthesizeRequest = components["schemas"]["TtsSynthesizeRequest"];
 export type ByokSlot = components["schemas"]["ByokSlot"];

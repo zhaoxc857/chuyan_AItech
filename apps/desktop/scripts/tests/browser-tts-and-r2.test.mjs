@@ -136,6 +136,8 @@ test("真实 Chrome / React：TTS 播报与麦克风互斥、503 文字可读、
     if (method === "GET" && path === "/me/model-connection/capabilities") {
       return fulfillJson(requestId, {
         storageAvailable: true,
+        textProviders: { actor: "mock", judge: "mock" },
+        textPlan: { planId: "0".repeat(64), actor: { provider: "mock" }, judge: { provider: "mock" } },
         voice_capabilities: {
           local_asr_available: true,
           local_asr_ready: true,

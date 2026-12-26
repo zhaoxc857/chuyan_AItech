@@ -376,7 +376,7 @@ def test_t1_f10_04_collect_and_reconcile_double_blind_ratings_with_ai(repo_root:
             str(blind_tool),
             "collect",
             "--key-map",
-            str(out_dir / "blind_key_map.json"),
+            str(out_dir.with_name(out_dir.name + "-private") / "blind_key_map.json"),
             "--raters",
             str(rater1_csv),
             str(rater2_csv),

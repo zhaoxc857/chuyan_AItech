@@ -14,6 +14,7 @@ import { NOTICE_VERSION } from "@/constants";
 import { AppShell } from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { ByokSettings } from "@/components/domain/ByokSettings";
+import { ChatGPTSettings } from "./ChatGPTSettings";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -72,6 +73,18 @@ const SERVICE_LABEL = {
   unknown: "无法确认当前服务，请检查是否打开了其他版本",
 };
 
+function ModelConnections({ accountId, guest, onAsrChange }: {
+  accountId: string; guest: boolean; onAsrChange: () => void;
+}) {
+  const [planEnabled, setPlanEnabled] = useState<boolean | null>(null);
+  return (
+    <div className="space-y-section">
+      <ChatGPTSettings accountId={accountId} guest={guest} onPlanChange={setPlanEnabled} />
+      <ByokSettings guest={guest} onAsrChange={onAsrChange} planEnabled={planEnabled} />
+    </div>
+  );
+}
+
 export default function AccountPage(): React.JSX.Element {
   const router = useRouter();
   const { theme, mode, apiBaseUrl, setTheme, setMode, setApiBaseUrl } = useSettings();
@@ -90,6 +103,12 @@ export default function AccountPage(): React.JSX.Element {
   );
   const voiceCaps = capsResource.loading ? null : capsResource.data?.voice_capabilities ?? null;
   const asrRequiresEgress = voiceCaps?.asr_requires_egress_consent === true;
+
+  useEffect(() => {
+    if (data?.id && typeof window !== "undefined" && window.location.hash === "#model-connections") {
+      document.getElementById("model-connections")?.scrollIntoView({ block: "start" });
+    }
+  }, [data?.id]);
 
   // 本地服务信息：桌面壳注入的 runtime.json（可能晚于挂载，故订阅事件）
   useEffect(() => subscribeRuntimeInfo(setRuntime), []);
@@ -270,7 +289,12 @@ export default function AccountPage(): React.JSX.Element {
           </div>
         </Card>
 
-        {data ? <ByokSettings key={`${data.id}:${mode}:${apiBaseUrl}`} guest={data.kind === "guest"} onAsrChange={capsResource.reload} /> : null}
+        <div id="model-connections" className="scroll-mt-6 space-y-section">
+          {data ? (
+            <ModelConnections key={`${data.id}:${mode}:${apiBaseUrl}`} accountId={data.id}
+              guest={data.kind !== "account"} onAsrChange={capsResource.reload} />
+          ) : null}
+        </div>
 
         {isTauriShell() ? (
           <Card

@@ -90,6 +90,10 @@ HIDDEN_IMPORTS = [
     "pydantic",
     "pydantic_core",
     "argon2",
+    "jwt",
+    "filelock",
+    "cryptography.hazmat.bindings._rust",
+    "win32crypt",
     "starlette.staticfiles",
     "sherpa_onnx",
     "av",
@@ -268,10 +272,19 @@ def check_freshness(dist_dir: Path = DIST / ENTRY_NAME) -> tuple[bool, list[str]
             ("pywin32_system32", "pythoncom*.dll", "pywin32 pythoncom DLL"),
             ("pywin32_system32", "pywintypes*.dll", "pywin32 pywintypes DLL"),
             ("win32", "win32api*.pyd", "pywin32 win32api extension"),
+            ("win32", "win32crypt*.pyd", "ChatGPT DPAPI win32crypt extension"),
+            ("cryptography/hazmat/bindings", "_rust*.pyd", "ChatGPT cryptography _rust extension"),
         ]
         for rel_dir, pattern, desc in native_globs:
             target_sub = internal_dir / rel_dir
-            if not target_sub.is_dir() or not any(p.is_file() for p in target_sub.glob(pattern)):
+            # .pyd 可附加解释器或 ABI 标签，但导入的模块名必须完全一致。
+            if not target_sub.is_dir() or not any(
+                p.is_file() and (
+                    not pattern.endswith("*.pyd")
+                    or p.name.partition(".")[0] == pattern.removesuffix("*.pyd")
+                )
+                for p in target_sub.glob(pattern)
+            ):
                 issues.append(f"stale: missing bundled {desc} ({target_sub / pattern})")
 
     if exe.is_file():

@@ -486,7 +486,7 @@ async function main() {
           `(${setInput.toString()})('#answer', ${JSON.stringify(ANSWERS[round - 1])})`
         )
         check(`第 ${round} 轮：填入作答`, typed)
-        check(`第 ${round} 轮：提交本轮`, await evaluate(cdp, `(${clickByText.toString()})('提交本轮')`))
+        check(`第 ${round} 轮：发送回答`, await evaluate(cdp, `(${clickByText.toString()})('发送回答')`))
         const done = await waitFor(
           cdp,
           `document.body.innerText.replace(/\\s+/g, ' ').includes('已完成轮次 ' + ${round} + '/8')`,
@@ -523,12 +523,12 @@ async function main() {
       section('提交封存 → 异步评分 → 报告')
       const submitBtn = await waitFor(
         cdp,
-        `[...document.querySelectorAll('button')].some(b => b.textContent.includes('提交封存并评分') && !b.disabled)`,
+        `[...document.querySelectorAll('button')].some(b => b.textContent.includes('结束并评分') && !b.disabled)`,
         { timeout: 20000 }
       )
       check('提交按钮由服务端 allowedActions 呈现', Boolean(submitBtn))
       if (submitBtn) {
-        check('点击提交', await evaluate(cdp, `(${clickByText.toString()})('提交封存并评分')`))
+        check('点击提交', await evaluate(cdp, `(${clickByText.toString()})('结束并评分')`))
         const waiting = await waitFor(
           cdp,
           `document.body.innerText.includes('评分进行中') || document.body.innerText.includes('报告已就绪')`,

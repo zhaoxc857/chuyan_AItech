@@ -68,9 +68,10 @@ function listMigrationFiles(dir) {
 }
 
 function hasMatchingFile(dir, prefix, suffix) {
-  if (!existsSync(dir)) return false;
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return false;
   return readdirSync(dir, { withFileTypes: true }).some(
-    (entry) => entry.isFile() && entry.name.startsWith(prefix) && entry.name.endsWith(suffix),
+    (entry) => entry.isFile() && entry.name.endsWith(suffix)
+      && (suffix === ".pyd" ? entry.name.split(".", 1)[0] === prefix : entry.name.startsWith(prefix)),
   );
 }
 
@@ -146,6 +147,8 @@ export function checkBackendFreshness(distDir = DEFAULT_DIST_DIR) {
       { dir: path.join(internalDir, "pywin32_system32"), prefix: "pythoncom", suffix: ".dll", desc: "pywin32 pythoncom DLL" },
       { dir: path.join(internalDir, "pywin32_system32"), prefix: "pywintypes", suffix: ".dll", desc: "pywin32 pywintypes DLL" },
       { dir: path.join(internalDir, "win32"), prefix: "win32api", suffix: ".pyd", desc: "pywin32 win32api extension" },
+      { dir: path.join(internalDir, "win32"), prefix: "win32crypt", suffix: ".pyd", desc: "ChatGPT DPAPI win32crypt extension" },
+      { dir: path.join(internalDir, "cryptography", "hazmat", "bindings"), prefix: "_rust", suffix: ".pyd", desc: "ChatGPT cryptography _rust extension" },
     ];
     for (const { dir, prefix, suffix, desc } of nativePatterns) {
       if (!hasMatchingFile(dir, prefix, suffix)) {

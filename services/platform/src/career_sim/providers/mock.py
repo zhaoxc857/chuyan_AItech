@@ -34,7 +34,8 @@ from career_sim.providers.base import (
     ProviderUnavailable,
     Usage,
 )
-from career_sim.providers.demo import DEMO_MODEL, demo_criterion
+from career_sim.providers.demo import DEMO_MODELS, demo_criterion
+from career_sim.providers.dialogue import follow_up
 from career_sim.providers.faults import (
     ASR_TIMEOUT,
     ASR_UNRECOGNIZED,
@@ -142,6 +143,28 @@ def _truncate(text: str, limit: int) -> str:
     return text[: max(1, limit - 1)] + "…"
 
 
+def _local_follow_up(request: ActorRequest, question: str) -> str:
+    """离线模式只引用已出现的固定主题词，不拼接学生原文或猜测作答结论。"""
+    if (request.controlled_mode or not request.confirmed_answers
+            or any(key.startswith("fallback.") for key in request.probe_candidates)):
+        return question
+    focus = follow_up(request, request.confirmed_answers[-8:])
+    if focus:
+        return focus.bridge + question
+    latest = request.confirmed_answers[-1]
+    for topic in (
+        "验收清单", "分批交付", "备选方案", "交接记录", "时间节点", "责任分工",
+        "应急预案", "验收标准", "客户反馈", "优先级", "复测", "复盘", "预算",
+        "退款", "补偿", "保密", "隐私", "培训", "排班", "审批", "库存", "售后",
+    ):
+        if topic not in latest or topic in question or any(topic in q for q in request.presented_questions):
+            continue
+        combined = f"关于你提到的{topic}，{question}"
+        if len(combined) <= request.max_reply_chars:
+            return combined
+    return question
+
+
 class MockActorProvider:
     """扮演适配器 mock。
 
@@ -200,7 +223,10 @@ class MockActorProvider:
         elif request.probe_text:
             # 下一题由发布包与已完成作答共同决定，不能用阶段目标替代提问。
             prefix = normalize_text(request.prewritten_text or "").strip()
-            step_reply = f"{prefix} {request.probe_text}".strip()
+            step_reply = (
+                f"{prefix} {request.probe_text}"
+                if prefix else _local_follow_up(request, request.probe_text)
+            )
             step_probe = request.probe_candidates[0] if request.probe_candidates else None
         elif request.phase_code in _DEFAULT_ACTOR_REPLIES:
             step_reply, step_probe = _step_actor_response(
@@ -312,7 +338,8 @@ class MockJudgeProvider:
         self._pending_rejections: list[JudgeRejection] = []
 
     def review(self, request: JudgeRequest) -> JudgeOutput:
-        if not request.judge or request.judge.model_id != DEMO_MODEL:
+        model_id = request.judge.model_id if request.judge else self.model_id
+        if model_id not in DEMO_MODELS:
             self.calls.append(request)
         fault = self._faults.next_fault()
         if fault is not None:
@@ -334,8 +361,8 @@ class MockJudgeProvider:
                     )
                 )
                 continue
-            if judge.model_id == DEMO_MODEL:
-                criteria.append(demo_criterion(request, code))
+            if judge.model_id in DEMO_MODELS:
+                criteria.append(demo_criterion(request, code, model_id=judge.model_id))
                 continue
             evidence = self._pick_evidence(request)
             criteria.append(

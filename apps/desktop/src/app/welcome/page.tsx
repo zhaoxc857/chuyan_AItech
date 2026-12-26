@@ -1,21 +1,48 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { announce } from "@/lib/announcer";
 import { auth } from "@/stores/auth";
+import { ApiError } from "@/api/client";
 import { errorGuidance } from "@/utils/errors";
 import { AppShell } from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { LinkButton } from "@/components/ui/LinkButton";
 import { Notice } from "@/components/ui/Notice";
+import { IconAccount, IconCheck, IconReport } from "@/components/ui/icons";
+import { WaterLight } from "./AuthFrame";
 
-/**
- * 落地页：三条入口（注册 / 登录 / 访客体验），并如实说明平台边界与数据去向。
- * 移植自参考项目 WelcomeView.vue；注册入口文案改为「注册」（开放注册，无邀请码）。
- */
+function ConversationExample(): React.JSX.Element {
+  return (
+    <figure className="cs-auth-preview">
+      <figcaption>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-6 4Z" />
+          <path d="M7 9h10M7 12.5h6" />
+        </svg>
+        对话示例
+        <span>汇报项目进度</span>
+      </figcaption>
+      <div className="cs-auth-message">
+        <div>主管</div>
+        <p>客户周五要验收，现在进度怎么样？</p>
+      </div>
+      <div className="cs-auth-message cs-auth-reply">
+        <div>你</div>
+        <p>主要功能已经通过测试，还差报表导出这一项。我会在<mark>今天下午五点前</mark>把测试结果发给你。</p>
+      </div>
+      <div className="cs-auth-feedback">
+        <IconCheck size={18} />
+        <p>你给出了明确的时间，对方知道什么时候能收到回复。</p>
+      </div>
+    </figure>
+  );
+}
+
 export default function WelcomePage(): React.JSX.Element {
   const router = useRouter();
   const [starting, setStarting] = useState(false);
@@ -37,79 +64,65 @@ export default function WelcomePage(): React.JSX.Element {
   }
 
   return (
-    <AppShell
-      header={
-        <PageHeader
-          title="欢迎"
-          subtitle="先用一个 5–10 分钟的任务走完「练习 → 诊断 → 看懂」的完整闭环"
-        />
-      }
-    >
-      <div className="mx-auto max-w-content">
-        <Card padded="roomy">
-          <p className="text-display font-semibold text-ink">
-            在低试错成本的情境里练习「怎么把事说清楚」
-          </p>
-          <p className="mt-4 text-body text-ink-soft">
-            选择一个职业情境任务，用文字或语音完成对话练习。提交后系统独立评审你的作答，给出
-            <strong className="font-semibold text-ink">能定位到原话的证据</strong>
-            、可执行的建议与示范说法，并记录可比较的成长曲线。
-          </p>
+    <AppShell header={<PageHeader title="欢迎" />}>
+      <div className="cs-auth cs-auth-welcome">
+        <Card className="cs-auth-panel cs-auth-hero">
+          <WaterLight />
+          <div className="cs-auth-lead">
+            <div className="cs-auth-kicker">
+              <span className="cs-auth-mark" aria-hidden="true" />
+              职业情境练习
+              <span>约 5–10 分钟</span>
+            </div>
+            <h2>重要的对话，<br /><span>先在这里练一遍</span></h2>
+            <p className="cs-auth-description">
+              选一个职场情境，用文字或语音回应。练完后，结合自己的原话，看看哪句说得清楚、哪句还可以改。
+            </p>
+            <Button variant="primary" className="cs-auth-start" loading={starting} loadingLabel="正在进入…"
+              onClick={() => void startGuest()}>
+              以访客身份开始
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 12h16m-6-6 6 6-6 6" />
+              </svg>
+            </Button>
+            <p className="cs-auth-hint">访客会话 24 小时有效。要保留报告，请手动下载。</p>
+            <div className="cs-auth-links">
+              <span>想保存练习记录？</span>
+              <Link href="/register">注册</Link>
+              <span className="cs-auth-divider" aria-hidden="true" />
+              <Link href="/login">登录</Link>
+            </div>
+            {error ? (
+              <Notice variant="danger" title="访客会话创建失败" assertive className="mt-3">
+                {errorGuidance(error instanceof ApiError ? error.code : undefined)}
+              </Notice>
+            ) : null}
+          </div>
+          <ConversationExample />
         </Card>
 
-        <div className="mt-6 grid gap-6 md:grid-cols-3">
-          <Card
-            title="注册"
-            subtitle="自选账号名 + 口令即可注册"
-            actions={<span className="cs-numeric text-micro text-ink-faint">开放注册</span>}
-          >
-            <p className="text-body text-ink-soft">
-              注册后练习记录保存在你的账号下，可跨会话查看历史与成长进度。不需要邮箱、真实姓名或学号。
-            </p>
-            <div className="mt-5">
-              <LinkButton href="/register" variant="primary">
-                注册
-              </LinkButton>
-            </div>
-          </Card>
-
-          <Card title="已有账号" subtitle="继续此前的练习">
-            <p className="text-body text-ink-soft">用账号名与口令登录，继续此前的练习与报告。</p>
-            <div className="mt-5">
-              <LinkButton href="/login" variant="secondary">
-                登录
-              </LinkButton>
-            </div>
-          </Card>
-
-          <Card title="访客体验" subtitle="24 小时短期化名会话">
-            <p className="text-body text-ink-soft">
-              不注册也能完整体验一次「练习 → 等待评分 → 查看报告」。访客不建立云端长期档案、
-              无跨设备历史，报告需显式下载到本地保存。
-            </p>
-            <div className="mt-5">
-              <Button variant="primary" loading={starting} loadingLabel="创建中…" onClick={() => void startGuest()}>
-                以访客身份开始
-              </Button>
-            </div>
-          </Card>
-        </div>
-
-        {error ? (
-          <Notice variant="danger" title="访客会话创建失败" assertive className="mt-6">
-            <p className="mt-1">{errorGuidance(undefined)}</p>
-          </Notice>
-        ) : null}
-
-        <Card className="mt-6" title="开始前你需要知道">
-          <ul className="list-disc space-y-2 pl-5 text-body text-ink-soft">
-            <li>报告只描述本次任务中的可观察行为，不推断人格、潜力、健康状态或岗位录用概率。</li>
-            <li>内置轻量本地语音识别与播报可免配置离线运行，也可在账号页按需配置自备模型 Key（BYOK）；离线演示模式仅用于流程体验，不作为正式测评或研究结论。</li>
-            <li>没有得到有效证据的指标显示为「未观察到」，不会按 0 分或低分处理。</li>
-            <li>随时可以在账号页撤回同意、删除单个练习或删除整个账号。</li>
-            <li>建议不要在作答中输入真实的个人敏感信息。</li>
-          </ul>
-        </Card>
+        <section aria-label="开始前你需要知道" className="cs-auth-guide">
+          <div>
+            <h3><IconReport size={19} />怎样看报告</h3>
+            <p>只分析这次作答，不判断人格、潜力、健康或录用机会。证据不足的指标会标为“未观察到”，不计零分。</p>
+          </div>
+          <div>
+            <h3>
+              <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.6" strokeLinecap="round">
+                <rect x="9" y="2" width="6" height="13" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6" />
+              </svg>
+              语音与模型
+            </h3>
+            <p>首次使用本机转写可能需要联网下载模型。未配置外部评审时，模拟评分仅供体验，不能用于正式测评或研究。</p>
+          </div>
+          <div>
+            <h3><IconAccount size={19} />授权与隐私</h3>
+            <p>开始前会分别征求授权。请勿填写真实姓名、联系方式或机密信息。你可以撤回授权、删除练习或注销账号。</p>
+          </div>
+        </section>
       </div>
     </AppShell>
   );

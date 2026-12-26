@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <path id="tile" d="M342 20H682C807 20 872 34 931 93S1004 217 1004 342V682
+      C1004 807 990 872 931 931S807 1004 682 1004H342
+      C217 1004 152 990 93 931S20 807 20 682V342
+      C20 217 34 152 93 93S217 20 342 20Z"/>
+    <clipPath id="inside"><use xlink:href="#tile"/></clipPath>
+    <linearGradient id="sea" gradientUnits="userSpaceOnUse" x1="120" y1="70" x2="920" y2="970">
+      <stop stop-color="#1f52c5"/>
+      <stop offset=".5" stop-color="#077ace"/>
+      <stop offset="1" stop-color="#12b9aa"/>
+    </linearGradient>
+    <radialGradient id="sky" cx="92%" cy="0%" r="83%">
+      <stop stop-color="#31eeec" stop-opacity=".78"/>
+      <stop offset="1" stop-color="#38ceff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="depth" cx="0%" cy="93%" r="79%">
+      <stop stop-color="#1230a9" stop-opacity=".92"/>
+      <stop offset="1" stop-color="#183ec4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glint" x1=".1" y1=".1" x2=".95" y2="1">
+      <stop stop-color="#fff" stop-opacity=".25"/>
+      <stop offset=".58" stop-color="#d6f5ff" stop-opacity=".03"/>
+      <stop offset="1" stop-color="#c6ffff" stop-opacity=".23"/>
+    </linearGradient>
+    <linearGradient id="edge" x1=".14" y1=".02" x2=".86" y2=".98">
+      <stop stop-color="#f7ffff" stop-opacity=".68"/>
+      <stop offset=".42" stop-color="#e9ffff" stop-opacity=".06"/>
+      <stop offset=".77" stop-color="#83f4ff" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#caffef" stop-opacity=".49"/>
+    </linearGradient>
+    <linearGradient id="porcelain" x1=".25" y1="0" x2=".76" y2="1">
+      <stop offset=".23" stop-color="#fff"/>
+      <stop offset="1" stop-color="#e6faff"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1=".84" x2=".92" y2=".11">
+      <stop stop-color="#119fbb"/>
+      <stop offset="1" stop-color="#29dfd1"/>
+    </linearGradient>
+    <filter id="lift" x="-30%" y="-30%" width="160%" height="170%">
+      <feGaussianBlur stdDeviation="20"/>
+    </filter>
+    <path id="bubble" fill-rule="evenodd" d="M398 202H626
+      C782 202 866 293 866 442V517C866 668 779 758 626 758H490
+      C459 758 449 762 425 778L313 850C290 865 262 847 267 820L286 731
+      C204 693 158 620 158 517V442C158 293 242 202 398 202Z
+      M674 312L325 460Q288 476 327 484L492 519L547 645Q565 686 584 647
+      L707 344Q727 289 674 312Z"/>
+  </defs>
+  <g clip-path="url(#inside)">
+    <path fill="url(#sea)" d="M0 0H1024V1024H0Z"/>
+    <path fill="url(#sky)" d="M0 0H1024V1024H0Z"/>
+    <path fill="url(#depth)" d="M0 0H1024V1024H0Z"/>
+    <path fill="url(#glint)" d="M0 0H1024V107C686 484 257 301 0 577Z"/>
+    <path fill="url(#glint)" d="M0 942C356 714 624 990 1024 428V1024H0Z"/>
+    <use xlink:href="#tile" fill="none" stroke="#10428a" stroke-opacity=".25" stroke-width="12"/>
+    <use xlink:href="#tile" transform="translate(11 11) scale(.9785)"
+         fill="none" stroke="url(#edge)" stroke-width="9"/>
+    <use xlink:href="#bubble" transform="translate(0 22)" fill="#053484"
+         opacity=".38" filter="url(#lift)"/>
+    <path d="M492 519L716 296H760L622 690H530Z" fill="url(#fold)"/>
+    <use xlink:href="#bubble" fill="url(#porcelain)"/>
+  </g>
+</svg>

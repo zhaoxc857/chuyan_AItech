@@ -46,7 +46,7 @@ const baseInput = "document.querySelector('main input[type=url]')";
 const copySelect = "[...document.querySelectorAll('main label')].find(node => node.textContent.startsWith('复用同地址槽位 Key'))?.control";
 const apiBaseInput = "[...document.querySelectorAll('main label')].find(node => node.textContent.startsWith('API 基址'))?.control";
 const tabExpression = (label) => `[...document.querySelectorAll('main [role=tab]')].find(node => node.textContent.includes(${JSON.stringify(label)}))`;
-const saveNotice = "配置已保存。未调用模型，也未改变当前训练或评分方式。";
+const saveNotice = "配置已保存，未调用模型。请在新练习开始前核对对话和评审来源。";
 const deleteNotice = "模型配置与系统凭据已删除。供应商已经接收的数据不在本机删除范围内。";
 
 const scenarioGroups = {
@@ -54,7 +54,7 @@ const scenarioGroups = {
   account: { label: "正式账号 A→B 在途请求隔离", count: 16 },
   save: { label: "保存恢复与访客在途保存隔离", count: 6 },
   delete: { label: "删除恢复与访客在途删除隔离", count: 6 },
-  slots: { label: "多槽位切换、同地址 Key 复用与改址校验", count: 5 },
+  slots: { label: "多槽位切换、同地址 Key 复用与改址校验", count: 6 },
 };
 
 // 每组独立浏览器、请求状态及清理；仅 API 边界合成，生产页面与输入事件均真实执行。
@@ -160,6 +160,14 @@ async function runByokGroup(t, group) {
       state.csrf += 1;
       assert.equal(state.csrf, 1, "同一页面只初始化一次合成 CSRF");
       return fulfill(requestId, { csrfToken: syntheticCsrf, headerName: "X-CSRF-Token" });
+    }
+    if (url.pathname === "/api/v1/me/chatgpt") {
+      assert.equal(request.method, "GET", "查看账号页不启动 ChatGPT 登录");
+      assert.equal(request.postData, undefined);
+      return fulfill(requestId, {
+        available: true, connected: false, sharing: false, enabled: false, pending: false,
+        email: null, modelId: null, models: [], connectionId: null, error: null,
+      });
     }
     if (url.pathname === "/api/v1/me/model-connection/capabilities") {
       assert.equal(request.method, "GET");
@@ -1074,6 +1082,47 @@ async function runByokGroup(t, group) {
     // 仅合成“删除已提交但回执丢失”；不访问系统凭据或证明后端删除事务。
     await respond(connectionsPayload(null));
     await emptyConfiguration(["GET", "DELETE", "GET"], false);
+  });
+
+  scenario("slots", "DeepSeek 预设不自动发送，切换地址清空草稿，角色和评审单独保存", async () => {
+    await begin();
+    await fill(keyInput, syntheticKey);
+    await click("DeepSeek Flash");
+    await wait(() => evaluate(cdp, `(${modelInput})?.value === "deepseek-flash"`), "角色填入 Flash");
+    assert.equal(await evaluate(cdp, `(${baseInput})?.value`), "https://api.deepseek.com");
+    await privateKeyCleared();
+    await quiet(["GET"]);
+    await fill(keyInput, syntheticKey);
+    await click("DeepSeek Pro");
+    assert.equal(await evaluate(cdp, `(${keyInput})?.value === ${JSON.stringify(syntheticKey)}`), true);
+    await click("DeepSeek Flash");
+    await click("保存配置");
+    await wait(() => state.pending?.method === "PUT", "用户保存角色配置");
+    assert.equal(state.pending.path, "/me/model-connections/actor");
+    const saved = { ...initial, baseUrl: "https://api.deepseek.com", modelId: "deepseek-flash",
+      revision: initial.revision + 1, testStatus: "untested" };
+    assert.equal(state.pending.body.baseUrl, saved.baseUrl);
+    assert.equal(state.pending.body.modelId, saved.modelId);
+    await respond(saved);
+    await wait(() => visible(saveNotice), "角色保存完成");
+    await click("Judge", tabExpression("Judge"));
+    await click("DeepSeek Pro");
+    await wait(() => evaluate(cdp, `Boolean(${copySelect})`), "评审只能显式选择同地址的 Key");
+    assert.equal(await evaluate(cdp, `(${copySelect}).value`), "");
+    await evaluate(cdp, `(() => {const s = ${copySelect};s.value='actor';s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await click("保存配置");
+    await wait(() => state.pending?.method === "PUT", "用户保存评审配置");
+    assert.equal(state.pending.path, "/me/model-connections/judge");
+    assert.deepEqual(state.pending.body, {
+      protocol: "chat_completions", baseUrl: saved.baseUrl, modelId: "deepseek-v4-pro",
+      revision: 0, copyKeyFromSlot: "actor",
+    });
+    await respond({ ...judgeShared, baseUrl: saved.baseUrl, modelId: "deepseek-v4-pro" });
+    await wait(() => visible(saveNotice), "评审保存完成");
+    await click("ASR", tabExpression("ASR"));
+    await wait(() => visible("协议：OpenAI 兼容 Audio Transcriptions"), "语音独立");
+    assert.equal(await visible("DeepSeek Flash"), false);
+    await quiet(["GET","PUT","PUT"]);
   });
 
   scenario("slots", "切换至 ASR 槽位锁定 audio_transcriptions 协议并独立保存 modelId", async () => {

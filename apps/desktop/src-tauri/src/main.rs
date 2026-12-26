@@ -599,6 +599,50 @@ fn short_path(_path: &Path) -> Option<PathBuf> {
     None
 }
 
+/// 显式指定的目录不能换成空白档案。桌面锁、日志和 WebView 仍用原路径，
+/// supervisor 与 PostgreSQL 只接受指向同一目录的 ASCII 别名。
+fn supervisor_data_path(data: &Path, local: Option<&Path>) -> PathBuf {
+    if is_ascii_path(data) {
+        return data.to_path_buf();
+    }
+    let Ok(root) = data.canonicalize() else {
+        return data.to_path_buf();
+    };
+    let same_dir = |path: &Path| matches!(path.canonicalize(), Ok(p) if p == root);
+    if let Some(short) = short_path(data) {
+        if is_ascii_path(&short) && same_dir(&short) {
+            return short;
+        }
+    }
+    // 只在当前用户的本机应用目录下建链接。跳过已有同名目录、断链和重定向，
+    // 无法验证时沿用原路径，由 supervisor 返回原有的路径诊断。
+    let Some(local) = local.filter(|p| p.is_absolute() && is_ascii_path(p)) else {
+        return data.to_path_buf();
+    };
+    let Ok(local_root) = local.canonicalize() else {
+        return data.to_path_buf();
+    };
+    let aliases = local.join("CareerSimDesktop-Paths");
+    let expected = local_root.join("CareerSimDesktop-Paths");
+    if expected.starts_with(&root)
+        || std::fs::create_dir_all(&aliases).is_err()
+        || !matches!(aliases.canonicalize(), Ok(p) if p == expected)
+    {
+        return data.to_path_buf();
+    }
+    let tag = sha256_hex(root.to_string_lossy().as_bytes());
+    for len in [16, 24, 32] {
+        let link = aliases.join(&tag[..len]);
+        if matches!(link.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+            let _ = junction::create(data, &link);
+        }
+        if junction::exists(&link).unwrap_or(false) && same_dir(&link) {
+            return link;
+        }
+    }
+    data.to_path_buf()
+}
+
 /// 解析出一个**全 ASCII** 的 PostgreSQL bin/ 目录。
 ///
 /// 背景：PostgreSQL 在 Windows 上无法在非 ASCII 路径下 initdb
@@ -611,7 +655,7 @@ fn short_path(_path: &Path) -> Option<PathBuf> {
 /// 2. `GetShortPathNameW` 的 8.3 短路径**且全 ASCII** → 采用（省掉 junction）；
 /// 3. 在**数据目录**（默认 `%LOCALAPPDATA%\com.career-sim.desktop`，ASCII）下建
 ///    junction `<data_dir>/pgsql` 指向**PostgreSQL 根目录**，返回 `<data_dir>/pgsql/bin`；
-///    已存在且可用则复用。junction 不需要管理员权限（区别于 symlink），且只建链接、
+///    旧别名被占用时尝试带安装路径摘要的候选名，核验后复用。junction 不需要管理员权限（区别于 symlink），且只建链接、
 ///    不复制 120 MiB 二进制。
 ///
 /// 为什么 junction 必须指向 PG **根目录**而不是 `bin/`：initdb 用自己的 exe 路径推导
@@ -633,38 +677,39 @@ fn resolve_ascii_pg_bin(backend_dir: &Path, data_dir: &Path) -> PathBuf {
             return short;
         }
     }
-    let link = data_dir.join("pgsql");
     let target = backend_dir.join("postgres");
-    let junction = junction::exists(&link).unwrap_or(false);
-    let same_target = junction && matches!(
-        (link.canonicalize(), target.canonicalize()),
-        (Ok(previous), Ok(current)) if previous == current
-    );
-    if !same_target {
-        if junction {
-            if junction::delete(&link).is_err() {
-                return raw;
-            }
-        } else if link.symlink_metadata().is_ok() {
-            // 已有普通目录或其他类型的链接不能被替换。
-            return raw;
-        }
-        if let Some(parent) = link.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Err(error) = junction::create(&target, &link) {
-            eprintln!(
-                "[career-sim] 建立 ASCII junction 失败（{error}）；仍使用原路径，supervisor 将给出明确原因"
-            );
-            return raw;
-        }
-        eprintln!(
-            "[career-sim] PostgreSQL 目录含非 ASCII 字符，已在 {} 建立 ASCII junction → {}",
-            link.display(),
-            target.display()
-        );
+    let Ok(actual_root) = target.canonicalize() else {
+        return raw;
+    };
+    // junction::delete 只移除重解析点，会遗留同名空目录。跨目录升级、断链或用户
+    // 自建目录都不应覆盖或删除。先兼容旧别名，再使用与安装路径绑定的独立别名。
+    let tag = sha256_hex(actual_root.to_string_lossy().as_bytes());
+    let candidates = [
+        data_dir.join("pgsql"),
+        data_dir.join(format!("pgsql-{}", &tag[..12])),
+        data_dir.join(format!("pgsql-{}", &tag[..16])),
+    ];
+    if let Err(err) = std::fs::create_dir_all(data_dir) {
+        eprintln!("[career-sim] 数据目录不可用：{err}");
+        return raw;
     }
-    link.join("bin")
+    for link in candidates {
+        let bin = link.join("bin");
+        if matches!(link.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+            if let Err(err) = junction::create(&target, &link) {
+                eprintln!("[career-sim] 建立 PostgreSQL 目录链接失败（{err}），检查实际目标");
+            }
+        }
+        // 既有、刚创建、并发创建的路径都必须指向本次随包发布的 PostgreSQL。
+        if junction::exists(&link).unwrap_or(false)
+            && matches!(link.canonicalize(), Ok(root) if root == actual_root)
+            && bin.is_dir()
+        {
+            return bin;
+        }
+    }
+    eprintln!("[career-sim] 未取得可用的 PostgreSQL ASCII 路径，保留已有目录");
+    raw
 }
 
 // ---------------------------------------------------------------------------
@@ -685,7 +730,8 @@ fn spawn_supervisor(
             exe.display()
         ));
     }
-    let data_dir = &resolution.data_dir;
+    let local = non_empty_env("LOCALAPPDATA").map(PathBuf::from);
+    let data_dir = &supervisor_data_path(&resolution.data_dir, local.as_deref());
     let pg_bin = resolve_ascii_pg_bin(backend_dir, data_dir);
     let mut command = Command::new(&exe);
     command
@@ -766,100 +812,13 @@ fn ready_for_instance(port: u16, instance: &str) -> bool {
 
 /// 注入加载窗口内容（窗口以 `about:blank` 创建，避免 data: URL 被 Tauri 拒绝）。
 fn loading_bootstrap_script() -> String {
-    r#"(function () {
-  function mount() {
-    try {
-      if (window.__CS_LOADING_ERROR__) { return; }
-      if (document.getElementById('cs-title')) { return; }
-      if (!document.body) { return; }
-      var style = document.createElement('style');
-      style.textContent =
-        'html,body{margin:0;height:100%}' +
-        'body{background:#EDF0F6;color:#131A26;font-family:system-ui,sans-serif;font-size:15px;line-height:1.7;display:flex;align-items:center;justify-content:center}' +
-        '.wrap{width:420px;max-width:calc(100% - 48px)}' +
-        '.title{margin:0 0 8px;font-size:18px;font-weight:600}' +
-        '.hint{margin:0 0 20px;color:#4B586D;white-space:pre-line;word-break:break-word}' +
-        '.bar{height:4px;background:#E3E9F2;border-radius:2px;overflow:hidden}' +
-        '.bar span{display:block;width:40%;height:100%;background:#2C4E92;border-radius:2px;animation:cs-slide 1.2s ease-in-out infinite}' +
-        '@keyframes cs-slide{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}' +
-        '@media (prefers-reduced-motion: reduce){.bar span{animation:none;width:100%}}' +
-        'button{margin-top:20px;padding:8px 20px;font:inherit;font-size:13px;color:#131A26;background:#FFFFFF;border:1px solid #68748A;border-radius:6px;cursor:pointer}' +
-        'button:hover{background:#E3E9F2}' +
-        'button:disabled{opacity:0.6;cursor:not-allowed}' +
-        'button:focus-visible{outline:2px solid #2C4E92;outline-offset:2px}' +
-        '@media (prefers-color-scheme: dark){' +
-        'body{background:#131A26;color:#EDF0F6}' +
-        '.hint{color:#A9B4C7}' +
-        '.bar{background:#2A3444}' +
-        '.bar span{background:#7FA0E8}' +
-        'button{background:#1B2432;color:#EDF0F6;border-color:#8A94A6}' +
-        'button:hover{background:#26303F}}';
-      (document.head || document.documentElement).appendChild(style);
-      document.body.innerHTML =
-        '<main class="wrap"><p class="title" id="cs-title"></p><p class="hint" id="cs-hint"></p>' +
-        '<div class="bar" id="cs-bar"><span></span></div>' +
-        '<button id="cs-cancel" type="button"></button></main>';
-      document.getElementById('cs-title').textContent = '正在启动本地服务…';
-      document.getElementById('cs-hint').textContent = '首次启动需要初始化本地数据库，可能需要一两分钟；之后启动会快很多。';
-      document.getElementById('cs-cancel').textContent = '取消启动';
-      document.getElementById('cs-cancel').addEventListener('click', function () {
-        try { window.__TAURI__.core.invoke('cancel_startup'); } catch (error) { window.close(); }
-      });
-    } catch (error) { /* 注入失败不阻塞启动流程 */ }
-  }
-  if (document.readyState === 'loading' || !document.body) {
-    document.addEventListener('DOMContentLoaded', mount, { once: true });
-  } else {
-    mount();
-  }
-})();"#
-        .to_string()
+    format!("({})();", include_str!("loading.js"))
 }
 
-/// 把加载窗口切换成错误态（明确原因 + 日志目录 + 退出按钮）。
-fn loading_error_script(message: &str) -> String {
-    let message_json = serde_json::to_string(message).unwrap_or_else(|_| "\"未知错误\"".to_string());
-    format!(
-        r#"(function () {{
-  window.__CS_LOADING_ERROR__ = {message_json};
-  function applyError() {{
-    try {{
-      var msg = typeof window.__CS_LOADING_ERROR__ === 'string' ? window.__CS_LOADING_ERROR__ : {message_json};
-      var title = document.getElementById('cs-title');
-      var hint = document.getElementById('cs-hint');
-      var bar = document.getElementById('cs-bar');
-      var cancel = document.getElementById('cs-cancel');
-      if (!title && document.body) {{
-        var style = document.createElement('style');
-        style.textContent = 'html,body{{margin:0;height:100%}}body{{background:#EDF0F6;color:#131A26;font-family:system-ui,sans-serif;font-size:15px;line-height:1.7;display:flex;align-items:center;justify-content:center}}.wrap{{width:420px;max-width:calc(100% - 48px)}}.title{{margin:0 0 8px;font-size:18px;font-weight:600}}.hint{{margin:0 0 20px;color:#4B586D;white-space:pre-line;word-break:break-word}}button{{margin-top:20px;padding:8px 20px;font:inherit;font-size:13px;color:#131A26;background:#FFFFFF;border:1px solid #68748A;border-radius:6px;cursor:pointer}}';
-        (document.head || document.documentElement).appendChild(style);
-        document.body.innerHTML = '<main class="wrap"><p class="title" id="cs-title"></p><p class="hint" id="cs-hint"></p><button id="cs-cancel" type="button"></button></main>';
-        title = document.getElementById('cs-title');
-        hint = document.getElementById('cs-hint');
-        cancel = document.getElementById('cs-cancel');
-        if (cancel) {{
-          cancel.addEventListener('click', function () {{
-            try {{ window.__TAURI__.core.invoke('cancel_startup'); }} catch (error) {{ window.close(); }}
-          }});
-        }}
-      }}
-      if (title) title.textContent = '本地服务启动失败';
-      if (hint) hint.textContent = msg;
-      if (bar) bar.style.display = 'none';
-      if (cancel) {{
-        cancel.disabled = false;
-        cancel.textContent = '退出';
-      }}
-    }} catch (error) {{}}
-  }}
-  if (document.readyState === 'loading' || !document.body) {{
-    document.addEventListener('DOMContentLoaded', applyError, {{ once: true }});
-  }} else {{
-    applyError();
-  }}
-}})();"#,
-        message_json = message_json,
-    )
+/// 本机错误与可复制摘要分开传递。原始错误只用于 textContent 展示。
+fn loading_error_script(message: &str, summary: &StartupSummary) -> String {
+    let failure = serde_json::json!({ "localMessage": message, "summary": summary.text() });
+    format!("({})({failure});", include_str!("loading.js"))
 }
 
 fn format_main_window_error_message(error: &str, logs_dir: &Path) -> String {
@@ -875,11 +834,16 @@ fn format_supervisor_crash_message(code: i32, logs_dir: &Path) -> String {
 
 fn loading_closing_script() -> String {
     r#"(function () {
+  window.__CS_LOADING_CLOSING__ = true;
   function applyClosing() {
     try {
       var title = document.getElementById('cs-title');
       var hint = document.getElementById('cs-hint');
       var cancel = document.getElementById('cs-cancel');
+      var diagnostic = document.getElementById('cs-diagnostic');
+      var copy = document.getElementById('cs-copy');
+      if (diagnostic) diagnostic.hidden = true;
+      if (copy) copy.hidden = true;
       if (title) title.textContent = '正在停止本地服务…';
       if (hint) hint.textContent = '正在安全关闭本地数据库与后台进程，请稍候…';
       if (cancel) {
@@ -1295,13 +1259,201 @@ fn activate_if_requested(handle: &AppHandle, dir: &Path) {
     }
 }
 
+// supervisor 只写两行。兼容 Windows CRLF，忽略其他实例、未完整写入或附有额外行的记录。
+fn launch_record<'a>(record: &'a str, instance: &str) -> Option<&'a str> {
+    let mut lines = record.lines();
+    if instance.is_empty() || lines.next()? != instance {
+        return None;
+    }
+    let body = lines.next()?;
+    (!body.is_empty() && !body.contains('\r') && lines.next().is_none()).then_some(body)
+}
+
+// 只从静态白名单返回阶段名，不把记录中的字符串拼进可分享摘要。
+fn known_phase(phase: &str) -> Option<&'static str> {
+    [
+        "检查安装和数据路径",
+        "检查数据库目录",
+        "初始化本地数据库",
+        "启动数据库",
+        "数据库迁移与题库导入",
+        "启动 API 和后台任务",
+        "写入服务运行信息",
+    ]
+    .into_iter()
+    .find(|&name| name == phase)
+}
+
+fn launch_phase(record: &str, instance: &str) -> Option<&'static str> {
+    known_phase(launch_record(record, instance)?)
+}
+
 fn startup_detail(dir: &Path, instance: &str) -> String {
     let record = std::fs::read_to_string(dir.join("logs/startup-error.txt")).unwrap_or_default();
-    // Windows 下 Python 的文本写入使用 CRLF，保留后面的完整阶段错误。
-    match record.split_once('\n') {
-        Some((id, detail)) if id.trim_end_matches('\r') == instance => format!("\n{detail}"),
-        _ => String::new(),
+    launch_record(&record, instance)
+        .map(|detail| format!("\n{detail}"))
+        .unwrap_or_default()
+}
+
+struct StartupSummary {
+    phase: &'static str,
+    kind: &'static str,
+    advice: &'static str,
+}
+
+impl StartupSummary {
+    const LOG_PERMISSION: Self = Self {
+        phase: "准备启动日志",
+        kind: "日志写入权限不足",
+        advice: "请检查当前账号能否在数据目录创建日志目录并追加日志。请保留原数据。",
+    };
+    const LOG_UNAVAILABLE: Self = Self {
+        phase: "准备启动日志",
+        kind: "日志位置不可用",
+        advice: "请检查可用磁盘空间及日志位置是否被同名文件或目录占用。请保留原数据。",
+    };
+    const SPAWN: Self = Self {
+        phase: "启动本地服务进程",
+        kind: "进程未能启动",
+        advice: "请核对安装是否完整，以及当前账号能否运行随附的本地服务。",
+    };
+    const MAIN_WINDOW: Self = Self {
+        phase: "打开主窗口",
+        kind: "主窗口创建失败",
+        advice: "请检查 WebView2 运行时和可用磁盘空间。",
+    };
+
+    fn timeout(phase: &str) -> Self {
+        Self {
+            phase: known_phase(phase).unwrap_or("阶段未知"),
+            kind: "本地服务启动超时",
+            advice: "请先退出，等服务停止后重试。如仍超时，请在本机核对同一时段的日志。",
+        }
     }
+
+    fn exited(last_phase: Option<&'static str>, local_detail: &str) -> Self {
+        // 进程可能在下轮阶段轮询前就退出。优先使用本次失败标记中的确切阶段。
+        let failure = local_detail.strip_prefix('\n').and_then(|line| line.split_once("失败："));
+        let (phase, reason) = failure
+            .and_then(|(stage, reason)| {
+                let stage = match stage {
+                    "获取数据目录独占权" => "获取数据目录独占权",
+                    "监测本地服务" => "监测本地服务",
+                    _ => known_phase(stage)?,
+                };
+                Some((stage, reason))
+            })
+            .unwrap_or((last_phase.and_then(known_phase).unwrap_or("阶段未知"), ""));
+        let (kind, advice) = startup_advice(phase, reason);
+        Self { phase, kind, advice }
+    }
+
+    fn text(&self) -> String {
+        format!(
+            "雏雁计划 v{} · 启动失败\n阶段：{}\n类型：{}\n建议：{}",
+            env!("CARGO_PKG_VERSION"), self.phase, self.kind, self.advice
+        )
+    }
+}
+
+// 只匹配 supervisor.record_failure 写入的已知前缀。不能靠退出码、文件路径或历史日志猜测原因。
+fn startup_advice(phase: &str, reason: &str) -> (&'static str, &'static str) {
+    let prefix = |value: &str| reason.starts_with(value);
+    let timed_out = |name: &str| {
+        reason.strip_prefix(name)
+            .and_then(|s| s.split_once("s 内未就绪"))
+            .is_some_and(|(seconds, _)| seconds.trim_end_matches(".0").parse::<u32>().is_ok())
+    };
+    let ports_busy = || {
+        reason.split_once(" 全部被占用，无法启动本地服务")
+            .and_then(|(range, _)| range.split_once('–'))
+            .is_some_and(|(first, last)| first.parse::<u16>().is_ok() && last.parse::<u16>().is_ok())
+    };
+    match phase {
+        "获取数据目录独占权" if prefix("此目录的本地服务已在运行") =>
+            ("已有实例", "请确认上一个窗口已正常关闭，稍后再试。不要删除锁文件。"),
+        _ if prefix("文件持续被占用") =>
+            ("文件占用", "请关闭其他安装或升级窗口，稍后再试。保留原数据目录。"),
+        _ if prefix("当前账号无权操作该目录") || reason == "PermissionError" =>
+            ("目录或文件权限", "请检查当前账号对安装目录和数据目录的读写权限。"),
+        "检查安装和数据路径" if prefix("数据目录 含非 ASCII 字符") || prefix("PostgreSQL bin/ 目录 含非 ASCII 字符") =>
+            ("路径兼容性", "请保留原数据，由维护人员核对安装路径和数据目录。"),
+        "检查数据库目录" if prefix("数据库目录非空但缺少 PG_VERSION") =>
+            ("数据库目录不完整", "请保留原目录和备份，由维护人员检查。不要删除或重新初始化数据库。"),
+        "初始化本地数据库" if prefix("initdb 退出码 ") || prefix("初始化未生成 PG_VERSION") =>
+            ("数据库初始化", "请保留原数据，由维护人员在本机核对初始化日志。"),
+        "启动数据库" if prefix("数据库仍在运行") =>
+            ("已有实例", "请等待上一个实例关闭后重试。不要删除数据库锁文件。"),
+        "启动数据库" | "启动 API 和后台任务" if ports_busy() || prefix("系统未能分配本地端口") =>
+            ("端口不可用", "请确认是否存在重复启动的窗口，稍后再试。"),
+        "启动数据库" if prefix("postgres 提前退出") =>
+            ("数据库进程提前退出", "请在本机核对同一时段的数据库日志，保留原数据。"),
+        "启动数据库" if timed_out("postgres 在 ") =>
+            ("数据库等待超时", "请检查磁盘空间，并在本机核对数据库日志。"),
+        "数据库迁移与题库导入" if prefix("alembic upgrade head 退出码 ") =>
+            ("数据库迁移", "请保留原库和备份，由维护人员核对升级前后的版本。"),
+        "数据库迁移与题库导入" if prefix("seed 退出码 ") =>
+            ("题库导入", "请保留原库，核对安装包和题库是否完整。"),
+        "启动 API 和后台任务" if timed_out("api 在 ") =>
+            ("接口等待超时", "请在本机核对同一时段的接口日志。"),
+        "启动 API 和后台任务" if prefix("api 提前退出") =>
+            ("接口进程提前退出", "请在本机核对同一时段的接口日志。"),
+        "启动 API 和后台任务" if prefix("worker 提前退出") =>
+            ("后台任务提前退出", "请在本机核对同一时段的后台任务日志。"),
+        _ => ("原因待确认", "仅凭退出码无法确定原因。请保留数据，核对本次启动时的本机日志。"),
+    }
+}
+
+// supervisor.py 在写入任何日志之前失败，只有本次子进程专用的退出值可以表明原因。
+fn log_startup_failure(code: i32) -> Option<StartupSummary> {
+    match code {
+        81 => Some(StartupSummary::LOG_PERMISSION),
+        82 => Some(StartupSummary {
+            phase: "准备启动日志",
+            kind: "日志文件被占用",
+            advice: "请关闭其他安装或升级窗口，稍后再试。请保留原数据。",
+        }),
+        83 => Some(StartupSummary::LOG_UNAVAILABLE),
+        _ => None,
+    }
+}
+
+fn log_access_error(error: &std::io::Error) -> Option<StartupSummary> {
+    // 短暂的 Windows 共享冲突交给 supervisor 有界重试，不在 WebView 线程等待。
+    #[cfg(windows)]
+    if matches!(error.raw_os_error(), Some(32 | 33)) {
+        return None;
+    }
+    Some(if error.kind() == std::io::ErrorKind::PermissionDenied {
+        StartupSummary::LOG_PERMISSION
+    } else {
+        StartupSummary::LOG_UNAVAILABLE
+    })
+}
+
+fn prepare_supervisor_log(dir: &Path) -> Result<(), StartupSummary> {
+    let logs = dir.join("logs");
+    let path = logs.join("supervisor.log");
+    if path.is_dir() {
+        return Err(StartupSummary::LOG_UNAVAILABLE);
+    }
+    // 在桌面独占锁内验证追加权限，不读取、截短或删除已有日志，启动子进程前释放句柄。
+    let check = std::fs::create_dir_all(&logs).and_then(|_| {
+        std::fs::OpenOptions::new().append(true).create(true).open(path)
+    });
+    match check.err().as_ref().and_then(log_access_error) {
+        Some(failure) => Err(failure),
+        None => Ok(()),
+    }
+}
+
+fn startup_exit_diagnostic(dir: &Path, instance: &str) -> (String, StartupSummary) {
+    let phase = std::fs::read_to_string(dir.join("logs/startup-stage.txt"))
+        .ok()
+        .and_then(|record| launch_phase(&record, instance));
+    let local = startup_detail(dir, instance);
+    let summary = StartupSummary::exited(phase, &local);
+    (local, summary)
 }
 
 /// 数据目录或 WebView2 本身不可用时，不能依赖网页或隐藏的控制台给出错误。
@@ -1320,9 +1472,17 @@ fn report_window_error(message: &str) {
     }
 }
 
-fn show_startup_error(window: &tauri::WebviewWindow, message: &str) {
+// 首次导航可能比进程退出更晚完成。仅在本次应用进程内保留首个失败画面，供加载页重放。
+#[derive(Default)]
+struct LoadingFailure(std::sync::OnceLock<String>);
+
+fn show_startup_error(window: &tauri::WebviewWindow, message: &str, summary: &StartupSummary) {
+    let failure = window.state::<LoadingFailure>();
+    let script = failure.0.get_or_init(|| loading_error_script(message, summary));
     let _ = window.set_title("本地服务启动失败");
-    if let Err(error) = window.eval(loading_error_script(message)) {
+    let _ = window.set_size(tauri::LogicalSize::new(540.0, 430.0));
+    let _ = window.center();
+    if let Err(error) = window.eval(script) {
         report_window_error(&format!("{message}\n无法更新启动窗口：{error}"));
     }
 }
@@ -1336,6 +1496,7 @@ fn main() {
     let has_service = Arc::new(AtomicBool::new(false));
 
     tauri::Builder::default()
+        .manage(LoadingFailure::default())
         .invoke_handler(tauri::generate_handler![cancel_startup, save_json_file])
         .setup({
             let backend = Arc::clone(&backend);
@@ -1402,6 +1563,17 @@ fn main() {
                     .title("正在启动本地服务…")
                     .data_directory(webview_dir)
                     .inner_size(520.0, 260.0)
+                    .on_page_load(|window, page| {
+                        if matches!(page.event(), tauri::webview::PageLoadEvent::Finished)
+                            && page.url().as_str() == "about:blank"
+                        {
+                            let failure = window.state::<LoadingFailure>();
+                            let _ = match failure.0.get() {
+                                Some(script) => window.eval(script),
+                                None => window.eval(loading_bootstrap_script()),
+                            };
+                        }
+                    })
                     .resizable(false)
                     .always_on_top(true)
                     .center()
@@ -1418,13 +1590,20 @@ fn main() {
                     }
                 };
 
-                let child = match spawn_supervisor(&backend_dir, &resolution, ui_dir.as_deref(), &instance) {
+                let launch = prepare_supervisor_log(&data_dir)
+                    .map_err(|summary| (format!("{}失败：{}。", summary.phase, summary.kind), summary))
+                    .and_then(|_| {
+                        spawn_supervisor(&backend_dir, &resolution, ui_dir.as_deref(), &instance)
+                            .map_err(|message| (message, StartupSummary::SPAWN))
+                    });
+                let child = match launch {
                     Ok(child) => child,
-                    Err(message) => {
+                    Err((message, summary)) => {
                         startup_failed.store(true, Ordering::SeqCst);
+                        let message = format!("{message}\n日志目录：{}", data_dir.join("logs").display());
                         eprintln!("[career-sim] {message}");
                         if let Some(win) = &loading {
-                            show_startup_error(win, &message);
+                            show_startup_error(win, &message, &summary);
                         } else {
                             std::process::exit(1);
                         }
@@ -1445,6 +1624,7 @@ fn main() {
                 let handle_for_thread = handle.clone();
                 std::thread::spawn(move || {
                     let started = Instant::now();
+                    let mut shown_phase = String::new();
                     loop {
                         if shutting_down_for_thread.load(Ordering::SeqCst) {
                             return;
@@ -1457,18 +1637,37 @@ fn main() {
                         if let Some(code) = early_exit {
                             has_service_for_thread.store(false, Ordering::SeqCst);
                             startup_failed_for_thread.store(true, Ordering::SeqCst);
+                            let (detail, summary) = match log_startup_failure(code) {
+                                Some(summary) => (format!("\n{}失败：{}。", summary.phase, summary.kind), summary),
+                                None => startup_exit_diagnostic(&data_dir, &instance),
+                            };
                             let message = format!(
-                                "本地服务进程提前退出（退出码 {code}）。{}\n日志目录：{}",
-                                startup_detail(&data_dir, &instance),
+                                "本地服务进程提前退出（退出码 {code}）。{detail}\n日志目录：{}",
                                 data_dir.join("logs").display()
                             );
                             eprintln!("[career-sim] {message}");
                             if let Some(win) = &loading {
-                                show_startup_error(win, &message);
+                                show_startup_error(win, &message, &summary);
                             } else {
                                 std::process::exit(1);
                             }
                             return;
+                        }
+                        if let (Some(win), Ok(record)) = (
+                            &loading,
+                            std::fs::read_to_string(data_dir.join("logs/startup-stage.txt")),
+                        ) {
+                            if let Some(stage) = launch_phase(&record, &instance) {
+                                if stage != shown_phase {
+                                    let label = serde_json::json!(format!("正在{}…", stage));
+                                    let js = format!(
+                                        "const el = document.getElementById('cs-title'); if(el && !window.__CS_LOADING_ERROR__ && !window.__CS_LOADING_CLOSING__) el.textContent = {label};"
+                                    );
+                                    if win.eval(format!("(() => {{ {js} }})()")).is_ok() {
+                                        shown_phase = stage.to_owned();
+                                    }
+                                }
+                            }
                         }
                         if let Some(info) = read_runtime(&data_dir) {
                             if info.instance_id.as_deref() == Some(instance.as_str())
@@ -1498,7 +1697,7 @@ fn main() {
                                         if let Some(loading_win) =
                                             handle_for_main.get_webview_window(LOADING_WINDOW)
                                         {
-                                            show_startup_error(&loading_win, &message);
+                                            show_startup_error(&loading_win, &message, &StartupSummary::MAIN_WINDOW);
                                         } else {
                                             shutting_down_for_main.store(true, Ordering::SeqCst);
                                             std::thread::spawn(move || {
@@ -1559,13 +1758,14 @@ fn main() {
                         if started.elapsed() > STARTUP_TIMEOUT {
                             startup_failed_for_thread.store(true, Ordering::SeqCst);
                             let message = format!(
-                                "本地服务在 {} 秒内未就绪。\n日志目录：{}",
+                                "本地服务在 {} 秒内未就绪。\n当前阶段：{}\n日志目录：{}",
                                 STARTUP_TIMEOUT.as_secs(),
+                                if shown_phase.is_empty() { "准备本地服务" } else { &shown_phase },
                                 data_dir.join("logs").display()
                             );
                             eprintln!("[career-sim] {message}");
                             if let Some(win) = &loading {
-                                show_startup_error(win, &message);
+                                show_startup_error(win, &message, &StartupSummary::timeout(&shown_phase));
                             } else {
                                 shutting_down_for_thread.store(true, Ordering::SeqCst);
                                 shutdown_backend(&backend_for_thread, &has_service_for_thread);
@@ -1627,9 +1827,9 @@ fn main() {
                             } else {
                                 startup_failed_for_thread.store(true, Ordering::SeqCst);
                             }
-                            let message = format!("{}{}",
-                                format_supervisor_crash_message(code, &data_dir.join("logs")),
-                                startup_detail(&data_dir, &instance));
+                            let (detail, summary) = startup_exit_diagnostic(&data_dir, &instance);
+                            let message = format!("{}{detail}",
+                                format_supervisor_crash_message(code, &data_dir.join("logs")));
                             eprintln!("[career-sim] {message}");
                             let handle_for_crash = handle_for_thread.clone();
                             let _ = handle_for_thread.run_on_main_thread(move || {
@@ -1643,7 +1843,7 @@ fn main() {
                                 } else if let Some(loading_win) =
                                     handle_for_crash.get_webview_window(LOADING_WINDOW)
                                 {
-                                    show_startup_error(&loading_win, &message);
+                                    show_startup_error(&loading_win, &message, &summary);
                                 } else {
                                     std::process::exit(1);
                                 }
@@ -1762,6 +1962,230 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::sync::Mutex;
+
+    #[cfg(windows)]
+    #[test]
+    fn supervisor_data_alias_preserves_explicit_profile_and_occupied_paths() {
+        use std::fs;
+        let base = std::env::temp_dir().join(format!(
+            "career-data-alias-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let target = base.join("首次启动 测试");
+        fs::create_dir_all(target.join("pgdata")).unwrap();
+        fs::write(target.join("pgdata/marker"), b"original").unwrap();
+        let root = target.canonicalize().unwrap();
+        let tag = sha256_hex(root.to_string_lossy().as_bytes());
+        let occupied = base.join("CareerSimDesktop-Paths").join(&tag[..16]);
+        fs::create_dir_all(&occupied).unwrap();
+        fs::write(occupied.join("marker"), b"other").unwrap();
+        let alias = super::supervisor_data_path(&target, Some(&base));
+        assert!(super::is_ascii_path(&alias), "{}", alias.display());
+        assert_eq!(alias.canonicalize().unwrap(), root);
+        assert_eq!(fs::read(alias.join("pgdata/marker")).unwrap(), b"original");
+        assert_eq!(super::supervisor_data_path(&target, Some(&base)), alias);
+        assert_eq!(fs::read(occupied.join("marker")).unwrap(), b"other");
+        assert_eq!(super::supervisor_data_path(&base, None), base);
+        if junction::exists(&alias).unwrap_or(false) {
+            junction::delete(&alias).unwrap();
+        }
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn postgres_alias_survives_moved_install_and_legacy_directory() {
+        use std::fs;
+        let base = std::env::temp_dir().join(format!("career-pg-alias-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let old = base.join("旧安装");
+        let new = base.join("新安装");
+        let pg = |root: &Path| root.join("postgres").join("bin");
+        fs::create_dir_all(pg(&old)).unwrap();
+        fs::create_dir_all(pg(&new)).unwrap();
+
+        for state in ["old", "empty", "user", "dangling"] {
+            let data = base.join(state);
+            fs::create_dir(&data).unwrap();
+            let first = data.join("pgsql");
+            match state {
+                "old" => junction::create(old.join("postgres"), &first).unwrap(),
+                "dangling" => {
+                    let stale = base.join("removed");
+                    fs::create_dir(&stale).unwrap();
+                    junction::create(&stale, &first).unwrap();
+                    fs::remove_dir(stale).unwrap();
+                }
+                _ => {
+                    fs::create_dir(&first).unwrap();
+                    if state == "user" {
+                        fs::write(first.join("keep.txt"), b"user").unwrap();
+                    }
+                }
+            }
+            let bin = super::resolve_ascii_pg_bin(&new, &data);
+            assert_ne!(bin, pg(&new), "中文原始路径不能用于启动，场景 {state}");
+            assert_eq!(bin.canonicalize().unwrap(), pg(&new).canonicalize().unwrap());
+            assert_eq!(super::resolve_ascii_pg_bin(&new, &data), bin);
+            assert!(first.symlink_metadata().is_ok());
+            if state == "old" {
+                assert_eq!(first.canonicalize().unwrap(), old.join("postgres").canonicalize().unwrap());
+            } else if state == "user" {
+                assert_eq!(fs::read(first.join("keep.txt")).unwrap(), b"user");
+            }
+        }
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn launch_stage_belongs_to_current_boot_and_only_shows_known_phases() {
+        assert_eq!(super::launch_phase("id-2\r\n启动数据库", "id-2"), Some("启动数据库"));
+        assert_eq!(super::launch_phase("id-1\n启动数据库", "id-2"), None);
+        assert_eq!(super::launch_phase("id-2\n其他信息", "id-2"), None);
+        assert_eq!(super::launch_phase("id-2", "id-2"), None);
+    }
+
+    #[test]
+    fn startup_log_preflight_preserves_history_and_drops_the_handle() {
+        let dir = std::env::temp_dir().join(format!("career-log-check-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let logs = dir.join("logs");
+        let log = logs.join("supervisor.log");
+        assert!(super::prepare_supervisor_log(&dir).is_ok());
+        std::fs::write(&log, "private sample").unwrap();
+        assert!(super::prepare_supervisor_log(&dir).is_ok());
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "private sample");
+        std::fs::remove_file(log).unwrap();
+        std::fs::remove_dir(&logs).unwrap();
+        std::fs::write(&logs, "private sample").unwrap();
+        let summary = super::prepare_supervisor_log(&dir).unwrap_err();
+        assert_eq!(summary.kind, "日志位置不可用");
+        assert_eq!(std::fs::read_to_string(&logs).unwrap(), "private sample");
+        assert!(!summary.text().contains("private"));
+        std::fs::remove_file(logs).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn startup_log_diagnostics_require_a_dedicated_supervisor_exit() {
+        for (exit, kind) in [(81, "日志写入权限不足"), (82, "日志文件被占用"), (83, "日志位置不可用")] {
+            let summary = super::log_startup_failure(exit).unwrap();
+            assert_eq!(summary.phase, "准备启动日志");
+            assert_eq!(summary.kind, kind);
+            assert!(!summary.text().contains("supervisor.log"));
+        }
+        for code in [0, 1, 2, 5, 32, 33, -1] {
+            assert!(super::log_startup_failure(code).is_none());
+        }
+        let err = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "private sample");
+        let denied = super::log_access_error(&err).unwrap();
+        assert_eq!(denied.kind, "日志写入权限不足");
+        assert!(!denied.text().contains("private"));
+        #[cfg(windows)]
+        {
+            assert_eq!(super::log_access_error(&std::io::Error::from_raw_os_error(5)).unwrap().kind, denied.kind);
+            assert!(super::log_access_error(&std::io::Error::from_raw_os_error(32)).is_none());
+        }
+    }
+
+    #[test]
+    fn startup_summary_handles_terminal_crlf_without_accepting_extra_lines() {
+        assert_eq!(super::launch_phase("id-2\r\n启动数据库\r\n", "id-2"), Some("启动数据库"));
+        assert_eq!(super::launch_phase("id-2\n启动数据库\n其他信息", "id-2"), None);
+        assert_eq!(super::launch_phase("\n启动数据库", ""), None);
+    }
+
+    #[test]
+    fn startup_summary_can_be_copied_or_selected_without_clipboard_permission() {
+        let script = loading_error_script(
+            r"本地服务进程提前退出（退出码 1）。日志目录：C:\private",
+            &super::StartupSummary::timeout("启动数据库"),
+        );
+        assert!(script.contains("复制排查摘要"));
+        assert!(script.contains("navigator.clipboard.writeText"));
+        assert!(script.contains("Ctrl+C"));
+        assert!(script.contains("cancel_startup"));
+    }
+
+    #[test]
+    fn startup_summary_recognizes_supervisor_errors_without_echoing_details() {
+        let private = r"C:\Users\private-user\db?token=sample-secret 作答内容 <img>";
+        for (stage, detail, kind) in [
+            ("获取数据目录独占权", "此目录的本地服务已在运行，请稍后重试", "已有实例"),
+            ("检查安装和数据路径", "文件持续被占用。请关闭其他安装或升级窗口", "文件占用"),
+            ("检查数据库目录", "当前账号无权操作该目录，请检查安装目录", "目录或文件权限"),
+            ("检查安装和数据路径", "PostgreSQL bin/ 目录 含非 ASCII 字符", "路径兼容性"),
+            ("检查数据库目录", "数据库目录非空但缺少 PG_VERSION，已保留原数据", "数据库目录不完整"),
+            ("初始化本地数据库", "initdb 退出码 1，日志", "数据库初始化"),
+            ("启动数据库", "数据库仍在运行（PID 111）", "已有实例"),
+            ("启动数据库", "postgres 提前退出（码 1），见", "数据库进程提前退出"),
+            ("启动数据库", "postgres 在 60.0s 内未就绪：", "数据库等待超时"),
+            ("数据库迁移与题库导入", "alembic upgrade head 退出码 1", "数据库迁移"),
+            ("数据库迁移与题库导入", "seed 退出码 1", "题库导入"),
+            ("启动 API 和后台任务", "48100–48199 全部被占用，无法启动本地服务", "端口不可用"),
+            ("启动数据库", "系统未能分配本地端口，无法启动本地服务", "端口不可用"),
+            ("启动 API 和后台任务", "api 提前退出（码 1）", "接口进程提前退出"),
+            ("启动 API 和后台任务", "api 在 150.0s 内未就绪：", "接口等待超时"),
+            ("启动 API 和后台任务", "worker 提前退出（码 1）", "后台任务提前退出"),
+            ("启动数据库", "退出码 1", "原因待确认"),
+            ("启动数据库", "未知错误，路径包含 postgres 提前退出", "原因待确认"),
+            ("启动数据库", "seed 退出码 1", "原因待确认"),
+        ] {
+            let full = format!("\n{stage}失败：{detail} {private}");
+            let summary = super::StartupSummary::exited(None, &full);
+            assert_eq!(summary.phase, stage);
+            assert_eq!(summary.kind, kind, "{stage} {detail}");
+            let text = summary.text();
+            assert!(text.contains(env!("CARGO_PKG_VERSION")));
+            assert_eq!(text.lines().count(), 4);
+            for raw in ["private-user", "C:\\", "sample-secret", "作答内容", "<img>", "111", "48199"] {
+                assert!(!text.contains(raw), "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn startup_summary_never_reuses_other_boot_data_or_guesses_from_exit_code() {
+        let dir = std::env::temp_dir().join(format!("career-summary-{}", std::process::id()));
+        let logs = dir.join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let stage = logs.join("startup-stage.txt");
+        let error = logs.join("startup-error.txt");
+        std::fs::write(&stage, "instance-10\r\n启动数据库\r\n").unwrap();
+        std::fs::write(&error, "instance-10\r\n启动数据库失败：postgres 提前退出（码 1）").unwrap();
+        let (local, unknown) = super::startup_exit_diagnostic(&dir, "instance-1");
+        assert_eq!(local, "");
+        assert_eq!(unknown.phase, "阶段未知");
+        assert_eq!(unknown.kind, "原因待确认");
+        assert!(unknown.text().contains("仅凭退出码"));
+        std::fs::write(&stage, "instance-1\r\n检查数据库目录\r\n").unwrap();
+        for malformed in [
+            "instance-1\nprivate-user失败：seed 退出码 1",
+            "instance-1\n启动数据库失败：postgres 提前退出（码 1）\nprivate-user",
+            "instance-1\n退出码 1",
+        ] {
+            std::fs::write(&error, malformed).unwrap();
+            let (_, summary) = super::startup_exit_diagnostic(&dir, "instance-1");
+            assert_eq!(summary.phase, "检查数据库目录");
+            assert_eq!(summary.kind, "原因待确认");
+            assert!(!summary.text().contains("private-user"));
+        }
+        std::fs::write(&error, "instance-1\r\n启动数据库失败：postgres 提前退出（码 1），见 private-user\r\n").unwrap();
+        let (local, fresh) = super::startup_exit_diagnostic(&dir, "instance-1");
+        assert!(local.contains("private-user"));
+        assert_eq!(fresh.phase, "启动数据库");
+        assert_eq!(fresh.kind, "数据库进程提前退出");
+        assert!(!fresh.text().contains("private-user"));
+        assert_eq!(super::StartupSummary::timeout("private-user").phase, "阶段未知");
+        std::fs::remove_file(error).unwrap();
+        std::fs::remove_file(stage).unwrap();
+        std::fs::remove_dir(logs).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn startup_detail_reads_windows_and_unix_lines_for_this_instance_only() {
@@ -2111,7 +2535,10 @@ mod tests {
         assert!(bootstrap.contains("window.__CS_LOADING_ERROR__"));
         assert!(bootstrap.contains("document.head || document.documentElement"));
 
-        let err_script = loading_error_script("port conflict \"quoted\"\nline2");
+        let err_script = loading_error_script(
+            "port conflict \"quoted\"\nline2",
+            &super::StartupSummary::timeout("启动数据库"),
+        );
         assert!(err_script.contains("DOMContentLoaded"));
         assert!(err_script.contains("window.__CS_LOADING_ERROR__"));
         assert!(err_script.contains("本地服务启动失败"));

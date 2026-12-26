@@ -123,6 +123,46 @@
         }
       }
     },
+    "scoreIssue": { "$ref": "api-turn.schema.json#/$defs/TextModelIssue" },
+    "scoringProgress": {
+      "description": "仅交卷后等待报告时返回。手动重试重新计时，后台自动重试沿用当前计时。只统计已成功的评审采样。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stage",
+        "completedSamples",
+        "plannedSamples",
+        "elapsedSeconds"
+      ],
+      "properties": {
+        "stage": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "reviewing",
+            "retrying",
+            "adjudicating",
+            "finalizing"
+          ]
+        },
+        "completedSamples": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "plannedSamples": {
+          "type": "integer",
+          "enum": [
+            2,
+            3
+          ]
+        },
+        "elapsedSeconds": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "recentTurns": {
       "title": "最近轮次",
       "description": "按 ordinal 升序；用于刷新后恢复当前阶段。",

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * v0.1.1 回归：真实 Chrome + CDP，无第三方依赖；不启动服务器。
+ * 从 v0.1.1 起保留的端到端回归。使用真实 Chrome 和 CDP，不启动服务器。
  * node qa/browser_stabilization.mjs http://127.0.0.1:3000 [--shots dir] [--out file]
  * API 在 CDP Fetch 层确定性模拟。原生保存桥使用替身，不替代真实 Tauri 验收。
  */
@@ -130,13 +130,13 @@ async function key(cdp, key, modifiers = 0) {
   })
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, modifiers, windowsVirtualKeyCode: virtualKey })
 }
-async function requireCharts(cdp, name) {
+async function requireCharts(cdp, name, kind = 'canvas') {
   requireCheck(name, await waitFor(cdp, `(() => {
     const mounts = [...document.querySelectorAll('[data-chart-ready]')];
     return mounts.length > 0 && mounts.every((mount) => {
-      const canvas = mount.querySelector('canvas');
-      return mount.dataset.chartReady === 'true' && canvas &&
-        canvas.getBoundingClientRect().width > 0 && canvas.getBoundingClientRect().height >= 320;
+      const chart = mount.querySelector(${JSON.stringify(kind)});
+      return mount.dataset.chartReady === 'true' && chart &&
+        chart.getBoundingClientRect().width > 0 && chart.getBoundingClientRect().height >= 320;
     });
   })()`))
 }
@@ -328,9 +328,19 @@ async function main() {
       await evaluate(cdp, `Array.from(document.querySelectorAll('button')).filter((item) => item.textContent.trim() === '定位证据')[${index}].click()`)
       check(`第 ${index + 1} 条证据定位后焦点落在对应高亮`, await evaluate(cdp, `document.activeElement?.matches('mark.evidence-mark') && document.activeElement.textContent === ${JSON.stringify(index ? quoteB : quoteA)}`))
     }
-    check('指标示范表达实际呈现', await evaluate(cdp, "document.body.innerText.includes('示范表达：')"))
-    check('未实现的专项按钮诚实禁用', await evaluate(cdp, "[...document.querySelectorAll('button')].some((item) => item.disabled && item.textContent.includes('专项训练尚未开放'))"))
-    await requireCharts(cdp, '报告雷达画布就绪后仍有非零宽高')
+    check('指标卡显示本项的改写参考', await evaluate(cdp, `(() => {
+      const section = document.querySelector('section[aria-labelledby="report-evidence"]')
+      return [...section.querySelectorAll('p')].some(el => el.innerText === '改写参考' &&
+        el.nextElementSibling?.innerText === ${JSON.stringify(report.criteria[0].example)})
+    })()`))
+    // D2 的 50 分是该样例的最低分，进度响应没有指定推荐题。
+    check('无匹配推荐时可按薄弱维度 D2 到任务库专项练习', await waitFor(cdp, `[...document.querySelectorAll('a')].some(a =>
+      a.innerText.trim() === '去任务库专项练习' && a.getBoundingClientRect().width > 0 &&
+      new URL(a.href).pathname.replace(/\\/$/, '') === '/catalog' && new URL(a.href).searchParams.get('dimension') === 'D2')`))
+    await requireCharts(cdp, '报告雷达就绪后仍有非零宽高', 'svg')
+    const plotted = await evaluate(cdp, "Array.from(document.querySelectorAll('[data-chart-ready] svg circle[data-code]'), dot => dot.dataset.code)")
+    const observed = report.dimensions.filter(d => d.score !== null).map(d => d.code)
+    requireCheck('雷达只绘制实际计分维度', JSON.stringify(plotted) === JSON.stringify(observed))
     await shot(cdp, '01-evidence')
 
     async function download(text) {
@@ -428,16 +438,26 @@ async function main() {
 
     await goto(cdp, '/progress')
     requireCheck('多比较组页面加载', await waitFor(cdp, "document.body.innerText.includes('共 4 个测量时间点，2 个比较组')"))
-    await evaluate(cdp, "document.querySelector('details').open = true")
-    const trendTable = await evaluate(cdp, `(() => { const table = document.querySelector('details table'); return { rows: [...table.querySelectorAll('tbody tr')].map((row) => row.innerText), text: table.innerText } })()`)
+    const trendSelector = "[...document.querySelectorAll('figure table')].find(node => node.caption?.textContent.includes('趋势图等价数据'))"
+    requireCheck('打开综合分趋势的等价数据表', await evaluate(cdp, `(() => {
+      const table = ${trendSelector}
+      const panel = table?.closest('details')
+      if (!panel) return false
+      if (!panel.open) panel.querySelector('summary').click()
+      return panel.open && table.getBoundingClientRect().height > 0
+    })()`))
+    const trendTable = await evaluate(cdp, `(() => {
+      const table = ${trendSelector}
+      return { rows: [...table.querySelectorAll('tbody tr')].map(row => row.innerText), text: table.innerText }
+    })()`)
     check('同名不同 seriesId 不合并，等价表包含两组四个测量点', trendTable.rows.length === 4 && trendTable.text.includes('组 1') && trendTable.text.includes('组 2'), JSON.stringify(trendTable.rows))
     for (const date of times) {
       const label = date.slice(0, 10).replaceAll('-', '/')
       check(`各组保留自己的测量日期 ${label}`, trendTable.text.includes(label))
     }
     const dimensions = await evaluate(cdp, `(() => { const table = [...document.querySelectorAll('table')].find((node) => node.caption?.textContent.includes('维度等价数据表')); return { headers: [...table.querySelectorAll('thead th')].map((node) => node.innerText), rows: [...table.querySelectorAll('tbody tr')].map((row) => [...row.querySelectorAll('td')].map((node) => node.innerText)) } })()`)
-    check('维度表与时间排序一致，覆盖两组而非只有第一组', JSON.stringify(dimensions.rows[0]) === JSON.stringify(['D1', '50.0', '100.0', '75.0', '87.5']), JSON.stringify(dimensions))
-    check('缺失维度显示未观察到，不补为零', JSON.stringify(dimensions.rows[1]) === JSON.stringify(['D2', '未观察到', '80.0', '65.0', '未观察到']))
+    check('维度表与时间排序一致，覆盖两组而非只有第一组', JSON.stringify(dimensions.rows[0]) === JSON.stringify(['D1 表达结构', '50.0', '100.0', '75.0', '87.5']), JSON.stringify(dimensions))
+    check('缺失维度显示未观察到，不补为零', JSON.stringify(dimensions.rows[1]) === JSON.stringify(['D2 理解需求', '未观察到', '80.0', '65.0', '未观察到']))
     check('维度表头标明所属组与实际测量时间', dimensions.headers.length === 5 && dimensions.headers[1].includes('组 1') && dimensions.headers[2].includes('组 2') && dimensions.headers.slice(1).every((text) => /2026\/11\//.test(text)))
     check('部分报告保留不可比说明', await evaluate(cdp, "document.body.innerText.includes('部分报告不可拼入趋势')"))
     await requireCharts(cdp, '成长图画布就绪后仍有非零宽高')

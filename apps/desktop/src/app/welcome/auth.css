@@ -1,0 +1,287 @@
+/* 认证页按主栏实际宽度排版，配色跟随应用的运行时主题，包括系统深色模式。 */
+.cs-auth {
+  --auth-quiet: color-mix(in srgb, var(--cs-text-primary) 26%, var(--cs-text-secondary));
+  --auth-blue: color-mix(in srgb, var(--cs-primary) 52%, #349aff);
+  --auth-sea: color-mix(in srgb, var(--cs-accent) 36%, #35e6db);
+  --auth-rim: color-mix(in srgb, var(--cs-raised) 62%, transparent);
+  --auth-edge: color-mix(in srgb, var(--cs-primary) 15%, transparent);
+  --auth-glow:
+    radial-gradient(ellipse 70% 85% at 112% 70%, color-mix(in srgb, var(--auth-sea) 49%, transparent), transparent),
+    radial-gradient(ellipse 62% 90% at 84% 110%, color-mix(in srgb, var(--auth-blue) 34%, transparent), transparent);
+  container: auth / inline-size;
+  max-width: var(--cs-content-max);
+  margin-inline: auto;
+  color: var(--cs-text-primary);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.cs-auth .cs-auth-panel {
+  display: grid;
+  isolation: isolate;
+  overflow: clip;
+  padding: 0;
+  border-radius: clamp(1.2rem, 3cqi, 2rem);
+  background: color-mix(in srgb, var(--cs-surface) 81%, transparent);
+  border: 1px solid var(--auth-rim);
+  box-shadow: inset 0 1px 0 var(--auth-rim), 0 1rem 3rem -1rem var(--auth-edge);
+  backdrop-filter: blur(22px) saturate(130%);
+}
+
+.cs-auth .cs-auth-hero {
+  background:
+    var(--auth-glow),
+    linear-gradient(120deg, var(--cs-surface), color-mix(in srgb, var(--cs-surface) 62%, transparent));
+  padding: clamp(1.35rem, 5.2cqi, 3.75rem);
+  align-items: center;
+  gap: clamp(1.75rem, 5cqi, 3.5rem);
+}
+
+.cs-auth-waves {
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 62%;
+  color: var(--auth-blue);
+  pointer-events: none;
+}
+
+.cs-auth-hero > .cs-auth-waves {
+  width: 72%;
+  height: 91%;
+  mask-image: linear-gradient(90deg, transparent, black 64%);
+}
+
+.cs-auth-mark {
+  flex: none;
+  display: block;
+  width: 2.6rem;
+  aspect-ratio: 1;
+  background: url("/career-mark.svg") center / contain no-repeat;
+}
+
+.cs-auth-kicker,
+.cs-auth-preview figcaption,
+.cs-auth-guide h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem;
+  font-weight: 650;
+}
+
+.cs-auth-kicker,
+.cs-auth-preview figcaption {
+  font-size: .95rem;
+  color: var(--cs-primary-on-tint);
+}
+
+.cs-auth-kicker > span:last-child,
+.cs-auth-preview figcaption > span {
+  margin-left: .25rem;
+  font-size: .83rem;
+  font-weight: 450;
+  color: var(--auth-quiet);
+}
+
+.cs-auth-lead h2,
+.cs-auth-intro h2 {
+  margin: 1.35rem 0 1rem;
+  font-size: clamp(1.65rem, 4.65cqi, 3.25rem);
+  font-weight: 720;
+  line-height: 1.3;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+
+.cs-auth-lead h2 span { color: var(--cs-primary); }
+
+.cs-auth-description {
+  max-width: 27em;
+  font-size: clamp(.95rem, 1.62cqi, 1.07rem);
+  color: var(--auth-quiet);
+  line-height: 1.8;
+}
+
+.cs-auth .cs-auth-start,
+.cs-auth-form > button {
+  min-height: 2.875rem;
+  padding-inline: 1.5rem;
+  border-radius: .95rem;
+  font-size: 1rem;
+}
+
+.cs-auth .cs-auth-start { margin-top: 1.6rem; }
+
+.cs-auth-hint,
+.cs-auth-note {
+  margin-top: .9rem;
+  font-size: .875rem;
+  color: var(--auth-quiet);
+}
+
+.cs-auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  color: var(--auth-quiet);
+  font-size: .93rem;
+}
+
+.cs-auth-links a,
+.cs-auth-note a {
+  font-weight: 600;
+  color: var(--cs-primary);
+  text-underline-offset: .25em;
+}
+
+.cs-auth-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding-inline: .3rem;
+}
+
+.cs-auth-links a:hover,
+.cs-auth-note a { text-decoration: underline; }
+
+.cs-auth-divider {
+  width: 1px;
+  height: .88em;
+  background: var(--auth-edge);
+}
+
+/* 演示对话保持静态，区分发言、原话和反馈。 */
+.cs-auth-preview {
+  min-width: 0;
+  padding: clamp(1rem, 2.65cqi, 1.85rem);
+  background: color-mix(in srgb, var(--cs-surface) 57%, transparent);
+  border: 1px solid var(--auth-rim);
+  border-radius: 1.5rem;
+  backdrop-filter: blur(13px);
+  box-shadow: inset 0 1px 0 var(--auth-rim), 0 .9rem 2.5rem -.55rem var(--auth-edge);
+}
+
+.cs-auth-preview figcaption > span { margin-left: auto; }
+
+.cs-auth-message {
+  margin-top: 1.125rem;
+  max-width: 92%;
+  width: fit-content;
+}
+
+.cs-auth-message > div {
+  margin-bottom: .3rem;
+  color: var(--auth-quiet);
+  font-size: .84rem;
+}
+
+.cs-auth-message > p {
+  padding: .7rem .95rem;
+  border-radius: .3rem 1rem 1rem;
+  background: var(--cs-raised);
+  font-size: .96rem;
+  box-shadow: var(--cs-shadow-xs);
+}
+
+.cs-auth-reply { margin-left: auto; }
+.cs-auth-reply > div { text-align: right; }
+.cs-auth-reply > p {
+  background: var(--cs-primary);
+  color: var(--cs-on-primary);
+  border-radius: 1rem .3rem 1rem 1rem;
+}
+
+.cs-auth-reply mark {
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: .25em;
+}
+
+.cs-auth-feedback {
+  display: flex;
+  gap: .5rem;
+  margin-top: 1.125rem;
+  padding-top: .95rem;
+  border-top: 1px solid var(--auth-edge);
+  color: var(--cs-accent-on-tint);
+  font-size: .875rem;
+}
+
+.cs-auth-feedback svg { flex: none; margin-top: .2rem; }
+
+.cs-auth-guide {
+  display: grid;
+  gap: 1.15rem;
+  margin-top: clamp(1.5rem, 3.2cqi, 2.4rem);
+  padding-inline: .5rem;
+}
+
+.cs-auth-guide svg { color: var(--cs-primary); }
+.cs-auth-guide p {
+  margin-top: .48rem;
+  font-size: .89rem;
+  line-height: 1.8;
+  color: var(--auth-quiet);
+}
+
+/* 登录、注册及访客 */
+.cs-auth-entry {
+  max-width: 53rem;
+  margin-top: clamp(0rem, 4vh, 3rem);
+}
+
+.cs-auth-intro {
+  position: relative;
+  isolation: isolate;
+  background: var(--auth-glow), var(--cs-primary-tint);
+}
+
+.cs-auth-intro,
+.cs-auth-fields {
+  min-width: 0;
+  padding: clamp(1.35rem, 4.6cqi, 2.65rem);
+}
+
+.cs-auth-fields { align-self: center; }
+.cs-auth-intro h2 { font-size: clamp(1.42rem, 3.45cqi, 1.94rem); }
+.cs-auth-intro .cs-auth-description { color: var(--cs-primary-on-tint); }
+.cs-auth-form { display: grid; gap: 1.1rem; }
+.cs-auth-form input { min-height: 2.8rem; font-size: 1rem; }
+.cs-auth-form .cs-auth-links { justify-content: center; }
+.cs-auth-entry > .cs-auth-note { margin: 1.35rem .65rem 0; line-height: 1.8; }
+.cs-auth-note p + p { margin-top: .35rem; }
+
+@container auth (min-width: 43rem) {
+  .cs-auth .cs-auth-hero { grid-template-columns: 1.02fr 1fr; }
+  .cs-auth-guide { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3.5cqi; }
+  .cs-auth-entry .cs-auth-panel { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .cs-auth-intro { padding-bottom: 5rem; }
+  .cs-auth-intro .cs-auth-waves { height: 42%; }
+}
+
+@container auth (max-width: 42.99rem) {
+  .cs-auth-intro .cs-auth-mark { width: 2.25rem; float: left; margin-right: .7rem; }
+  .cs-auth-intro h2 { margin: 0 0 .8rem; line-height: 2.25rem; }
+  .cs-auth-intro .cs-auth-waves { width: 50%; opacity: .4; }
+  .cs-auth-hero > .cs-auth-waves { height: 62%; width: 100%; }
+  .cs-auth-lead h2 { font-size: clamp(1.6rem, 7.8cqi, 2.5rem); }
+}
+
+@container auth (max-width: 25rem) {
+  .cs-auth .cs-auth-start { width: 100%; padding-inline: .85rem; }
+  .cs-auth-kicker .cs-auth-mark { width: 1.9rem; }
+  .cs-auth-kicker { gap: .4rem; font-size: .9rem; }
+  .cs-auth-kicker > span:last-child { margin-left: 0; font-size: .8rem; }
+  .cs-auth-message { max-width: 100%; }
+}
+
+@media (forced-colors: active) {
+  .cs-auth-waves { display: none; }
+  .cs-auth-preview, .cs-auth-message > p { border: 1px solid CanvasText; }
+}

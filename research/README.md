@@ -13,6 +13,7 @@ CSV/CLI 测试会把内嵌数学矩阵写入本副本 `research/.metrics-cli-*` 
 | --- | --- |
 | `metrics.py` | 指标定义与统计计算（纯标准库）：Cronbach's α（含 Feldt 95% CI）、ICC(A,1)（含 McGraw & Wong 95% CI）、ANCOVA 效应量 d 与完整推断（精确双侧 p 值、95% CI、协变量/分层）、Holm-Bonferroni 校正、覆盖率/采样拒收率 |
 | `receipt_importer.py` | 离线研究回执包（`research-receipt.v1`）RFC 8785 JCS SHA-256 完整性校验、递归 PII/原始音频泄露扫描、`.json`/目录/`.zip` 安全导入及 `sessions.csv`/`criteria.csv`/`paired_study.csv` 导出 |
+| `blind_rating.py`、`blind_rating.html` | 将发放内容和匹配的已发布量表合成离线评分页。仅在生成时加载题库，评委端只需浏览器。 |
 | `blind_packet.py` | 双盲专家评分包生成器（剥离受试者假名、分组、时间点、题组、AI 评分与声学辅助指标并乱序编号）及 2+ 评委评分表回收对账（`1–5` 级量表校验、仲裁前人评均分、评委间与人机 `ICC(A,1)` 矩阵） |
 | `study_summary.py` | 端到端离线研究汇总管线：串联回执校验、可选双盲对账、逐维 α+CI、ICC+CI、主结局/分维度 ANCOVA 与 Holm 校正，输出严格无 `NaN`/`Inf` 的 `study-summary.v1` JSON 与文本摘要 |
 | `test_metrics.py` | 102 项基础统计回归：α、ICC(A,1)、简化 ANCOVA d、覆盖率/拒收率与精确 Fraction 对照 |
@@ -29,7 +30,7 @@ CSV/CLI 测试会把内嵌数学矩阵写入本副本 `research/.metrics-cli-*` 
 ```bash
 # 只依赖 Python 3.12 标准库；输入是「已经去标识的测量表」或脱敏研究回执包
 python -B -I -S -X utf8 research/metrics.py --self-test
-python research/metrics.py alpha --csv measurements.csv --items D1,D2,D3,D4,D5,D6
+python research/metrics.py alpha --csv measurements.csv --items D1.1,D1.2,D1.3
 python research/metrics.py alpha-ci --csv measurements.csv --items D1.1,D1.2,D1.3 --confidence 0.95
 python research/metrics.py icc --csv measurements.csv --target overall --raters r1,r2
 python research/metrics.py icc-ci --csv measurements.csv --raters r1,r2 --confidence 0.95
@@ -42,24 +43,38 @@ python research/receipt_importer.py verify --input receipts_dir_or_zip
 python research/receipt_importer.py import --input receipts_dir_or_zip --out-dir exported_csvs
 
 # 双盲专家评分包生成与多评委回收对账（强制 1–5 整数等级契约）
-python research/blind_packet.py generate --input receipts_dir_or_zip --out-dir blind_pkt --key-map private_key_map.json
+python research/blind_packet.py generate --input receipts_dir_or_zip --out-dir blind_pkt --key-map private_key_map.json --rating-page
 python research/blind_packet.py collect --key-map private_key_map.json --raters rater1.csv rater2.csv --out reconciled.json
 
 # 端到端研究统计汇总
 python research/study_summary.py --receipts receipts_dir_or_zip --key-map private_key_map.json --raters rater1.csv rater2.csv --out summary.json
 ```
 
+## 发放与回收
+
+- 每批使用新的空目录。省略 `--key-map` 时，示例中的私有映射默认写到 `blind_pkt-private/blind_key_map.json`，回收和汇总命令应同时改用该路径。工具拒绝将映射放入发放目录，也不会覆盖已有映射。
+- `--rating-page` 根据本批的题号、版本、角色和适用指标核对发布题库，需要每轮题文与确认作答。人工检查身份线索后，单独发放生成的 `blind_rating.html`。源码目录下的同名文件只是模板。若只能使用旧版量表，省略此选项并另行核实量表，按[盲评说明](../docs/releases/study-check.md)走 CSV 流程。
+- 新映射为 `blind-key-map.v2`。每次生成都会使用新批号，`--seed` 只固定题序。请向同批所有评委发放同一份材料。回收时保留盲号，禁止将上次的评分按行号复制到新批次。最终汇总会按原回执复核题文和作答。旧映射 v1 仍可配原表读取，无法凭旧盲号追溯批次或核实发放时的文本。
+
 ## 正式准入与演示
 
-`receipt_importer.py import` 和 `study_summary.py` 默认按正式口径筛选。每位受试者须有受控、完整的 T0 和 T4，分别完成 A 卷（I01、C01）和 B 卷（I02、P01），允许交换卷序。任务编码与发布版本须相符。实际评审须来自外部服务，评审模型、评分策略和各题版本在同一分析批次内保持一致。模拟评审、脚本降级、来源或降级状态不明的旧回执、缺题和部分覆盖均列入排除清单。同一对中任一场不合格时，整对退出统计。出现 `mixed_protocol` 时，请按冻结方案分别汇总。
+`receipt_importer.py import` 和 `study_summary.py` 默认按正式口径筛选。每位受试者须有受控、完整的 T0 和 T4，分别完成 A 卷（I01、C01）和 B 卷（I02、P01），允许交换卷序。任务编码与发布版本须相符。实际评审须来自外部服务，评审配置标识（`providerProfileId`）、模型、评分策略和各题版本在同一分析批次内保持一致。同一受试者前后测使用不同评审配置时标记 `inconsistent_judge`，即使模型名称相同也需排除。模拟评审、脚本降级、来源或降级状态不明的旧回执、缺题和部分覆盖均列入排除清单。同一对中任一场不合格时，整对退出统计。出现 `mixed_protocol` 时，请按冻结方案分别汇总。
 
 四道核心题各自要求 D1–D6 均有分数和已观察指标，且所有标记为必需的指标都已观察。允许可选指标弃权。缺少必要观测时会标记 `incomplete_measurement`。每场完成时间须含时区，按实际时间比较，全部 T0 须早于任一 T4。无效时间与前后顺序错误分别记为 `invalid_completion_time` 和 `timepoint_order_mismatch`。
+
+每项已观察指标（包括可选项）须至少有一条非空引文可在本场某一轮的脱敏学生原话中找到。只出现在角色提问中、跨轮拼接或仅剩脱敏占位符的引文不能作为依据。缺少可核对的引文或学生原话时，正式准入标记 `unverified_evidence`。旧回执仍可校验、查阅和演练。引文能定位只说明原话出现过，是否支持该指标和等级仍需复核。
 
 受控会话按施测时的分组、时间点和卷号分别导出。标签缺失时不能从其他会话补填。若仅需整理记录，可以显式指定 `unspecified` 退出分组，或指定 `practice` 按练习导出，这两种回执均不纳入正式分析。
 
 `sessions.csv` 与 `criteria.csv` 保留全部通过文件校验的记录。`sessions.csv` 的 `analysisMode`、`exclusionReasons` 标出分析模式和排除原因，可按 `sessionDigest` 与汇总 JSON 中的 `admission.includedDigests`、`admission.exclusions` 对账，回查受试者假名、时间点、题目和评审配置。`paired_study.csv` 只列当次模式下可配对的 AI 评分。
 
-正式汇总的 α、ICC 和主结局使用同一准入集合。`blind_packet.py collect` 单独执行时用于核对全量评分表。正式主结局采用盲评专家均分，未提供双盲评分表时标为 `missing_human_ratings`，保留入选数量和可计算的一致性信息。
+正式汇总的 α、ICC 和主结局从同一准入集合开始，分别检查所需的完整观测。`blind_packet.py collect` 单独执行时用于核对全量评分表。正式主结局采用盲评专家均分，未提供双盲评分表时标为 `missing_human_ratings`，保留入选数量和可计算的一致性信息。
+
+### 复算第 2 版
+
+`study-summary.v1` 中的 `calculationRevision: 2` 对应组织者材料第 4 版。重复观察的同一行为按同一人、同一时点的有效等级求均值。每维保留预定的三项。每个维度的 ICC 只使用双方都给出结果的场次。α 和 ICC 有重复记录时按受试者整组重抽，`participants` 是有效人数，`n` 是测量次数或场次。遇到不可计算的维度，Holm 仍按六个比较处理。
+
+先检查 `coverage.imported` 和 `coverage.admitted`。两者按适用项汇总最终报告和人评的未观察比例，未纳入的场次仍在前一组显示。人评总分缺失时，完整配对主比较排除该生，其他有效的单场人评仍能用于计算一致性。`counts.receiptPairs` 和 `counts.humanPairs` 各自列出回执及完整人评人数。未提供人评时后者为 `null`。详见[操作说明](../docs/releases/study-check.md)和[分析草案](analysis_plan.md)。
 
 演示旧包及模拟数据时显式加 `--demo`。该开关保留文件完整性和敏感信息检查，放宽研究准入，结果仅用于验证流程。
 
@@ -101,7 +116,7 @@ python research/study_summary.py --demo --receipts demo_receipts --out demo_summ
 在保留全部 **139 项**既有基础统计与 CSV/CLI 回归（数学函数 102 项，CSV/CLI 37 项）的基础上，
 本目录新增纯标准库分布/置信区间/ANCOVA/Holm 推断测试（`test_metrics_inference.py`）、
 回执包 JCS 校验与安全导入测试（`test_receipt_importer.py`）、双盲评分包与对账测试
-（`test_blind_packet.py`）以及 60 人 RCT 端到端统计复算测试（`test_study_summary.py`）。
+（`test_blind_packet.py`、`test_blind_rating.py`）以及 60 人 RCT 端到端统计复算测试（`test_study_summary.py`）。
 `pytest`（通过 `services/platform/scripts/run-tests.py research -q`）与隔离 `unittest` 运行同一套回归测试，不累计为两倍。
 
 ```bash

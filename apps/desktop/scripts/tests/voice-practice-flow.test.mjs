@@ -124,6 +124,15 @@ test("mock 语音链路：同意门校验、上传幂等、转写确认、丢弃
   req("PUT", "/me/consents/text_egress", { granted: true, noticeVersion: "1.0.0" });
   const localVoiceSession = req("POST", "/sessions", { scenarioId: "c01", releaseId: detail.releaseId, modality: "voice" }).body;
   assert.equal(localVoiceSession.modality, "voice");
+  const second = req("POST", "/sessions", { scenarioId: "c01", releaseId: detail.releaseId, modality: "text" }).body;
+  db.getState().sessions[second.sessionId].updatedAt = "2001-02-03T00:00:00Z";
+  const summary = handleMockRequest({
+    method: "GET", path: "/sessions", query: new URLSearchParams("view=training"),
+    headers: { "x-mock-session": sessionToken }, body: null,
+  }).body;
+  assert.deepEqual(summary.items.map(item => item.sessionId), [localVoiceSession.sessionId]);
+  assert.equal(summary.nextCursor, null);
+  assert.equal(req("GET", "/sessions").body.items.length, 2);
 
   // 打开外部 ASR 出境开关后，voice_asr_egress 成为必需同意
   globalThis.localStorage.setItem("career-sim.mock.asr_egress", "1");
@@ -750,6 +759,72 @@ test("PracticePage 语音状态机回归：上传失败刷新恢复、转写草�
   });
   assert.equal(pageAbandoned.text().includes("FAILED"), false);
   assert.equal(pageAbandoned.text().includes("处理失败"), false);
+});
+
+test("语音结束：录音、校验、上传失败及未确认转写期间均不得静默结束", async () => {
+  const driver = createPageDriver();
+  let check, start, stop, submitted = 0;
+  const load = createSourceLoader({ mocks: {
+    react: { ...React, ...driver.hooks },
+    "@/components/domain/AnswerComposer": { AnswerComposer: () => null },
+    "@/lib/audio-recorder": {
+      AUDIO_FILE_ACCEPT: "audio/wav",
+      validateAudioFile: () => new Promise(resolve => { check = resolve; }),
+      createVoiceRecorder: () => ({
+        start: () => new Promise(resolve => { start = resolve; }),
+        stop: () => new Promise(resolve => { stop = resolve; }),
+        dispose() {},
+      }),
+    },
+  } });
+  const { VoiceTurnPanel } = load("components/domain/VoiceTurnPanel.tsx");
+  const file = new File([new Uint8Array(64)], "本机录音.wav", { type: "audio/wav" });
+  const props = {
+    canCreateTurn: true, canSubmit: true, turnLimitReached: false, remainingTurns: 3, nextOrdinal: 3,
+    pendingTurnId: null, awaitingAudioTurnId: null, turnDetail: null, draftText: "", submitting: false,
+    onUploadVoice: async () => false, onSubmitSession: () => { submitted++; },
+  };
+  const render = () => driver.render(() => React.createElement(VoiceTurnPanel, props));
+  const button = (name) => findNodes(render(), n => n.type === "button" && textContent(n) === name)[0];
+  const blocked = () => {
+    const finish = button("结束并评分");
+    assert.equal(finish.props.disabled, true);
+    finish.props.onClick({ preventDefault() {} });
+    assert.equal(submitted, 0);
+  };
+  button("开始录音").props.onClick();
+  blocked();
+  start();
+  await nextTurn();
+  blocked();
+  button("停止录音").props.onClick();
+  blocked();
+  stop({ file, durationMs: 300 });
+  await nextTurn();
+  blocked();
+  button("移除未上传录音").props.onClick();
+  assert.equal(button("结束并评分").props.disabled, false);
+  const input = findNodes(render(), n => n.props.id === "voice-audio-file")[0];
+  input.props.onChange({ target: { files: [file] } });
+  blocked();
+  check({ ok: true, durationMs: 300 });
+  await nextTurn();
+  blocked();
+  button("上传并转写").props.onClick();
+  await nextTurn();
+  assert.match(textContent(render()), /本机录音.wav/);
+  blocked();
+  button("移除未上传录音").props.onClick();
+  assert.equal(button("结束并评分").props.disabled, false);
+  props.awaitingAudioTurnId = "voice";
+  blocked();
+  props.pendingTurnId = "voice";
+  props.awaitingAudioTurnId = null;
+  blocked();
+  props.turnDetail = { state: "TRANSCRIPT_REVIEW", allowedActions: ["confirm_turn", "discard_turn"] };
+  assert.equal(button("结束并评分"), undefined);
+  assert.ok(button("确认并发送作答"));
+  assert.ok(button("放弃本轮录音"));
 });
 
 test("VoiceTurnPanel 与 mock db：非授权失败轮次隐藏 confirm_turn 且丢弃后清除 acoustic", async (t) => {

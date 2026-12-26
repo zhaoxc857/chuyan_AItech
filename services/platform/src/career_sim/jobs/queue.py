@@ -340,11 +340,14 @@ class JobQueue:
         """失败与业务终态同事务，包含评分耗尽及 Actor/ASR 授权拒绝。"""
         with self._session_factory() as session:
             observed = session.get(Job, job_id)
-            consent_turn = (
+            stopped_turn = (
                 observed is not None
                 and observed.job_type in ("training.asr_transcribe", "training.actor_turn")
                 and observed.target_kind == "training_session"
-                and error_code == "consent_required"
+                and (
+                    error_code == "consent_required"
+                    or (observed.job_type == "training.actor_turn" and error_code == "provider_profile_mismatch")
+                )
                 and not retryable
             )
             principal = None
@@ -352,7 +355,7 @@ class JobQueue:
             if (
                 observed is not None
                 and observed.target_id
-                and (observed.job_type.startswith("assessment.") or consent_turn)
+                and (observed.job_type.startswith("assessment.") or stopped_turn)
             ):
                 training = session.get(TrainingSession, observed.target_id)
                 if training is not None:
@@ -401,7 +404,7 @@ class JobQueue:
                         )
                     )
                 if (
-                    consent_turn
+                    stopped_turn
                     and principal is not None
                     and principal.disabled_at is None
                     and training is not None
@@ -435,6 +438,8 @@ class JobQueue:
                             if job.job_type == "training.asr_transcribe"
                             else "文本外发授权无效或已变更；扮演已停止，原作答已保留，请重新授权后用原作答显式重试。"
                         )
+                        if error_code == "provider_profile_mismatch":
+                            turn.failure_detail = "模型连接已变更或不可用，本次派发已停止。请确认模型后用原作答重试。"
                         turn.updated_at = now
                         training.revision = int(training.revision) + 1
                         training.updated_at = now

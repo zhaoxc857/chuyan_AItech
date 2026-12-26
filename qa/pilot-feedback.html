@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>试用记录 · 职业情境模拟与能力诊断平台</title>
+<style>
+:root{color-scheme:light;--ink:#162f35;--muted:#50636c;--paper:#fff;--line:#dde5e5;--brand:#006b5d;--tint:#e1f5eb;--warn:#904314;--fail:#a52c37}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:15px/1.65 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;background:linear-gradient(175deg,#e7f3ee 0,transparent 355px),#f4f6f7}
+main{max-width:1140px;margin:auto;padding:32px 32px 60px}
+h1,h2,h3,p,fieldset,dl,dd,legend{margin:0;padding:0;border:0;min-width:0}h1{font-size:clamp(29px,4vw,40px);line-height:1.4;letter-spacing:.03em}h2{font-size:19px}h3,legend{font-size:16px;font-weight:650}p{color:var(--muted)}
+a{color:var(--brand)}button,select{font:inherit;color:inherit;cursor:pointer;border-radius:10px;border:1px solid #adbfbe;background:white;min-height:44px;padding:8px 12px}button{font-weight:600}button:hover{filter:brightness(.96)}button:disabled{opacity:.65;cursor:wait}button:focus-visible,select:focus-visible,a:focus-visible,label:has(input:focus-visible){outline:3px solid #3273bd;outline-offset:3px}
+header{padding-bottom:25px}header>p:first-child{display:flex;gap:10px;align-items:center;margin-bottom:13px;font-size:14px;font-weight:650;color:#225b53}
+.brand{display:inline-grid;place-items:center;width:32px;height:32px;flex-shrink:0;background:var(--brand);border-radius:10px;color:white}
+.head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-bottom:7px}.tag{display:inline-block;font-size:13px;font-weight:650;background:#fcfffd;border:1px solid #c5dfd7;border-radius:20px;padding:3px 11px;color:#15584e}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;align-items:start;gap:24px}.main{min-width:0}
+.panel,aside{background:var(--paper);border:1px solid var(--line);border-radius:17px;padding:23px 25px;box-shadow:0 4px 10px #253f3d04}
+.options,.subfields,.purpose{display:grid;gap:10px}.purpose,.subfields{grid-template-columns:repeat(2,minmax(0,1fr))}
+fieldset>legend{margin-bottom:9px}#setup fieldset{margin:15px 0}
+label{cursor:pointer}label:has(input){position:relative;display:block;background:#f4f7f8;padding:8px 10px;line-height:1.55;border:1.5px solid transparent;border-radius:10px}label:has(input:hover){border-color:#90bdb6}label:has(input:checked){background:var(--tint);border-color:var(--brand);color:#005449}
+input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+label strong{display:flex;align-items:center;gap:6px;font-size:15px}label strong:before{content:"";border:1px solid #79918e;box-shadow:inset 0 0 0 3px white;border-radius:50%;width:14px;height:14px;background:white}label:has(:checked) strong:before{background:var(--brand);border-color:var(--brand)}
+small{display:block;color:var(--muted);font-size:13px}label small{margin:4px 0 0 22px}label[for]{display:block;font-size:15px;font-weight:600}select{width:100%;min-width:0;margin-top:5px;font-weight:400}
+.group{margin:25px 0 10px;display:flex;align-items:center;gap:9px}.group span{border:1px solid #caddd9;color:#215c55;border-radius:8px;padding:2px 8px;font-size:13px;font-variant-numeric:tabular-nums}
+.tasks{padding-block:0}.task{padding:21px 0}.task+.task{border-top:1px solid var(--line)}.task h3{display:flex;align-items:center;gap:9px}.number{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--brand)}
+.task p{margin:6px 0 13px;font-size:14px;white-space:pre-line}.options{grid-template-columns:repeat(4,1fr);gap:6px}.options label{text-align:center;padding:8px 1px;font-size:14px;min-height:40px}
+.options label:has(:checked){font-weight:650}.options label:has(:checked):before{content:"✓ ";font-weight:800}
+.options label:has(input[value=untested]:checked),.options label:has(input[value=unrated]:checked){background:#e8edf2;border-color:#788c9c;color:#344a5c}
+.options label:has(input[value=issue]:checked){background:#fff2d8;border-color:#ac641d;color:var(--warn)}
+.options label:has(input[value=blocked]:checked){background:#ffeaed;border-color:#b03640;color:var(--fail)}
+.subfields{margin-top:13px}.subfields label{font-size:13px}.subfields select{font-size:14px}
+[hidden]{display:none!important}.rating{margin-top:20px}.rating p{font-size:14px;margin:4px 0 12px}.rate{grid-template-columns:1.5fr repeat(5,1fr);gap:4px}.rate label{font-variant-numeric:tabular-nums}
+aside{position:sticky;top:18px;padding:20px 21px}.progress-title{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:14px}output{font-size:23px;color:var(--brand);font-variant-numeric:tabular-nums;font-weight:700}
+progress{appearance:none;width:100%;height:7px;border:0;border-radius:6px;overflow:hidden;display:block;background:#e6eeed;accent-color:var(--brand);margin:8px 0 15px}progress::-webkit-progress-bar{background:#e6eeed}progress::-webkit-progress-value{background:var(--brand);border-radius:6px}
+dl div{display:flex;justify-content:space-between;align-items:center;margin:7px 0;font-size:14px}dd{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}dt:before{content:"";display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:3px;background:var(--dot)}
+.note,footer{font-size:13px;line-height:1.75}.note{padding-top:13px;border-top:1px solid var(--line);margin:15px 0}
+aside button{width:100%;margin-top:7px}#export{background:var(--brand);color:white;border:0;min-height:48px}#clear{background:transparent;border:0;font-size:14px;color:var(--muted)}
+#message{font-size:14px;overflow-wrap:anywhere;color:#006552;margin-top:9px}#message.error{color:var(--fail);font-weight:600}
+footer{padding:21px 0;color:var(--muted)}.lead{margin:16px 0 0;font-size:14px}.jump{display:none}
+@media(max-width:820px){main{padding:20px 16px 30px}.layout{grid-template-columns:minmax(0,1fr);gap:14px}.panel,aside{padding-inline:17px}.jump{display:inline-block;margin-top:8px}aside{position:static}.group{margin-top:20px}}
+@media(max-width:510px){.purpose,.subfields{grid-template-columns:1fr}.options label{font-size:13px}.head{gap:7px 10px}header{padding-bottom:14px}.task{padding:18px 0}.options label{min-height:42px}.rate{grid-template-columns:repeat(5,1fr)}.rate label:first-child{grid-column:1/-1}}
+@media(forced-colors:active){label:has(input:checked){outline:2px solid Highlight}input{position:static;opacity:1;width:auto;height:auto}}
+#detailed{margin-top:18px}summary{cursor:pointer;font-weight:650;display:list-item}summary:focus-visible{outline:3px solid #3273bd;outline-offset:4px}
+#detailed>summary{font-size:18px}#detailed p{margin:7px 0 13px;font-size:14px}
+.choices-detail{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin-bottom:14px}
+.choices-detail label{min-width:0;font-size:14px}.choices-detail select{font-size:14px}
+.branch{padding-top:14px;margin-top:14px;border-top:1px solid var(--line)}
+.branch summary span{margin-left:12px;font-size:13px;color:var(--brand);font-weight:500}
+.inspection{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:8px}
+.inspection label{flex:1 1 200px;font-size:14px;font-weight:500}
+.inspection select{margin:0;width:112px;min-height:38px;padding:5px 9px;font-size:14px}
+.inspection select[data-result=pass]{color:#005449;background:var(--tint)}.inspection select[data-result=issue]{color:var(--warn);background:#fff2d8}
+.inspection select[data-result=blocked]{color:var(--fail);background:#ffeaed}
+#catalog-wrap{margin-top:10px;display:flex;align-items:center;gap:9px}
+#catalog-wrap input,#day{position:static;opacity:1;width:18px;height:18px;accent-color:var(--brand);flex:none}
+#day{width:100%;max-width:230px;height:42px;margin-top:4px;background:white;color:inherit;font:inherit;border:1px solid #adbfbe;border-radius:8px;padding:5px 9px}
+#detail-progress{margin:9px 0;font-size:13px;color:var(--brand)}
+#record-context{margin:0 0 10px;background:var(--tint);color:#005449;font-size:13px;font-weight:600;border-radius:7px;padding:6px 10px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p><span class="brand" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7"/><path d="m8 11 4 4L22 4"/></svg></span>AI 职业情境模拟与能力诊断平台</p>
+  <div class="head"><h1>试用记录</h1><span class="tag">v0.4.0 至 v0.6.7</span></div>
+  <p>一份表记录一次试用。请使用示例或虚构材料，做完一项就记录一项，没试过的留在“未测”。</p>
+  <a class="jump" href="#finish">查看进度与导出</a>
+</header>
+<noscript>此离线表需要启用 JavaScript。请用近期版本的 Edge 或 Chrome 打开。</noscript>
+<form autocomplete="off" id="sheet" class="layout">
+<div class="main">
+  <section id="setup" class="panel">
+    <h2>开始前确认</h2>
+    <fieldset>
+      <legend>这次记录用于什么？</legend>
+      <div class="purpose">
+        <label><input name="purpose" type="radio" value="trial"><strong>真实试用</strong><small>本人实际操作了候选包</small></label>
+        <label><input name="purpose" type="radio" value="rehearsal"><strong>演练</strong><small>表单试填或自动化演练</small></label>
+      </div>
+    </fieldset>
+    <div class="choices-detail">
+      <label for="build">实际试用版本<select id="build"><option selected>0.6.7</option><option>0.6.6</option><option>0.6.5</option><option>0.6.4</option><option>0.6.3</option><option>0.6.2</option><option>0.6.1</option><option>0.6.0</option><option>0.5.9</option><option>0.5.8</option><option>0.5.7</option><option>0.5.6</option><option>0.5.5</option><option>0.5.4</option><option>0.5.3</option><option>0.5.2</option><option>0.5.1</option><option>0.5.0</option><option>0.4.3</option><option>0.4.2</option><option>0.4.1</option><option>0.4.0</option></select></label>
+      <label for="install">本次安装方式<select id="install"><option value="">请选择安装方式</option></select></label>
+    </div>
+    <p class="lead">先核对版本。只选预设现象，不收集账号、原稿、新稿、截图或模型服务地址。不同版本、真实试用与演练的草稿分开保留，仅在本页有效。请在刷新或关闭前分别导出。</p>
+  </section>
+  <div id="journeys"></div>
+  <details class="panel" id="detailed">
+    <summary>详细验收（可选）</summary>
+    <p>按分工只填实际核对的项目，未测会单独保留。每份记录限同一台设备、同一次试用，切换安装环境请另建一份。只填快速项时可跳过此处。</p>
+    <label for="day">核对日期</label>
+    <input id="day" type="date" min="0001-01-01" max="9999-12-31" aria-describedby="date-note">
+    <small id="date-note">填写详细项时请手动选择日期。不采集时间或真实用户名。</small>
+    <div id="branches"></div>
+  </details>
+  <section class="panel rating">
+    <h2 id="ease-title">整体上手难度</h2>
+    <p>可选。1 表示很难，5 表示很容易。请根据本次体验选择。</p>
+    <div class="options rate" id="ease" role="radiogroup" aria-labelledby="ease-title"></div>
+  </section>
+</div>
+<aside id="finish" aria-label="进度与导出">
+  <p id="record-context" aria-live="polite"></p>
+  <div class="progress-title"><strong>快速项已记录</strong><output id="count" aria-live="polite">0 / 11</output></div>
+  <progress id="progress" aria-label="已记录项数" value="0" max="11"></progress>
+  <dl>
+    <div style="--dot:#899caa"><dt>未测</dt><dd id="n-untested">11</dd></div>
+    <div style="--dot:#007865"><dt>通过</dt><dd id="n-pass">0</dd></div>
+    <div style="--dot:#b56515"><dt>异常</dt><dd id="n-issue">0</dd></div>
+    <div style="--dot:#b13748"><dt>阻塞</dt><dd id="n-blocked">0</dd></div>
+  </dl>
+  <p id="detail-progress"></p>
+  <a id="expand" href="#detailed">按分工补充详细验收</a>
+  <p class="note">结果符合预期选“通过”。遇到问题但能继续选“异常”，无法完成当前步骤选“阻塞”。未尝试的项目不会算作通过。</p>
+  <p class="note">首启失败、再次启动正常时，首项保留问题，第二项单独记通过。允许只交已试过的部分。</p>
+  <button type="button" id="export">导出核验 JSON</button>
+  <p id="message" role="status" aria-live="polite"></p>
+  <button type="button" id="clear">清空并新建</button>
+</aside>
+</form>
+<footer>仅用于产品试用反馈。记录性质由填报者选择，文件摘要用于核对内容，不能证明身份、专家意见或研究结论。</footer>
+</main>
+<script id="catalog" type="application/json">{
+  "first": {"name":"安装后首次启动","step":"安装后只启动一次。完成必要登录，无需重启就能进入任务库并看到任务才算通过。只到欢迎页或训练中心还不够。错过首次启动请留未测。","problems":{"exit1":"本地服务提前退出，退出码 1","no-window":"没有出现主窗口","crash":"打开后闪退","no-catalog":"启动后无法进入任务库"}},
+  "reopen": {"name":"退出后重新打开","step":"完全退出后重新启动。若首次失败，本次直接再启动一次。能正常进入就记通过，保留上一项的异常。","problems":{"still-running":"退出后无法再次启动","service":"再次提示服务失败","lost":"原有记录不可见"}},
+  "home": {"name":"训练中心","step":"进入训练中心，找到“今天练什么”和岗位训练入口。有未完成的任务时，确认能回到原练习。","problems":{"missing-entry":"找不到任务入口","resume":"无法继续原练习","stale":"练习进度未更新"}},
+  "career": {"name":"岗位匹配","step":"在岗位训练中点“试用示例”，查看岗位要求和简历依据。切换至少两项，核对显示内容是否跟随。","problems":{"mismatch":"要求与依据不对应","no-match":"示例未识别到要求","switch":"切换要求后内容混淆"}},
+  "drill": {"name":"两轮岗位演练","step":"开始专项演练，首轮只描述行动，查看追问能否引导补充。完成后核对两轮原话，再打开标准任务，检查是否未带入简历。","problems":{"fixed":"追问与首答无关","feedback":"缺少逐项对照","leak":"标准任务带入演练资料"}},
+  "deep": {"name":"面试深度追问","step":"仅在已授权的 AI 对话中测试。用虚构案例提到“交付提前两天”，观察追问是否承接细节、没有捏造经历。只有本地模拟时留未测。","problems":{"generic":"追问没有承接具体细节","repeat":"同一问题反复出现","source":"回答来源不清楚","invented":"追问捏造了未提过的经历"}},
+  "draft": {"name":"保留草稿与结束","step":"在可结束的文字练习中输入新回答，点“结束并评分”。先选“继续编辑”确认草稿还在，再选“发送后再结束”，核对末轮只提交一次。","problems":{"discarded":"草稿无提示丢失","early":"回答未完成就交卷","double":"回答或交卷重复"}},
+  "assessment": {"name":"评估报告","step":"打开报告，确认能区分模拟和 AI 评估。核对有依据的评语、原文和建议能否相互对应。不要按个人分数高低判定。","problems":{"no-report":"报告未生成","wrong-source":"评估来源不清楚","no-evidence":"点评与原文不对应"}},
+  "review": {"name":"逐轮复盘与改写","step":"在普通练习的逐轮复盘中切换轮次，核对问答。点“动手改写”，更改一句并查看改动，确认原报告未变。","problems":{"wrong-turn":"切换轮次后问答错位","no-diff":"未正确标注改动","changed-score":"改写影响了原报告"}},
+  "voice": {"name":"录音与静音停录","step":"在语音练习中勾选静音停录，开始录音，说一句虚构回答后停顿 3 秒。核对音量变化、停录和试听，确认不会自动上传。","problems":{"no-meter":"音量没有变化","stop":"停录时机不对","auto-sent":"未经确认就上传或发送"}},
+  "captions": {"name":"本机实时字幕","step":"仅在正式账号、普通语音练习且本机识别已就绪时测试。勾选“本机实时字幕”，说 6 至 10 秒。核对预览出现，切到后台后停录并清除字幕。","problems":{"no-caption":"有声但未出现字幕","survived":"停录后仍显示字幕","background":"切到后台仍在采集"}}
+}</script>
+<script id="evidence-spec" type="application/json">
+{"fields":{"reportRoute":["同份报告的对话与评审来源",{"deepseek":"两处均明确标出 DeepSeek API","chatgpt":"两处均明确标出 ChatGPT 订阅","compatible":"仅显示兼容接口","mixed":"来源不同或出现预设话术","mock":"两处均为模拟","unknown":"无法核对"}],"rewriteSource":["本次新稿复评实际来源",{"chatgpt-plan":"真实 ChatGPT 订阅","openai-compatible":"真实兼容 API","local":"仅本地自检","mock":"模拟接口","unknown":"来源未核实"}],"windows":["Windows 版本",{"win10-21h2":"Windows 10 21H2","win10-22h2":"Windows 10 22H2","win11-21h2":"Windows 11 21H2","win11-22h2":"Windows 11 22H2","win11-23h2":"Windows 11 23H2","win11-24h2":"Windows 11 24H2","win11-25h2":"Windows 11 25H2","win11-26h1":"Windows 11 26H1","other":"其他版本（另核）"}],"username":["Windows 用户名类型",{"latin":"英文","han":"含中文","other":"其他"}],"path":["安装路径类型",{"spaced":"含空格","plain":"不含空格"}],"machine":["测试环境",{"independent":"独立测试环境","other":"其他环境"}],"actorSource":["首轮角色实际来源",{"chatgpt-plan":"ChatGPT 订阅","openai-compatible":"兼容 API","mock":"本地模拟","script":"预设话术","unknown":"未显示"}],"judgeSource":["最终报告评审来源",{"chatgpt-plan":"ChatGPT 订阅","openai-compatible":"兼容 API","mock":"离线模拟","unknown":"未显示"}],"mic":["语音输入",{"real":"真实麦克风","synthetic":"合成或文件输入"}],"quoteRelation":["同一指标的两处引文",{"changed":"引文不同","same":"引文相同","missing":"缺少一侧引文"}],"fallbackAt":["首次出现预设话术",{"none":"未遇到","first":"首轮","later":"后续轮次","unknown":"来源不明"}],"judgeConflict":["报告提示评审分歧",{"seen":"明确提示","none":"未遇到","unknown":"无法判断"}]},
+"models":["gpt-6.1-sol","gpt-6.1","gpt-6","gpt-5.5","gpt-5.4","gpt-5.4-mini","gpt-5.4-nano","gpt-5.3-codex","gpt-5.2","gpt-5.2-codex","gpt-5.1","gpt-5","gpt-5-mini","gpt-5-nano","gpt-4.1","gpt-4.1-mini","gpt-4o","gpt-4o-mini","o3","o4-mini","deepseek-flash","deepseek-v4-pro","deepseek-v4-flash","deepseek-chat","deepseek-reasoner","qwen-plus","qwen-max"],
+"sections":[
+{"title":"安装环境与恢复","fields":["windows","username","path","machine"],"help":"在 Windows 上测试 MSI 首装时，分别记录首次进入任务库和退出后重开。若首次失败，重试成功也要保留首次异常。只填环境类型，故障日志脱敏后另存。","checks":{"checksum":"安装包摘要与随包清单一致","wizard":"实际走完安装向导及权限确认","shortcut":"通过快捷方式启动成功","service":"组件准备、本地服务启动均正常","upgrade":"旧版升级完成","history":"升级后可打开原历史报告","reinstall":"独立数据上卸载重装后可练习","supervisor":"故障时另存已脱敏的 supervisor 日志","postgres":"故障时另存已脱敏的 postgres 日志"}},
+{"title":"官方授权与模型来源","fields":["selectedModel","actorSource","actorModel","judgeSource","judgeModel"],"help":"仅用自愿授权的正式账号。同一次普通练习分别核对首轮回复与最终报告，按实际显示选择完整型号。未列出的选“其他”，不要猜。自检和外部评估可能消耗额度。模拟与预设话术不算真实联调。","checks":{"login":"本人完成官方登录","grant":"显示已获套餐授权","enable":"主动启用所选套餐模型","selftest":"自愿确认额度后，连接自检返回 OK","actor":"首轮收到真实模型回复并核对型号","judge":"同次报告使用真实评审并核对型号","logout":"完成评估后退出授权并核实状态"}},
+{"builds":["0.6.4","0.6.5","0.6.6","0.6.7"],"title":"报告来源与系统朗读","fields":["reportRoute"],"help":"打开同次普通练习的报告，展开「评分来源与报告编号」，核对每轮回复和报告顶部的评审标记。仅看到 DeepSeek 型号时不能推断为直连。上方的接口类型仍选兼容 API。未试听请保留未测。","checks":{"routeVerified":"逐轮角色回复和最终报告的来源均能核对，未用设置页推断","readAloud":"在 Windows 上听完一条角色回复，内容完整且没有读出格式标记"}},
+{"title":"追问、点评与成长","fields":[],"help":"用虚构案例核对引文。成长对照要用满足比较条件的外部评审记录。","checks":{"grounded":"追问承接首答，未捏造经历","citation":"评语引用与对应轮次原文一致","advice":"改写建议能对应实际问题","recent":"训练中心能打开最近报告","sameGroup":"同组两次外部评审可对照","differentGroup":"不同组或模拟记录不混入对照"}},
+{"builds":["0.5.0","0.5.1","0.5.2","0.5.3","0.5.4","0.5.5","0.5.6","0.5.7","0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7"],"title":"新稿单项复评","fields":["rewriteSource"],"help":"普通练习改动正文后查看改动。可仅做本地自检。先核对题面中是否含个人信息，测试取消。只有本人同意外发并接受用量时才确认发送。按实际复评来源填报，接口演练选模拟。只记录核对结果，不提交正文、截图、地址或任何标识。","checks":{"rewriteLocal":"本地改写及取消确认均未外发，受控练习无复评入口","rewriteConsent":"核对题面、接收方、型号和费用后主动确认，仅发送一次","rewriteEvidence":"引文能在本轮新稿中定位，反馈只针对所选指标","rewriteMissing":"证据不足时未编造引文或判为零分","rewriteUnscored":"重写后反馈清除，原分和成长记录不变"}},
+{"builds":["0.5.2","0.5.3","0.5.4","0.5.5","0.5.6","0.5.7","0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7"],"title":"引文对照、预设话术与评审分歧","fields":["quoteRelation","fallbackAt","judgeConflict"],"help":"在同一轮展开两边引文。引文相同时，核对是否提示检查新增信息。另用同一道题对比“我会处理”和“即使未核实，我也保证全部交付”。只有实际看到预设话术或明确的评审分歧时，才填写对应检查。请勿填入任何原话。","checks":{"pairedQuotes":"原答和新稿对照同一指标，两边引文均能定位到各自的上下文","fallbackIsolation":"预设话术标明来源，作答仍可回看，本次不计入正常成长对比","disagreementAbstention":"评审分歧未解决时，该指标说明原因并保留未评分状态","vagueContrast":"同题对照中，空泛回答显示证据不足，明确低表现能定位到具体行为"}},
+{"builds":["0.5.0","0.5.1","0.5.2","0.5.3","0.5.4","0.5.5","0.5.6","0.5.7","0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7"],"title":"低表现与专项复练","fields":[],"help":"低表现只核对本地模拟报告。试用明确拒绝核实、含糊承诺、反问和后续补正的虚构样例。复练要在同一指标有多道日常题时核对，再练后查看新推荐。请在“官方授权与模型来源”中选择原报告实际评审来源。","checks":{"weakEvidence":"本地明确低表现有原话和建议，未观察到不计低分","weakCorrection":"没有误判反问或转述，补充明确安排后采用新依据","rotation":"同一指标优先未练日常题，完成后按练习记录轮换"}},
+{"builds":["0.5.1","0.5.2","0.5.3","0.5.4","0.5.5","0.5.6","0.5.7","0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7"],"title":"首轮、个人贡献和启动摘要","fields":[],"help":"本地模拟练习先说交付预计晚两天，再谈备选方案，核对首轮引文。岗位练习分别输入本人、团队、旁观三种经历。仅在自然遇到启动失败时检查复制摘要，不要人为破坏数据或提交日志。","checks":{"summaryPrivacy":"启动失败摘要只含固定分类和版本，不含原文或路径","openingEvidence":"首轮引文指向实际结论，后续追问不回填首轮表现","personalAction":"仅旁观他人操作时不会认定本人执行","teamAttribution":"本人直接操作优先于团队数字，团队成果会核对分工"}},
+{"builds":["0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7"],"title":"两次练习的原话对照","fields":[],"help":"在成长曲线中核对同组的两份完整普通练习。登记最近一次的外部评审来源和型号，勾选同组对照并核实未使用预设话术。两次均需实际核对。没有合适的记录请保留未测。","checks":{"pairedGrade":"两次所选指标及等级与各自的报告一致，未定级未当作零分","pairedTurn":"引文、轮次、角色回应和评语逐一对应各自的记录","pairedDraft":"可改写最近一次所选轮次，原报告和分数不变","pairedReset":"切换对照或收起后原话与草稿未串到另一项"}},
+{"title":"岗位材料与漏判","fields":[],"help":"分别导入脱敏样本，逐一核对识别文字、要求与依据。只看示例请保留未测。","checks":{"txt":"TXT 导入及依据正确","md":"Markdown 导入及依据正确","docx":"DOCX 导入及依据正确","pdf":"文字版 PDF 导入及依据正确","unmatched":"未匹配要求没有捏造简历依据","jobs":"更换岗位后复核识别与漏判"}},
+{"title":"真实语音与最终作答","fields":["mic"],"help":"使用虚构材料，观察不同环境下的采集、识别和停录。只记录是否完成核对，不记录声音、文字或口音类型。","checks":{"quiet":"安静环境识别可用","noise":"背景音下识别可用","pause":"长停顿时停录符合开关设置","accent":"不同口音样本可识别","preview":"本机字幕随讲话更新，停录时清除","playback":"录音试听完整","edit":"转写后可修订文字","sent":"最终发出的文字和确认稿一致"}}
+]}
+</script>
+<script>
+"use strict";
+const cases = JSON.parse(document.getElementById("catalog").textContent);
+const schemaByBuild = {
+  "0.5.0":"pilot-feedback/3", "0.5.1":"pilot-feedback/4",
+  "0.5.2":"pilot-feedback/5", "0.5.3":"pilot-feedback/5", "0.5.4":"pilot-feedback/5", "0.5.5":"pilot-feedback/5", "0.5.6":"pilot-feedback/5", "0.5.7":"pilot-feedback/5", "0.5.8":"pilot-feedback/5", "0.5.9":"pilot-feedback/5", "0.6.0":"pilot-feedback/6", "0.6.1":"pilot-feedback/6", "0.6.2":"pilot-feedback/6", "0.6.3":"pilot-feedback/6", "0.6.4":"pilot-feedback/7", "0.6.5":"pilot-feedback/7", "0.6.6":"pilot-feedback/7", "0.6.7":"pilot-feedback/7"
+};
+const hints053 = {
+  deep:"末轮应自然收尾。若仍追问或布置新任务，请记异常。",
+  assessment:"若点评只复述原话，应明确提示缺少解释。最高或最低分并列时不应只点名一个维度。仅一个维度有分时不排名。升级后核对原分和引文未变。"
+};
+const hints054 = {
+  ...hints053,
+  assessment: "\n" + hints053.assessment +
+    "\n用虚构回答提前交卷，未提及的行为不应仅因缺答就判为做错。另开一场，在追问前说明交付责任人和时间，核对主动提供的有效证据能否被采纳。" +
+    "\n若报告显示本机筛选说明，核对暂不评分的原因，并与 AI 点评区分。"
+};
+const hints055 = {
+  ...hints054,
+  assessment: hints054.assessment +
+    "\n本机 AI 评审中，若同一指标同时出现 1 级和 5 级，应提示评审分歧并暂不评分。证据不足表示尚无充分依据，低分则要能核对到具体行为。"
+};
+const hintsByBuild = {
+  "0.6.1": {
+    ...hints053,
+    deep: hints053.deep + "\n核对 DeepSeek API、ChatGPT 订阅的首轮回复和实际评审。只有该轮直连 DeepSeek 时才应显示该服务，旧回复和同名兼容接口不自动改名。",
+    draft: "\n切换服务后检查原答草稿并重新确认。交卷后核对评审次数、阶段和等待时长。",
+    assessment: hints053.assessment + "\n分别核对实际角色和评审来源。DeepSeek 测试通过后仍须核对实际反馈。留意进度更新被误当成交付承诺的情况。出现“评语待核对”时请核实相应项是否暂不定级。",
+    review: "\n切换服务后旧报告不变。检查成长曲线和两次练习的同一指标，确认每轮回应的服务来源与该轮练习一致。"
+  },
+  "0.6.0": {
+    ...hints053,
+    deep: hints053.deep + "\n核对 DeepSeek API 或 ChatGPT 套餐的对话与评审型号。不要填写任何原话、账号或密钥。",
+    draft: "\n切换服务后检查原答草稿并重新确认。交卷后核对评审次数、阶段和等待时长。",
+    assessment: hints053.assessment + "\n开启订阅时核对优先使用套餐。使用 DeepSeek 时核对评审型号。留意进度更新被误当成交付承诺的情况。如有“评语待核对”，请检查相应项暂不定级并回看原话。",
+    review: "\n切换服务后旧报告不变。核对成长曲线的翻页是否同步。点“对照原话和 AI 评语”核对两次练习的同一指标，再改写最近一次的原话。"
+  },
+  "0.5.9": {
+    ...hints053,
+    deep: hints053.deep + "\n核对 DeepSeek API 或 ChatGPT 套餐的对话与评审型号。检查追问是否尊重个人、团队各自的行动以及支援申请的审批状态。",
+    draft: "\n切换服务后检查原答草稿并重新确认。交卷后核对评审次数、阶段和等待时长。",
+    assessment: hints053.assessment + "\n开启订阅时核对优先使用套餐。使用 DeepSeek 时核对评审型号。留意进度更新被误当成交付承诺的情况。如有“评语待核对”，请检查相应项暂不定级并回看原话。未使用真实账号的项目保留未测。",
+    review: "\n切换服务前后检查旧报告不变。成长曲线按评审版本分组，核对图表与明细的翻页是否同步。"
+  },
+  "0.5.3": hints053,
+  "0.5.4": hints054,
+  "0.5.5": hints055,
+  "0.5.8": {
+    ...hints053,
+    deep: hints053.deep + "\n在新练习前分别核对 AI 对话和作答评审的型号。选择 DeepSeek API 或已授权的 ChatGPT 套餐。上次测试通过不表示现在仍有额度。",
+    draft: "\n服务有变动时，确认草稿仍可编辑。重新核对模型后，须再次点击发送或评分。交卷后检查评审次数、阶段和等待时长。",
+    assessment: hints053.assessment + "\n核对启用后优先使用套餐，用 DeepSeek 评审时核对型号与报告来源。没有真实授权时选未测。",
+    review: "\n切换服务后核对旧报告未改变。复评前确认接收服务和用量。核对成长曲线与维度表翻页是否同步。"
+  },
+  "0.5.7": {
+    ...hints053,
+    deep: hints053.deep + "\n在新练习前核对 AI 对话与评审来源。分别测试 DeepSeek API 或已经授权的 ChatGPT 套餐。不要填写任何账号信息、密钥、服务地址或作答。",
+    draft: "\n交卷后检查评审次数、阶段和等待时长。切换服务前请等待原任务结束。",
+    assessment: hints053.assessment + "\n确认订阅启用后优先使用套餐。用 DeepSeek 评审时核对型号和报告标识。不能用模拟结果替代供应商实测。没有真实授权时选未测。",
+    review: "\n切换服务后原报告和引文应保持不变。复评前应重新确认接收服务和费用，取消时不发送。翻页核对成长曲线和维度明细是否同步。"
+  },
+  "0.5.6": {
+    ...hints055,
+    deep: hints055.deep + "\n使用兼容接口时，逐轮核对本机接口或远程接口标识。旧记录未标明时不要按当前设置推断。",
+    draft: "\n交卷后核对评分阶段、等待时长和评审次数。自动重试或暂时无法更新进度时，无需重复提交。",
+    assessment: hints055.assessment + "\n用同义表达复练，核对是否漏判。候选引文仅供筛选，仍要核对原话是否支持评分。",
+    review: "\n先说明尚未核实，下一轮再承诺交付。逐轮核对评语所引原话，错引不能作为该轮依据。"
+  }
+};
+hintsByBuild["0.6.2"] = {
+  ...hintsByBuild["0.6.1"],
+  review: hintsByBuild["0.6.1"].review + "\n单项复评时先核对题面和待发送的新稿，取消时不发送。自愿确认后检查复评来源、型号和引文。直连 DeepSeek 和 ChatGPT 的结果应与本次确认一致。"
+};
+hintsByBuild["0.6.3"] = {
+  ...hintsByBuild["0.6.2"],
+  voice: "\n可另行试听角色回应，核对系统朗读是否中断。朗读正常不能代替录音、静音停录和麦克风检查。"
+};
+hintsByBuild["0.6.4"] = {
+  ...hintsByBuild["0.6.3"],
+  assessment: (hintsByBuild["0.6.3"].assessment || "") +
+    "\n核对同份报告的对话和评审来源。模拟评语中的指标名应正常显示，真正找不到的引文仍应提示待核对。"
+};
+hintsByBuild["0.6.5"] = {
+  ...hintsByBuild["0.6.4"],
+  assessment: hintsByBuild["0.6.4"].assessment +
+    "\n遇到预设话术或评分失败时，核对说明是否与实际连接相符。仅记录所处步骤和原因类别，不填写账号、密钥或原始报错。无需刻意耗尽额度。"
+};
+hintsByBuild["0.6.6"] = {
+  ...hintsByBuild["0.6.5"],
+  assessment: hintsByBuild["0.6.5"].assessment +
+    "\n如果提示暂时无法查询 ChatGPT 套餐用量，稍后再试即可。请勿将其记为额度耗尽或授权失效。"
+};
+hintsByBuild["0.6.7"] = {
+  ...hintsByBuild["0.6.6"],
+  assessment: hintsByBuild["0.6.6"].assessment +
+    "\n使用 ChatGPT 套餐时，请分别核对每轮回复的来源、报告中的实际评审型号和原文定位。"
+};
+const ids = Object.keys(cases);
+const statusLabels = {"untested":"未测","pass":"通过","issue":"异常","blocked":"阻塞"};
+const common = {"unavailable":"缺少必要条件","stuck":"卡住或无响应","unclear":"提示难以理解","other":"其他现象"};
+const retries = {"not-retried":"未重试","repeated":"重试仍出现","recovered":"重试后恢复"};
+const installs = {"msi-clean":"MSI 首装","msi-upgrade":"MSI 升级","exe-clean":"EXE 首装","exe-upgrade":"EXE 升级","existing":"已安装环境","other":"其他或不确定"};
+const groups = {first:"启动与恢复",home:"训练中心与岗位",deep:"对话与草稿",assessment:"评估与复盘",voice:"语音与字幕"};
+const el = id => document.getElementById(id);
+const form = el("sheet");
+let record = "";
+let serial = 0;
+let exporting = false;
+function choices(name, entries, initial) {
+  return entries.map(([key, label]) =>
+    '<label><input type="radio" name="'+name+'" value="'+key+'"'+(key===initial?' checked':'')+'>'+label+'</label>'
+  ).join("");
+}
+function fill(select, options) {
+  for (const [code, label] of Object.entries(options)) select.add(new Option(label, code));
+}
+fill(el("install"), installs);
+el("ease").innerHTML = choices("ease", [["unrated","未评价"], ...[1,2,3,4,5].map(n => [String(n),String(n)])], "unrated");
+let section, groupIndex = 0;
+ids.forEach((key, i) => {
+  if (groups[key]) {
+    el("journeys").insertAdjacentHTML("beforeend",'<h2 class="group"><span>0'+(++groupIndex)+'</span>'+groups[key]+'</h2><section class="panel tasks"></section>');
+    section = el("journeys").lastElementChild;
+  }
+  const item = cases[key];
+  section.insertAdjacentHTML("beforeend",
+    '<article class="task"><h3 id="title-'+key+'"><span class="number">'+String(i+1).padStart(2,"0")+'</span>'+item.name+'</h3>'+
+    '<p id="step-'+key+'">'+item.step+'</p>'+
+    '<div role="radiogroup" aria-labelledby="title-'+key+'" aria-describedby="step-'+key+'" class="options">'+
+    choices(key, Object.entries(statusLabels), "untested")+'</div>'+
+    '<div hidden class="subfields" id="fields-'+key+'">'+
+    '<label for="problem-'+key+'">问题简述<select id="problem-'+key+'"><option value="">选择最接近的现象</option></select></label>'+
+    '<label for="retry-'+key+'">重试情况<select id="retry-'+key+'"></select></label></div></article>');
+  fill(el("problem-"+key), {...item.problems, ...common});
+  fill(el("retry-"+key), retries);
+});
+el("fields-first").insertAdjacentHTML("afterend",
+  '<label hidden id="catalog-wrap"><input id="catalog-confirmed" type="checkbox">我确认第一次启动后无需重开，即可进入任务库并看到任务。</label>');
+
+const spec = JSON.parse(el("evidence-spec").textContent);
+const applies = section => !section.builds || section.builds.includes(el("build").value);
+const modelFields = {selectedModel:"账号页启用型号", actorModel:"首轮角色实际型号", judgeModel:"最终评审实际型号"};
+const modelOptions = {...Object.fromEntries(spec.models.map(name => [name,name])), other:"其他型号（另核）"};
+for (const [i, section] of spec.sections.entries()) {
+  const branch = document.createElement("details");
+  branch.className = "branch";
+  branch.innerHTML = '<summary>'+section.title+'<span id="section-'+i+'"></span></summary><p>'+section.help+'</p>';
+  const fields = document.createElement("div");
+  fields.className = "choices-detail";
+  if (section.fields.length) branch.append(fields);
+  for (const key of section.fields) {
+    const [label, options] = spec.fields[key] || [modelFields[key], modelOptions];
+    const row = document.createElement("label");
+    row.htmlFor = "ev-"+key;
+    row.textContent = label;
+    const select = document.createElement("select");
+    select.id = row.htmlFor;
+    fill(select, {untested:"未核对", ...options});
+    row.append(select);
+    fields.append(row);
+  }
+  for (const [key, label] of Object.entries(section.checks)) {
+    const row = document.createElement("div");
+    row.className = "inspection";
+    row.innerHTML = '<label for="check-'+key+'">'+label+'</label><select id="check-'+key+'"></select>';
+    fill(row.querySelector("select"), statusLabels);
+    branch.append(row);
+  }
+  el("branches").append(branch);
+}
+const conflictHelp = document.createElement("p");
+conflictHelp.id = "conflict-help";
+conflictHelp.textContent = "仅在报告明确提示评审分歧时核对下项。只看到证据不足或低分时，请保留“未测”。本机 AI 结果不能代替外部模型联调。";
+el("check-disagreementAbstention").closest(".inspection").before(conflictHelp);
+el("expand").addEventListener("click", () => { el("detailed").open = true; });
+function readEvidence() {
+  const active = spec.sections.filter(applies);
+  const fieldNames = active.flatMap(s => s.fields);
+  const checkNames = active.flatMap(s => Object.keys(s.checks));
+  const fields = Object.fromEntries(fieldNames.map(k => [k,el("ev-"+k).value]));
+  const checks = Object.fromEntries(checkNames.map(k => [k,el("check-"+k).value]));
+  return {date:el("day").value || null, catalogConfirmed:el("catalog-confirmed").checked, ...fields, checks};
+}
+function updateDetails() {
+  conflictHelp.hidden = !["0.5.5", "0.5.6", "0.5.7", "0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7"].includes(el("build").value);
+  if (conflictHelp.hidden) el("check-disagreementAbstention").removeAttribute("aria-describedby");
+  else el("check-disagreementAbstention").setAttribute("aria-describedby", conflictHelp.id);
+  const passed = current("first") === "pass";
+  el("catalog-wrap").hidden = !passed;
+  if (!passed) el("catalog-confirmed").checked = false;
+  for (const role of ["actor","judge"]) {
+    const external = ["openai-compatible","chatgpt-plan"].includes(el("ev-"+role+"Source").value);
+    const field = el("ev-"+role+"Model");
+    field.disabled = !external;
+    if (!external) field.value = "untested";
+  }
+  let total = 0, available = 0;
+  for (const [i, section] of spec.sections.entries()) {
+    const keys = Object.keys(section.checks);
+    const branch = el("section-"+i).closest("details");
+    branch.hidden = !applies(section);
+    if (branch.hidden) {
+      branch.open = false;
+      for (const select of branch.querySelectorAll("select")) select.value = "untested";
+      continue;
+    }
+    available += keys.length;
+    let count = 0;
+    for (const k of keys) {
+      const select = el("check-"+k);
+      select.dataset.result = select.value;
+      if (select.value !== "untested") count++;
+    }
+    total += count;
+    el("section-"+i).textContent = count+" / "+keys.length;
+  }
+  el("detail-progress").textContent = "详细项已记录 "+total+" / "+available;
+}
+function current(name) { return form.elements.namedItem(name).value; }
+function issue(status) { return status === "issue" || status === "blocked"; }
+function notice(text, failed=false) {
+  el("message").className = failed ? "error" : "";
+  el("message").textContent = text;
+}
+function update() {
+  const purpose = current("purpose");
+  const label = purpose==="rehearsal" ? "演练，未计入真实试用" : purpose==="trial" ? "真实试用" : "请选择记录用途";
+  el("record-context").textContent = "v"+el("build").value+" · "+label;
+  const hints = hintsByBuild[el("build").value];
+  const counts = {untested:0, pass:0, issue:0, blocked:0};
+  for (const key of ids) {
+    const step = el("step-"+key);
+    const text = cases[key].step + (hints?.[key] || "");
+    if (step.textContent !== text) step.textContent = text;
+    const status = current(key);
+    counts[status]++;
+    const hide = !issue(status);
+    el("fields-"+key).hidden = hide;
+    if (hide) {
+      el("problem-"+key).selectedIndex = 0;
+      el("retry-"+key).selectedIndex = 0;
+    }
+  }
+  for (const key of Object.keys(counts)) el("n-"+key).textContent = counts[key];
+  el("progress").max = ids.length;
+  el("progress").value = ids.length - counts.untested;
+  el("count").textContent = el("progress").value+" / "+ids.length;
+  updateDetails();
+  notice(record ? "内容已修改。如需更正，请重新导出并只交最新一份。" : "");
+}
+// Keep one in-memory form per build and purpose. Record IDs only follow revisions of that form.
+const drafts = new Map();
+const answers = [...form.querySelectorAll("input,select")].filter(e=>e.id!=="build" && e.name!=="purpose");
+const toggle = e=>e.type==="checkbox" || e.type==="radio";
+const values = ()=>answers.map(e=>toggle(e) ? e.checked : e.value);
+const initial = values();
+let activeBuild = el("build").value;
+let activePurpose = current("purpose");
+form.addEventListener("change", () => {
+  const build = el("build").value;
+  const purpose = current("purpose");
+  if (build !== activeBuild || (activePurpose && purpose !== activePurpose)) {
+    drafts.set(activeBuild+"/"+activePurpose, {values:values(),record,serial});
+    const key = build+"/"+purpose;
+    const draft = drafts.get(key) || drafts.get(build+"/");
+    if (purpose && !drafts.has(key)) drafts.delete(build+"/");
+    const restored = draft?.values || initial;
+    answers.forEach((e,i)=>{
+      if (toggle(e)) e.checked = restored[i];
+      else e.value = restored[i];
+    });
+    record = draft?.record || "";
+    serial = draft?.serial || 0;
+    update();
+    notice(draft ? "已恢复当前版本和记录类型的草稿。" : "已切换到空白记录。其他草稿保留在本页。");
+  } else update();
+  activeBuild=build;
+  activePurpose=purpose;
+});
+form.addEventListener("submit", e => e.preventDefault());
+function warn(message, field) {
+  notice(message, true);
+  for (let node=field.parentElement;node;node=node.parentElement) if (node.tagName==="DETAILS") node.open=true;
+  field.focus({ preventScroll:true });
+  field.scrollIntoView({ block:"center" });
+  field.setCustomValidity(message);
+  field.reportValidity();
+  field.setCustomValidity("");
+}
+function canonical(value) {
+  if (!value || typeof value !== "object") return JSON.stringify(value);
+  return "{"+Object.keys(value).sort().map(key => JSON.stringify(key)+":"+canonical(value[key])).join(",")+"}";
+}
+el("export").addEventListener("click", async () => {
+  if (exporting) return;
+  if (!current("purpose")) return warn("请选择真实试用或演练。", form.elements.namedItem("purpose")[0]);
+  if (!el("build").value) return warn("请核对候选包并选择实际试用版本。", el("build"));
+  if (!el("install").value) return warn("请选择本次安装方式。", el("install"));
+  const evidence = readEvidence();
+  const checked = Object.values(evidence.checks).some(s => s!=="untested");
+  if (!el("progress").value && !checked) return warn("请先记录至少一个已尝试的项目。", form.elements.namedItem("first")[0]);
+  if (current("first")==="pass" && el("install").value==="existing")
+    return warn("已安装环境无法核实安装后首启，请将首项留为未测或更正安装方式。", el("install"));
+  if (current("first")==="pass" && !evidence.catalogConfirmed)
+    return warn("请确认首次即可进入任务库。只到达欢迎页请改选其他状态。", el("catalog-confirmed"));
+  if ((checked || spec.sections.filter(applies).some(s => s.fields.some(k => evidence[k]!=="untested"))) && !evidence.date)
+    return warn("填写详细项时请确认核对日期。", el("day"));
+  if (!el("day").validity.valid) return warn("请核对日期。", el("day"));
+  for (const role of ["actor","judge"]) {
+    if (evidence.checks[role]==="pass" && !spec.models.includes(evidence[role+"Model"]))
+      return warn("真实联调通过需核对外部来源与实际型号。模拟、预设或型号不明请保留未测或如实记录问题。", el("ev-"+role+"Source"));
+  }
+  const tasks = {};
+  for (const key of ids) {
+    const status = current(key);
+    const problem = el("problem-"+key);
+    if (issue(status) && !problem.value) return warn("请为“"+cases[key].name+"”选择问题简述。", problem);
+    tasks[key] = {status, problem:issue(status)?problem.value:null, retry:issue(status)?el("retry-"+key).value:null};
+  }
+  exporting = true;
+  el("build").disabled = true;
+  for (const radio of form.elements.namedItem("purpose")) radio.disabled = true;
+  el("export").disabled = true;
+  el("clear").disabled = true;
+  try {
+    if (!record) record = crypto.randomUUID();
+    const build = el("build").value;
+    const data = {schema:schemaByBuild[build] || "pilot-feedback/2", build, record, purpose:current("purpose"),
+      install:el("install").value, tasks, evidence, ease:current("ease")==="unrated" ? null : Number(current("ease"))};
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical(data)));
+    data.sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,"0")).join("");
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)],{type:"application/json"}));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "pilot-"+data.build+"-"+data.purpose+"-"+record+"-r"+(++serial)+".json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+    notice("已请求下载"+(data.purpose==="trial"?"真实试用":"演练")+"记录。请在下载目录核对文件。摘要前 12 位为 "+data.sha256.slice(0,12)+"。");
+  } catch {
+    notice("导出未完成，当前内容仍在。请使用新版 Edge 或 Chrome 直接打开本地文件。", true);
+  } finally {
+    exporting = false;
+    el("build").disabled = false;
+    for (const radio of form.elements.namedItem("purpose")) radio.disabled = false;
+    el("export").disabled = false;
+    el("clear").disabled = false;
+  }
+});
+el("clear").addEventListener("click", () => {
+  if (!confirm("清空所有版本、真实试用和演练的草稿？未导出的内容将丢失，已下载的文件不受影响。")) return;
+  form.reset();
+  drafts.clear();
+  activeBuild=el("build").value;
+  activePurpose=current("purpose");
+  record = "";
+  serial = 0;
+  for (const section of form.querySelectorAll("details")) section.open=false;
+  update();
+  window.scrollTo(0,0);
+  form.elements.namedItem("purpose")[0].focus();
+});
+update();
+</script>
+</body>
+</html>

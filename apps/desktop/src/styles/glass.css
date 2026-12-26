@@ -1,0 +1,64 @@
+/* 单一光源、亮边与透色表面。系统高对比度或减少透明度时改用实色。 */
+:root {
+  --glass: color-mix(in srgb, var(--cs-surface) 76%, transparent);
+  --glass-high: color-mix(in srgb, var(--cs-surface) 90%, transparent);
+  --rim: light-dark(#ffffffea, #eefaff24);
+  --depth: 0 12px 38px light-dark(#28517d12, #020d213d), 0 2px 6px light-dark(#25539708, #09102022), inset 0 1px 0 var(--rim);
+  --frost: blur(24px) saturate(138%);
+}
+@media screen {
+  .app-shell {
+    background: radial-gradient(ellipse at 97% 4%, light-dark(#c3eee9c7, #123a3d96), transparent 46%),
+                radial-gradient(ellipse at 18% 0%, light-dark(#c3dcffdb, #153960bf), transparent 56%),
+                radial-gradient(ellipse at 78% 100%, light-dark(#d4ddffa8, #29265561), transparent 53%),
+                var(--cs-canvas);
+    background-attachment: fixed;
+  }
+  .app-shell .cs-header, .app-main > footer {
+    background: color-mix(in srgb,var(--glass) 38%,transparent);
+    border-color: var(--rim);
+    backdrop-filter: var(--frost);
+  }
+  .cs-header h1 { letter-spacing: .015em; }
+  .cs-rail {
+    background: linear-gradient(150deg, var(--glass-high), var(--glass));
+    backdrop-filter: var(--frost);
+    border-right-color: var(--rim);
+    box-shadow: 6px 0 32px #10304f06;
+  }
+  .cs-rail:not(.fixed) { position: sticky; top: 0; }
+  .rail-lockup { min-height: 86px; }
+  .rail-lockup strong { font-size: 18px; letter-spacing:.06em; }
+  .rail-lockup p { font-size:12px; color:var(--cs-text-secondary); letter-spacing:.12em; }
+  .rail-lockup .brand-mark {
+    flex: none; width: 42px; height: 42px;
+    background: url(/career-mark.svg) center / contain no-repeat;
+    filter: drop-shadow(0 4px 5px #18599c27);
+  }
+  .cs-rail a { border-radius: 13px; min-height: 44px; }
+  .cs-rail a[aria-current="page"] {
+    background: linear-gradient(125deg, var(--cs-primary-tint-strong), var(--cs-primary-tint));
+    box-shadow: inset 0 1px 1px var(--rim), 0 2px 5px #0e436c09;
+  }
+  .app-main .cs-card {
+    background: linear-gradient(135deg, var(--glass-high), var(--glass));
+    border-radius: 20px;
+    box-shadow: var(--depth);
+    backdrop-filter: var(--frost);
+  }
+  .cs-card.border-line { border-color: var(--rim); }
+  .cs-card .cs-card { box-shadow: none; backdrop-filter: none; }
+  .cs-button { border-radius: 12px; }
+  .cs-button.bg-primary:not(:disabled):not([aria-disabled=true]) {
+    background-image: linear-gradient(160deg, #ffffff11, transparent 53%, #12265914);
+    box-shadow: 0 3px 9px light-dark(#163b7b22,#0002), inset 0 1px 0 #ffffff44;
+  }
+  .cs-button.bg-surface { background-color: var(--glass-high); }
+  .cs-button:active:not(:disabled) { box-shadow: inset 0 2px 4px #14335f18; }
+}
+.cs-portrait { border-radius: 32%; flex: none; width: 44px; height: 44px; }
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root { --glass: var(--cs-surface); --glass-high: var(--cs-surface); --frost: none; --depth: none; }
+  .app-shell { background: var(--cs-canvas); }
+  .app-main .cs-card, .cs-rail, .app-shell .cs-header { background: var(--cs-surface); }
+}

@@ -201,8 +201,11 @@ def _attach_fake_local_asr(
 
 @pytest.mark.parametrize("mode", ["auto", "mock"])
 def test_local_and_mock_voice_flow_works_without_voice_asr_egress(
-    sqlite_session_factory, pack, contracts, tmp_path: Path, mode: str
+    sqlite_session_factory, pack, contracts, tmp_path: Path, mode: str, monkeypatch
 ) -> None:
+    # Auto mode checks local subscription selection before the mock actor override.
+    # Keep this test independent of the desktop user's model connections.
+    monkeypatch.setenv("CAREER_SIM_DATA_DIR", str(tmp_path))
     with sqlite_session_factory() as session:
         seeded = seed_release_pack(session, pack, contracts)
         session.commit()

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 252" fill="none">
+  <defs>
+    <linearGradient id="air" x2="0" y2="1">
+      <stop stop-color="#94ccfc"/><stop offset=".54" stop-color="#d6f4fc"/><stop offset=".76" stop-color="#fff1d1"/><stop offset="1" stop-color="#86d4de"/>
+    </linearGradient>
+    <radialGradient id="haze"><stop stop-color="#ffebba"/><stop offset="1" stop-color="#fff5cb" stop-opacity="0"/></radialGradient>
+    <linearGradient id="lake" x1=".2" x2=".9" y1=".2" y2=".6"><stop stop-color="#6cbccd"/><stop offset=".64" stop-color="#ffefc9"/><stop offset="1" stop-color="#97d9dc"/></linearGradient>
+    <linearGradient id="slope" x1=".2" x2=".8" y1=".3" y2="1"><stop stop-color="#2885b0"/><stop offset="1" stop-color="#80c8d2"/></linearGradient>
+    <path id="bird" d="M0 0q15 0 27 9Q43-7 65-6 47-2 34 12l-3 5-6-1Q16 5 0 0Z"/>
+  </defs>
+  <path fill="url(#air)" d="M0 0h640v252H0z"/>
+  <circle cx="458" cy="132" r="162" fill="url(#haze)"/>
+  <circle cx="458" cy="132" r="47" fill="#fff9da"/>
+  <g fill="white" opacity=".52">
+    <path d="M-40 63Q85 49 155 67l107 7H-40ZM230 113q80-11 151-3l149 4-200 2Z"/>
+    <path d="M470 36q80-10 142-9l72-16v26ZM-17 98l69-5 118 6H-17Z"/>
+  </g>
+  <path fill="#a9d0dc" d="M0 134l81-15 40 7 79-19 53 16 61 17 47 6 26-6 33 8 50-6 28 7 93-23 49 1v83H0Z"/>
+  <path fill="#7ab6d0" d="M0 105l44-3 68 20 27-1 61 20 41 4 75 17 74 4 49-8 24 4 93-18 42 2 42-22v65H0Z"/>
+  <path fill="url(#lake)" d="M0 178h640v74H0Z"/>
+  <path fill="#fff8dc" d="m339 189 119-6 117 5-93 1-62 6-114 1 70-3Zm94 19 90-1-37 3-96 1Zm-151 16 46-5h80l-47 5Z"/>
+  <path fill="url(#slope)" d="M0 120q93 7 144 34l44 1 35 10 74 10 82 20-81 3 29 6H0Z"/>
+  <path fill="#448fad" d="M640 135l-45 22-26 2-34 16-61 5 40 6 126-2Z"/>
+  <path fill="#237895" d="M0 171q71-1 102 18l93 13 78 20-73 6 96 24H0ZM640 186l-86 16-30 12-43 3 106 4-62 13-78 18h193Z"/>
+  <path fill="#185d82" d="M0 204l105 16 29 12 95 20H0ZM640 211l-47 24-63 17h110Z"/>
+  <g fill="#1e5179">
+    <use href="#bird" transform="translate(227 45) rotate(-9) scale(1.1)"/>
+    <use href="#bird" transform="translate(157 77) rotate(6) scale(.8)"/>
+    <use href="#bird" transform="translate(106 88) rotate(10) scale(.56)"/>
+    <use href="#bird" transform="translate(322 64) rotate(-10) scale(.58)"/>
+    <use href="#bird" transform="translate(365 79) rotate(-6) scale(.38)"/>
+  </g>
+</svg>

@@ -1,20 +1,26 @@
 "use client";
 
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { announce } from "@/lib/announcer";
+import { judgeSource, publicModelLabel, summarizeReplySources, usesLocalEvidenceFilter } from "@/lib/actor-source";
+import { growthUse, studyForm, studyUse } from "@/lib/study-use";
 import { downloadJsonFile, downloadJsonText, jsonSaveError, jsonSaveMessage, researchReceiptFilename } from "@/lib/download";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { ApiError, api } from "@/api/client";
-import { errorGuidance, notObservedReasonText } from "@/utils/errors";
+import { errorGuidance, notObservedReasonText, reportNote } from "@/utils/errors";
 import { AppShell } from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { AcousticMetricsCard } from "@/components/domain/AcousticMetricsCard";
 import { ChartContainer } from "@/components/domain/ChartContainer";
 import { DimensionRadar } from "@/components/domain/charts/DimensionRadar";
 import { ConsentGate } from "@/components/domain/ConsentGate";
+import { useAuth } from "@/stores/auth";
+import { checkResearchConsent, hasResearchConsent, receiptErrorMessage } from "@/lib/research-consent";
 import { CriterionCard } from "@/components/domain/CriterionCard";
-import { DimensionTable } from "@/components/domain/DimensionTable";
+import { plainFeedback, ReportFinding } from "@/components/domain/ReportFinding";
+import { RoundReview } from "@/components/domain/RoundReview";
+import { DimensionTable, dimensionScoreText } from "@/components/domain/DimensionTable";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -35,30 +41,51 @@ import type {
 } from "@/types/models";
 
 const RECEIPT_ARM_OPTIONS: Array<{ value: StudyArm | ""; label: string }> = [
-  { value: "", label: "沿用会话或默认（未分组）" },
+  { value: "", label: "沿用原分组（默认未分组）" },
   { value: "intervention", label: "干预组" },
   { value: "control", label: "对照组" },
   { value: "unspecified", label: "未分组" },
 ];
 
 const RECEIPT_TIMEPOINT_OPTIONS: Array<{ value: StudyTimepoint | ""; label: string }> = [
-  { value: "", label: "沿用会话或默认（日常施测）" },
+  { value: "", label: "沿用原时间点（默认日常练习）" },
   { value: "T0", label: "前测 T0" },
   { value: "T4", label: "后测 T4" },
-  { value: "practice", label: "日常施测" },
+  { value: "practice", label: "日常练习" },
 ];
 
 const RECEIPT_FORM_OPTIONS: Array<{ value: StudyFormId | ""; label: string }> = [
-  { value: "", label: "沿用会话或无" },
+  { value: "", label: "沿用原卷号（默认无卷号）" },
   { value: "form_a", label: "等值卷 A（I01 + C01）" },
   { value: "form_b", label: "等值卷 B（I02 + P01）" },
 ];
 
-function inferFormId(stableKey?: string | null): StudyFormId | "" {
-  const key = (stableKey ?? "").toLowerCase();
-  if (key === "i01" || key === "c01") return "form_a";
-  if (key === "i02" || key === "p01") return "form_b";
-  return "";
+type PendingReason = CriterionReceipt["notObservedReason"] | "claim_conflict";
+
+function pendingReason(item: { notObservedReason?: CriterionReceipt["notObservedReason"]; note?: string }): PendingReason {
+  return item.notObservedReason === "no_valid_evidence" && item.note?.startsWith("评审与原话不符。")
+    ? "claim_conflict" : item.notObservedReason;
+}
+
+function pendingLabel(reason: PendingReason): string {
+  return reason === "claim_conflict" ? "评语待核对" : notObservedReasonText(reason);
+}
+
+function followUp(reason: PendingReason): string {
+  switch (reason) {
+    case "claim_conflict":
+      return "评审对原话的理解有误，这项不计零分。请在逐轮复盘中核对当时的问答。";
+    case "no_opportunity":
+      return "再练一次，等角色提出追问后再提交，给自己机会展示这一项。";
+    case "rater_disagreement":
+      return "请在逐轮复盘中核对当时的问题和你的原话，再决定是否需要调整回答。";
+    case "modality_unavailable":
+      return "开始前检查这道题支持的作答方式，再用相应方式练习。";
+    case "not_applicable":
+      return "这道题不考察这一项，可在任务库换一道题。";
+    default:
+      return "下次先说明你的判断，再用题目中一条可核对的事实解释原因。";
+  }
 }
 
 function ReportFallback(): React.JSX.Element {
@@ -73,6 +100,20 @@ function ReportFallback(): React.JSX.Element {
   );
 }
 
+// 历史模拟报告把量规描述写在引号中。只在展示时识别旧模板，原始报告仍用于下载与校验。
+function reportForDisplay(report: Report): Report {
+  const source = report.generatedBy;
+  if (source?.judgeProvider !== "mock" || !/^mock-judge-demo-v[2-5]$/u.test(source.judgeModelId ?? "")) {
+    return report;
+  }
+  const criteria = report.criteria.map(row => {
+    if (row.status !== "observed" || !row.evidence?.length || !row.finding) return row;
+    const match = /^离线演示在第 ([1-8]) 轮匹配到「([\p{Script=Han}、]{1,64})」的文字线索。$/u.exec(row.finding);
+    return match ? { ...row, finding: `第 ${match[1]} 轮的作答中可见与${match[2]}相关的表达。` } : row;
+  });
+  return { ...report, criteria };
+}
+
 const CRITERION_COLUMNS: Array<Column<CriterionReceipt>> = [
   { key: "code", header: "指标", render: (row) => <span className="cs-numeric">{row.code}</span> },
   {
@@ -84,19 +125,21 @@ const CRITERION_COLUMNS: Array<Column<CriterionReceipt>> = [
           ? `已观察 · 等级 ${row.level ?? "—"}`
           : row.status === "not_applicable"
             ? "不适用"
-            : notObservedReasonText(row.notObservedReason)}
+            : pendingLabel(pendingReason(row))}
       </span>
     ),
   },
   {
     key: "finding",
-    header: "结论",
-    render: (row) => row.finding ?? row.note ?? "—",
+    header: "本次表现",
+    render: (row) => row.status === "observed" && row.finding
+      ? <ReportFinding finding={row.finding} evidence={row.evidence} action={row.action} />
+      : reportNote(row.note) ?? "—",
   },
   {
     key: "action",
-    header: "下一步",
-    render: (row) => row.action ?? "—",
+    header: "下次可以这样做",
+    render: (row) => row.status === "not_observed" ? followUp(pendingReason(row)) : plainFeedback(row.action ?? "—"),
   },
 ];
 
@@ -110,44 +153,48 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
     ["progress", sessionId],
   );
 
-  const sessionMetaRef = useRef<{
-    sessionId: string;
-    studyArm: StudyArm | null;
-    timepoint: StudyTimepoint | null;
-    formId: StudyFormId | null;
-  } | null>(null);
-
   const sources = useAsyncResource(async () => {
-    if (!data) {
-      sessionMetaRef.current = null;
-      return [];
-    }
-    if (sessionMetaRef.current?.sessionId !== data.sessionId) {
-      sessionMetaRef.current = null;
-    }
+    if (!data) return null;
     const referenced = new Set(data.criteria.flatMap((criterion) =>
       (criterion.evidence ?? []).map((item) => item.utteranceId),
     ));
-    if (referenced.size === 0) return [];
     const session = await api.session(data.sessionId);
-    sessionMetaRef.current = {
+    if (session.sessionId !== data.sessionId) throw new Error("练习与报告不匹配");
+    const meta = {
       sessionId: data.sessionId,
+      controlledMode: session.controlledMode,
       studyArm: session.studyArm ?? null,
       timepoint: session.timepoint ?? null,
       formId: session.formId ?? null,
     };
+    const completed = session.recentTurns.filter((turn) => turn.state === "COMPLETE")
+      .sort((left, right) => left.ordinal - right.ordinal);
     const turnIds = session.recentTurns
       .filter((turn) => turn.studentAnswer && referenced.has(turn.studentAnswer.utteranceId))
       .map((turn) => turn.turnId);
-    const turns = await Promise.all([...new Set(turnIds)].map((turnId) => api.turn(data.sessionId, turnId)));
-    return turns.flatMap((turn) => turn.utterances);
+    // 原文未完整加载时保留施测设置，仍须整组校验后才能定位引用。
+    const turns = await Promise.all([...new Set(turnIds)].map((turnId) => api.turn(data.sessionId, turnId)))
+      .catch(() => null);
+    const details = (turns ?? []).filter((turn) => turn.sessionId === data.sessionId &&
+      completed.some((summary) => summary.turnId === turn.turnId && summary.ordinal === turn.ordinal &&
+        turn.state === "COMPLETE" && turn.utterances.some((item) => item.utteranceId === summary.studentAnswer?.utteranceId)));
+    const utterances = details.flatMap((turn) => {
+      const answer = completed.find(summary => summary.turnId === turn.turnId)?.studentAnswer;
+      if (!answer?.confirmedAt) return [];
+      return turn.utterances.filter(item => item.utteranceId === answer.utteranceId && item.text === answer.text);
+    });
+    return { meta, completed, details, missingTurns: !turns, utterances };
   }, [data]);
+  const sourceData = sources.data?.meta?.sessionId === data?.sessionId ? sources.data : null;
+  const meta = sourceData?.meta ?? null;
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [receiptDialogOpen, setReceiptDialogOpen] = useState(false);
   const [receiptExporting, setReceiptExporting] = useState(false);
   const [receiptError, setReceiptError] = useState<unknown>(null);
+  const { principal } = useAuth();
+  const researchGranted = hasResearchConsent(principal, receiptError);
   const [receiptStatus, setReceiptStatus] = useState<string | null>(null);
   const [studyPseudonym, setStudyPseudonym] = useState("");
   const [studyArm, setStudyArm] = useState<StudyArm | "">("");
@@ -176,14 +223,12 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
 
   function openReceiptDialog(): void {
     if (!data) return;
-    const meta =
-      sessionMetaRef.current?.sessionId === data.sessionId ? sessionMetaRef.current : null;
     setReceiptError(null);
     setReceiptStatus(null);
     setStudyPseudonym("");
     setStudyArm(meta?.studyArm ?? "");
     setTimepoint(meta?.timepoint ?? "");
-    setFormId(meta?.formId ?? inferFormId((data as Report).scenarioStableKey));
+    setFormId(meta?.formId ?? (meta?.controlledMode ? "" : studyForm(data.scenarioStableKey)));
     setReceiptDialogOpen(true);
   }
 
@@ -193,6 +238,7 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
     setReceiptError(null);
     setReceiptStatus(null);
     try {
+      checkResearchConsent(principal?.id, receiptError);
       const cleanedPseudonym = studyPseudonym.trim();
       const { rawText } = await api.exportResearchReceiptFile(sessionId, {
         ...(cleanedPseudonym ? { studyPseudonym: cleanedPseudonym } : {}),
@@ -201,6 +247,7 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
         ...(formId ? { formId } : {}),
       });
       const reportData = data as Report;
+      checkResearchConsent(principal?.id);
       const filename = researchReceiptFilename(
         cleanedPseudonym || reportData.scenarioStableKey,
         sessionId.slice(0, 8) || "research-receipt",
@@ -212,9 +259,7 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
       setReceiptDialogOpen(false);
     } catch (cause) {
       setReceiptError(cause);
-      const message = cause instanceof ApiError
-        ? `${cause.message}${errorGuidance(cause.code)}`
-        : jsonSaveError(cause);
+      const message = receiptErrorMessage(cause);
       announce(`研究回执导出失败。${message}`, "assertive");
     } finally {
       setReceiptExporting(false);
@@ -229,20 +274,20 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
       <div className="mx-auto max-w-content-narrow">
         <Card padded="roomy">
           <h2 className="text-h2 font-semibold text-ink">
-            {!sessionId ? "链接里缺少会话 ID" : notReady ? "报告还没有就绪" : "读不到这份报告"}
+            {!sessionId ? "请选择一份练习报告" : notReady ? "报告暂时无法查看" : "读不到这份报告"}
           </h2>
           <p className="mt-2 text-body text-ink-soft">
             {!sessionId
-              ? "报告查询参数形式为 /report?session=<id>，从历史记录进入最稳妥。"
+              ? "这个链接没有指定练习。请在历史记录中找到对应任务，再打开报告。"
               : notReady
-                ? "评分仍在进行中，可稍后点击下方重试按钮重新查询，也可以从历史记录重新进入。"
+                ? "请到历史记录查看评分进度。如果评分已完成，请核对下方提示。"
                 : "报告可能已被删除，或不属于当前账号。"}
           </p>
           {error ? (
             <ErrorAlert className="mt-4" onRetry={reload}>
               {error instanceof ApiError
-                ? `${error.message}${errorGuidance(error.code)}`
-                : "请重试；若持续失败，请保留页面信息联系平台管理员。"}
+                ? notReady ? error.message : `${error.message}${errorGuidance(error.code)}`
+                : "请稍后重试。如果仍无法打开，请记下任务名称和练习时间，方便排查。"}
             </ErrorAlert>
           ) : null}
           <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -258,7 +303,7 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
     );
   }
 
-  const report = data as Report;
+  const report = reportForDisplay(data as Report);
   const observed = report.criteria.filter((c) => c.status === "observed");
   const withEvidence = observed.filter((c) => c.evidence && c.evidence.length > 0);
   const notObserved = report.criteria.filter((c) => c.status === "not_observed");
@@ -292,66 +337,185 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
   const availableRecs = (progressData?.recommendations ?? []).filter(
     (item) => item.status === "available",
   );
-  const matchedRec =
-    availableRecs.find((item) => item.dimensionCode && weakDimCodes.has(item.dimensionCode)) ??
-    null;
+  // 具体指标的改法只能配同一指标的题。没有对应任务时保留按维度选题入口。
+  const matchedRec = availableRecs.find(({ dimensionCode, criterionCode }) => {
+    if (!dimensionCode || !weakDimCodes.has(dimensionCode)) return false;
+    const targets = weakCriteria.filter(c => c.code.startsWith(dimensionCode + "."));
+    return !targets.length || targets.some(c => c.code === criterionCode);
+  });
   const targetKey = matchedRec
     ? matchedRec.scenarioStableKeys.find((key) => key !== report.scenarioStableKey) ??
       matchedRec.scenarioStableKeys[0] ??
       null
     : null;
   const fallbackDim = matchedRec?.dimensionCode ?? [...weakDimCodes][0] ?? "";
+  const focusDimension = report.dimensions.find((d) => d.code === fallbackDim);
+  const focusCriterion = weakCriteria.find((c) => c.code === matchedRec?.criterionCode)
+    ?? weakCriteria.find((c) => c.code.split(".")[0] === fallbackDim);
+  // 分歧、证据不足和没有考察机会可能同时发生，不能用第一条原因解释整份报告。
+  const pending = new Map<PendingReason, string[]>();
+  for (const item of notObserved.length ? notObserved : notObservedDimensions) {
+    const reason = pendingReason(item);
+    const labels = pending.get(reason) ?? [];
+    const name = "name" in item ? item.name : report.dimensions.find(d => d.criteria.includes(item.code))?.name;
+    labels.push([item.code, name].filter(Boolean).join(" "));
+    pending.set(reason, labels);
+  }
+  const disputes = pending.get("rater_disagreement");
+  const conflicts = pending.get("claim_conflict");
+  const missingReason = disputes ? "rater_disagreement" : conflicts ? "claim_conflict" : pending.keys().next().value;
+  // 早期服务对未计分状态一律提示缺少作答依据。仅在显示时避开与逐项记录冲突的兜底文案。
+  const outdatedSummary = (disputes || conflicts) && report.quality !== "complete" &&
+    /暂未找到足以评分的作答依据|部分维度因缺少可采信证据未计分/.test(report.summary ?? "");
+  const simulated = report.generatedBy?.judgeProvider === "mock" ||
+    report.generatedBy?.providerProfileId?.startsWith("mock") ||
+    report.comparisonKey.providerProfileId?.startsWith("mock");
+  const growthNote = growthUse(report, progressData);
+  const researchNote = studyUse(report.scenarioStableKey, simulated ? "mock" : report.generatedBy?.judgeProvider, meta, report);
+  const chatgptJudge = report.generatedBy?.judgeProvider === "chatgpt-plan";
+  const externalJudge = !simulated && (chatgptJudge || report.generatedBy?.judgeProvider === "openai-compatible");
+  const filteredReview = usesLocalEvidenceFilter(report);
+  const judgeModel = publicModelLabel(report.generatedBy?.judgeModelId);
+  const actorSource = sources.loading ? "正在核对逐轮来源…"
+    : sources.error ? "练习详情加载失败，无法核对对话来源。"
+    : summarizeReplySources(sourceData?.completed ?? [], sourceData?.details ?? [], report.coverage.completedTurns);
+  // 只引用当前指标本身的评语和证据。没有薄弱项时展示一项有依据的表现。
+  const featured = focusCriterion ?? (hasWeak || hasNotObserved ? undefined : withEvidence[0]);
+  const featuredDimension = featured
+    ? report.dimensions.find((d) => d.code === featured.code.split(".")[0])
+    : undefined;
 
   return (
     <div className="max-w-content space-y-section">
-      {report.generatedBy?.judgeProvider === "mock" ||
-      report.generatedBy?.providerProfileId === "mock-poc-01" ||
-      report.comparisonKey.providerProfileId === "mock-poc-01" ? (
-        <Notice variant="warning" title="模拟评分，仅供演示">
-          本报告使用离线演示规则，不能验证作答是否准确，不可作为正式测评或研究结论。
-        </Notice>
-      ) : null}
-      {report.generatedBy && (
-        <p className="text-help text-ink-soft">
-          角色模型 {report.generatedBy.actorModelId} · 评审模型 {report.generatedBy.judgeModelId}
-        </p>
-      )}
       {/* 结论 */}
       <section aria-labelledby="report-conclusion">
-        <h2 id="report-conclusion" className="text-h2 font-semibold text-ink">
-          结论
-        </h2>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 id="report-conclusion" className="text-h2 font-semibold text-ink">
+            {externalJudge ? "AI 评估" : simulated ? "离线模拟评估" : "本次评估"}
+          </h2>
+          <span className="text-body text-ink-soft">{report.scenarioTitle}</span>
+        </div>
         <div className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <Card padded="roomy">
-            <div className="flex flex-wrap items-end gap-4">
-              <div>
-                <p className="text-help text-ink-soft">任务综合分</p>
-                <p className="text-display font-bold text-ink">
-                  {report.overallScoreDisplay ?? "—"}
+          <Card padded="roomy" className="min-w-0 break-words">
+            {externalJudge ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="primary">{judgeSource(report)}</Badge>
+                  <span className="font-semibold text-ink">{judgeModel}</span>
+                </div>
+                <p className="text-help text-ink-soft">
+                  {filteredReview
+                    ? "本地文字规则先按指标从已确认的作答中筛选候选短引，再由模型判断。规则可能漏掉同义表达，模型也可能误解原意。请核对原话，结果仅供练习，不能用于正式评定。"
+                    : "AI 根据已确认的作答逐项评审。系统按任务量表汇总等级，分数只反映这次练习。"}
                 </p>
               </div>
-              <Badge variant="success">报告就绪</Badge>
+            ) : (
+              <Notice variant={simulated ? "warning" : "info"} title={simulated ? "模拟评分，仅供演示" : "未记录评审来源"}>
+                {simulated
+                  ? "本次未使用外部 AI 评估。离线规则只能识别部分表达线索，无法核实判断是否正确。模拟分数不计入个人成长基线。"
+                  : "这份报告缺少评审来源信息，无法确认是否使用了外部 AI。"}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <LinkButton href="/account#model-connections" variant="secondary" size="sm">设置 AI 评审模型</LinkButton>
+                  <span className="text-help">新设置用于后续练习，不会重评这份报告。</span>
+                </div>
+              </Notice>
+            )}
+            <div className="mt-5 flex flex-wrap items-end gap-4">
+              <div>
+                <p className="text-help text-ink-soft">{simulated ? "模拟综合分" : "任务综合分"}</p>
+                {report.overallScoreDisplay != null ? (
+                  <p className="text-display font-bold text-ink">
+                    {report.overallScoreDisplay}<span className="ml-1 text-body font-normal text-ink-soft">/ 100</span>
+                  </p>
+                ) : (
+                  <p className="mt-1 text-h2 font-semibold text-ink">
+                    {report.quality === "partial" ? "仅显示部分维度分" : "暂不评分"}
+                  </p>
+                )}
+              </div>
               <Badge variant="accent">
                 观察到 {report.coverage.observedCriteria}/{report.coverage.boundCriteria} 个指标
               </Badge>
-              {report.comparisonKey.scriptFallbackUsed ? (
-                <Badge variant="warning">含固定话术轮次</Badge>
-              ) : null}
             </div>
-            <p className="mt-4 text-body text-ink-soft">{report.summary}</p>
+            {report.summary && !outdatedSummary && <p className="mt-4 text-body text-ink-soft">{plainFeedback(report.summary)}</p>}
+            {conflicts && (
+              <p className="mt-3 text-body text-ink-soft">
+                <strong className="mr-2 text-ink">评语待核对</strong>
+                <a href="#report-evidence" className="text-primary underline">{conflicts.join("、")} · 查看未采纳的原因</a>
+              </p>
+            )}
+            {disputes && (
+              <p className="mt-3 text-body text-ink-soft">
+                <strong className="mr-2 text-ink">评分分歧</strong>
+                <a href="#report-evidence" className="text-primary underline">{disputes.join("、")} · 查看未定级原因</a>
+              </p>
+            )}
+            <div className="mt-5 space-y-3 rounded-md border border-line bg-sunken p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-h3 font-semibold text-ink">
+                  {hasWeak ? `先练「${focusDimension?.name ?? fallbackDim}」` :
+                    disputes || conflicts ? "先核对原话" :
+                    hasNotObserved || !observed.length ? "先补充作答" :
+                      featuredDimension ? `回看「${featuredDimension.name}」` : "换个情境再试试"}
+                </h3>
+                {featured?.level != null ? (
+                  <Badge variant="accent">{featured.code} · {featured.level} 级</Badge>
+                ) : null}
+              </div>
+              {featured?.evidence?.[0]?.quote ? (
+                <blockquote className="border-l-2 border-primary pl-3 text-body text-ink">
+                  <span className="mb-1 block text-help text-ink-soft">报告中的引文</span>
+                  {featured.evidence[0].quote}
+                </blockquote>
+              ) : null}
+              {featured?.finding ? (
+                <p className="text-body text-ink-soft">
+                  <ReportFinding finding={featured.finding} evidence={featured.evidence} action={featured.action} turns={sourceData?.completed}
+                    label={externalJudge ? "AI 评语" : "观察结果"} />
+                </p>
+              ) : null}
+              <p className="text-body text-ink-soft">
+                <strong className="mr-2 font-semibold text-ink">{(disputes || conflicts) && !hasWeak ? "回看建议" : "下次试试"}</strong>
+                {featured?.action ? plainFeedback(featured.action) : (hasWeak
+                  ? "重读这一项的作答，补上一句具体做法，再说明你为什么这样选。"
+                  : hasNotObserved || !observed.length
+                    ? followUp(missingReason)
+                    : "挑一道不同角色的任务，试着用同样的思路回应新的问题。")}
+              </p>
+              {featured?.example ? (
+                <p className="text-body text-ink-soft">
+                  <strong className="mr-2 font-semibold text-ink">改写参考</strong>{plainFeedback(featured.example)}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-4 text-help font-medium text-primary underline">
+                <a href="#report-rounds">逐轮复盘</a>
+                <a href="#report-evidence">逐项查看评分依据</a>
+                <a href="#report-action">查看下一步建议</a>
+              </div>
+            </div>
+            {growthNote && <p className="mt-3 text-help text-ink-soft">{growthNote}</p>}
+            {meta?.controlledMode ? (
+              <p className="mt-3 text-help text-ink-soft"><strong>研究用途</strong>　{researchNote}</p>
+            ) : null}
             <p className="mt-3 text-help text-ink-soft">{report.notice}</p>
-            <p className="mt-3 text-help text-ink-soft">
-              报告 ID <span className="cs-numeric">{report.reportId}</span> · 发布版本{" "}
-              <span className="cs-numeric">{report.releaseId}</span> · 评分策略{" "}
-              <span className="cs-numeric">{report.comparisonKey.scorerPolicyVersion}</span>
-            </p>
+            <details className="mt-4 break-words text-help text-ink-soft">
+              <summary className="cursor-pointer font-medium text-primary">评分来源与报告编号</summary>
+              <p className="mt-2">对话角色 · {actorSource}</p>
+              {report.generatedBy && <p>评审模型 {judgeModel}</p>}
+              {(filteredReview || sourceData?.completed?.some(turn => turn.actorSource === "openai-compatible")) && (
+                <p>本机、远程只表示应用直接连接的接口，无法判断服务是否转发。缺少连接范围时只标明兼容接口。</p>
+              )}
+              <p>评分规则版本 {report.comparisonKey.scorerPolicyVersion}</p>
+              <p className="cs-numeric">任务版本 {report.releaseId}</p>
+              <p className="cs-numeric">报告编号 {report.reportId}</p>
+            </details>
           </Card>
 
           <ChartContainer
             title="六维雷达"
-            summary={`六维得分：${report.dimensions
-              .map((d) => `${d.name} ${d.score === null ? "未观察到" : d.score.toFixed(1)}`)
-              .join("，")}。${nullDimensions.length > 0 ? `其中 ${nullDimensions.map((d) => d.name).join("、")} 未观察到，雷达图上留缺口而不是画成 0。` : ""}`}
+            summary={`本次各维度得分为${report.dimensions
+              .map((d) => `${d.name} ${dimensionScoreText(d)}`)
+              .join("，")}。${nullDimensions.length > 0 ? "图中留空的维度不计零分。" : ""}`}
             minHeight="radar"
             legend={
               <span className="flex items-center gap-1.5">
@@ -371,17 +535,26 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
         </div>
       </section>
 
+      <RoundReview
+        key={report.sessionId}
+        report={report}
+        turns={sourceData?.completed ?? []}
+        details={sourceData?.details ?? []}
+        loading={sources.loading}
+        allowRewrite={meta?.controlledMode === false}
+        simulated={Boolean(simulated)}
+      />
+
       {/* 证据 */}
       <section aria-labelledby="report-evidence">
         <h2 id="report-evidence" className="text-h2 font-semibold text-ink">
-          证据
+          {externalJudge ? "AI 逐项评语与作答依据" : "回看作答与评分依据"}
         </h2>
         <p className="mt-2 text-help text-ink-soft">
-          每条证据都指向你已确认的作答原文；点不开或对不上，就是我们的问题。未覆盖的指标显示为
-          「未观察到」，不计入低分。
+          先看表中的建议，再找到对应的指标编号。点击「定位证据」可以回到当时的原话，检查这句话有没有说清楚。
         </p>
 
-        <Card className="mt-4" title="维度明细" subtitle="全部指标的结论与下一步">
+        <Card className="mt-4" title="维度明细" subtitle="指标按 1 至 5 级记录。各维度按指标权重换算为百分制，缺少必需指标时该维度暂不评分。">
           <Table
             caption="维度明细等价数据表"
             rows={report.criteria}
@@ -390,9 +563,11 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
           />
         </Card>
 
-        {sources.error ? (
-          <ErrorAlert className="mt-4" title="作答原文加载失败" onRetry={sources.reload}>
-            证据短引仍可查看；重新加载原文后才能校验位置并定位。
+        {sources.error || sourceData?.missingTurns ? (
+          <ErrorAlert className="mt-4" title={sources.error ? "练习详情加载失败" : "作答原文加载失败"} onRetry={sources.reload}>
+            {sources.error
+              ? "本次报告仍可查看。请重试以核对施测设置和作答原文。"
+              : "证据短引仍可查看；重新加载原文后才能校验位置并定位。"}
           </ErrorAlert>
         ) : null}
         {withEvidence.length > 0 ? (
@@ -401,25 +576,30 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
               <CriterionCard
                 key={criterion.code}
                 criterion={criterion}
-                utterances={sources.data ?? []}
+                dimensionName={report.dimensions.find((d) => d.code === criterion.code.split(".")[0])?.name}
+                externalJudge={externalJudge}
+                utterances={sourceData?.utterances ?? []}
+                turns={sourceData?.completed}
                 sourcesLoading={sources.loading}
               />
             ))}
           </div>
         ) : (
-          <Notice variant="warning" title="本次没有可引用的证据" className="mt-4">
-            所有指标都显示为「未观察到」。证据不足是独立的第三种状态，不会渲染成 0 分。
+          <Notice variant="warning" title="本次没有可查看的原文引用" className="mt-4">
+            {observed.length
+              ? "这份报告未附对应的原文片段。你可以从历史记录打开练习，核对当时的作答。"
+              : "各项暂未定级，具体原因见下方说明。未定级的指标不计零分。"}
           </Notice>
         )}
 
         {notObserved.length > 0 ? (
-          <Notice variant="info" title="未观察到的指标" className="mt-6">
+          <Notice variant="info" title="暂未定级的指标" className="mt-6">
             <ul className="mt-1 list-disc space-y-1 pl-5">
               {notObserved.map((c) => (
                 <li key={c.code}>
-                  <span className="cs-numeric">{c.code}</span>：
-                  {notObservedReasonText(c.notObservedReason)}
-                  {c.note ? `——${c.note}` : ""}
+                  <span className="cs-numeric">{c.code}</span> ·{" "}
+                  {pendingLabel(pendingReason(c))}
+                  {reportNote(c.note) ? <p className="mt-1 text-help">{reportNote(c.note)}</p> : null}
                 </li>
               ))}
             </ul>
@@ -434,26 +614,44 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
       {/* 行动 */}
       <section aria-labelledby="report-action">
         <h2 id="report-action" className="text-h2 font-semibold text-ink">
-          行动
+          下一步练什么
         </h2>
-        <Card className="mt-4" title="下一步练什么">
-          <ul className="list-disc space-y-2 pl-5 text-body text-ink-soft">
-            {notObservedDimensions.map((dimension) => (
-              <li key={dimension.code}>
-                「{dimension.name}」本次未观察到（{notObservedReasonText(dimension.notObservedReason)}），
-                建议补做测量而不是下结论。
-              </li>
-            ))}
+        <Card className="mt-4">
+          {hasWeak ? (
+            <p className="mb-3 text-body font-medium text-ink">
+              这次只选一项练。照下面的建议改写一句原话，再试着不看提示说一遍。
+            </p>
+          ) : null}
+          <ul className="space-y-3 text-body text-ink-soft">
             {weakCriteria.map((criterion) => (
               <li key={criterion.code}>
-                <span className="cs-numeric">{criterion.code}</span> 为中等表现：
-                {criterion.action ?? "建议专项练习。"}
+                <span className="mr-2 font-medium text-ink">
+                  {report.dimensions.find((d) => d.criteria.includes(criterion.code))?.name}{" "}
+                  <span className="cs-numeric">{criterion.code} · {criterion.level} 级</span>
+                </span>
+                {criterion.action ? plainFeedback(criterion.action) : "为这一点补充一个具体例子，说明你的做法和理由。"}
+              </li>
+            ))}
+            {weakDimensions.filter((d) => !weakCriteria.some((c) => d.criteria.includes(c.code))).map((dimension) => (
+              <li key={dimension.code}>
+                「{dimension.name}」本次得分 {dimension.score?.toFixed(1)}。回看该维度的原话，找一处可以补充判断依据的地方。
+              </li>
+            ))}
+            {[...pending].map(([reason, labels]) => (
+              <li key={reason ?? "unknown"}>
+                <span className="mr-2 font-medium text-ink">{labels.join("、")} · {pendingLabel(reason)}</span>
+                {followUp(reason)}
               </li>
             ))}
             {!hasWeak && !hasNotObserved ? (
-              <li>本次各项已观察指标表现稳健，可继续在任务库拓展不同角色情境练习。</li>
+              <li>{observed.length
+                ? "本次已观察到的指标暂无明显薄弱项。换一道题，看看能否在不同约束下同样说清理由和行动。"
+                : "本次没有可评分的指标，请在任务库选择一项练习。"}</li>
             ) : null}
           </ul>
+          {hasWeak && progressResource.error ? (
+            <p className="mt-3 text-help text-ink-soft">暂时无法匹配练习题。可以先到任务库，按本次建议的维度选题。</p>
+          ) : null}
           <div className="mt-5 flex flex-wrap items-center gap-3">
             {hasWeak ? (
               progressResource.loading ? (
@@ -462,7 +660,7 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
                 </Button>
               ) : targetKey ? (
                 <LinkButton href={`/scenario?id=${encodeURIComponent(targetKey)}`} variant="primary">
-                  专项复练：{matchedRec!.dimensionCode}（{targetKey}）
+                  专项复练 · {focusDimension?.name ?? fallbackDim}（{targetKey.toUpperCase()}）
                 </LinkButton>
               ) : (
                 <LinkButton
@@ -472,6 +670,8 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
                   去任务库专项练习
                 </LinkButton>
               )
+            ) : (disputes || conflicts) && pending.size === Number(!!disputes) + Number(!!conflicts) ? (
+              <LinkButton href="#report-rounds" variant="primary">核对逐轮作答</LinkButton>
             ) : hasNotObserved ? (
               <LinkButton
                 href={
@@ -488,6 +688,13 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
                 查看全部任务
               </LinkButton>
             )}
+            {report.scenarioStableKey && targetKey !== report.scenarioStableKey && (hasWeak || !hasNotObserved) ? (
+              <LinkButton href={`/scenario?id=${encodeURIComponent(report.scenarioStableKey)}`} variant="secondary">
+                再练本题
+              </LinkButton>
+            ) : null}
+          </div>
+          <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
             <Button
               variant="secondary"
               disabled={!sessionId}
@@ -504,9 +711,6 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
             >
               导出研究回执包
             </Button>
-            <LinkButton href="/catalog" variant="ghost">
-              再练一次
-            </LinkButton>
           </div>
           {exportStatus ? <p className="mt-3 text-help text-ink-soft" role="status">{exportStatus}</p> : null}
           {exportError ? <ErrorAlert className="mt-3" title="报告导出失败" onRetry={() => void onExport()}>{exportError}</ErrorAlert> : null}
@@ -536,6 +740,7 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
             </Button>
             <Button
               variant="primary"
+              disabled={!researchGranted}
               loading={receiptExporting}
               loadingLabel="正在导出回执"
               onClick={() => void onExportReceipt()}
@@ -547,12 +752,14 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
       >
         <div className="space-y-4">
           <p className="text-help text-ink-soft">
-            生成带 RFC 8785 JCS SHA-256 校验摘要的脱敏研究回执（<code className="cs-numeric">research-receipt.v1</code>），不含账号名、邮箱或内部主键。
+            回执包含脱敏后的作答、引用和评分。分享前请检查内容，确认没有能识别个人身份的信息。
+            受控练习请沿用原分组、时间点和卷号。
           </p>
+          <Notice variant="info" title="研究用途">{researchNote}</Notice>
           <Input
             label="受试者编号（可选）"
             placeholder="例如：P-001"
-            help="留空将使用已登记的研究编号或匿名主题编号；切勿填写姓名、账号名、邮箱或手机号。"
+            help="留空会使用已登记的研究编号或自动生成的代号。请勿填写姓名、账号或联系方式。"
             value={studyPseudonym}
             onChange={(event) => setStudyPseudonym(event.target.value)}
           />
@@ -575,14 +782,13 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
             options={RECEIPT_FORM_OPTIONS}
           />
           {receiptError ? (
-            <ErrorAlert title="研究回执导出失败" onRetry={() => void onExportReceipt()}>
-              {receiptError instanceof ApiError
-                ? `${receiptError.message}${errorGuidance(receiptError.code)}`
-                : jsonSaveError(receiptError)}
+            <ErrorAlert title="研究回执导出失败" onRetry={researchGranted ? () => void onExportReceipt() : undefined}>
+              {receiptErrorMessage(receiptError)}
             </ErrorAlert>
           ) : null}
-          {receiptError instanceof ApiError && receiptError.code === "CONSENT_REQUIRED" ? (
+          {!researchGranted ? (
             <ConsentGate
+              reconfirmResearch
               className="mt-4"
               purposes={["research_participation"]}
               onGranted={() => setReceiptError(null)}
@@ -600,9 +806,8 @@ export default function ReportPage(): React.JSX.Element {
       header={
         <PageHeader
           title="诊断报告"
-          subtitle="结论 → 证据 → 行动；证据可定位到你确认过的原话"
+          subtitle="回看本次作答，挑一句话试着换个说法。"
           breadcrumb={[{ label: "历史记录", href: "/history" }, { label: "诊断报告" }]}
-          actions={<Badge variant="neutral">服务端数据</Badge>}
         />
       }
     >

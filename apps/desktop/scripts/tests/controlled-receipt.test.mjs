@@ -147,8 +147,8 @@ test("catalog 页：Form A / Form B 仅以非聚焦徽标展示，不改变按�
   );
 });
 
-test("scenario 页：受控施测开关隐藏提示与判据词并传递 URL 参数", () => {
-  function mountScenario(stableKey) {
+test("scenario 页：对话与评审来源独立展示，受控施测隐藏提示并传递 URL 参数", () => {
+  function mountScenario(stableKey, caps = null, mode = "mock") {
     const driver = createPageDriver();
     const pushed = [];
     const scenarioDetail = {
@@ -184,10 +184,12 @@ test("scenario 页：受控施测开关隐藏提示与判据词并传递 URL 参
         "@/components/shell/PageHeader": { PageHeader: ({ actions }) => actions ?? null },
         "@/components/ui/LinkButton": { LinkButton: ({ href, children }) => React.createElement("a", { href }, children) },
         "@/hooks/useAsyncResource": {
-          useAsyncResource: () => ({ data: scenarioDetail, loading: false, error: null, reload: () => {} }),
+          useAsyncResource: (_load, deps) => ({
+            data: deps.length ? scenarioDetail : caps, loading: false, error: null, reload: () => {},
+          }),
         },
         "@/lib/settings": {
-          apiMode: () => "mock",
+          apiMode: () => mode,
           getApiBaseUrl: () => "/api/v1",
           useSettings: () => ({
             theme: "system",
@@ -217,6 +219,60 @@ test("scenario 页：受控施测开关隐藏提示与判据词并传递 URL 参
   }
 
   const c01 = mountScenario("c01");
+  assert.match(c01.text(), /AI 对话本机模拟作答评审本机模拟/);
+  const mixed = mountScenario("c01", { textProviders: { actor: "openai-compatible", judge: "mock" } }, "live");
+  assert.match(mixed.text(), /AI 对话已配置的 API 服务作答评审本机模拟/);
+  assert.match(mixed.text(), /模拟评分仅供练习参考/);
+  assert.equal(mixed.nodes((n) => n.props.href === "/account#model-connections").length, 1);
+  const subscription = { provider: "chatgpt-plan" };
+  const plan = mountScenario("c01", { textProviders: { actor: "chatgpt-plan", judge: "chatgpt-plan" },
+    textPlan: { actor: subscription, judge: subscription, planId: "2".repeat(64) } }, "live");
+  assert.match(plan.text(), /AI 对话ChatGPT 套餐.*作答评审ChatGPT 套餐/);
+  assert.doesNotMatch(plan.text(), /模拟评分仅供练习参考|研究用途|正式研究/);
+  assert.match(plan.text(), /个人成长对比/);
+  plan.nodes((n) => n.type === "button" && n.props.role === "switch")[0].props.onClick();
+  plan.render();
+  assert.match(plan.text(), /不接受 ChatGPT 套餐评审/);
+  assert.match(plan.text(), /仍可练习/);
+  assert.doesNotMatch(plan.text(), /先共情再给方案|对齐/);
+  assert.ok(!plan.nodes((n) => n.type === "button" && textContent(n) === "开始文字练习")[0].props.disabled);
+  const apiPage = mountScenario("i02", { textProviders: { actor: "mock", judge: "openai-compatible" } }, "live");
+  apiPage.nodes((n) => n.type === "button" && n.props.role === "switch")[0].props.onClick();
+  apiPage.render();
+  assert.match(apiPage.text(), /尚未指定研究分组/);
+  const apiSelect = (i, value) => {
+    apiPage.nodes((n) => n.type === "select")[i].props.onChange({ target: { value } });
+    apiPage.render();
+  };
+  apiSelect(0, "intervention");
+  assert.match(apiPage.text(), /正式研究仍需核验/);
+  apiSelect(2, "form_a");
+  assert.match(apiPage.text(), /等值卷 B，当前卷别不匹配/);
+  apiSelect(1, "practice");
+  assert.match(apiPage.text(), /日常施测.*不能纳入正式研究/);
+  const textPlan = {
+    actor: { provider: "openai-compatible", modelId: "deepseek-flash", serviceOrigin: "https://api.deepseek.com", deepseek: true, testStatus: "connected" },
+    judge: { provider: "openai-compatible", modelId: "deepseek-v4-pro", serviceOrigin: "https://gateway.example", testStatus: "rate_limited" },
+    planId: "1".repeat(64),
+  };
+  const paired = mountScenario("c01", { textPlan, textProviders: { actor: "openai-compatible", judge: "openai-compatible" } }, "live");
+  assert.match(paired.text(), /DeepSeek API.*deepseek-flash.*上次测试通过/);
+  assert.match(paired.text(), /作答评审.*gateway\.example.*deepseek-v4-pro.*额度/);
+  assert.equal(paired.text().split("DeepSeek API").length, 2, "不将同名网关标为官方服务");
+  for (const label of ["开始文字练习", "开始语音练习"]) {
+    const start = paired.nodes((n) => n.type === "button" && textContent(n) === label)[0];
+    assert.ok(!start.props.disabled);
+    start.props.onClick();
+    const search = new URL(paired.pushed.at(-1), "https://example.invalid").searchParams;
+    assert.equal(search.get("textPlan"), textPlan.planId);
+    assert.doesNotMatch(search.toString(), /gateway|deepseek/);
+  }
+  const stopped = mountScenario("c01", { textPlan: { ...textPlan, planId: undefined, actor: { provider: "unavailable" } },
+    textProviders: { actor: "unavailable", judge: "openai-compatible" } }, "live");
+  assert.ok(stopped.nodes((n) => n.type === "button" && textContent(n) === "开始文字练习")[0].props.disabled);
+  assert.match(stopped.text(), /重新读取模型/);
+  const legacy = mountScenario("c01", { storageAvailable: true }, "live");
+  assert.match(legacy.text(), /AI 对话尚未确认作答评审尚未确认/);
   assert.ok(c01.text().includes("作答提示：先共情再给方案"));
   findNodes(c01.nodes(() => true), (n) => n.type === "button" && textContent(n) === "开始文字练习")[0].props.onClick();
   assert.equal(c01.pushed[0], "/practice?session=new&scenario=c01&release=rel-c01&modality=text");
@@ -227,6 +283,7 @@ test("scenario 页：受控施测开关隐藏提示与判据词并传递 URL 参
   c01.render();
 
   const textControlled = c01.text();
+  assert.match(textControlled, /模拟评分仅供演示.*不能纳入正式研究/);
   assert.equal(textControlled.includes("作答提示：先共情再给方案"), false, "受控模式应隐藏 studentHint");
   assert.equal(textControlled.includes("隐藏判据"), false, "受控模式不应包含「隐藏判据」");
 
@@ -384,7 +441,7 @@ test("practice 页：受控模式隐藏提示且禁止出现实时提示文案�
       }
     } else {
       assert.equal(text.includes("受控施测模式"), false);
-      assert.ok(text.includes("提示：常规练习提示"));
+      assert.ok(text.includes("开场提示") && text.includes("常规练习提示"));
     }
   }
   await t.test("practice 页仅在 controlled=1 时向 POST /sessions 发送受控字段", async () => {
@@ -442,6 +499,28 @@ test("practice 页：受控模式隐藏提示且禁止出现实时提示文案�
   });
 });
 
+test("研究授权重签使用当前展示的告知版本，不沿用历史的旧版本", async () => {
+  const sent = [];
+  const principal = {
+    id: "u-renew", retention: { noticeVersion: "1.0.0" },
+    consents: [{ purpose: "research_participation", granted: true, noticeVersion: "0.9.0" }],
+  };
+  const load = createSourceLoader({ mocks: {
+    "@/api/client": { api: {
+      me: async () => structuredClone(principal),
+      putConsent: async (purpose, input) => {
+        sent.push({ purpose, ...input });
+        Object.assign(principal.consents[0], input);
+      },
+    } },
+  } });
+  const { auth } = load("stores/auth.ts");
+  await auth.init();
+  await auth.setConsent("research_participation", true);
+  assert.deepEqual(sent, [{ purpose: "research_participation", granted: true, noticeVersion: "1.0.0" }]);
+  assert.equal(auth.getPrincipal().consents[0].noticeVersion, "1.0.0");
+});
+
 test("report 页：隔离的研究回执包导出、403 ConsentGate 恢复与既有脱敏报告隔离", async (t) => {
   const driver = createPageDriver();
   const state = {
@@ -449,6 +528,7 @@ test("report 页：隔离的研究回执包导出、403 ConsentGate 恢复与既
     saves: [],
     mode: "ok",
     consentsGranted: false,
+    version: "0.9.0",
   };
   installGlobals(t, {
     window: {
@@ -483,6 +563,8 @@ test("report 页：隔离的研究回执包导出、403 ConsentGate 恢复与既
     ...reportSampleFixture,
     sessionId: "sess-rep-1",
     scenarioStableKey: "c01",
+    generatedBy: { ...reportSampleFixture.generatedBy, judgeProvider: "chatgpt-plan", providerProfileId: "plan" },
+    comparisonKey: { ...reportSampleFixture.comparisonKey, providerProfileId: "plan" },
     criteria: [],
     dimensions: [],
   };
@@ -514,12 +596,13 @@ test("report 页：隔离的研究回执包导出、403 ConsentGate 恢复与既
             kind: "account",
             handle: "real-user-handle-do-not-prefill",
             consents: [
-              { purpose: "research_participation", granted: state.consentsGranted, noticeVersion: "1.0.0" },
+              { purpose: "research_participation", granted: state.consentsGranted, noticeVersion: state.version },
             ],
             retention: { noticeVersion: "1.0.0" },
           }),
           setConsent: async (_p, granted) => {
             state.consentsGranted = granted;
+            state.version = "1.0.0";
           },
         },
         useAuth: () => ({
@@ -528,7 +611,7 @@ test("report 页：隔离的研究回执包导出、403 ConsentGate 恢复与既
             kind: "account",
             handle: "real-user-handle-do-not-prefill",
             consents: [
-              { purpose: "research_participation", granted: state.consentsGranted, noticeVersion: "1.0.0" },
+              { purpose: "research_participation", granted: state.consentsGranted, noticeVersion: state.version },
             ],
             retention: { noticeVersion: "1.0.0" },
           },
@@ -564,18 +647,35 @@ test("report 页：隔离的研究回执包导出、403 ConsentGate 恢复与既
 
   const dialog = findNodes(tree, (n) => n.props.role === "dialog")[0];
   assert.ok(dialog);
+  assert.match(textContent(dialog), /不接受 ChatGPT 套餐评审.*不能纳入正式研究/);
   const input = findNodes(tree, (n) => n.type === "input")[0];
   assert.equal(input.props.value, "", "studyPseudonym 绝对不能预填账号 handle");
   assert.equal(input.props.placeholder, "例如：P-001");
   const selects = findNodes(tree, (n) => n.type === "select");
   assert.equal(selects[2].props.value, "form_a", "c01 报告默认推荐 form_a");
 
-  // 403 CONSENT_REQUIRED -> 渲染 research_participation ConsentGate
+  const agree = "同意「研究采集同意（可选）」";
+  assert.equal(findBtn("确认导出回执包").props.disabled, true);
+  state.consentsGranted = true; // 旧版本授权仍需重新确认
+  rerender();
+  assert.equal(findBtn("确认导出回执包").props.disabled, true);
+  findBtn(agree).props.onClick();
+  await nextTurn();
+  rerender();
+  assert.equal(state.requests.length, 0, "授权操作本身不触发导出");
+  assert.equal(findBtn("确认导出回执包").props.disabled, false);
+  // 403 CONSENT_REQUIRED -> 缓存仍显示同意时也必须能重新授权
   state.mode = "consent";
   findBtn("确认导出回执包").props.onClick();
   await nextTurn();
   rerender();
   assert.ok(textContent(tree).includes("研究采集同意"));
+  assert.equal(findBtn("确认导出回执包").props.disabled, true);
+  assert.equal(textContent(tree).includes("文本外发"), false);
+  assert.equal(state.saves.length, 0);
+  findBtn(agree).props.onClick();
+  await nextTurn();
+  rerender();
 
   // 409 REPORT_NOT_READY
   state.mode = "not_ready";
@@ -608,6 +708,8 @@ test("report 页：隔离的研究回执包导出、403 ConsentGate 恢复与既
 
 test("history 页：仅在有 REPORT_READY 时启用导出研究回执包，支持等值卷快选与批量导出", async (t) => {
   const driver = createPageDriver();
+  const consent = { purpose: "research_participation", granted: false, noticeVersion: "1.0.0" };
+  const principal = { id: "u-history", handle: "secret-user", consents: [consent], retention: { noticeVersion: "1.0.0" } };
   const state = {
     requests: [],
     saves: [],
@@ -678,8 +780,8 @@ test("history 页：仅在有 REPORT_READY 时启用导出研究回执包，支�
         useAsyncResource: () => ({ data: { items: state.rows, nextCursor: null }, loading: false, error: null, reload: () => {} }),
       },
       "@/stores/auth": {
-        auth: { getPrincipal: () => ({ handle: "secret-user", consents: [], retention: { noticeVersion: "1.0.0" } }), setConsent: async () => {} },
-        useAuth: () => ({ principal: { handle: "secret-user", consents: [], retention: { noticeVersion: "1.0.0" } } }),
+        auth: { getPrincipal: () => principal, setConsent: async (_, granted) => { consent.granted = granted; } },
+        useAuth: () => ({ principal }),
       },
       "@/lib/announcer": { announce: () => {} },
       "@/lib/settings": { apiMode: () => "mock", getApiBaseUrl: () => "/api/v1" },
@@ -705,6 +807,12 @@ test("history 页：仅在有 REPORT_READY 时启用导出研究回执包，支�
   rerender();
 
   // 默认选中 1 条，先走单条 GET
+  assert.equal(findBtn("确认导出回执包").props.disabled, true);
+  findBtn("同意「研究采集同意（可选）」").props.onClick();
+  await nextTurn();
+  rerender();
+  assert.equal(state.requests.length, 0);
+  assert.equal(findBtn("确认导出回执包").props.disabled, false);
   findBtn("确认导出回执包").props.onClick();
   await nextTurn();
   rerender();
@@ -734,6 +842,26 @@ test("history 页：仅在有 REPORT_READY 时启用导出研究回执包，支�
   assert.equal(batchReq.body.formId, "form_a");
   assert.equal(batchReq.body.studyPseudonym, "P-002");
   assert.equal(state.saves.at(-1).filename, "P-002.career-sim-receipt.json");
+
+  findBtn("导出研究回执包").props.onClick();
+  rerender();
+  findBtn("确认导出回执包").props.onClick();
+  consent.granted = false;
+  await nextTurn();
+  rerender();
+  assert.equal(state.saves.length, 2, "响应到达前撤回，不能再交给本地文件保存");
+  assert.equal(findBtn("确认导出回执包").props.disabled, true);
+  findBtn("同意「研究采集同意（可选）」").props.onClick();
+  await nextTurn();
+  rerender();
+  const stale = findBtn("确认导出回执包").props.onClick;
+  consent.granted = false;
+  const before = state.requests.length;
+  stale();
+  await nextTurn();
+  rerender();
+  assert.equal(state.requests.length, before, "旧回调不能在撤销后继续导出");
+  assert.equal(findBtn("确认导出回执包").props.disabled, true);
 
   // 0 个 REPORT_READY 时禁用
   state.rows = [state.rows[2]];
@@ -850,6 +978,15 @@ test("mock 层：受控模式隐藏 hint 且 research-receipt 校验所有权/�
     (err) => err instanceof MockHttpError && err.status === 404 && err.code === "RESOURCE_NOT_FOUND",
   );
 
+  const blocked = err => err instanceof MockHttpError && err.status === 403 && err.code === "CONSENT_REQUIRED";
+  const consent = (granted, noticeVersion = "1.0.0") => req("PUT", "/me/consents/research_participation", { granted, noticeVersion });
+  for (const version of [null, "0.9.0"]) {
+    if (version) consent(true, version);
+    assert.throws(() => req("GET", `/sessions/${sid}/research-receipt`), blocked);
+    assert.throws(() => req("POST", "/research-receipts", { sessionIds: [sid] }), blocked);
+    assert.equal(req("GET", `/sessions/${sid}/report`).status, 200);
+  }
+  consent(true);
   // 5. PII / caller handle pseudonym -> 422
   for (const badName of ["tester-alice", "a@b.com", "13800138000", "C:\\Users\\alice\\x"]) {
     assert.throws(
@@ -907,6 +1044,12 @@ test("mock 层：受控模式隐藏 hint 且 research-receipt 校验所有权/�
       }, { "idempotency-key": batchKey }),
     (err) => err instanceof MockHttpError && err.status === 409 && err.code === "IDEMPOTENCY_CONFLICT",
   );
+  consent(false);
+  assert.throws(() => req("GET", `/sessions/${sid}/research-receipt`), blocked);
+  assert.throws(() => req("POST", "/research-receipts", {
+    sessionIds: [sid, s2.sessionId], studyArm: "intervention", studyPseudonym: "P-102",
+  }, { "idempotency-key": batchKey }), blocked, "撤回后旧幂等键也不能返回回执");
+  assert.equal(req("GET", `/sessions/${sid}/report`).status, 200);
 });
 
 function buildPythonFloatReceiptRawText({ studyPseudonym = "P-LIVE-01" } = {}) {
@@ -1062,6 +1205,7 @@ test("downloadJsonText 与 live 模式研究回执导出保留 Python .0 浮点�
 });
 
 test("live 模式 /report 与 /history 页面导出回执包保留原始 HTTP JSON 浮点文本", async (t) => {
+  const principal = { id: "u-live", consents: [{ purpose: "research_participation", granted: true, noticeVersion: "1.0.0" }], retention: { noticeVersion: "1.0.0" } };
   const { rawText } = buildPythonFloatReceiptRawText({ studyPseudonym: "P-LIVE-UI" });
   const saves = [];
   const report = {
@@ -1133,8 +1277,8 @@ test("live 模式 /report 与 /history 页面导出回执包保留原始 HTTP JS
           },
         },
         "@/stores/auth": {
-          auth: { getPrincipal: () => null, setConsent: async () => {} },
-          useAuth: () => ({ principal: null }),
+          auth: { getPrincipal: () => principal, setConsent: async () => {} },
+          useAuth: () => ({ principal }),
         },
         "@/lib/announcer": { announce: () => {} },
         "@/lib/settings": { apiMode: () => "live", getApiBaseUrl: () => "/api/v1" },
@@ -1175,8 +1319,8 @@ test("live 模式 /report 与 /history 页面导出回执包保留原始 HTTP JS
           useAsyncResource: () => ({ data: { items: historyRows, nextCursor: null }, loading: false, error: null, reload: () => {} }),
         },
         "@/stores/auth": {
-          auth: { getPrincipal: () => null, setConsent: async () => {} },
-          useAuth: () => ({ principal: null }),
+          auth: { getPrincipal: () => principal, setConsent: async () => {} },
+          useAuth: () => ({ principal }),
         },
         "@/lib/announcer": { announce: () => {} },
         "@/lib/settings": { apiMode: () => "live", getApiBaseUrl: () => "/api/v1" },

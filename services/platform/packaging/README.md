@@ -52,8 +52,8 @@ zip 会缓存在 `packaging/cache/`，重复构建不再下载。
 --pg-bin   <dir>   PostgreSQL bin/ 目录；默认 <exe 同级>/postgres/bin
 --data-dir <dir>   数据目录；默认 %LOCALAPPDATA%\com.career-sim.desktop
 --ui-dir   <dir>   静态 UI 目录；默认 <exe 同级>/ui（不存在则不挂载）
---api-port <n>     默认 48080，被占则顺序扫描
---pg-port  <n>     默认 55432，被占则顺序扫描
+--api-port <n>     默认 48080，优先顺序尝试 50 个端口，全部不可用时由系统分配
+--pg-port  <n>     默认 55432，优先顺序尝试 50 个端口，全部不可用时由系统分配
 ```
 
 环境变量覆盖：`CAREER_SIM_DATA_DIR`、`CAREER_SIM_PG_BIN`、`CAREER_SIM_PG_PORT`、
@@ -101,7 +101,7 @@ Tauri 侧只需要做三件事：
   `--data-dir` / `CAREER_SIM_DATA_DIR` 且默认 `%LOCALAPPDATA%` 含非 ASCII 字符时，
   `supervisor` 与 Tauri 壳会按一致的确定性算法自动回退到纯 ASCII 目录（优先 8.3 短路径，
   否则 `%PUBLIC%\CareerSimDesktop\<sha256_8>` 等）并在 `runtime.json` 中记录回退元数据；
-  显式传入非 ASCII 数据目录仍由 `_require_ascii_path()` 直接拒绝。
+  从桌面程序启动时，v0.6.7 会为显式配置的非 ASCII 数据目录查找指向原目录的 ASCII 短路径或用户级目录链接。直接启动 supervisor 时仍须传入 ASCII 路径。
   **开发仓库如果在中文路径下**（本仓库就是
   `C:\chuyan\AI职业情境模拟与能力诊断平台\`），验收时用 `subst` 映射一个 ASCII
   盘符——`scripts/verify_desktop_supervisor.py` 已经自动这么做。

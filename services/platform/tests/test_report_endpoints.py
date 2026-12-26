@@ -103,6 +103,295 @@ def _setup(client: TestClient, handle: str) -> None:
     _grant_consents(client)
 
 
+def test_rewrite_plan_never_offers_mock_as_ai(app, clean):
+    from test_byok_api import ClientAddress
+
+    client = TestClient(ClientAddress(app), base_url="http://127.0.0.1")
+    _setup(client, "rewrite-local")
+    sid = _run_report_pipeline(app, "rewrite-local")
+    path = f"/api/v1/sessions/{sid}/report/rewrite-review"
+    response = client.get(path)
+    assert response.status_code == 503, response.text
+    assert "评审模型" in response.json()["message"]
+
+
+@pytest.fixture()
+def rewrite_case(app, clean, monkeypatch):
+    from career_sim.config import Settings
+    from career_sim.providers import chatgpt_login
+    from career_sim.providers.mock import MockJudgeProvider
+    from career_sim.providers.openai_compatible import OpenAIJudgeProvider
+    from career_sim.providers.resolver import ProviderResolver
+    from test_byok_api import ClientAddress, MemoryCredentials, headers
+
+    client = TestClient(ClientAddress(app), base_url="http://127.0.0.1")
+    name = "review-draft"
+    _setup(client, name)
+    sid = _run_report_pipeline(app, name, judge=MockJudgeProvider(level_overrides={"D1.1": 2}))
+    path = f"/api/v1/sessions/{sid}/report/rewrite-review"
+    store = MemoryCredentials()
+    resolver = ProviderResolver(Settings(provider_mode="auto"), credential_store=store)
+    monkeypatch.setattr(app.state, "credential_store", store, raising=False)
+    monkeypatch.setattr(app.state, "provider_resolver", resolver, raising=False)
+    monkeypatch.setattr(chatgpt_login, "status", lambda owner: {"available": True, "enabled": False})
+    calls = []
+    draft = "我先说明延期影响，周五前核对验收范围。"
+    body = {"criterionCode": "D1.1", "utteranceId": "answer-01", "draft": draft, "confirmCost": True}
+    item = {
+        "code": "D1.1", "status": "observed", "level": 3,
+        "finding": "说明了延期影响。", "action": "明确需要重新安排的验收事项。",
+        "evidence": [{"utteranceId": "rewrite-01", "segmentId": "s1", "quote": "说明延期影响"}],
+    }
+
+    def complete(self, payload, timeout_ms):
+        calls.append(json.loads(json.loads(payload)["messages"][1]["content"]))
+        return json.dumps({"criteria": [item]}), 120, 18, 10
+
+    monkeypatch.setattr(OpenAIJudgeProvider, "_complete", complete)
+
+    def configure(revision):
+        result = client.put("/api/v1/me/model-connections/judge", headers=headers(client), json={
+            "baseUrl": "https://api.openai.com/v1", "modelId": "test-judge@prod",
+            "apiKey": "synthetic-test-key", "revision": revision,
+        })
+        assert result.status_code == 200, result.text
+
+    configure(0)
+    response = client.get(path)
+    assert response.status_code == 200, response.text
+    plan = response.json()
+    assert set(plan) == {"planId", "modelId", "provider", "serviceOrigin"} and not calls
+    assert plan["serviceOrigin"] == "https://api.openai.com"
+    assert plan["provider"] == "openai-compatible" and plan["modelId"] == "test-judge@prod"
+    body["planId"] = plan["planId"]
+    return client, path, body, calls, item, configure
+
+
+def test_deepseek_rewrite_requires_new_consent_and_only_sends_one_item(rewrite_case, monkeypatch):
+    from career_sim.providers.openai_compatible import OpenAIJudgeProvider
+    from test_byok_api import headers
+
+    client, path, body, calls, item, _configure = rewrite_case
+    origin = "https://api.deepseek.com"
+    before = client.get(path.rsplit("/", 1)[0]).json()
+    response = client.put("/api/v1/me/model-connections/judge", headers=headers(client), json={
+        "baseUrl": origin, "modelId": "deepseek-v4-pro", "apiKey": "synthetic-test-only", "revision": 1,
+    })
+    assert response.status_code == 200, response.text
+    stale = client.post(path, headers=headers(client), json=body)
+    assert stale.status_code == 412 and "STALE_REVISION" in stale.text
+    plan = client.get(path).json()
+    assert plan["serviceOrigin"] == origin and plan["modelId"] == "deepseek-v4-pro"
+    assert plan.get("deepseek") is True
+    assert plan["planId"] != body["planId"] and not calls
+
+    def complete(self, payload, timeout_ms):
+        request = json.loads(payload)
+        assert self.base_url == origin
+        assert request["response_format"] == {"type": "json_object"}
+        assert request["thinking"] == {"type": "disabled"}
+        calls.append(json.loads(request["messages"][1]["content"]))
+        return json.dumps({"criteria": [item]}), 120, 18, 10
+
+    monkeypatch.setattr(OpenAIJudgeProvider, "_complete", complete)
+    result = client.post(path, headers=headers(client), json={**body, "planId": plan["planId"]})
+    assert result.status_code == 200, result.text
+    assert result.json()["modelId"] == "deepseek-v4-pro"
+    assert result.json()["deepseek"] is True
+    assert len(calls) == 1 and calls[0]["issuedCriteria"] == ["D1.1"]
+    assert len(calls[0]["confirmedAnswers"]) == 1
+    assert calls[0]["confirmedAnswers"][0]["segments"] == [{"segmentId": "s1", "text": body["draft"]}]
+    assert client.get(path.rsplit("/", 1)[0]).json() == before
+
+
+@pytest.mark.parametrize("endpoint,model,direct", [
+    ("https://api.deepseek.com/v1", "deepseek-flash", True),
+    ("https://api.deepseek.com/gateway", "deepseek-flash", False),
+    ("https://api.deepseek.com", "test-judge", False),
+    ("https://judge.example.com/v1", "deepseek-v4-pro", False),
+])
+def test_rewrite_identifies_service_from_verified_configuration(rewrite_case, endpoint, model, direct):
+    from test_byok_api import headers
+
+    client, path, body, calls, _, _ = rewrite_case
+    saved = client.put("/api/v1/me/model-connections/judge", headers=headers(client), json={
+        "baseUrl": endpoint, "modelId": model, "apiKey": "synthetic-test-only", "revision": 1,
+    })
+    assert saved.status_code == 200, saved.text
+    preview = client.get(path)
+    plan = preview.json()
+    assert preview.status_code == 200 and not calls
+    assert plan.get("deepseek", False) is direct
+    assert "gateway" not in preview.text and "synthetic-test-only" not in preview.text
+    assert plan["serviceOrigin"] == endpoint.split("/v1")[0].split("/gateway")[0]
+    result = client.post(path, headers=headers(client), json={**body, "planId": plan["planId"]})
+    assert result.status_code == 200 and len(calls) == 1
+    assert result.json().get("deepseek", False) is direct
+    assert all(s not in result.text for s in ("serviceOrigin", "gateway", endpoint, "synthetic-test-only"))
+
+
+def test_rewrite_new_draft_only_once_no_report_changes(rewrite_case, app):
+    from test_byok_api import headers
+
+    client, path, body, calls, _, _configure = rewrite_case
+    report_path = path.rsplit("/", 1)[0]
+    before = client.get(report_path).json()
+    h = headers(client)
+    result = client.post(path, headers=h, json=body)
+    assert result.status_code == 200, result.text
+    assert result.json() == {
+        "provider": "openai-compatible", "modelId": "test-judge@prod",
+        "criterionCode": "D1.1", "status": "observed", "quote": "说明延期影响",
+        "finding": "说明了延期影响。", "action": "明确需要重新安排的验收事项。",
+    }
+    assert client.post(path, headers=h, json=body).status_code == 409
+    assert len(calls) == 1
+    call = calls[0]
+    assert call["issuedCriteria"] == list(call["rubric"]) == ["D1.1"]
+    assert call["approvedReferenceFacts"] == [] and not call["publicConstraints"]
+    assert call["confirmedAnswers"] == [{
+        "utteranceId": "rewrite-01", "turnOrdinal": 1, "question": "probe.impact.scope",
+        "segments": [{"segmentId": "s1", "text": body["draft"]}],
+    }]
+    sent = json.dumps(call, ensure_ascii=False)
+    assert before["sessionId"] not in sent and "王经理" not in sent and "review-draft" not in sent
+    assert before == client.get(report_path).json()
+    with app.state.session_factory() as session:
+        receipt = session.execute(text(
+            "SELECT response_body FROM idempotency_records WHERE path = :path"
+        ), {"path": path}).scalar_one()
+        assert receipt == {}
+
+
+def test_rewrite_reject_invalid_target_cost_and_stale_config(rewrite_case, app):
+    from test_byok_api import ClientAddress, headers
+    from test_evaluation_pipeline import SAMPLE_TURNS
+
+    client, path, body, calls, _, configure = rewrite_case
+    assert client.get(path, headers={"Forwarded": "for=127.0.0.1"}).status_code == 403
+    assert client.post(path, json=body).status_code == 403
+    other = TestClient(ClientAddress(app), base_url="http://127.0.0.1")
+    _setup(other, "rewrite-another")
+    assert other.get(path).status_code == 404
+    assert other.post(path, json=body, headers=headers(other)).status_code == 404
+    original = "".join(s[1] for s in SAMPLE_TURNS[0]["segments"])
+    for change in (
+        {"confirmCost": False}, {"confirmCost": 1}, {"utteranceId": "answer-02"},
+        {"criterionCode": "D1.2"}, {"draft": "  "}, {"draft": original + " "},
+        {"draft": "长" * 1501}, {"extra": "意外字段"},
+    ):
+        invalid = client.post(path, json={**body, **change}, headers=headers(client))
+        assert invalid.status_code == 422, invalid.text
+        assert body["draft"] not in invalid.text
+    configure(1)
+    assert client.post(path, json=body, headers=headers(client)).status_code == 412
+    assert not calls
+
+
+def test_rewrite_checks_evidence_and_consent(rewrite_case, monkeypatch):
+    from career_sim.providers.openai_compatible import OpenAIJudgeProvider
+    from test_byok_api import headers
+
+    client, path, body, calls, item, _configure = rewrite_case
+    item["evidence"][0]["quote"] = "根本没说过"
+    h = headers(client)
+    invalid = client.post(path, json=body, headers=h)
+    assert invalid.status_code == 503 and invalid.json()["retryable"] is False
+    assert client.post(path, json=body, headers=h).status_code == 409
+    assert len(calls) == 1
+    item.clear()
+    item.update(code="D1.1", status="not_observed", notObservedReason="no_valid_evidence")
+    absent = client.post(path, json=body, headers=headers(client))
+    assert absent.status_code == 200 and absent.json()["status"] == "not_observed"
+    assert "quote" not in absent.json() and "level" not in absent.json()
+    complete = OpenAIJudgeProvider._complete
+
+    def revoke(*args):
+        response = client.put("/api/v1/me/consents/text_egress", headers=headers(client),
+                              json={"granted": False, "noticeVersion": "1.0.0"})
+        assert response.status_code == 200
+        return complete(*args)
+
+    monkeypatch.setattr(OpenAIJudgeProvider, "_complete", revoke)
+    assert client.post(path, json=body, headers=headers(client)).status_code == 403
+    assert client.get(path).status_code == 403
+    _grant_consents(client)
+    assert client.post(path, json=body, headers=headers(client)).status_code == 412
+    assert len(calls) == 3
+
+
+def test_rewrite_subscription_explicit_dispatch_and_no_overlapping_calls(rewrite_case, monkeypatch):
+    from career_sim.providers import chatgpt_login
+    from career_sim.providers.openai_compatible import OpenAIJudgeProvider
+    from test_byok_api import headers
+
+    client, path, body, calls, _, _configure = rewrite_case
+    state = {
+        "available": True, "enabled": True, "connected": True, "sharing": True,
+        "activeRegistrationId": "local-test", "connectionId": "conn-a",
+        "modelId": "test-subscription", "models": [{"id": "test-subscription"}],
+    }
+    tokens = []
+    monkeypatch.setattr(chatgpt_login, "status", lambda owner: state.copy())
+    monkeypatch.setattr(chatgpt_login, "access_token",
+                        lambda owner, conn: tokens.append(conn) or "test-only")
+    plan = client.get(path).json()
+    assert plan["provider"] == "chatgpt-plan" and plan["modelId"] == "test-subscription"
+    assert "serviceOrigin" not in plan and "deepseek" not in plan
+    assert client.post(path, headers=headers(client), json=body).status_code == 412
+    body["planId"] = plan["planId"]
+    state["activeRegistrationId"] = "different-registration"
+    assert client.post(path, headers=headers(client), json=body).status_code == 412
+    assert not calls and not tokens
+    body["planId"] = client.get(path).json()["planId"]
+    complete = OpenAIJudgeProvider._complete
+
+    def overlap(*args):
+        second = client.post(path, headers=headers(client), json=body)
+        assert second.status_code == 429 and second.json()["retryable"] is False
+        return complete(*args)
+
+    monkeypatch.setattr(OpenAIJudgeProvider, "_complete", overlap)
+    result = client.post(path, headers=headers(client), json=body)
+    assert result.status_code == 200, result.text
+    assert result.json()["provider"] == "chatgpt-plan" and "deepseek" not in result.json()
+    assert len(calls) == 1 and tokens == ["conn-a"]
+
+    from career_sim.providers.base import ProviderError
+
+    def unavailable(*args):
+        raise ProviderError("private", detail="rate_limited", retryable=False)
+
+    monkeypatch.setattr(OpenAIJudgeProvider, "_complete", unavailable)
+    blocked = client.post(path, headers=headers(client), json=body)
+    assert blocked.status_code == 503 and blocked.json()["retryable"] is False
+    assert blocked.json()["details"] == [{"field": "provider", "issue": "chatgpt_usage_limit"}]
+    assert "private" not in blocked.text and tokens == ["conn-a", "conn-a"]
+    state["pending"] = True
+    assert client.get(path).status_code == 503
+
+
+def test_rewrite_excludes_controlled_training_and_bad_source(rewrite_case, app):
+    from sqlalchemy import select
+
+    from career_sim.domain.models import EvidenceSpan, TrainingSession
+    from test_byok_api import headers
+
+    client, path, body, calls, _, _configure = rewrite_case
+    sid = uuid.UUID(path.split("/")[4])
+    with app.state.session_factory() as session:
+        for span in session.scalars(select(EvidenceSpan)):
+            span.start_cp += 1
+        session.commit()
+    assert client.post(path, headers=headers(client), json=body).status_code == 422
+    with app.state.session_factory() as session:
+        session.get(TrainingSession, sid).controlled_mode = True
+        session.commit()
+    assert client.get(path).status_code == 403
+    assert client.post(path, headers=headers(client), json=body).status_code == 403
+    assert not calls
+
+
 def _turn(client: TestClient, revision: int, session_id: str, answer: str) -> dict:
     import uuid as _uuid
 

@@ -28,6 +28,36 @@ class ProviderErrorKind(str, enum.Enum):
     QUOTA_EXCEEDED = "quota_exceeded"
 
 
+# 只有这些原因可进入本人会话。供应商正文、请求标识和异常字符串始终留在边界之外。
+TEXT_MODEL_ISSUES = frozenset({
+    "deepseek_balance", "chatgpt_usage_limit", "chatgpt_usage_unavailable", "chatgpt_access", "api_access", "api_rate_limit",
+    "unsupported", "connection_changed", "timeout", "service_unavailable", "invalid_output", "incomplete", "refused",
+})
+
+
+def text_model_issue(provider: str, kind: str | None, detail: str | None) -> str | None:
+    """从本次使用的通道及规范化错误推导原因，不读取当前账号设置。"""
+    if provider not in ("chatgpt-plan", "openai-compatible"):
+        return None
+    plan = provider == "chatgpt-plan"
+    if detail == "deepseek_balance" and not plan:
+        return "deepseek_balance"
+    if plan and detail == "usage_unavailable":
+        return "chatgpt_usage_unavailable"
+    if detail == "rate_limited":
+        return "chatgpt_usage_limit" if plan else "api_rate_limit"
+    if detail == "auth_failed":
+        return "chatgpt_access" if plan else "api_access"
+    if detail in ("unsupported", "incomplete", "refused"):
+        return detail
+    return {
+        "timeout": "timeout",
+        "unavailable": "service_unavailable",
+        "invalid_output": "invalid_output",
+        "suspected_leak": "invalid_output",
+    }.get(kind or "")
+
+
 class ProviderError(Exception):
     """供应商调用失败；由 Worker 翻译为技术重试或终态失败。"""
 
@@ -163,6 +193,8 @@ class ActorRequest:
     timeout_ms: int = 8000
     probe_text: str | None = None
     closing: bool = False
+    presented_questions: tuple[str, ...] = ()
+    controlled_mode: bool = False
 
     def context_payload(self) -> dict[str, Any]:
         """阶段上下文模板的取值（{role.name} {phase.code} … 的机读形式）。"""
@@ -215,6 +247,8 @@ class ConfirmedAnswer:
     text: str
     segments: tuple[tuple[str, str], ...] = ()
     question: str = ""
+    # 仅供请求装配时匹配已回答的追问，随后从评审输入中移除。
+    probe_key: str | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -246,6 +280,9 @@ class JudgeRequest:
     judge: JudgeConfig | None = None
     max_quote_code_points: int = 120
     rubric: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # 供服务端核对。缺键表示未知，空元组表示追问记录完整但未匹配。
+    # 即使没有直接匹配，学生也可能主动提供有效证据。
+    opportunity_turns: dict[str, tuple[int, ...]] = field(default_factory=dict, repr=False, compare=False)
 
 
 @dataclass

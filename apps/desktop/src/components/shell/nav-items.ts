@@ -1,6 +1,8 @@
 import {
   IconAccount,
+  IconHome,
   IconCatalog,
+  IconCareer,
   IconHistory,
   IconPractice,
   IconProgress,
@@ -28,7 +30,9 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "练习",
     items: [
+      { href: "/home", label: "训练中心", icon: IconHome },
       { href: "/catalog", label: "任务库", icon: IconCatalog },
+      { href: "/career", label: "岗位训练", icon: IconCareer },
       { href: "/scenario", label: "情境详情", icon: IconScenario },
       { href: "/practice", label: "作答练习", icon: IconPractice },
       { href: "/report", label: "诊断报告", icon: IconReport },

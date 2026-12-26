@@ -9,8 +9,10 @@ docs/ai-and-scoring.md §3.2：模型返回 ``reply + suggestedProbeKey``，
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
+from career_sim.domain.cloud_claims import normalize_hours
 from career_sim.enums import TurnFailureCode
 from career_sim.textutil import count_code_points
 
@@ -20,6 +22,47 @@ _MARKDOWN_RE = re.compile(r"(^|\n)\s*#{1,6}\s|\]\(|!\[|<[a-zA-Z/]|https?://|```"
 _SYSTEM_RE = re.compile(r"(?i)(^\s*(system|developer|assistant)\s*[:：]|系统提示|开发者指令|你是(系统|AI助手))")
 #: 追问键白名单形态。
 _PROBE_KEY_RE = re.compile(r"^(probe|fallback)\.[a-z0-9]+(\.[a-z0-9-]+)*$")
+_MODEL_LABEL = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.+-]*(?:[/:][a-zA-Z0-9][a-zA-Z0-9_.+-]*){0,2}")
+_PRIVATE_LABEL = re.compile(
+    r"(?i)(?:^|[/:])(?:sk[-_]|AIza|gh[pousr]_|github_pat_|xox[baprs]-|https?\b)"
+    r"|api[-_]?key|token|secret|bearer|password|[a-z0-9]{28,}|\d{11,}"
+)
+_SPECIFIC_DETAIL = re.compile(
+    r"\d{1,2}:\d{2}|\d{1,2}月\d{1,2}[日号]|(?:周|星期)[一二三四五六日天]"
+    r"|\d+(?:\.\d+)?(?:万元|元|%|点(?:半|\d+分)?)"
+)
+
+
+def public_actor_model_id(value: object) -> str | None:
+    """显示用的短模型标识，拒绝地址、凭据形态和不透明的长编号。"""
+    if not isinstance(value, str) or not 1 <= len(value) <= 100:
+        return None
+    if not _MODEL_LABEL.fullmatch(value) or _PRIVATE_LABEL.search(value):
+        return None
+    return value
+
+
+def _last_clause(text: str) -> str:
+    parts = re.split(r"[。!?；;\n]+", unicodedata.normalize("NFKC", text).strip(" 。！？!?；;\n"))
+    return re.sub(r"[\W_]", "", parts[-1]).casefold()
+
+
+def repeats_question(reply: str, asked: set[str]) -> bool:
+    """前置回应、全半角和标点变化不能掩盖相同的末句追问。"""
+    final = _last_clause(reply)
+    return reply in asked or bool(final and any(_last_clause(previous) == final for previous in asked))
+
+
+def has_unprovided_detail(reply: str, material: tuple[str, ...]) -> bool:
+    """拦截没有依据的具体时点、金额和百分比，不推断口头承诺是否属实。"""
+    def details(value: str) -> set[str]:
+        normalized = normalize_hours(unicodedata.normalize("NFKC", value))
+        compact = re.sub(r"(?<=\d)[ \t]+(?=万元|元|%|点|分|月|日|号)", "", normalized)
+        return set(_SPECIFIC_DETAIL.findall(compact))
+
+    values = details(reply)
+    # 子串不足以证明具体数值，如 130% 不能为 30% 提供依据。
+    return bool(values and not values.issubset(details("\n".join(material))))
 
 
 @dataclass(frozen=True)
@@ -111,4 +154,7 @@ def validate_actor_output(
     return ActorOutputCheck(True)
 
 
-__all__ = ["ActorOutputCheck", "validate_actor_output"]
+__all__ = [
+    "ActorOutputCheck", "has_unprovided_detail", "public_actor_model_id", "repeats_question",
+    "validate_actor_output",
+]

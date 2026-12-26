@@ -427,7 +427,7 @@ class LocalAsrProvider:
                 corrupt_err = f"model_corrupt:{candidate}:{reason}"
         return False, corrupt_err or f"model_not_cached:{resolved}"
 
-    def _get_recognizer(self) -> Any:
+    def _get_recognizer(self, *, allow_download: bool = True) -> Any:
         if self._recognizer is not None:
             return self._recognizer
         with self._lock:
@@ -435,7 +435,7 @@ class LocalAsrProvider:
                 return self._recognizer
             model_dir = ensure_model_files(
                 self._model_dir,
-                auto_download=self._auto_download,
+                auto_download=allow_download and self._auto_download,
                 archive_url=self._archive_url,
                 archive_sha256=self._archive_sha256,
                 file_mirrors=self._file_mirrors,
@@ -480,6 +480,36 @@ class LocalAsrProvider:
                 ) from None
             return self._recognizer
 
+    def _infer(self, samples: list[float], *, preview: bool = False) -> tuple[str, str]:
+        # 正式转写可等待，临时字幕遇忙直接跳过。不排队积压过期音频。
+        if not self._infer_lock.acquire(blocking=not preview):
+            raise ProviderUnavailable("本机语音识别正忙。", detail="local_asr_busy", retryable=True)
+        try:
+            if preview and not self.is_model_ready()[0]:
+                raise ProviderUnavailable("本机语音识别模型尚未就绪。", retryable=False)
+            recognizer = self._get_recognizer(allow_download=not preview)
+            if preview and not any(samples):
+                return "", ""
+            stream = recognizer.create_stream()
+            stream.accept_waveform(16000, samples)
+            recognizer.decode_stream(stream)
+            result = stream.result
+            return normalize_text(str(result.text or "")).strip(), str(getattr(result, "lang", "") or "")
+        except ProviderUnavailable:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise ProviderUnavailable(
+                "本地语音识别推理失败",
+                retryable=False,
+                detail=f"local_asr_infer_failed:{type(exc).__name__}",
+            ) from None
+        finally:
+            self._infer_lock.release()
+
+    def preview(self, samples: list[float]) -> str:
+        """内存中的临时字幕，不经过录音暂存、作业队列或自动下载。"""
+        return self._infer(samples, preview=True)[0]
+
     def transcribe(self, request: AsrRequest) -> AsrResult:
         if self._audio_loader is None:
             raise ProviderUnavailable(
@@ -517,24 +547,9 @@ class LocalAsrProvider:
             ) from None
 
         t0 = time.perf_counter()
-        recognizer = self._get_recognizer()
-        try:
-            with self._infer_lock:
-                stream = recognizer.create_stream()
-                stream.accept_waveform(decoded.sample_rate, decoded.samples)
-                recognizer.decode_stream(stream)
-                result_obj = stream.result
-                raw_text = str(getattr(result_obj, "text", "") or "")
-                detected_lang = str(getattr(result_obj, "lang", "") or "")
-        except Exception as exc:  # noqa: BLE001
-            raise ProviderUnavailable(
-                "本地语音识别推理失败",
-                retryable=False,
-                detail=f"local_asr_infer_failed:{type(exc).__name__}",
-            ) from None
+        text, detected_lang = self._infer(decoded.samples)
 
         elapsed_ms = max(1, int(round((time.perf_counter() - t0) * 1000.0)))
-        text = normalize_text(raw_text).strip()
         if not text:
             raise AsrUnrecognized("语音未识别出有效文本", detail="empty_text")
 

@@ -36,6 +36,12 @@ from career_sim.db import ensure_database  # noqa: E402
 from career_sim.domain.models import Base  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _no_real_plan_proxy(monkeypatch):
+    # 单元测试不得读开发机的系统代理，避免绕过测试的模拟网络。
+    monkeypatch.setattr("career_sim.providers.chatgpt_network._windows_proxy", lambda host: "")
+
+
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers", "postgres: 需要真实 PostgreSQL 实例的集成测试"

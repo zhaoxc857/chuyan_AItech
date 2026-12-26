@@ -60,6 +60,211 @@ function makeStorage() {
   };
 }
 
+function microphonePanel(t, preview) {
+  const driver = createPageDriver();
+  const document = Object.assign(new EventTarget(), { visibilityState: "visible" });
+  const processor = { connect() {}, disconnect() {} };
+  let stops = 0, uploads = 0, confirms = 0;
+  class Context {
+    sampleRate = 48000;
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createScriptProcessor() { return processor; }
+    async close() {}
+  }
+  installGlobals(t, {
+    document,
+    window: Object.assign(new EventTarget(), { AudioContext: Context }),
+    navigator: { mediaDevices: { getUserMedia: async () => ({
+      getTracks: () => [{ stop() { stops++; } }],
+    }) } },
+  });
+  const load = createSourceLoader({ mocks: { react: { ...React, ...driver.hooks } } });
+  const { VoiceTurnPanel } = load("components/domain/VoiceTurnPanel.tsx");
+  const props = {
+    canCreateTurn: true, canSubmit: true, turnLimitReached: false, remainingTurns: 3, nextOrdinal: 3,
+    pendingTurnId: null, awaitingAudioTurnId: null, turnDetail: null, draftText: "", submitting: false,
+    onUploadVoice: async () => { uploads++; return true; }, onConfirmTurn() { confirms++; },
+    onPreviewVoice: preview,
+  };
+  const render = () => driver.render(() => React.createElement(VoiceTurnPanel, props));
+  const button = (name) => findNodes(render(), n => n.type === "button" && textContent(n) === name)[0]?.props;
+  const checkbox = (name) => {
+    const label = findNodes(render(), n => n.type === "label" && textContent(n).includes(name));
+    return findNodes(label, n => n.type === "input" && n.props.type === "checkbox")[0]?.props;
+  };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  t.after(async () => {
+    document.visibilityState = "hidden";
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    button("移除未上传录音")?.onClick();
+    assert.equal(uploads, 0);
+    assert.equal(confirms, 0);
+  });
+  return {
+    render, checkbox, button, settle,
+    stops: () => stops, text: () => textContent(render()),
+    async start() { button("开始录音").onClick(); await settle(); },
+    feed(seconds, amplitude = 0) {
+      const samples = new Float32Array(4800).fill(amplitude);
+      for (let i = 0; i < Math.round(10 * seconds); i++) {
+        processor.onaudioprocess?.({ inputBuffer: { getChannelData: () => samples } });
+      }
+    },
+    hide() { document.visibilityState = "hidden"; document.dispatchEvent(new Event("visibilitychange")); },
+  };
+}
+
+test("实时音量与静音停录：先静音不误停，默认不自动停，勾选后连续安静 3 秒才进入试听", async t => {
+  const mic = microphonePanel(t);
+  const toggle = () => mic.checkbox("说完后静音 3 秒自动停止");
+  assert.equal(toggle().checked, false);
+  assert.equal(mic.checkbox("本机实时字幕"), undefined);
+  await mic.start();
+  mic.feed(1, 0.11);
+  const meter = findNodes(mic.render(), n => n.type === "meter")[0].props;
+  assert.equal(meter["aria-label"], "麦克风音量");
+  assert.ok(meter.value > 0 && meter.value <= 100);
+  mic.feed(4);
+  assert.equal(mic.stops(), 0);
+  mic.button("停止录音").onClick();
+  await mic.settle();
+  mic.button("移除未上传录音").onClick();
+  toggle().onChange({ target: { checked: true } });
+  await mic.start();
+  mic.feed(4);
+  assert.match(mic.text(), /未检测到声音/);
+  assert.equal(mic.stops(), 1);
+  mic.feed(0.5, 0.23);
+  mic.feed(2.9);
+  assert.equal(mic.stops(), 1);
+  mic.feed(0.4, 0.23);
+  mic.feed(3.1);
+  await mic.settle();
+  assert.equal(mic.stops(), 2);
+  assert.match(mic.text(), /静音.*自动停止/);
+  assert.equal(mic.button("上传并转写").disabled, false);
+  assert.equal(mic.button("结束并评分").disabled, true);
+});
+
+test("字幕权限：仅默认回环、正式账号、普通语音且本地识别可用才开放", () => {
+  const { canPreviewVoice } = createSourceLoader()("lib/voice-preview.ts");
+  const session = { state: "OPEN", principalKind: "account", modality: "voice", controlledMode: false };
+  const voice = { active_asr_mode: "local", local_asr_ready: true, local_asr_available: true,
+    local_asr_provider: "local-sherpa", asr_requires_egress_consent: false };
+  const enabled = (s = {}, v = {}, mode = "live", base = "", origin = "http://127.0.0.1:48080") =>
+    canPreviewVoice({ ...session, ...s }, { ...voice, ...v }, mode, base, origin);
+  assert.equal(enabled(), true);
+  for (const s of [{ principalKind: "guest" }, { controlledMode: true }, { controlledMode: undefined },
+    { modality: "text" }, { state: "SUBMITTED" }]) assert.equal(enabled(s), false);
+  for (const v of [{ local_asr_ready: false }, { active_asr_mode: "byok" }, { local_asr_provider: "mock" },
+    { asr_requires_egress_consent: true }]) assert.equal(enabled({}, v), false);
+  assert.equal(enabled({}, {}, "mock"), false);
+  assert.equal(enabled({}, {}, "live", "/api/v1"), false);
+  assert.equal(enabled({}, {}, "live", "", "https://app.example.org"), false);
+});
+
+test("麦克风字幕：主动开启后才分片，单飞，取消并忽略迟到结果，后台停录保留试听", async t => {
+  const requests = [];
+  const mic = microphonePanel(t, (wav, signal) => new Promise(resolve => requests.push({ wav, signal, resolve })));
+  const captions = () => mic.checkbox("本机实时字幕");
+  assert.equal(captions().checked, false);
+  await mic.start();
+  mic.feed(4, 0.3);
+  assert.equal(requests.length, 0);
+  captions().onChange({ target: { checked: true } });
+  mic.feed(2.5, 0.2);
+  assert.equal(requests.length, 0);
+  mic.feed(4, 0.2);
+  await mic.settle();
+  assert.equal(requests.length, 1);
+  const { wav, signal, resolve } = requests[0];
+  assert.equal(wav.type, "audio/wav");
+  const header = new DataView(await wav.arrayBuffer());
+  assert.equal(header.getUint16(22, true), 1);
+  assert.equal(header.getUint32(24, true), 16000);
+  assert.equal(header.getUint16(34, true), 16);
+  assert.equal(wav.size, 44 + 3 * 32000);
+  captions().onChange({ target: { checked: false } });
+  assert.equal(signal.aborted, true);
+  resolve({ text: "迟到内容" });
+  await mic.settle();
+  assert.doesNotMatch(mic.text(), /迟到内容/);
+  mic.hide();
+  await mic.settle();
+  assert.equal(mic.stops(), 1);
+  assert.match(mic.text(), /后台.*停止/);
+  assert.equal(mic.button("上传并转写").disabled, false);
+});
+
+test("字幕失败只停预览，手动停止后仍能试听，不自动提交", async t => {
+  let calls = 0;
+  const mic = microphonePanel(t, async () => { calls++; throw new Error("private exception"); });
+  mic.checkbox("本机实时字幕").onChange({ target: { checked: true } });
+  await mic.start();
+  mic.feed(3.1, 0.2);
+  await mic.settle();
+  assert.match(mic.text(), /字幕暂不可用/);
+  assert.doesNotMatch(mic.text(), /private exception/);
+  mic.feed(4, 0.3);
+  assert.equal(calls, 1);
+  assert.equal(mic.stops(), 0);
+  mic.button("停止录音").onClick();
+  await mic.settle();
+  assert.equal(mic.stops(), 1);
+  assert.equal(mic.button("上传并转写").disabled, false);
+});
+
+test("字幕展示：跳过静音片段和过密请求，拼接最近字幕，隐藏时中止识别并清除字幕", async t => {
+  let now = 0, requests = 0, pending;
+  installGlobals(t, { performance: { now: () => now } });
+  const mic = microphonePanel(t, (_, signal) => {
+    ++requests;
+    if (requests < 3) return Promise.resolve({ text: requests === 1 ? "先核对订单" : "再联系客户" });
+    return new Promise(resolve => { pending = { resolve, signal }; });
+  });
+  mic.checkbox("本机实时字幕").onChange({ target: { checked: true } });
+  await mic.start();
+  mic.feed(3);
+  assert.equal(requests, 0);
+  mic.feed(3, 0.2);
+  await mic.settle();
+  assert.match(mic.text(), /先核对订单/);
+  mic.feed(3, 0.2);
+  await mic.settle();
+  assert.equal(requests, 1);
+  now += 3000;
+  mic.feed(3, 0.2);
+  await mic.settle();
+  assert.match(mic.text(), /先核对订单 再联系客户/);
+  now += 3000;
+  mic.feed(3, 0.2);
+  await mic.settle();
+  mic.hide();
+  assert.equal(pending.signal.aborted, true);
+  pending.resolve({ text: "已离开页面" });
+  await mic.settle();
+  assert.doesNotMatch(mic.text(), /先核对订单|再联系客户|已离开页面/);
+  assert.equal(mic.checkbox("本机实时字幕").checked, false);
+  assert.equal(mic.stops(), 1);
+});
+
+test("麦克风授权未完成时切到后台，恢复页面后迟到授权不得重新采集", async t => {
+  const mic = microphonePanel(t);
+  let release;
+  navigator.mediaDevices.getUserMedia = () => new Promise(resolve => { release = resolve; });
+  await mic.start();
+  mic.hide();
+  document.visibilityState = "visible";
+  let stopped = 0;
+  release({ getTracks: () => [{ stop: () => { stopped++; } }] });
+  await mic.settle();
+  assert.equal(stopped, 1);
+  assert.equal(mic.button("停止录音"), undefined);
+  assert.equal(mic.button("开始录音").disabled, false);
+  assert.equal(mic.button("上传并转写").disabled, true);
+});
+
 test("settings：保持 SETTINGS_VERSION=2 并持久化 ttsAutoPlay（默认 false）", async (t) => {
   const storage = makeStorage();
   storage.setItem(
@@ -1074,6 +1279,7 @@ test("VoiceTurnPanel：handleFileChange 竞态隔离、unmount 清理 previewAud
   assert.equal(activeUrls.size, 0, "unmount 后完成的校验不得泄漏 blob: URL");
 
   // 3) Pending handleStopRecording resolving AFTER unmount must also leak zero blob: URLs
+  driver.render(() => null); // 模拟卸载，下一次挂载不能继承上次未完成的文件校验状态。
   mountedEffects.length = 0;
   recorderFactoryMode = "slow";
   let tree2 = driver.render(() => React.createElement(VoiceTurnPanel, baseProps));

@@ -87,7 +87,7 @@ def _formal_session(key, pseudo, tp, form):
         }
         sess["criteria"] = [
             {"code": f"D{index}.{metric}", "status": "observed", "level": 4, "required": True,
-             "weight": 1, "evidenceQuotes": ["已确认作答"]}
+             "weight": 1, "evidenceQuotes": ["对齐接口限制"]}
             for index, metric in enumerate(metrics[key], start=1)
         ]
         sess["criteria"].append({
@@ -157,6 +157,244 @@ class StudySummaryTests(unittest.TestCase):
         mixed = receipt_importer.import_receipts(self.root)
         self.assertEqual(0, mixed.admission["includedSessions"])
         self.assertEqual(8, sum("mixed_protocol" in row["reasons"] for row in mixed.admission["exclusions"]))
+
+    def _write_pair(self, pseudo, edit):
+        for tp, form, keys in (("T0", "form_a", ("i01", "c01")), ("T4", "form_b", ("i02", "p01"))):
+            for key in keys:
+                record = _formal_session(key, pseudo, tp, form)
+                payload = record["payload"]
+                edit(payload["sessions"][0], tp, key)
+                record["integrity"]["payloadDigest"] = receipt_importer.compute_jcs_sha256(payload)
+                (self.root / f"{pseudo}-{key}.json").write_text(json.dumps(record), encoding="utf-8")
+
+    def _four_task_ratings(self, missing):
+        receipts_dir = self.root / "receipts"
+        receipts_dir.mkdir()
+        for pseudo in ("first", "second"):
+            for tp, form, keys in (("T0", "form_a", ("i01", "c01")), ("T4", "form_b", ("i02", "p01"))):
+                for key in keys:
+                    record = _formal_session(key, pseudo, tp, form)
+                    payload = record["payload"]
+                    if pseudo == "second":
+                        payload["studyArm"] = "control"
+                    row = payload["sessions"][0]
+                    row["criteria"].append({
+                        "code": "D1.9", "status": "not_applicable", "level": None, "required": False
+                    })
+                    record["integrity"]["payloadDigest"] = receipt_importer.compute_jcs_sha256(payload)
+                    (receipts_dir / f"{pseudo}-{key}.json").write_text(json.dumps(record), encoding="utf-8")
+        key_map = self.root / "map.json"
+        paths = blind_packet.generate_blind_packets(
+            receipt_importer.import_receipts(receipts_dir), out_dir=self.root / "packet",
+            key_map_path=key_map, seed=10,
+        )
+        mapping = json.loads(key_map.read_text(encoding="utf-8"))["mapping"]
+        with paths["rater_sheet_template_csv"].open(encoding="utf-8", newline="") as f:
+            template = list(csv.DictReader(f))
+        ratings = []
+        for name in ("R1", "R2"):
+            file = self.root / f"{name}.csv"
+            ratings.append(file)
+            with file.open("w", encoding="utf-8", newline="") as f:
+                writer = csv.DictWriter(f, fieldnames=list(template[0]))
+                writer.writeheader()
+                for row in template:
+                    meta = mapping[row["blindId"]]
+                    filled = dict(row, raterId=name)
+                    for code in meta["aiCriteria"]:
+                        filled[code] = "5" if meta["studyPseudonym"] == "first" else "1"
+                    if meta["studyPseudonym"] == "first" and name == "R2" and row["taskCode"] == "P01":
+                        filled[missing] = "not_observed"
+                    writer.writerow(filled)
+        return receipts_dir, key_map, ratings
+
+    def test_blind_pair_needs_every_submitted_task_even_when_other_task_scored_100(self):
+        receipts, key, ratings = self._four_task_ratings("D1.1")
+        rec = blind_packet.collect_rater_sheets(ratings, key)
+        self.assertEqual(["second"], [row["studyPseudonym"] for row in rec.paired_rows])
+        self.assertEqual(0, rec.paired_rows[0]["post_overallScore"])
+        summary = study_summary.summarize_study(receipts, key_map_path=key, rater_sheets=ratings)
+        self.assertEqual(8, summary["admission"]["includedSessions"])
+        self.assertEqual(1, summary["counts"]["pairedParticipants"])
+        self.assertEqual(1, summary["counts"]["controlParticipants"])
+        self.assertEqual(1, summary["ancovaPrimary"]["n"])
+        self.assertEqual(2, summary["counts"]["receiptPairs"])
+        human = summary["coverage"]["admitted"]["human"]
+        self.assertEqual(7, human["scoredSessions"])
+        self.assertEqual(1, human["missingOverallSessions"])
+        self.assertEqual(1, human["pairsMissingOverall"])
+        self.assertEqual({"T0": 0, "T4": 1}, human["missingOverallByTimepoint"])
+        self.assertEqual(112, human["criterionRatings"])
+        self.assertEqual(1, human["notObserved"])
+        self.assertAlmostEqual(1 / 112, human["notObservedRatio"])
+        self.assertEqual(7, summary["aiVsHumanIcc"]["overall"]["n"])
+        self.assertEqual(8, summary["aiVsHumanIcc"]["dimensions"]["D2"]["n"])
+        self.assertNotIn("first", json.dumps(human))
+
+    def test_optional_human_abstention_keeps_zero_and_full_pair(self):
+        receipts, key, ratings = self._four_task_ratings("D4.3")
+        summary = study_summary.summarize_study(receipts, key_map_path=key, rater_sheets=ratings)
+        self.assertEqual(2, summary["counts"]["pairedParticipants"])
+        coverage = summary["coverage"]["admitted"]
+        self.assertEqual(1, coverage["human"]["notObserved"])
+        self.assertEqual(0, coverage["human"]["pairsMissingOverall"])
+        self.assertEqual(56, coverage["ai"]["boundCriteria"])
+        self.assertEqual(48, coverage["ai"]["observedCriteria"])
+        self.assertEqual(8, coverage["ai"]["notObserved"])
+        self.assertAlmostEqual(1 / 7, coverage["ai"]["notObservedRatio"])
+        self.assertEqual(1, coverage["ai"]["requiredCoverageRatio"])
+
+    def test_coverage_counts_before_exclusion_and_reports_undefined_denominators(self):
+        self._write_pair("legacy", lambda s, tp, key: None)
+        summary = study_summary.summarize_study(self.root)
+        imported = summary["coverage"]["imported"]
+        admitted = summary["coverage"]["admitted"]
+        self.assertEqual(4, imported["sessions"])
+        self.assertEqual(4, imported["ai"]["notObserved"])
+        self.assertEqual(0, admitted["sessions"])
+        self.assertIsNone(admitted["ai"]["notObservedRatio"])
+        self.assertIsNone(admitted["ai"]["coverageRatio"])
+        self.assertIsNone(admitted["human"])
+        self.assertIsNone(summary["counts"]["humanPairs"])
+        self.assertIn("未提供盲评", study_summary.format_study_summary_text(summary))
+
+    def test_alpha_means_repeated_criteria_without_using_file_order_or_changing_items(self):
+        rows = [
+            {"timepoint": "T0", "studyPseudonym": str(i),
+             "criteria": [{"code": f"D1.{j}", "status": "observed", "level": v}
+                          for j, v in enumerate(levels, start=1)]}
+            for i in range(4) for levels in ([i + 1, i + 1, i + 1], [5 - i])
+        ]
+        def alpha(data):
+            return study_summary._compute_per_dimension_alpha(data, confidence=0.95)["D1"]
+        a = alpha(rows)
+        self.assertEqual(a, alpha(rows[::-1]))
+        self.assertAlmostEqual(0.75, a["alpha"])
+        self.assertEqual(4, a["n"])
+        self.assertEqual(4, a["repeatedItemCells"])
+        for row in rows:
+            row["criteria"] = row["criteria"][:2]
+        self.assertEqual("undefined", alpha(rows)["status"])
+        self.assertEqual(3, alpha(rows)["k"])
+
+    def test_holm_keeps_six_planned_dimensions_if_some_are_undefined(self):
+        dims = {dim: {"status": "undefined"} for dim in receipt_importer.STANDARD_DIMENSIONS}
+        dims["D2"] = {"status": "ok", "p_value": 0.01}
+        dims["D5"] = {"status": "ok", "p_value": 0.03}
+        result = study_summary._adjust_dimensions(dims, alpha=0.05)
+        self.assertEqual(6, result["m"])
+        self.assertEqual(["D2", "D5"], result["dimensions"])
+        self.assertEqual(["D1", "D3", "D4", "D6"], result["undefinedDimensions"])
+        self.assertEqual([0.01, 0.03], result["raw_p_values"])
+        self.assertEqual([0.06, 0.15], result["adjusted_p_values"])
+        self.assertFalse(dims["D2"]["rejected_holm"])
+        self.assertNotIn("p_adjusted_holm", dims["D6"])
+
+    def test_intervals_resample_whole_people_and_do_not_depend_on_blind_order(self):
+        from metrics import icc_a1
+
+        people = ["A", "A", "A", "B", "B", "C", "C", "D"]
+        rows = [[0, 0], [30, 25], [10, 5], [95, 80], [70, 70], [50, 10], [60, 60], [28, 83]]
+        result = study_summary._safe_icc_ci(rows, people, confidence=0.9)
+        reversed_result = study_summary._safe_icc_ci(rows[::-1], people[::-1], confidence=0.9)
+        self.assertEqual(result, reversed_result)
+        self.assertEqual(4, result["participants"])
+        self.assertEqual(8, result["n"])
+        self.assertEqual("participant_bootstrap", result["intervalMethod"])
+        self.assertAlmostEqual(icc_a1(rows)["icc_a1"], result["icc_a1"])
+        rng = random.Random(result["seed"])
+        draws = []
+        for _ in range(result["draws"]):
+            cohort = rng.choices(sorted(set(people)), k=4)
+            data = [row for target in cohort for row, person in zip(rows, people) if person == target]
+            draws.append(icc_a1(data)["icc_a1"])
+        import statistics
+        quantiles = statistics.quantiles(draws, n=20, method="inclusive")
+        self.assertAlmostEqual(quantiles[0], result["ci_low"])
+        self.assertAlmostEqual(quantiles[-1], result["ci_high"])
+        one_person = study_summary._safe_icc_ci(rows[:3], people[:3], confidence=0.95)
+        self.assertEqual("undefined", one_person["status"])
+        self.assertEqual(1, one_person["participants"])
+        self.assertNotIn("ci_low", one_person)
+
+    def test_resampling_validates_the_source_matrix_once_per_estimate(self):
+        from unittest.mock import patch
+        import metrics
+
+        matrix = [[0, 0], [1, 0], [2, 2], [3, 3]]
+        with patch.object(metrics, "_measurement_matrix", wraps=metrics._measurement_matrix) as validate:
+            output = study_summary._safe_icc_ci(matrix, ["A", "A", "B", "B"], confidence=0.95)
+        self.assertEqual(1, validate.call_count)
+        self.assertEqual("ok", output["status"])
+        self.assertAlmostEqual(metrics.icc_a1(matrix)["icc_a1"], output["icc_a1"])
+        bad = study_summary._safe_icc_ci(
+            matrix + [[False, 3]], ["A", "A", "B", "B", "C"], confidence=0.95,
+        )
+        self.assertEqual("undefined", bad["status"])
+        self.assertNotIn("icc_a1", bad)
+
+    def test_few_valid_resamples_never_fall_back_to_independent_sessions(self):
+        result = study_summary._safe_icc_ci(
+            [[0, 0], [0, 0], [100, 100], [100, 100]], ["A", "A", "B", "B"], confidence=0.95,
+        )
+        self.assertEqual("undefined", result["status"])
+        self.assertEqual(1, result["icc_a1"])
+        self.assertGreater(result["undefinedDraws"], 0)
+        self.assertNotIn("ci_low", result)
+
+    def test_formal_evidence_must_come_from_confirmed_answers_in_the_same_session(self):
+        def change_evidence(sess, tp, key):
+            if key != "c01":
+                return
+            item = sess["criteria"][0]
+            if case == "missing":
+                item.pop("evidenceQuotes")
+            elif case == "null":
+                item["evidenceQuotes"] = None
+            elif case == "empty":
+                item["evidenceQuotes"] = []
+            elif case == "blank":
+                item["evidenceQuotes"] = [" \t　"]
+            elif case == "redacted":
+                sess["transcriptTurns"][0]["userConfirmedText"] += "[REDACTED_PHONE]"
+                item["evidenceQuotes"] = ["[REDACTED_PHONE]"]
+            elif case == "prompt":
+                item["evidenceQuotes"] = [sess["transcriptTurns"][0]["rolePrompt"]]
+            elif case == "optional":
+                sess["criteria"][-1].update(status="observed", level=3)
+            elif case == "historical":
+                sess.pop("transcriptTurns")
+            else:
+                sess["transcriptTurns"].append(
+                    {"turnIndex": 2, "rolePrompt": "下一步呢？", "userConfirmedText": "我会核对范围。"}
+                )
+                item["evidenceQuotes"] = ["时间点。我会"] if case == "joined" else ["我会核对范围"]
+
+        cases = ("valid", "missing", "null", "empty", "blank", "redacted", "prompt", "optional", "historical", "joined")
+        for case in cases:
+            self._write_pair(case, change_evidence)
+        result = receipt_importer.import_receipts(self.root)
+        self.assertEqual(len(cases) * 4, len(result.sessions))
+        self.assertEqual(["valid"], [row["studyPseudonym"] for row in result.paired_rows])
+        exclusions = result.admission["exclusions"]
+        self.assertEqual((len(cases) - 1) * 4, len(exclusions))
+        self.assertTrue(all("ineligible_pair" in row["reasons"] for row in exclusions))
+        self.assertEqual(len(cases) - 1, sum("unverified_evidence" in row["reasons"] for row in exclusions))
+        self.assertEqual(len(cases), len(receipt_importer.import_receipts(self.root, demo=True).paired_rows))
+
+    def test_formal_admission_keeps_provider_profiles_separate_with_same_model_and_policy(self):
+        old, new = "http-openai-compatible-ref-v2", "http-openai-compatible-ref-v3"
+        self._write_pair("stable", lambda s, tp, key: s.update(providerProfileId=new))
+        self._write_pair("switch", lambda s, tp, key: s.update(providerProfileId=old if tp == "T0" else new))
+        result = receipt_importer.import_receipts(self.root)
+        self.assertEqual(["stable"], [row["studyPseudonym"] for row in result.paired_rows])
+        self.assertEqual(4, result.admission["excludedSessions"])
+        self.assertTrue(all("inconsistent_judge" in row["reasons"] for row in result.admission["exclusions"]))
+        self._write_pair("earlier", lambda s, tp, key: s.update(providerProfileId=old))
+        mixed = receipt_importer.import_receipts(self.root)
+        self.assertEqual(0, mixed.admission["includedSessions"])
+        self.assertEqual(8, sum("mixed_protocol" in row["reasons"] for row in mixed.admission["exclusions"]))
+        self.assertEqual(3, len(receipt_importer.import_receipts(self.root, demo=True).paired_rows))
 
     def test_formal_admission_requires_observed_dimensions_and_ordered_timestamps(self):
         cases = {
@@ -325,6 +563,14 @@ class StudySummaryTests(unittest.TestCase):
             self.assertLess(a_entry["ci_low"], a_entry["alpha"])
             self.assertLess(a_entry["alpha"], a_entry["ci_high"])
 
+        self.assertEqual(60, summary["perDimensionCronbachAlpha"]["D1"]["participants"])
+        self.assertEqual(120, summary["perDimensionCronbachAlpha"]["D1"]["n"])
+        for section in ("interRaterIcc", "aiVsHumanIcc"):
+            for dim, item in {"overall": summary[section]["overall"], **summary[section]["dimensions"]}.items():
+                self.assertEqual(60, item["participants"])
+                # 本例 C01 夹具只含 D1–D5。D6 每人只有另三场可比较。
+                self.assertEqual(180 if dim == "D6" else 240, item["n"])
+                self.assertEqual("participant_bootstrap", item["intervalMethod"])
         # 评委间与 AI-vs-Human ICC(A,1) + 95% CI
         self.assertEqual("ok", summary["interRaterIcc"]["overall"]["status"])
         self.assertEqual("ok", summary["aiVsHumanIcc"]["overall"]["status"])
@@ -357,7 +603,7 @@ class StudySummaryTests(unittest.TestCase):
             [
                 sys.executable, "-B", "-I", "-S", "-X", "utf8",
                 str(Path(study_summary.__file__)),
-                "--demo", "--receipts", str(receipts_dir),
+                "--demo", "--confidence", "0.9", "--receipts", str(receipts_dir),
                 "--key-map", str(key_map_path),
                 "--raters", str(rater1_csv), str(rater2_csv),
                 "--out", str(out_json),
@@ -366,6 +612,9 @@ class StudySummaryTests(unittest.TestCase):
         )
         self.assertEqual(0, proc.returncode, proc.stderr)
         self.assertIn("研究汇总报告", proc.stdout)
+        self.assertEqual(8, proc.stdout.count("90% CI"))
+        self.assertNotIn("95% CI", proc.stdout)
+        self.assertEqual(0.9, json.loads(out_json.read_text(encoding="utf-8"))["confidence"])
         self.assertTrue(out_json.is_file())
 
     def test_graceful_undefined_alpha_when_k_less_than_2_and_cli_without_raters(self):
@@ -519,6 +768,25 @@ class StudySummaryTests(unittest.TestCase):
         tampered_km.write_text(json.dumps(km_obj, ensure_ascii=False), encoding="utf-8")
         with self.assertRaises(study_summary.StudySummaryError):
             study_summary.summarize_study(dir_a, key_map_path=tampered_km, rater_sheets=[r1_a, r2_a])
+
+        # 同一批会话的旧映射也可能引用不同评分或权重，不能用它生成一致性和主结局。
+        for change in ("aiOverallScore", "aiDimensions", "aiCriteria", "formId", "releaseVersion"):
+            with self.subTest(change=change):
+                old_map = json.loads(km_a.read_text(encoding="utf-8"))
+                item = old_map["mapping"][first_bid]
+                if change == "aiOverallScore":
+                    item[change] = 0
+                elif change == "aiDimensions":
+                    item[change]["D1"] = 0
+                elif change == "aiCriteria":
+                    item[change]["D1.1"]["weight"] = 2
+                elif change == "formId":
+                    item[change] = "form_b" if item[change] != "form_b" else "form_a"
+                else:
+                    item[change] = 99
+                tampered_km.write_text(json.dumps(old_map), encoding="utf-8")
+                with self.assertRaises(study_summary.StudySummaryError):
+                    study_summary.summarize_study(dir_a, key_map_path=tampered_km, rater_sheets=[r1_a, r2_a])
 
         # 3. Subset mismatch (receipts has all 4 participants, key_map only has 1) -> rejected
         subset_dir = self.root / "subset_receipts"

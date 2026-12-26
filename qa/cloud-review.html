@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'self' file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>核对两次 AI 反馈 · 雏雁计划</title>
+<link rel="stylesheet" href="cloud-review.css">
+</head>
+<body>
+<header><div class="bar">
+<div class="identity"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#07665d"/><path fill="white" d="m5 16 24-9-8 22-5-9 8-9-11 8z"/></svg>雏雁计划<span>v0.6.7</span></div>
+<div class="tag">试用者用 · 仅本页读取</div>
+</div></header>
+<main>
+<div class="title"><div><h1>核对两次 AI 反馈</h1>
+<p>只改变一句话，观察角色追问和评语有没有抓住变化。请在雏雁计划里完成练习，再回来核对。</p></div>
+<label>记录用途　<select id="purpose" autocomplete="off"><option value="rehearsal">演练</option><option value="trial">实际试用</option></select></label></div>
+<nav id="tasks" class="tabs" aria-label="选择日常练习"></nav>
+<div class="notice"><strong id="title"></strong>　<span id="focus"></span></div>
+<div class="grid" id="sides"></div>
+<div id="summary" role="status" class="status"></div>
+<details><summary>怎样试答和取得报告？</summary>
+<p class="footnote">请只用虚构回答。确认使用本人获准的服务和用量后，在同一题创建两场普通文字练习，分别将 A 稿、B 稿原样作为首轮作答。尽量保持角色与评审设置、轮数、后续回答一致。请勿用受控测量或研究材料。两份报告的分数不用于比较模型好坏。</p>
+<p class="footnote">在报告页点“下载脱敏报告”，保存在自己的设备上。每份报告只在当前页面内读取。引用与评语可能含原话，请不要发送报告或截图。页面不联网，不读取账号，不会自动提交练习。桌面端的实际调用可能产生用量，已完成其中一场也可以单独记录。</p>
+<p class="footnote">如果只完成一场或只拿到部分评价，请如实填写可核对的项目。没有生成报告时，请在试用记录表中登记异常。引文核对只检查首轮示例的句段和位置，短引还要包含本稿的关键措辞。若只引用共用词或写法不同，仍需人工核查。后续轮次和用量请回原练习查看。换题或更换用途将清空记录，重新选文件会清空观察项。</p>
+</details>
+<section class="box" id="comparison" aria-labelledby="compare-title" hidden>
+<div class="flex"><h2 id="compare-title">同一指标的反馈对照</h2>
+<label id="choose">选择指标　<select id="criterion" autocomplete="off"></select></label></div>
+<p class="footnote" role="status" id="compareHint"></p>
+<div class="grid" id="pairRows" aria-live="polite"><article id="pairA"></article><article id="pairB"></article></div>
+</section>
+<section class="box">
+<div class="flex"><h2>核对实际表现</h2><span id="progress" class="tag" role="status"></span></div>
+<div id="items"></div>
+<p class="footnote">导出文件只包含固定选项、版本、同项对照情况和本页生成的随机记录号。没有账号、文件名、作答、引文、报告编号或原始型号。请只交最后导出的核对单，另一次独立试用先点“清空并新建”。</p>
+<div class="status" id="outcome" role="status"></div>
+<div class="buttons"><button class="primary" id="export" disabled>导出核对单</button><button id="reset">清空并新建</button><span class="hint" role="status" id="message"></span></div>
+</section>
+</main>
+<footer>这张核对单供组织者复核个例。试用反馈、专家审阅和正式研究分别记录。关闭或刷新页面将清空本页内容。</footer>
+<script src="cloud-review.js"></script>
+<script>
+"use strict";
+const q=CloudReview,$=id=>document.getElementById(id);
+const controls={A:null,B:null}, pending={A:false,B:false}, sequence={A:0,B:0};
+let task="c03",purpose="rehearsal",id=crypto.randomUUID(),latest=null;
+const keys=Object.keys(q.labels);
+function element(tag,txt,cls){
+  const node=document.createElement(tag);if(txt)node.textContent=txt;if(cls)node.className=cls;return node;
+}
+function filled(){return Object.values(controls).some(Boolean)||Object.values(pending).some(Boolean)||keys.some(k=>$(k).value!=="untested");}
+function forgetMarks(){for(const k of keys)$(k).value="untested";$("message").textContent="";}
+function resetSlot(side){
+  controls[side]=null;
+  $("details"+side).hidden=true;
+  $("details"+side).open=false;
+  $("body"+side).replaceChildren();
+  $("info"+side).textContent="未选择报告";
+  $("info"+side).className="info";
+  $("remove"+side).hidden=true;
+}
+function remove(side){
+  sequence[side]++;
+  pending[side]=false;
+  $("panel"+side).dataset.reading="false";
+  resetSlot(side);forgetMarks();update();
+}
+function paint(){
+  const t=q.tasks[task];
+  $("title").textContent=task.toUpperCase()+"　"+t.title;
+  $("focus").textContent=t.focus;
+  for(const btn of $("tasks").children)btn.setAttribute("aria-pressed",String(btn.id==="task-"+task));
+  for(const side of ["A","B"]){
+    const [first,second]=t.variants[side];
+    $("draft"+side).replaceChildren(document.createTextNode(first),element("strong",second));
+  }
+  $("question").textContent=t.change;
+  update();
+}
+function reset(t,p){
+  if(filled()&&!confirm("当前的报告和观察会从本页清除。请确认已导出需要保留的记录。")){$("purpose").value=purpose;return;}
+  for(const side of ["A","B"])remove(side);
+  task=t;purpose=p;$("purpose").value=p;id=crypto.randomUUID();
+  forgetMarks();paint();
+}
+function addSide(side) {
+  const panel=element("article");panel.id="panel"+side;panel.dataset.reading="false";
+  panel.innerHTML='<div class="flex"><h3 class="side"><b>'+side+'</b>首轮试答</h3><button type="button" class="copy">复制'+side+'稿</button></div>'+
+    '<blockquote id="draft'+side+'"></blockquote><div class="buttons">'+
+    '<label class="picker">选择 '+side+' 稿报告<input type="file" id="file'+side+'" accept=".json,application/json"></label>'+
+    '<button type="button" class="copy" id="remove'+side+'" hidden>移除报告</button></div>'+
+    '<div id="info'+side+'" class="info" role="status"></div>'+
+    '<details id="details'+side+'" class="details" hidden><summary>查看本机引文与评语</summary><div id="body'+side+'"></div></details>';
+  $("sides").append(panel);
+  const copy=panel.querySelector("button");
+  copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText($("draft"+side).textContent);copy.textContent="已复制";}
+    catch{copy.textContent="请手动选中复制";}
+    setTimeout(()=>copy.textContent="复制"+side+"稿",2500);
+  };
+  $("remove"+side).onclick=()=>remove(side);
+  $("file"+side).onchange=event=>{
+    const file=event.target.files[0];event.target.value="";
+    if(file)load(side,file);
+  };
+  resetSlot(side);
+}
+const criterionTitle=code=>code+" · "+q.dimensions[code.split(".")[0]];
+function show(s) {
+  const info=$("info"+s.slot);
+  const types={mock:"模拟",mixed:"混合",script_fallback:"预设话术","openai-compatible":"兼容接口","chatgpt-plan":"ChatGPT 订阅"};
+  const provider=p=>Object.hasOwn(types,p)?types[p]:"未核实";
+  const source=s.source==="deepseek"||s.source==="chatgpt" ? q.routes[s.source] :
+    "角色为"+provider(s.actor)+"，评审为"+provider(s.judge)+" · "+q.routes[s.source];
+  info.replaceChildren(element("div",source),
+    element("div",s.turns+" 轮 · "+q.quality[s.quality]),
+    element("div",q.links[s.link],s.link==="match"?"ok":"bad"));
+  const body=$("body"+s.slot);
+  const relevant=s.rows.filter(r=>r.quotes.length);
+  if(!relevant.length)body.append(element("p","报告没有首轮引文，请回原报告核对其余轮次。"));
+  for(const row of relevant){
+    body.append(element("h3",criterionTitle(row.code)+"　"+row.level+" 级"));
+    for(const ref of row.quotes)body.append(element("p","“"+ref+"”"));
+    if(row.finding)body.append(element("p","评语　"+row.finding));
+    if(row.action)body.append(element("p","建议　"+row.action));
+  }
+  $("details"+s.slot).hidden=false;$("remove"+s.slot).hidden=false;
+}
+async function load(side,file) {
+  const seq=++sequence[side];const panel=$("panel"+side),info=$("info"+side);
+  pending[side]=true;panel.dataset.reading="true";
+  resetSlot(side);forgetMarks();info.textContent="正在本页读取…";update();
+  try{
+    if(file.size>1024*1024)throw new Error("文件超过 1 MB，请选择单份 JSON 脱敏报告。");
+    const bytes=await file.arrayBuffer();
+    if(sequence[side]!==seq)return;
+    const raw=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+    const current=q.analyze(q.parse(raw),task,side);
+    q.paired(current,controls[side==="A"?"B":"A"]);
+    controls[side]=current;show(current);
+  }catch(error){
+    if(sequence[side]!==seq)return;
+    resetSlot(side);info.className="info bad";
+    info.textContent=error.constructor===Error?error.message:"无法读取，请选择正确的脱敏练习报告。";
+  }finally{
+    if(sequence[side]===seq){pending[side]=false;panel.dataset.reading="false";update();}
+  }
+}
+function renderComparison({kind,rows}){
+  const pick=$("criterion"), current=pick.value;
+  pick.replaceChildren();
+  $("comparison").hidden=kind==="unavailable";
+  $("choose").hidden=$("pairRows").hidden=!rows.length;
+  $("pairA").replaceChildren();$("pairB").replaceChildren();
+  $("compareHint").textContent="";
+  pick.onchange=null;
+  if(kind==="unavailable")return;
+  if(kind==="distinct"){
+    $("compareHint").textContent="两稿的关键句分属不同指标。可以分别查看评语，不能据此判断同一指标的反馈发生了变化。";
+    return;
+  }
+  const noScore=Object.values(controls).some(x=>x.quality!=="complete");
+  const hint=(noScore?"至少一份报告没有综合分，仅供回看。":"")+
+    "有 "+rows.length+" 项在两稿中都引用了关键句。评语针对整场练习，需结合后续作答核对。";
+  for(const {code} of rows)pick.add(new Option(criterionTitle(code),code));
+  if(rows.some(r=>r.code===current))pick.value=current;
+  function draw(){
+    const item=rows.find(r=>r.code===pick.value);
+    const same=item.A.finding && item.A.finding.trim()===item.B.finding.trim();
+    $("compareHint").textContent=hint+(same?" 本项两稿的评语文字相同，请检查是否都解释了变化。":"");
+    for(const side of ["A","B"]){
+      const row=item[side],panel=$("pair"+side);
+      const heading=element("h3","","side");
+      heading.append(element("b",side),document.createTextNode(criterionTitle(item.code)+" · "+row.level+" 级"));
+      panel.replaceChildren(heading);
+      for(const quote of row.keyQuotes){
+        const cue=q.tasks[task].cues[side], start=quote.indexOf(cue);
+        const citation=element("blockquote");
+        citation.append(quote.slice(0,start),element("mark",cue),quote.slice(start+cue.length));
+        panel.append(citation);
+      }
+      panel.append(element("h4","评语"),element("p",row.finding||"本项未提供评语。"),
+        element("h4","建议"),element("p",row.action||"本项未提供建议。"));
+    }
+  }
+  pick.onchange=draw;draw();
+}
+function update(){
+  const {A,B}=controls;
+  const busy=Object.values(pending).some(Boolean);
+  const mode=q.paired(A,B);
+  const match=q.compare(A,B), noMatch=mode==="same"&&match.kind==="unavailable";
+  renderComparison(match);
+  const n=keys.filter(k=>$(k).value!=="untested").length;
+  $("progress").textContent="已记录 "+n+" / "+keys.length+" 项";
+  $("summary").className="status"+(mode==="changed"||noMatch?" warning":"");
+  $("summary").textContent=busy?"正在检查报告…":!A&&!B?
+    "在报告页点“下载脱敏报告”，分别选择两份 JSON。只在本页读取，勿将原报告发给组织者。":
+    mode==="single"?"已读取一份。可以记录单次现象，单份报告不参与两稿对照。":
+    mode==="changed"?"两场的模型、配置或轮数不同。可保留问题记录，不能将变化只归因于作答。":
+    noMatch?"两稿的角色、评审来源或首轮引文无法核对。请查看上方报告提示，可以保留问题记录。":
+    "报告中的配置与轮数一致。请回原练习核对实际服务、首轮作答和后续追问，报告本身不能证明真实调用。";
+  latest=null;
+  if(!busy&&(A||B)&&n>0){
+    latest=q.entry({id,task,purpose,A,B,answers:Object.fromEntries(keys.map(k=>[k,$(k).value]))});
+  }
+  $("export").disabled=!latest;
+  $("outcome").textContent=latest?q.reasons[q.state(latest)]+"。核对单保留异常和未测项，不自动判定通过。":"请选择报告并至少填写一项观察。";
+  $("message").textContent="";
+}
+for(const [key,item] of Object.entries(q.tasks)){
+  const b=element("button");b.id="task-"+key;b.append(element("span",key.toUpperCase()),document.createTextNode(item.role));
+  b.onclick=()=>{if(key!==task)reset(key,purpose);};$("tasks").append(b);
+}
+for(const side of ["A","B"])addSide(side);
+const prompts={
+  connection:["本人核对过两场的服务、型号和授权吗？","同一版本和账号下的两场普通练习。DeepSeek 需核对两栏均为官方地址，套餐需核对实际启用和用量。中途更换服务或出现预设话术时请选择“有问题”。"],
+  reply:["角色的下一问有没有接住改变的事实？","回到练习查看真实追问。报告不包含完整对话。"],
+  quote:["报告中的引文能否在本人作答中找到？","核对原报告里的轮次、原句、上下文。相同的开头无法证明是哪一稿。"],
+  distinction:["","逐条看评语的理由。分数相同也可能有不同的合理解释。"],
+  advice:["建议能否指导下一次具体作答？","查看建议是否贴合各自的约束，能否据此改写一句。"]
+};
+for(const k of keys){
+  const line=element("div","","row"), label=element("label"), s=element("select");
+  label.htmlFor=k;s.id=k;s.autocomplete="off";
+  const question=element("b",prompts[k][0]);if(k==="distinction")question.id="question";
+  label.append(question,element("span",prompts[k][1]));
+  for(const [v,t] of Object.entries(q.marks))s.add(new Option(t,v));
+  s.onchange=update;line.append(label,s);$("items").append(line);
+}
+$("purpose").onchange=e=>reset(task,e.target.value);
+$("reset").onclick=()=>reset(task,purpose);
+function download(data,prefix){
+  const address=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));
+  const a=document.createElement("a");a.href=address;a.download=prefix+".json";
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(address),15000);
+}
+$("export").onclick=()=>{
+  if(!latest)return;
+  download(latest,"CareerSim-"+q.build+"-cloud-"+task+"-"+id.slice(0,8));
+  $("message").textContent="已请求导出，请核对浏览器下载列表。";
+};
+$("purpose").value=purpose;forgetMarks();paint();
+</script>
+</body>
+</html>

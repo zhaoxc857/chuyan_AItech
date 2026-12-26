@@ -81,13 +81,17 @@ export function turnFailureText(code: string): string {
 /** 弃权原因 → 中文说明（contracts/enums.json NotObservedReason）。 */
 const NOT_OBSERVED: Record<string, string> = {
   no_opportunity: '本次练习没有出现考察该指标的机会',
-  no_valid_evidence: '有机会但作答中没有可采纳的有效证据',
-  rater_disagreement: '两次评审采样结论不一致，按规则弃权',
+  no_valid_evidence: '未找到足够的作答证据',
+  rater_disagreement: '评分分歧，暂不定级',
   not_applicable: '该任务未配置此指标',
   modality_unavailable: '所需输入方式本次不可用',
 }
 
 export function notObservedReasonText(reason: string | undefined): string {
-  if (!reason) return '未观察到'
-  return NOT_OBSERVED[reason] ?? reason
+  return reason && Object.hasOwn(NOT_OBSERVED, reason) ? NOT_OBSERVED[reason] : '未观察到'
+}
+
+/** 旧回执的备注有时直接引用内部题号，界面已单独列明未定级原因。 */
+export function reportNote(note: string | undefined): string | undefined {
+  return note && !/\bprobe\.[a-z0-9_.-]+/i.test(note) ? note : undefined
 }

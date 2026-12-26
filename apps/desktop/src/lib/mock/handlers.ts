@@ -20,6 +20,7 @@ import type {
   TurnDetail,
 } from "@/types/models";
 import type { MockPrincipal, MockSession } from "./db";
+import { latestTrainingSessions } from "@/lib/training-home";
 import { AUDIO_MAX_BYTES, AUDIO_MAX_SECONDS, NOTICE_VERSION, TEXT_MAX_CODEPOINTS } from "@/constants";
 import {
   MAX_COMPLETED_TURNS,
@@ -29,6 +30,7 @@ import {
   attachVoiceAudio,
   buildMockResearchReceipt,
   canSubmit,
+  canonicalJcs,
   computeAllowedActions,
   confirmVoiceTurn,
   consentSummary,
@@ -45,6 +47,7 @@ import {
   isPiiOrCallerIdentity,
   issueToken,
   mockAsrRequiresEgress,
+  mockBindsCriterion,
   mockTtsFault,
   nowIso,
   pendingTurnOf,
@@ -239,109 +242,141 @@ function mockSeriesId(key: string): string {
   return `mock-${hash.toString(16)}`;
 }
 
-export function buildProgress(principalId: string, sessionId?: string): ProgressResponse {
-  const sessions = Object.values(getState().sessions)
-    .filter((s) => s.principalId === principalId && s.state !== "DELETING" && s.report)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+// 浏览器演示只生成本机固定题库的模拟报告。旧报告未记录 judgeProvider，须另外核对冻结配置。
+function comparableDemoSource(session: MockSession, report: Report): boolean {
+  const source = report.generatedBy;
+  const key = report.comparisonKey;
+  return !!source && !!key && report.sessionId === session.sessionId &&
+    report.scenarioStableKey === SCENARIO_KEY && session.scenarioStableKey === SCENARIO_KEY &&
+    !!report.releaseId && report.releaseId === session.releaseId && key.modality === session.modality &&
+    (source.judgeProvider === "mock" || (source.judgeProvider === undefined && /^mock(?:-|$)/.test(key.judgeModelId))) &&
+    /^mock(?:-|$)/.test(key.providerProfileId) && key.providerProfileId === source.providerProfileId &&
+    !!key.judgeModelId && key.judgeModelId === source.judgeModelId &&
+    !!key.scorerPolicyVersion && key.scorerPolicyVersion === source.scorerPolicyVersion &&
+    !!key.promptVersion && key.promptVersion === source.promptVersion &&
+    !!key.comparisonGroup && !!key.language && !!key.inputContract && !!key.rubricVersion &&
+    typeof key.scriptFallbackUsed === "boolean" && Number.isFinite(Date.parse(report.generatedAt));
+}
 
-  const fallbackSessions = new Set(sessions
-    .filter((s) => hasScriptFallback(s) || s.report?.comparisonKey.scriptFallbackUsed)
-    .map((s) => s.sessionId));
-  const completeReports = sessions.filter((s) => s.report?.quality === "complete" &&
-    s.report.comparisonKey.comparable && !fallbackSessions.has(s.sessionId));
-  const baseline = null;
+function mockRecommendations(reports: Report[], single: boolean): ProgressResponse["recommendations"] {
+  if (!reports.length) return single ? [] : [{
+    reason: "完成一次有充分证据的练习后可查看专项建议。", scenarioStableKeys: [], status: "need_measurement",
+  }];
 
-  const groups = new Map<string, ProgressResponse["series"][number]>();
-  for (const s of completeReports) {
-    const report = s.report as Report;
-    const key = JSON.stringify([s.scenarioStableKey, report.releaseId, report.comparisonKey]);
-    const dimensionScores: Record<string, number | null> = {};
-    for (const d of report.dimensions) dimensionScores[d.code] = d.score;
-    const group = groups.get(key) ?? {
-      seriesId: mockSeriesId(key),
-      assessmentMode: "simulated" as const,
-      scenarioStableKey: s.scenarioStableKey,
-      comparisonGroup: report.comparisonKey.comparisonGroup,
-      points: [],
-    };
-    group.points.push({
-      sessionId: s.sessionId,
-      measuredAt: report.generatedAt,
-      quality: report.quality,
-      overallScore: report.overallScore ?? null,
-      dimensionScores,
-      releaseId: report.releaseId,
-    });
-    groups.set(key, group);
+  // 同一组内按维度分别平均，未观察到的项不参与分母。每维只选平均等级最低的指标。
+  const byDimension = new Map<string, { scores: number[]; levels: Map<string, number[]> }>();
+  for (const report of reports) {
+    for (const d of report.dimensions) {
+      if (d.status !== "observed" || d.score == null || !Number.isFinite(d.score) || d.score < 0 || d.score > 100) continue;
+      const group = byDimension.get(d.code) ?? { scores: [] as number[], levels: new Map<string, number[]>() };
+      group.scores.push(d.score);
+      for (const c of report.criteria) {
+        if (c.status !== "observed" || c.level == null || !Number.isInteger(c.level) || c.level < 1 || c.level > 5 ||
+          !d.criteria.includes(c.code) || !mockBindsCriterion(d.code, c.code)) continue;
+        const levels = group.levels.get(c.code) ?? [];
+        levels.push(c.level);
+        group.levels.set(c.code, levels);
+      }
+      byDimension.set(d.code, group);
+    }
   }
-  const series = Array.from(groups.values()).map((g) => ({
-    ...g,
-    points: g.points.sort((a, b) => a.measuredAt.localeCompare(b.measuredAt)),
-  }));
+  const average = (values: number[]) => values.reduce((sum, n) => sum + n, 0) / values.length;
+  const ranked = [];
+  for (const [dimensionCode, { scores, levels }] of byDimension) {
+    const lowest = Array.from(levels, ([criterionCode, values]) => ({ criterionCode, level: average(values) }))
+      .sort((a, b) => a.level - b.level || a.criterionCode.localeCompare(b.criterionCode))[0];
+    const score = average(scores);
+    if (lowest && (score < 75 || lowest.level <= 3)) {
+      ranked.push({ dimensionCode, score, count: scores.length, ...lowest });
+    }
+  }
+  return ranked.sort((a, b) => a.score - b.score || a.level - b.level || b.count - a.count ||
+    a.dimensionCode.localeCompare(b.dimensionCode)).slice(0, 5).map(({ dimensionCode, criterionCode, score, level, count }) => {
+    const origin = single ? "本次" : `${SCENARIO_KEY.toUpperCase()} 同组 ${count} 次平均`;
+    return {
+      dimensionCode, criterionCode,
+      reason: `${origin}维度分 ${score.toFixed(1)}/100，指标 ${criterionCode} 为 ${level.toFixed(1)} 级。`,
+      scenarioStableKeys: [SCENARIO_KEY],
+      status: "available",
+    };
+  });
+}
 
+export function buildProgress(principalId: string, sessionId?: string, reportOnly = false): ProgressResponse {
+  if (reportOnly && !sessionId) {
+    throw new MockHttpError(422, "VALIDATION_FAILED", "查看单份报告必须提供 sessionId。");
+  }
+  const sessions = Object.values(getState().sessions)
+    .filter(s => !reportOnly || s.sessionId === sessionId)
+    .filter((s): s is MockSession & { report: Report } =>
+      s.principalId === principalId && s.state === "REPORT_READY" && !!s.report)
+    .sort((a, b) => (Date.parse(a.report.generatedAt) || 0) - (Date.parse(b.report.generatedAt) || 0) ||
+      a.report.reportId.localeCompare(b.report.reportId));
+
+  const groups = new Map<string, { series: ProgressResponse["series"][number]; reports: Report[] }>();
   const incomparable: ProgressResponse["incomparable"] = [];
+  let selected: Report[] = [];
   for (const s of sessions) {
-    const report = s.report as Report;
-    if (fallbackSessions.has(s.sessionId)) {
+    const report = s.report;
+    const identity = { sessionId: s.sessionId, scenarioStableKey: s.scenarioStableKey, measuredAt: report.generatedAt };
+    const fallback = hasScriptFallback(s) || report.comparisonKey?.scriptFallbackUsed;
+    if (fallback) {
       incomparable.push({
-        sessionId: s.sessionId,
-        scenarioStableKey: s.scenarioStableKey,
-        reason: "script_fallback_affected",
+        ...identity, reason: "script_fallback_affected",
         detail: "该练习使用了脚本降级，暂不与模型对话绘制同口径趋势。",
       });
     }
     if (report.quality !== "complete") {
       incomparable.push({
-        sessionId: s.sessionId,
-        scenarioStableKey: s.scenarioStableKey,
-        reason: "quality_not_complete",
-        detail: `报告质量为 ${report.quality}，仅 complete 且可比的报告进入趋势。`,
+        ...identity, reason: "quality_not_complete",
+        detail: "本次报告缺少评分依据，暂不参与成长趋势和专项推荐。",
       });
-    } else if (!report.comparisonKey.comparable && !fallbackSessions.has(s.sessionId)) {
+    }
+    if (!comparableDemoSource(s, report)) {
       incomparable.push({
-        sessionId: s.sessionId,
-        scenarioStableKey: s.scenarioStableKey,
-        reason: report.comparisonKey.incomparableReason ?? "different_task_version",
+        ...identity, reason: "different_provider_profile",
+        detail: "无法确认此报告的模拟评审配置和比较口径。",
+      });
+      continue;
+    }
+    if (fallback || report.quality !== "complete") continue;
+    if (report.comparisonKey.comparable !== true) {
+      incomparable.push({
+        ...identity, reason: report.comparisonKey.incomparableReason ?? "different_task_version",
         detail: "比较键不一致，不能与当前口径拼接趋势。",
       });
+      continue;
     }
-  }
 
-  const recommendations: ProgressResponse["recommendations"] = [];
-  const latest = (sessionId
-    ? sessions.find((s) => s.sessionId === sessionId)
-    : sessions[sessions.length - 1])?.report as Report | undefined;
-  if (latest) {
-    for (const c of latest.criteria) {
-      const dimCode = c.code.slice(0, 2);
-      if (c.status === "observed" && typeof c.level === "number" && c.level <= 3) {
-        recommendations.push({
-          dimensionCode: dimCode,
-          criterionCode: c.code,
-          reason: c.action ?? c.finding ?? "该指标为中等表现，建议专项练习。",
-          scenarioStableKeys: [latest.scenarioStableKey],
-          status: "available",
-        });
-      }
+    const key = canonicalJcs([s.scenarioStableKey, report.releaseId, report.comparisonKey]);
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        series: {
+          seriesId: mockSeriesId(key), assessmentMode: "simulated", scenarioStableKey: s.scenarioStableKey,
+          comparisonGroup: report.comparisonKey.comparisonGroup, points: [],
+        },
+        reports: [],
+      };
+      groups.set(key, group);
     }
-    for (const d of latest.dimensions) {
-      if (d.status === "not_observed") {
-        recommendations.push({
-          dimensionCode: d.code,
-          reason: `「${d.name}」本次未观察到（${d.notObservedReason ?? "no_opportunity"}），建议补做测量而不是下结论。`,
-          scenarioStableKeys: [latest.scenarioStableKey],
-          status: "need_measurement",
-        });
-      }
-    }
+    group.series.points.push({
+      sessionId: s.sessionId, measuredAt: report.generatedAt, quality: report.quality,
+      overallScore: report.overallScore ?? null, releaseId: report.releaseId,
+      dimensionScores: Object.fromEntries(report.dimensions.map(d => [d.code, d.score])),
+    });
+    group.reports.push(report);
+    // 模拟题库只有 C01。历史建议取最新合格组，指定会话不回退到其他记录。
+    if (!sessionId) selected = group.reports;
+    else if (sessionId === s.sessionId) selected = [report];
   }
 
   return {
-    baseline,
-    series,
+    baseline: null,
+    series: Array.from(groups.values(), group => group.series),
     incomparable,
-    recommendations,
-    notice: "重复做同一题可能产生熟悉效应，曲线不能单独宣称真实岗位能力增长。",
+    recommendations: mockRecommendations(selected, Boolean(sessionId)),
+    notice: "模拟评分仅供演示，不作为个人成长基线。历史推荐按最近一次可比模拟练习所在组汇总。重复做同一题可能产生熟悉效应。",
   };
 }
 
@@ -586,8 +621,12 @@ route("GET", "/sessions", (req) => {
   const principal = requireAuth(req);
   const items = Object.values(getState().sessions)
     .filter((s) => s.principalId === principal.id && s.state !== "DELETING")
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || (a.sessionId < b.sessionId ? 1 : -1))
     .map(toSessionListItem);
+  if (req.query.get("view") === "training") {
+    const { active, pending, report } = latestTrainingSessions(items);
+    return { status: 200, body: { items: [active, pending, report].filter(Boolean), nextCursor: null } };
+  }
+  items.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || (a.sessionId < b.sessionId ? 1 : -1));
   const rawLimit = Number(req.query.get("limit") ?? "20");
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 100) : 20;
   const cursor = req.query.get("cursor");
@@ -1133,10 +1172,18 @@ function resolveBatchField<T extends string>(
   return distinct.values().next().value ?? defaultValue;
 }
 
+function requireResearchConsent(principal: MockPrincipal): void {
+  const consent = principal.consents.research_participation;
+  if (!consent?.granted || consent.noticeVersion !== NOTICE_VERSION) {
+    throw new MockHttpError(403, "CONSENT_REQUIRED", "导出研究回执前，请先确认当前版本的研究参与同意。");
+  }
+}
+
 route("GET", "/sessions/:sessionId/research-receipt", (req, params) => {
   const principal = requireAuth(req);
   const session = ownSession(principal, params.sessionId);
   reportOrThrow(session);
+  requireResearchConsent(principal);
   const rawPseudonym = req.query.get("studyPseudonym");
   const studyPseudonym = rawPseudonym !== null ? validateStudyPseudonym(principal, rawPseudonym) : null;
   const studyArm = resolveBatchField(
@@ -1187,6 +1234,7 @@ route("POST", "/research-receipts", (req) => {
   for (const s of sessions) {
     reportOrThrow(s);
   }
+  requireResearchConsent(principal);
   const replay = checkIdempotency(req);
   if (replay) return replay;
 
@@ -1223,7 +1271,8 @@ route("POST", "/research-receipts", (req) => {
 
 route("GET", "/me/progress", (req) => {
   const principal = requireAuth(req);
-  return { status: 200, body: buildProgress(principal.id, req.query.get("sessionId") ?? undefined) };
+  const reportOnly = req.query.get("reportOnly") === "true";
+  return { status: 200, body: buildProgress(principal.id, req.query.get("sessionId") ?? undefined, reportOnly) };
 });
 
 /* ---------------- 分发 ---------------- */

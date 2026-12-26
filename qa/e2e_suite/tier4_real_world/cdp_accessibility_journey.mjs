@@ -797,7 +797,7 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
     const phaseDt = dts.find((n) => n.textContent.includes('当前阶段'));
     const phaseUi = phaseDt?.nextElementSibling?.textContent?.trim() || '';
     const answerEl = document.querySelector('#answer');
-    const submitBtn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('提交封存并评分'));
+    const submitBtn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('结束并评分'));
     return {
       phaseUi,
       phaseCode: data.phaseCode,
@@ -834,8 +834,8 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
 
   const limitState = await evaluate(cdp, `(() => {
     const txt = document.body.innerText;
-    const turnBtn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('提交本轮'));
-    const submitBtn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('提交封存并评分'));
+    const turnBtn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('发送回答'));
+    const submitBtn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('结束并评分'));
     return {
       hasLimitNotice: txt.includes('已达到轮次上限'),
       turnBtnDisabled: !!turnBtn && turnBtn.disabled,
@@ -849,7 +849,7 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
   )
 
   // 9. Submit -> wait REPORT_READY -> verify status announcements -> /report evidence focus jump & tables
-  const submitHit = await tabUntil(cdp, '提交封存并评分', { maxTabs: 25 })
+  const submitHit = await tabUntil(cdp, '结束并评分', { maxTabs: 25 })
   check('tab_submit_session', Boolean(submitHit), submitHit?.descriptor ?? '')
   await key(cdp, 'Enter')
 
@@ -1054,7 +1054,46 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
   }
 }
 
-async function runT403ReportCta(opts, { cdp, checks, consoleErrors, badResponses, extra }) {
+async function checkT403Rewrite(cdp, check, timeout, { ordinal, draft }, operations) {
+  assert(Number.isInteger(ordinal) && typeof draft === 'string' && draft.length > 0)
+  const panel = "document.getElementById('report-rounds')"
+  const review = `${panel}.querySelector('[aria-label="AI 复评新稿"]')`
+  async function click(label, twice = false) {
+    const button = `[...${panel}.querySelectorAll('button')].find(b => b.innerText.trim() === ${JSON.stringify(label)} && !b.disabled && b.offsetParent)`
+    assert(await waitFor(cdp, `Boolean(${button})`, { timeout }), `Missing ${label}`)
+    await evaluate(cdp, `(() => { const b = ${button}; b.click(); if (${twice}) b.click() })()`)
+  }
+  await click(`第 ${ordinal} 轮`)
+  await click('动手改写')
+  assert(await waitFor(cdp, `${panel}.innerText.includes('本轮改写目标 · D4.2')`, { timeout }))
+  await evaluate(cdp, `${panel}.querySelector('textarea').focus()`)
+  await typeText(cdp, draft)
+  await click('查看改动')
+  await click('AI 复评新稿')
+  const ready = await waitFor(cdp, `${review}.innerText.includes('确认发送并复评')`, { timeout })
+  assert(ready, 'No rewrite plan confirmation')
+  const preview = await evaluate(cdp, `${review}.innerText`)
+  for (const text of ['OpenAI 兼容接口', 'gpt-judge-t403', 'API 费用', '本轮问题', 'D4.2', '新稿']) {
+    assert(preview.includes(text), `Missing disclosure: ${text}`)
+  }
+  const matches = await evaluate(cdp, `(() => {
+    const question = [...${panel}.querySelectorAll('h3')].find(h => h.textContent.trim() === '本轮提问').nextElementSibling.textContent
+    return !!question && ${review}.querySelector('blockquote')?.textContent === question
+  })()`)
+  assert(matches, 'Rewrite plan must show the actual question')
+  assert.deepEqual(operations, ['GET'])
+  check('rewrite_plan_before_dispatch', true)
+
+  // Two synchronous clicks must result in only one billable request.
+  await click('确认发送并复评', true)
+  const done = await waitFor(cdp, `${review}.innerText.includes('单项练习反馈 · D4.2') || !!${review}.querySelector('[role="alert"]')`, { timeout })
+  const feedback = await evaluate(cdp, `${review}.innerText`)
+  assert(done && feedback.includes('单项练习反馈 · D4.2'), `Missing rewrite feedback: ${feedback}`)
+  check('rewrite_cited_draft', await evaluate(cdp, `${review}.querySelector('blockquote')?.textContent`) === `“${draft}”`)
+  check('rewrite_feedback_without_scoring', ['不计分', 'gpt-judge-t403', 'stub judge：D4.2', '补充具体责任人与截止时间节点。'].every(text => feedback.includes(text)))
+}
+
+async function runT403ReportCta(opts, { cdp, answers, checks, consoleErrors, badResponses, extra }) {
   const targetUrl = opts.url
   const baseOrigin = new URL(targetUrl).origin
   const timeout = opts.timeoutMs
@@ -1068,10 +1107,15 @@ async function runT403ReportCta(opts, { cdp, checks, consoleErrors, badResponses
     badResponses.length = 0
   }
 
+  const operations = []
+  cdp.on('Network.requestWillBeSent', ({ request }) => {
+    if (new URL(request.url).pathname.endsWith('/report/rewrite-review')) operations.push(request.method)
+  })
   await goto(cdp, targetUrl, { timeout })
   await waitFor(cdp, `location.pathname.startsWith('/report') && document.body.innerText.includes('维度明细')`, { timeout })
   const placeholderPresent = await evaluate(cdp, `document.body.innerText.includes('专项训练尚未开放')`)
   check('placeholder_button_removed', !placeholderPresent)
+  await checkT403Rewrite(cdp, check, timeout, answers[0], operations)
 
   const clicked = await evaluate(cdp, `(() => {
     const candidates = [...document.querySelectorAll('a, button')];
@@ -1109,6 +1153,8 @@ async function runT403ReportCta(opts, { cdp, checks, consoleErrors, badResponses
 
   extra.targetSessionId = await evaluate(cdp, `new URLSearchParams(location.search).get('session')`)
   check('target_session_id_created', Boolean(extra.targetSessionId), String(extra.targetSessionId ?? ''))
+  assert.deepEqual(operations, ['GET', 'POST'])
+  check('rewrite_single_post', true)
   check('zero_console_errors', consoleErrors.filter((l) => !/favicon/i.test(l)).length === 0, JSON.stringify(consoleErrors))
   check('zero_api_failures', badResponses.filter((l) => /\/api\/v1/.test(l)).length === 0, JSON.stringify(badResponses))
 }
@@ -1139,11 +1185,18 @@ async function runT403ProgressCheck(opts, { cdp, checks, consoleErrors, badRespo
     const trendTbl = [...document.querySelectorAll('table')].find((t) => /趋势图等价数据/.test(t.querySelector('caption')?.textContent || ''));
     const dimTbl = [...document.querySelectorAll('table')].find((t) => /维度等价数据表/.test(t.querySelector('caption')?.textContent || ''));
     const dimRows = dimTbl ? [...dimTbl.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('th, td')].map((c) => c.textContent.trim())) : [];
-    const hasIncomparable = document.body.innerText.includes('不可比');
+    const inclusion = document.getElementById('growth-inclusion');
+    const excluded = inclusion ? [...inclusion.querySelectorAll('li a[href*="/report?"]')].map(
+      a => new URL(a.href).searchParams.get('session')
+    ) : [];
+    const hasIncomparable = Boolean(inclusion && (excluded.length
+      ? inclusion.querySelector('[aria-label="不可比记录及原因"]')
+      : inclusion.innerText.includes('当前没有不可比记录')));
     return {
       trendRows: trendTbl ? trendTbl.querySelectorAll('tbody tr').length : 0,
       dimRows,
       hasIncomparable,
+      excluded,
     };
   })()`)
   extra.progressSummary = summary
@@ -1601,7 +1654,7 @@ async function runT409VoiceLocalTts(opts, { cdp, browserCdp, checks, consoleErro
 
   // 7. Submit -> REPORT_READY -> /report -> AcousticMetricsCard & JSON download
   await evaluate(cdp, `(() => {
-    const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('提交封存并评分') && !b.disabled);
+    const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes('结束并评分') && !b.disabled);
     if (btn) btn.click();
   })()`)
   const ready = await waitFor(cdp, `document.body.innerText.includes('查看诊断报告')`, { timeout: 90000, interval: 400 })
@@ -1779,6 +1832,10 @@ async function main() {
   }
 
   assert(opts.url, '--url is required')
+  if (opts.scenario === 't4_03_report_cta_to_practice') {
+    assert(new URL(opts.url).hostname === '127.0.0.1' && /^t403_[a-f0-9]{8}$/.test(opts.handle),
+      'T4-03 requires the ephemeral test account and loopback API')
+  }
   const answers = opts.answersJson
     ? JSON.parse(readFileSync(resolve(opts.answersJson), 'utf-8'))
     : DEFAULT_ANSWERS
@@ -1799,6 +1856,10 @@ async function main() {
       '--no-default-browser-check',
       '--disable-gpu',
       '--disable-extensions',
+      ...(opts.scenario.startsWith('t4_03_') ? [
+        '--disable-background-networking', '--disable-sync', '--no-proxy-server',
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+      ] : []),
       '--no-sandbox',
       '--autoplay-policy=no-user-gesture-required',
       'about:blank',
@@ -1856,7 +1917,7 @@ async function main() {
     if (opts.scenario === 't4_07_accessibility_resilience') {
       await runT407(opts, { cdp, answers, checks, consoleErrors, badResponses, extra })
     } else if (opts.scenario === 't4_03_report_cta_to_practice') {
-      await runT403ReportCta(opts, { cdp, checks, consoleErrors, badResponses, extra })
+      await runT403ReportCta(opts, { cdp, answers, checks, consoleErrors, badResponses, extra })
     } else if (opts.scenario === 't4_03_progress_check') {
       await runT403ProgressCheck(opts, { cdp, checks, consoleErrors, badResponses, extra })
     } else if (opts.scenario === 't2_text_failed_recovery') {

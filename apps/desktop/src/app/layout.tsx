@@ -1,14 +1,20 @@
 import type { Metadata, Viewport } from "next";
 import { AuthGuard } from "@/components/shell/AuthGuard";
 import "@/styles/globals.css";
+import "@/styles/glass.css";
+import "@/styles/practice.css";
 
 export const metadata: Metadata = {
+  icons: {
+    icon: [{ url: "/favicon.ico" }, { url: "/career-mark.svg", type: "image/svg+xml" }],
+    apple: "/apple-touch-icon.png",
+  },
   title: {
     default: "雏雁计划 · AI 职业情境模拟与能力诊断平台",
     template: "%s · 雏雁计划",
   },
   description:
-    "在低试错成本的情境中完成一项任务、看懂哪里可以改、复练后看出可比较的变化。报告仅用于学生自我诊断。",
+    "在面试、客户沟通和项目协作中练习表达，结合对话原文获得反馈，跟踪每次练习的进步。",
 };
 
 export const viewport: Viewport = {

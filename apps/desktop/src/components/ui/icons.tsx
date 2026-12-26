@@ -27,6 +27,23 @@ function Icon({ size = 20, children, ...rest }: IconProps): React.JSX.Element {
   );
 }
 
+export function IconHome(p: IconProps): React.JSX.Element {
+  return (
+    <Icon {...p}>
+      <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z" />
+    </Icon>
+  );
+}
+
+export function IconCareer(p: IconProps): React.JSX.Element {
+  return (
+    <Icon {...p}>
+      <rect x="2.5" y="6.5" width="19" height="14" rx="2.5" />
+      <path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6M3 11.5a24 24 0 0 0 18 0M12 12.9V16" />
+    </Icon>
+  );
+}
+
 export function IconCatalog(p: IconProps): React.JSX.Element {
   return (
     <Icon {...p}>
@@ -163,4 +180,24 @@ export function IconEmpty(p: IconProps): React.JSX.Element {
       <path d="M8 10.5h8M8 14h5" />
     </Icon>
   );
+}
+
+
+export function IconSend(p: IconProps): React.JSX.Element {
+  return <Icon {...p}><path d="m3 4 18 8-18 8 3-8zM6 12h14" /></Icon>;
+}
+export function IconSound(p: IconProps): React.JSX.Element {
+  return <Icon {...p}><path d="M3 9v6h4l5 4V5L7 9H3ZM16 8q4 4 0 8M19 5q7 7 0 14"/></Icon>;
+}
+export function IconFocus(p: IconProps): React.JSX.Element {
+  return <Icon {...p}><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><circle cx="12" cy="12" r="3"/></Icon>;
+}
+export function IconDown(p: IconProps): React.JSX.Element {
+  return <Icon {...p}><path d="M12 4v16m-7-7 7 7 7-7"/></Icon>;
+}
+export function IconBulb(p: IconProps): React.JSX.Element {
+  return <Icon {...p}><path d="M9 17c0-3-3-4-3-8a6 6 0 0 1 12 0c0 4-3 5-3 8ZM10 21h4M10 10l2 2 2-2m-2 2v5"/></Icon>;
+}
+export function IconMic(p: IconProps): React.JSX.Element {
+  return <Icon {...p}><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-3 0h6"/></Icon>;
 }

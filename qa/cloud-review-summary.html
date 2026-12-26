@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'self' file: 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>汇总 AI 核对单 · 雏雁计划</title>
+<link rel="stylesheet" href="cloud-review.css">
+</head>
+<body>
+<header><div class="bar">
+<div class="identity"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#07665d"/><path fill="white" d="m5 16 24-9-8 22-5-9 8-9-11 8z"/></svg>雏雁计划<span>v0.6.7</span></div>
+<div class="tag">组织者用 · 本页离线汇总</div>
+</div></header>
+<main>
+<div class="title"><div><h1>汇总 AI 核对单</h1>
+<p>选择 v0.6.7 的 AI 核对单，支持 cloud-observation/1 和 /2。请勿回收报告、截图、账号资料或真实对话。</p></div>
+<label class="picker primary">选择多份核对单<input id="batch" type="file" accept=".json,application/json" multiple></label></div>
+<dl class="counts">
+<div><dt>实际试用填报</dt><dd id="trial">—</dd></div><div><dt>整份报告可对照</dt><dd id="eligible">—</dd></div>
+<div><dt>有问题的试用</dt><dd id="problems">—</dd></div><div><dt>演练记录</dt><dd id="rehearsal">—</dd></div>
+</dl>
+<div id="status" role="status" class="status">每次选择文件都会替换当前批次。演练和无效文件不计入实际试用。</div>
+<section class="box">
+<h2>本批次的核对结果</h2>
+<p class="footnote">统计单位是记录。试用者可多次练习，记录数不代表人数。即使没有形成完整对照，单独填报的问题也保留在下表中。</p>
+<div id="all"></div>
+</section>
+<section class="box">
+<h2>整份报告可对照</h2>
+<p class="footnote">须在同一张实际试用核对单内对照两份完整报告。两份的可见配置、轮数相同，首轮引用能区分 A、B 两稿，且本人确认连接，其他四项都已作出判断。“有问题”仍计入本组，需逐项复核。</p>
+<div id="groups"></div>
+</section>
+<section class="box">
+<div class="flex"><h2>同一指标上两稿均有评语</h2><span class="tag"><span id="matched">—</span> 条</span></div>
+<p class="footnote">下列分类只统计整份报告可对照的记录。每份按最完整的共同指标计一次。表格汇总其中两稿在同一指标都引用了关键句且写有评语的记录，仍需人工判断反馈是否贴切。</p>
+<div class="metrics" id="alignment"></div>
+<div id="matchedGroups"></div>
+</section>
+<section class="box">
+<h2>未纳入对照的原因</h2>
+<p class="footnote">按第一项不符合的条件归类，单稿不跨文件拼接。模拟和未核实路径不能当作官方联调。相同记录号和内容去重，同号内容不同则整组隔离。</p>
+<div class="metrics" id="reasons"></div>
+</section>
+<div class="status warning">记录来自本人填报，无法独立证明账号权限、模型调用或评估准确性。请结合现场试用、故障记录及专家意见复核。</div>
+<div class="buttons"><button id="save" class="primary" disabled>导出汇总</button><button id="clear">清空本批</button><span class="hint" id="msg" role="status"></span></div>
+</main>
+<footer>仅输出分类和计数，不带文件名或随机记录号。关闭页面后数据清空。此表不会批准正式发布。</footer>
+<script src="cloud-review.js"></script>
+<script>
+"use strict";
+const q=CloudReview,$=id=>document.getElementById(id);
+const metrics=["trial","eligible","problems","rehearsal","matched"];
+let summary=null,revision=0;
+function el(type,text){
+ const item=document.createElement(type);
+ if(text!=null)item.textContent=String(text);return item;
+}
+function table(counts,name){
+ const t=el("table"),head=t.createTHead().insertRow();
+ t.setAttribute("aria-label",name);
+ const order=["ok","issue","unknown","untested"];
+ for(const s of ["观察项",...order.map(x=>q.marks[x])]){const cell=el("th",s);cell.scope="col";head.append(cell);}
+ const body=t.createTBody();
+ for(const key of Object.keys(q.labels)){
+   const row=body.insertRow();
+   row.append(el("td",q.labels[key]));
+   for(const mark of order){
+     const value=counts[key][mark],cell=el("td",value);
+     if(value&&mark==="issue")cell.className="warning";
+     row.append(cell);
+   }
+ }
+ return t;
+}
+function clearBatch(){
+ revision++;summary=null;$("save").disabled=true;$("msg").textContent="";
+ for(const key of metrics)$(key).textContent="—";
+ for(const key of ["all","groups","matchedGroups","alignment","reasons"])$(key).replaceChildren();
+ $("status").textContent="尚未汇总。请选择同一批次的核对单。";
+}
+function show(s){
+ summary=s;
+ for(const key of metrics)$(key).textContent=s[key];
+ $("status").textContent="共选 "+s.inputs+" 份文件，重复副本 "+s.duplicates+" 份，同号冲突 "+s.conflicts+" 组，无效或格式不符 "+s.invalid+" 份。";
+ $("all").append(table(s.all,"全部实际试用"));
+ for(const [state,n] of Object.entries(s.alignment))if(n)$("alignment").append(el("span",q.alignmentLabels[state]+"　"+n));
+ for(const target of ["groups","matchedGroups"]){
+   for(const [name,counts] of Object.entries(s[target]).sort()){
+     const [route,key]=name.split("/");
+     const caption=(route==="deepseek"?"DeepSeek API":"ChatGPT 订阅")+"　"+key.toUpperCase()+" "+q.tasks[key].title;
+     const scope=target==="groups"?"报告对照":"同项评语";
+     $(target).append(el("h3",caption),table(counts,scope+"　"+caption));
+   }
+   if(!$(target).childElementCount)$(target).append(el("p","暂无符合条件的记录。"));
+ }
+ for(const [reason,n] of Object.entries(s.reasons))if(n&&reason!=="review")$("reasons").append(el("span",q.reasons[reason]+"　"+n));
+ if(!$("reasons").childElementCount)$("reasons").append(el("span","本批没有额外的排除项。"));
+ $("save").disabled=false;
+}
+$("batch").onchange=async e=>{
+ const files=Array.from(e.target.files);e.target.value="";
+ if(!files.length)return;
+ clearBatch();
+ const token=revision,items=[];
+ try {
+  for(const f of files){
+    if(token!==revision)return;
+    try{
+      // Observation files contain a few fixed fields. Reject raw reports and arbitrary large files.
+      if(f.size>8192){items.push(null);continue;}
+      const data=q.parse(new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer()));
+      items.push(data);
+    }catch{items.push(null);}
+  }
+  if(token===revision)show(q.summarize(items));
+ }catch{if(token===revision)$("status").textContent="汇总未完成。请检查文件后重新选择。";}
+};
+function download(data,prefix){
+  const address=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));
+  const a=document.createElement("a");a.href=address;a.download=prefix+".json";
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(address),15000);
+}
+$("save").onclick=()=>{
+ if(summary){download(summary,"CareerSim-"+q.build+"-cloud-overview");$("msg").textContent="已请求导出，请核对下载列表。";}
+};
+$("clear").onclick=clearBatch;
+</script>
+</body>
+</html>

@@ -297,7 +297,13 @@ def test_byok_3slot_full_pipeline_adjudication_and_report_pg(pg_engine, pg_url, 
         report = rep_res.json()
         assert report["comparisonKey"]["providerProfileId"] == "byok-openai-compatible"
         assert report["generatedBy"]["providerProfileId"] == "byok-openai-compatible"
-        assert report["generatedBy"]["actorModelId"] == "stub-actor-model"
+        # 真正使用过的型号仍见于本轮记录与冻结配置。第二轮的模型输出被舍弃，
+        # 学生实际看到的是预设话术，不能把整场标为同一外部模型。
+        assert snap.provider_profile["actor"]["modelId"] == "stub-actor-model"
+        assert detail["recentTurns"][0]["actorModelId"] == "stub-actor-model"
+        assert detail["recentTurns"][1]["actorSource"] == "script_fallback"
+        assert report["generatedBy"]["actorProvider"] == "mixed"
+        assert report["generatedBy"]["actorModelId"] == "mixed"
         assert report["generatedBy"]["judgeModelId"] == "stub-judge-model"
         assert report["generatedBy"]["samples"] == 3
 

@@ -231,9 +231,22 @@ export interface VoiceRecorderHandle {
   dispose(): void;
 }
 
+export interface MicrophoneLevel {
+  level: number;
+  quietMs: number;
+  heardSound: boolean;
+}
+
+export const SILENCE_STOP_MS = 3000;
+
 export function createVoiceRecorder(options: {
   onTick?: (elapsedMs: number) => void;
   onMaxDuration?: (recorded: RecordedAudio) => void;
+  onAutomaticStop?: (recorded: RecordedAudio, reason: "silence" | "background" | "limit") => void;
+  stopOnSilence?: () => boolean;
+  onLevel?: (level: MicrophoneLevel) => void;
+  onSamples?: (frame: Float32Array, sampleRate: number, audible: boolean) => void;
+  onCaptureEnd?: () => void;
   onError?: (message: string) => void;
 } = {}): VoiceRecorderHandle {
   let stream: MediaStream | null = null;
@@ -247,8 +260,34 @@ export function createVoiceRecorder(options: {
   let stopPromise: Promise<RecordedAudio> | null = null;
   let opGen = 0;
 
+  function finish(reason: "silence" | "background" | "limit"): void {
+    if (!active || stopPromise) return;
+    void stop().then(
+      recorded => {
+        if (options.onAutomaticStop) options.onAutomaticStop(recorded, reason);
+        else if (reason === "limit") options.onMaxDuration?.(recorded);
+      },
+      cause => options.onError?.(mapRecorderError(cause)),
+    );
+  }
+
+  function leavePage(): void {
+    if (active) finish("background");
+    else {
+      // 权限弹窗或音频上下文仍在准备时离开，迟到的设备授权也要立即释放。
+      cleanup();
+      options.onError?.("页面已切到后台，已取消启动录音。");
+    }
+  }
+
+  function visibilityChanged(): void {
+    if (document.visibilityState === "hidden") leavePage();
+  }
+
   function cleanup(): void {
     opGen += 1;
+    if (typeof document !== "undefined") document.removeEventListener?.("visibilitychange", visibilityChanged);
+    if (typeof window !== "undefined") window.removeEventListener?.("pagehide", leavePage);
     if (tickTimer !== null) {
       clearInterval(tickTimer);
       tickTimer = null;
@@ -274,6 +313,7 @@ export function createVoiceRecorder(options: {
       void closing.close().catch(() => {});
     }
     active = false;
+    options.onCaptureEnd?.();
   }
 
   async function stop(): Promise<RecordedAudio> {
@@ -324,6 +364,11 @@ export function createVoiceRecorder(options: {
       const myGen = ++opGen;
       try {
         stopPromise = null;
+        if (typeof document !== "undefined") {
+          if (document.visibilityState === "hidden") throw new Error("请回到当前页面后再录音。");
+          document.addEventListener?.("visibilitychange", visibilityChanged);
+        }
+        window.addEventListener?.("pagehide", leavePage);
         const acquiredStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         if (myGen !== opGen) {
           for (const track of acquiredStream.getTracks()) {
@@ -347,22 +392,36 @@ export function createVoiceRecorder(options: {
         chunks = [];
         startedAt = Date.now();
         active = true;
+        const rate = audioCtx.sampleRate;
+        let soundSamples = 0;
+        let quietSamples = 0;
+        let heardSound = false;
         processorNode.onaudioprocess = (event) => {
           if (!active) return;
           const channel = event.inputBuffer.getChannelData(0);
           chunks.push(new Float32Array(channel));
+          if (!options.onLevel && !options.stopOnSilence && !options.onSamples) return;
+          let energy = 0;
+          for (const value of channel) energy += value * value;
+          const rms = Math.sqrt(energy / Math.max(channel.length, 1));
+          // -40 dBFS 附近视为低音量，用采样数计时，避免定时器卡顿导致误停。
+          const audible = rms >= 0.01;
+          soundSamples = audible ? soundSamples + channel.length : 0;
+          quietSamples = audible ? 0 : quietSamples + channel.length;
+          heardSound ||= soundSamples >= rate * 0.25;
+          const quietMs = Math.floor(quietSamples * 1000 / rate);
+          const db = 20 * Math.log10(Math.max(rms, 0.001));
+          const level = Math.min(100, Math.max(0, Math.round((db + 60) / 0.6)));
+          options.onLevel?.({ level, quietMs, heardSound });
+          options.onSamples?.(channel, rate, audible);
+          if (heardSound && quietMs >= SILENCE_STOP_MS && options.stopOnSilence?.()) finish("silence");
         };
         sourceNode.connect(processorNode);
         processorNode.connect(audioCtx.destination);
         tickTimer = setInterval(() => {
           const elapsed = Date.now() - startedAt;
           options.onTick?.(elapsed);
-          if (elapsed >= AUDIO_MAX_SECONDS * 1000 && !stopPromise && active) {
-            void stop().then(
-              (recorded) => options.onMaxDuration?.(recorded),
-              (cause) => options.onError?.(mapRecorderError(cause)),
-            );
-          }
+          if (elapsed >= AUDIO_MAX_SECONDS * 1000) finish("limit");
         }, 250);
       } catch (cause) {
         if (myGen === opGen) {

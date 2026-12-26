@@ -1,5 +1,7 @@
 "use client";
 
+import { IconMic } from "../ui/icons";
+
 import { useEffect, useRef, useState } from "react";
 import { AUDIO_MAX_SECONDS, TEXT_MAX_CODEPOINTS } from "@/constants";
 import { countCodePoints } from "@/lib/answer-counter";
@@ -7,9 +9,12 @@ import {
   AUDIO_FILE_ACCEPT,
   createVoiceRecorder,
   mapRecorderError,
+  SILENCE_STOP_MS,
   validateAudioFile,
+  type MicrophoneLevel,
   type VoiceRecorderHandle,
 } from "@/lib/audio-recorder";
+import { createVoicePreview, type PreviewVoice } from "@/lib/voice-preview";
 import { turnFailureText } from "@/utils/errors";
 import type { ConfirmSource, TurnDetail } from "@/types/models";
 import { AnswerComposer } from "@/components/domain/AnswerComposer";
@@ -20,6 +25,7 @@ import { Notice } from "@/components/ui/Notice";
 export interface VoiceTurnPanelProps {
   canCreateTurn: boolean;
   canSubmit: boolean;
+  textBlocked?: boolean;
   turnLimitReached: boolean;
   remainingTurns: number;
   nextOrdinal: number;
@@ -30,6 +36,7 @@ export interface VoiceTurnPanelProps {
   onDraftChange: (text: string) => void;
   draftError?: string;
   submitting: boolean;
+  ending?: boolean;
   onUploadVoice: (file: File | Blob, durationMs: number) => Promise<boolean>;
   onConfirmTurn: (source: ConfirmSource, text: string) => void;
   onDiscardTurn: () => void;
@@ -37,6 +44,7 @@ export interface VoiceTurnPanelProps {
   onAbandonRequest: () => void;
   onBeforeRecordStart?: () => void;
   onRecordingChange?: (recording: boolean) => void;
+  onPreviewVoice?: PreviewVoice;
 }
 
 interface SelectedAudio {
@@ -56,6 +64,7 @@ function formatClock(ms: number): string {
 export function VoiceTurnPanel({
   canCreateTurn,
   canSubmit,
+  textBlocked = false,
   turnLimitReached,
   remainingTurns,
   nextOrdinal,
@@ -66,6 +75,7 @@ export function VoiceTurnPanel({
   onDraftChange,
   draftError,
   submitting,
+  ending = false,
   onUploadVoice,
   onConfirmTurn,
   onDiscardTurn,
@@ -73,18 +83,62 @@ export function VoiceTurnPanel({
   onAbandonRequest,
   onBeforeRecordStart,
   onRecordingChange,
+  onPreviewVoice,
 }: VoiceTurnPanelProps): React.JSX.Element {
   const [recording, setRecording] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [selectedAudio, setSelectedAudio] = useState<SelectedAudio | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [activity, setActivity] = useState<MicrophoneLevel>({ level: 0, quietMs: 0, heardSound: false });
+  const [stopOnSilence, setStopOnSilence] = useState(false);
+  const silenceRef = useRef(false);
+  const [stopReason, setStopReason] = useState("");
+  const [captions, setCaptions] = useState(false);
+  const [captionText, setCaptionText] = useState("");
+  const [captionFailed, setCaptionFailed] = useState(false);
+  const captionRef = useRef<ReturnType<typeof createVoicePreview> | null>(null);
   const startingRef = useRef(false);
   const mountedRef = useRef(true);
   const selectionGenRef = useRef(0);
   const recorderRef = useRef<VoiceRecorderHandle | null>(null);
   const previewUrlRef = useRef<string | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  function closeCaptions(): void {
+    captionRef.current?.dispose();
+    captionRef.current = null;
+    setCaptions(false);
+    setCaptionText("");
+    setCaptionFailed(false);
+  }
+
+  function toggleCaptions(enabled: boolean): void {
+    closeCaptions();
+    if (!enabled || !onPreviewVoice) return;
+    setCaptions(true);
+    captionRef.current = createVoicePreview(onPreviewVoice, text => {
+      setCaptionText(previous => Array.from(previous ? previous + " " + text : text).slice(-120).join(""));
+    }, () => {
+      closeCaptions();
+      setCaptionFailed(true);
+    });
+  }
+
+  const previewAllowed = Boolean(onPreviewVoice);
+  // 可用性收回后立即隐藏旧字幕，再次开放时仍需用户主动勾选。
+  if (!previewAllowed && (captions || captionFailed || captionText)) {
+    setCaptions(false);
+    setCaptionText("");
+    setCaptionFailed(false);
+  }
+  useEffect(() => {
+    if (!previewAllowed) {
+      captionRef.current?.dispose();
+      captionRef.current = null;
+    }
+  }, [previewAllowed]);
 
   useEffect(() => {
     onRecordingChange?.(recording || starting);
@@ -96,6 +150,8 @@ export function VoiceTurnPanel({
       mountedRef.current = false;
       startingRef.current = false;
       selectionGenRef.current += 1;
+      captionRef.current?.dispose();
+      captionRef.current = null;
       onRecordingChange?.(false);
       recorderRef.current?.dispose();
       recorderRef.current = null;
@@ -152,6 +208,8 @@ export function VoiceTurnPanel({
     startingRef.current = true;
     setStarting(true);
     setLocalError(null);
+    setStopReason("");
+    setActivity({ level: 0, quietMs: 0, heardSound: false });
     if (previewAudioRef.current) {
       try {
         previewAudioRef.current.pause();
@@ -160,21 +218,31 @@ export function VoiceTurnPanel({
       }
     }
     onBeforeRecordStart?.();
-    const recorder = createVoiceRecorder({
+    const recorder: VoiceRecorderHandle = createVoiceRecorder({
       onTick: (ms) => {
         if (mountedRef.current) setElapsedMs(ms);
       },
-      onMaxDuration: (recorded) => {
+      stopOnSilence: () => silenceRef.current,
+      onLevel: setActivity,
+      onSamples: (frame, rate, audible) => captionRef.current?.push(frame, rate, audible),
+      onCaptureEnd: () => {
+        if (mountedRef.current && recorderRef.current === recorder) closeCaptions();
+      },
+      onAutomaticStop: (recorded, reason) => {
+        if (!mountedRef.current || recorderRef.current !== recorder) return;
         recorderRef.current = null;
-        if (!mountedRef.current) return;
         selectionGenRef.current += 1;
         setRecording(false);
+        setStopReason(reason === "silence" ? "连续静音 3 秒，已自动停止录音。" :
+          reason === "background" ? "页面已切到后台，已停止录音。" : "达到录音时长上限，已停止录音。");
         setElapsedMs(recorded.durationMs);
         replaceSelectedAudio({ file: recorded.file, name: recorded.file.name, durationMs: recorded.durationMs });
       },
       onError: (msg) => {
+        if (!mountedRef.current || recorderRef.current !== recorder) return;
         recorderRef.current = null;
-        if (!mountedRef.current) return;
+        startingRef.current = false;
+        setStarting(false);
         setRecording(false);
         setLocalError(msg);
       },
@@ -190,16 +258,14 @@ export function VoiceTurnPanel({
       setRecording(true);
     } catch (cause) {
       recorder.dispose();
-      if (recorderRef.current === recorder) {
-        recorderRef.current = null;
-      }
-      if (mountedRef.current) {
-        setRecording(false);
-        setLocalError(mapRecorderError(cause));
-      }
+      if (!mountedRef.current || recorderRef.current !== recorder) return;
+      recorderRef.current = null;
+      closeCaptions();
+      setRecording(false);
+      setLocalError(mapRecorderError(cause));
     } finally {
-      startingRef.current = false;
-      if (mountedRef.current) {
+      if (mountedRef.current && (!recorderRef.current || recorderRef.current === recorder)) {
+        startingRef.current = false;
         setStarting(false);
       }
     }
@@ -210,6 +276,8 @@ export function VoiceTurnPanel({
     if (!recorder) return;
     const gen = ++selectionGenRef.current;
     recorderRef.current = null;
+    closeCaptions();
+    setPreparing(true);
     setRecording(false);
     try {
       const recorded = await recorder.stop();
@@ -219,22 +287,31 @@ export function VoiceTurnPanel({
     } catch (cause) {
       if (!mountedRef.current || gen !== selectionGenRef.current) return;
       setLocalError(mapRecorderError(cause));
+    } finally {
+      if (mountedRef.current && gen === selectionGenRef.current) setPreparing(false);
     }
   }
 
   async function handleFileChange(file: File | null): Promise<void> {
-    if (startingRef.current || recorderRef.current || recording) return;
+    if (!file || startingRef.current || recorderRef.current || recording) return;
     const gen = ++selectionGenRef.current;
     setLocalError(null);
-    if (!file) return;
-    const checked = await validateAudioFile(file);
-    if (!mountedRef.current || gen !== selectionGenRef.current) return;
-    if (!checked.ok) {
-      replaceSelectedAudio(null);
-      setLocalError(checked.message);
-      return;
+    setPreparing(true);
+    try {
+      const checked = await validateAudioFile(file);
+      if (!mountedRef.current || gen !== selectionGenRef.current) return;
+      if (!checked.ok) {
+        setLocalError(checked.message);
+        return;
+      }
+      setStopReason("");
+      closeCaptions();
+      replaceSelectedAudio({ file, name: file.name, durationMs: checked.durationMs });
+    } catch {
+      if (mountedRef.current && gen === selectionGenRef.current) setLocalError("无法读取音频，请重新选择。");
+    } finally {
+      if (mountedRef.current && gen === selectionGenRef.current) setPreparing(false);
     }
-    replaceSelectedAudio({ file, name: file.name, durationMs: checked.durationMs });
   }
 
   const codepoints = countCodePoints(draftText);
@@ -288,7 +365,7 @@ export function VoiceTurnPanel({
             variant="primary"
             loading={submitting}
             loadingLabel="正在确认"
-            disabled={submitting || !canConfirm || emptyDraft || overLimit}
+            disabled={textBlocked || submitting || !canConfirm || emptyDraft || overLimit}
             onClick={() => onConfirmTurn("corrected_asr", draftText)}
           >
             确认并发送作答
@@ -332,8 +409,8 @@ export function VoiceTurnPanel({
             disabled={submitting || hasConfirmedStudent}
             help={
               hasConfirmedStudent
-                ? "授权恢复须复用原已确认作答；如需修改内容请先放弃本轮。"
-                : "录音或识别失败时，可在此直接输入本轮文字作答并提交，无需重新录音。"
+                ? "模型或授权恢复后须复用原已确认作答；如需修改内容请先放弃本轮。"
+                : "录音或识别失败时，可以直接输入文字，不用重录。"
             }
           />
         ) : null}
@@ -343,7 +420,7 @@ export function VoiceTurnPanel({
               variant="primary"
               loading={submitting}
               loadingLabel="正在发送"
-              disabled={submitting || emptyDraft || overLimit}
+              disabled={textBlocked || submitting || emptyDraft || overLimit}
               onClick={() => onConfirmTurn("typed_recovery", draftText)}
             >
               改用文字发送本轮
@@ -367,6 +444,7 @@ export function VoiceTurnPanel({
   const waitingPending = pendingTurnId !== null && awaitingAudioTurnId !== pendingTurnId;
   const canUpload =
     !waitingPending &&
+    !starting && !preparing &&
     !submitting &&
     (awaitingAudioTurnId !== null || canCreateTurn);
   const showDiscardPending = Boolean(awaitingAudioTurnId || (waitingPending && canDiscard));
@@ -385,7 +463,8 @@ export function VoiceTurnPanel({
             {!recording ? (
               <Button
                 variant="secondary"
-                disabled={!canUpload || starting}
+                icon={<IconMic size={18} />}
+                disabled={!canUpload}
                 onClick={() => void handleStartRecording()}
               >
                 开始录音
@@ -404,7 +483,57 @@ export function VoiceTurnPanel({
           </Badge>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-help text-ink">
+          <label className="flex min-h-8 cursor-pointer items-center gap-2">
+            <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={stopOnSilence}
+              disabled={!canUpload && !recording} onChange={event => {
+                silenceRef.current = event.target.checked;
+                setStopOnSilence(event.target.checked);
+              }} />
+            说完后静音 3 秒自动停止
+          </label>
+          {previewAllowed && (
+            <label className="flex min-h-8 cursor-pointer items-center gap-2">
+              <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={captions}
+                disabled={!canUpload && !recording} onChange={event => toggleCaptions(event.target.checked)} />
+              本机实时字幕
+            </label>
+          )}
+        </div>
+        {recording && (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2 text-help text-ink">
+              麦克风音量
+              <meter aria-label="麦克风音量" className="h-4 min-w-24 flex-1" min={0} max={100} value={activity.level} />
+              <span className="cs-numeric text-ink-soft">{activity.quietMs >= 500 ? "静音" : "采集中"}</span>
+            </div>
+            {!activity.heardSound && activity.quietMs >= 2000 && (
+              <p role="status" className="text-help text-ink-soft">未检测到声音，请检查麦克风或靠近一些再说。</p>
+            )}
+            {stopOnSilence && activity.heardSound && activity.quietMs >= 500 && (
+              <p className="text-help text-ink-soft">
+                继续静音 {Math.max(1, Math.ceil((SILENCE_STOP_MS - activity.quietMs) / 1000))} 秒后停止，继续说话可取消倒计时。
+              </p>
+            )}
+          </div>
+        )}
+        {stopOnSilence && !recording && !selectedAudio && (
+          <p className="text-help text-ink-soft">检测到声音后才开始判断停顿。停录仅供试听，不会自动上传或提交。</p>
+        )}
+        {previewAllowed && captions && (
+          <div className="space-y-1 rounded-md bg-surface px-3 py-2">
+            <p className="text-help text-ink-soft">约每 3 秒在本机识别一次，仅供预览。停录后清除，完整转写仍需你核对。</p>
+            {recording && (
+              <p role="status" aria-label="本机实时字幕预览" className="text-body text-ink [overflow-wrap:anywhere]">
+                {captionText || "正在等待本机字幕…"}
+              </p>
+            )}
+          </div>
+        )}
+        {recording && captionFailed && (
+          <p role="status" className="text-help text-ink-soft">本机字幕暂不可用，录音仍在继续。可手动停止，再上传并核对转写。</p>
+        )}
+        <div className="space-y-1.5" hidden={recording || starting}>
           <label htmlFor="voice-audio-file" className="block text-help font-medium text-ink-soft">
             或上传本地音频文件（WAV / WebM / OGG / MP4 / MP3）
           </label>
@@ -422,8 +551,10 @@ export function VoiceTurnPanel({
           />
         </div>
 
-        {selectedAudio ? (
+        {preparing && <p role="status" className="text-help text-ink-soft">正在准备音频…</p>}
+        {selectedAudio && !recording && !starting ? (
           <div className="space-y-2 pt-1">
+            {stopReason && <p role="status" className="text-help font-medium text-ink">{stopReason}</p>}
             <p className="text-help text-ink">
               已就绪：<span className="font-medium">{selectedAudio.name}</span>
               {selectedAudio.durationMs > 0 ? (
@@ -435,6 +566,16 @@ export function VoiceTurnPanel({
             {selectedAudio.previewUrl ? (
               <audio ref={previewAudioRef} controls src={selectedAudio.previewUrl} aria-label="录音试听" className="w-full" />
             ) : null}
+            <p className="text-help text-ink-soft">这段录音还未上传。请先上传并核对转写，或移除录音后再结束练习。</p>
+            <Button variant="ghost" size="sm" disabled={submitting || starting || recording || preparing}
+              onClick={() => {
+                selectionGenRef.current += 1;
+                replaceSelectedAudio(null);
+                setElapsedMs(0);
+                setLocalError(null);
+              }}>
+              移除未上传录音
+            </Button>
           </div>
         ) : null}
       </div>
@@ -448,7 +589,7 @@ export function VoiceTurnPanel({
       <div className="flex flex-wrap items-center gap-3">
         <Button
           variant="primary"
-          loading={submitting}
+          loading={submitting && !ending}
           loadingLabel="上传转写中"
           disabled={!canUpload || recording || !selectedAudio}
           onClick={() => {
@@ -462,10 +603,13 @@ export function VoiceTurnPanel({
         </Button>
         <Button
           variant="primary"
-          disabled={!canSubmit || submitting || pendingTurnId !== null}
+          loading={ending}
+          loadingLabel="正在结束"
+          disabled={!canSubmit || submitting || pendingTurnId !== null || awaitingAudioTurnId !== null ||
+            starting || recording || preparing || selectedAudio !== null}
           onClick={onSubmitSession}
         >
-          提交封存并评分
+          结束并评分
         </Button>
         {showDiscardPending ? (
           <Button variant="ghost" disabled={submitting} onClick={onDiscardTurn}>
@@ -479,7 +623,7 @@ export function VoiceTurnPanel({
 
       <p className="text-help text-ink-soft">
         {turnLimitReached
-          ? "已达到轮次上限，请提交封存并评分。"
+          ? "已达到轮次上限，请结束并评分。"
           : `还可以再录 ${remainingTurns} 轮；每轮转写后都会交由你核对确认。`}
       </p>
     </div>

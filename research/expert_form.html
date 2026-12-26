@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>内容审阅 · 雏雁计划</title>
+<style>
+:root{font:16px/1.7 "Microsoft YaHei UI","PingFang SC",sans-serif;color:#18344b;background:#f3f6f7;--green:#066458;--line:#c7d9d9}
+*{box-sizing:border-box}body,h1,h2,h3,p,blockquote,ul,ol,fieldset,legend{margin:0;padding:0}body{overflow-wrap:anywhere}
+main,header>div{width:min(1150px,calc(100% - 70px));margin:auto}
+header{background:#12334b;color:white}header>div,.row,.tools{display:flex;gap:13px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header>div{padding:16px 0}h1{font-size:19px}h2{font-size:22px;line-height:1.4}h3{font-size:18px}
+main{padding:22px 0 36px}.meter{margin-bottom:13px;font-size:15px}progress{width:100%;height:12px;accent-color:var(--green);display:block}
+button,.file,select,textarea{font:inherit;color:inherit;background:white;border:1px solid #92a8ae;border-radius:8px;cursor:pointer;padding:8px 12px;min-width:0;max-width:100%}
+button:hover,.file:hover,select:hover{background:#e2f1ee}
+button:disabled{cursor:not-allowed;opacity:.52}
+button.go{background:var(--green);color:white;border-color:var(--green);font-weight:bold}
+button.go:hover{background:#074639}
+button:focus-visible,.file:focus-within,select:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px solid #2862be;outline-offset:3px}
+.file{position:relative;display:inline-block}.file input{position:absolute;opacity:0;inset:0;width:100%;cursor:pointer}
+select{width:100%;height:46px}
+.nav,.work{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(330px,1fr);gap:19px;margin:15px 0}
+.panel{background:#fff;padding:23px 25px;border:1px solid #d6e3e5;border-radius:15px;min-width:0}
+p,li{margin-top:9px}ol{padding-left:22px}
+#text h3{margin-top:18px}#text h3:first-child{margin-top:0}
+small,.hint{font-size:14px;color:#435e6c}
+summary{color:var(--green);font-weight:bold;cursor:pointer}
+.doc{margin-top:14px}.doc>div{border-top:1px solid var(--line);padding-top:16px}
+aside,blockquote{margin-top:14px;padding:13px 16px;border-left:4px solid #17826e;background:#ecf6f3;white-space:pre-wrap}
+aside{background:#fff4dc;border-color:#b77618}
+#form{align-self:start}#form>h2{font-size:20px}.badge{font-size:14px;color:var(--green);font-weight:bold}
+.tools{justify-content:flex-start;gap:10px;font-size:15px}label{font-weight:600;font-size:15px}label select,label textarea{margin-top:5px;font-weight:400}
+#form label{display:block;margin:13px 0}textarea{width:100%;min-height:89px;resize:vertical;cursor:text}
+#form .tools{border-top:1px solid var(--line);padding-top:15px}
+#message{font-weight:bold;color:var(--green)}
+#message.error{color:#942b18}
+.extra{padding:13px 16px;background:#e5f1f1;border-radius:8px;margin:12px 0}
+#back,#forward{flex:1}#todo{width:100%}
+@media(max-width:850px){
+ main,header>div{width:calc(100% - 30px)}.nav,.work{grid-template-columns:minmax(0,1fr);gap:12px}
+ .panel{padding:16px}h2{font-size:19px}header>div{gap:4px}.row{gap:7px}header span{font-size:14px}
+}
+</style>
+</head>
+<body>
+<header><div><h1>雏雁计划　内容审阅</h1><span id="seat"><!--REVIEW_SEAT--></span></div></header>
+<main>
+<div class="row meter"><strong id="progress"></strong><span id="remaining"></span></div>
+<progress id="bar" aria-label="已表决进度"></progress>
+<details class="doc"><summary>查看批次、事前判据和评分说明</summary><div id="rules"></div></details>
+<div class="nav">
+<label>情境<select id="task" autocomplete="off"></select></label><label>条目<select id="item" autocomplete="off"></select></label>
+</div>
+<div class="work">
+<div class="panel">
+<div id="text"></div>
+<details class="doc" id="context"><summary>查看本题背景和全部追问</summary><div id="background"></div></details>
+</div>
+<section class="panel" id="form" aria-label="填写独立意见">
+<div class="row"><h2>独立意见</h2><span id="code" class="badge"></span></div>
+<p class="hint">这里评价题目或指标的设计。无法判断可留空，未表决会计入缺失。</p>
+<label>相关性<select id="related" autocomplete="off"></select></label>
+<label>可观察性<select id="observable" autocomplete="off"></select></label>
+<label>表决<select id="vote" autocomplete="off"></select></label>
+<label>修改建议或理由<textarea rows="3" id="comment" autocomplete="off" placeholder="说明具体追问或锚点，请勿填写姓名、单位和联系方式"></textarea></label>
+<div class="tools"><button id="back">上一项</button><button class="go" id="forward">下一项</button>
+<button id="todo">跳到未表决项</button></div>
+</section></div>
+<section class="panel"><h2>保存和交回</h2>
+<p class="hint">此页离线运行。换题会保留意见，关闭或刷新后会丢失未保存的内容。中途离开请下载草稿，恢复时使用同一编号和批次的页面。草稿只供本人使用。</p>
+<div class="extra" id="review"></div>
+<div class="tools"><button id="save">下载草稿</button><label class="file">恢复草稿<input id="draft" type="file" accept=".json,application/json"></label><button class="go" id="export" disabled>导出回收表 CSV</button></div>
+<p id="message" role="status"></p>
+<p class="hint">至少填写一项表决后可以导出。只交本人最终 CSV，保留原始格式。请勿转发页面、草稿和保留测量题。</p>
+</section>
+</main>
+<script id="config" type="application/json"><!--REVIEW_DATA--></script>
+<template id="source"><!--REVIEW_MATERIAL--></template>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const kit=JSON.parse($("config").textContent);
+const material=$("source").content, rows=kit.rows;
+const topics=Array.from(material.querySelectorAll("section"));
+const codes=rows.map(r=>r[3]);
+let entries=rows.map(()=>["","","",""]),active=0,edited=false,generation=0;
+const sets=[["1","2","3","4"],["1","2","3","4"],kit.votes];
+const fields=["related","observable","vote","comment"];
+const limits=[["无关","关联较弱","相关","高度相关"],["无法观察","较难判断","通常可观察","可清楚核实"]];
+const prefix=kit.preview?"演练-":"";
+function say(t,bad=false){$("message").textContent=t;$("message").className=bad?"error":"";}
+for(const node of material.children){
+ if(node.tagName==="NAV")break;
+ if(node.tagName!=="H1")$("rules").append(node.cloneNode(true));
+}
+for(const t of topics)$("task").add(new Option(t.querySelector("h2").textContent,t.id));
+sets.forEach((options,i)=>{
+  const select=$(fields[i]);select.add(new Option("留空",""));
+  options.forEach((v,k)=>select.add(new Option(i===2?v:v+"　"+limits[i][k],v)));
+});
+function tally(){
+ const count=i=>entries.filter(e=>e[i]).length;
+ const voted=count(2),n=rows.length;
+ $("progress").textContent="已表决 "+voted+" / "+n+" 项";
+ $("remaining").textContent="当前第 "+(active+1)+" 项　尚有 "+(n-voted)+" 项未表决";
+ $("bar").max=n;$("bar").value=voted;
+ $("review").textContent="留空项　相关性 "+(n-count(0))+"　可观察性 "+(n-count(1))+"　表决 "+(n-voted);
+ $("export").disabled=!voted;
+ $("todo").disabled=voted===n;
+ const opt=$("item").selectedOptions[0];
+ if(opt)opt.textContent=labelOf(active);
+}
+function labelOf(i){
+ const code=codes[i],title=code.endsWith(".TASK")?"整题":rows[i][5].split(" · ").slice(1).join(" · ");
+ return (entries[i][2]?"已表决　":"待表决　")+code+"　"+title;
+}
+function move(i,scroll=false){
+ if(i<0||i>=rows.length)return;
+ active=i;
+ const code=codes[i],topic=code.split(".")[0]+".TASK",whole=code===topic;
+ $("task").value=topic;
+ $("item").replaceChildren();
+ for(let n=0;n<rows.length;n++)if(codes[n].split(".")[0]===topic.split(".")[0])$("item").add(new Option(labelOf(n),String(n)));
+ $("item").value=String(i);
+ const context=material.getElementById(topic).cloneNode(true);
+ context.querySelectorAll("a,article").forEach(el=>el.remove());
+ $("text").replaceChildren(whole?context:material.getElementById(code).cloneNode(true));
+ $("context").open=false;
+ $("context").hidden=whole;
+ $("background").replaceChildren();
+ if(!whole)$("background").append(context);
+ $("code").textContent=code;
+ fields.forEach((name,j)=>$(name).value=entries[i][j]);
+ $("back").disabled=!i;$("forward").disabled=i===rows.length-1;
+ tally();
+ if(scroll)document.querySelector(".nav").scrollIntoView({block:"start"});
+}
+function remember(){
+ generation++;edited=true;say("");
+ entries[active]=fields.map(f=>$(f).value);
+ tally();
+}
+for(const name of fields)$(name).addEventListener(name==="comment"?"input":"change",remember);
+$("task").onchange=()=>move(codes.indexOf($("task").value));
+$("item").onchange=()=>move(Number($("item").value));
+$("back").onclick=()=>move(active-1,true);
+$("forward").onclick=()=>move(active+1,true);
+$("todo").onclick=()=>{
+ for(let n=1;n<=rows.length;n++){
+    const index=(active+n)%rows.length;
+    if(!entries[index][2]){move(index,true);return;}
+ }
+};
+function download(data,suffix,mime){
+ const blob=new Blob([data],{type:mime});
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+ a.download=prefix+"R"+kit.round+"-"+kit.seat+"-"+suffix;
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),15000);
+ say("已请求导出，请在下载列表中核对文件。");edited=false;
+}
+$("save").onclick=()=>{
+ const draft={kind:"expert-draft/1",batch:kit.batch,seat:kit.seat,round:kit.round,active,entries};
+ download(JSON.stringify(draft),"草稿.json","application/json;charset=utf-8");
+};
+function valid(row){
+ return Array.isArray(row)&&row.length===4&&row.every(s=>typeof s==="string"&&!s.includes("\0")) &&
+   sets.every((allowed,index)=>row[index]===""||allowed.includes(row[index]));
+}
+$("draft").onchange=async event=>{
+ const file=event.target.files[0];event.target.value="";
+ if(!file)return;
+ const request=++generation;
+ try{
+  if(file.size>16777216)throw new Error();
+  const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()));
+  if(generation!==request)return;
+  if(data.kind!=="expert-draft/1"||data.seat!==kit.seat||data.batch!==kit.batch||data.round!==kit.round||
+     !Array.isArray(data.entries)||data.entries.length!==rows.length||!data.entries.every(valid)||
+     !Number.isInteger(data.active)||data.active<0||data.active>=rows.length)throw new Error();
+  if(entries.some(row=>row.some(Boolean))&&!confirm("恢复草稿将替换当前意见，是否继续？"))return;
+  entries=data.entries;edited=false;move(data.active);say("已恢复同一轮次、批次和匿名编号的草稿。");
+ }catch{if(request===generation)say("草稿与当前批次、轮次、匿名编号或格式不符。已有记录保持不变。",true);}
+};
+function quote(s){return '"'+s.replaceAll('"','""')+'"';}
+$("export").onclick=()=>{
+ if($("export").disabled||!entries.every(valid))return;
+ const missing=entries.filter(row=>!row[2]).length;
+ if(missing&&!confirm("仍有 "+missing+" 项尚未表决。继续导出会将其保留为空白。确认导出吗？"))return;
+ const records=rows.map((row,i)=>{
+    const opinion=entries[i].slice();
+    if(/^[\s\uFEFF]*[=+\-@＝＋－＠]/u.test(opinion[3]))opinion[3]="'"+opinion[3];
+    return row.concat(opinion);
+ });
+ const csv=[kit.header,...records].map(row=>row.map(quote).join(",")).join("\r\n");
+ download("\ufeff"+csv+"\r\n","回收表.csv","text/csv;charset=utf-8");
+};
+window.addEventListener("beforeunload",e=>{if(edited){e.preventDefault();e.returnValue=true;}});
+move(0);
+</script>
+</body></html>

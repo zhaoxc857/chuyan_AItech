@@ -20,6 +20,10 @@ def post_research_receipts(
 ) -> JSONResponse:
     """将同一主体的多个已发布会话打包导出为单个 research-receipt.v1 回执包。"""
     if ctx.replay is not None:
+        # 旧批次只保证内容一致，不能替代本次授权与会话状态检查。
+        research.require_receipt_access(
+            ctx.session, principal_id=ctx.principal.principal_id, session_ids=body.sessionIds
+        )
         return ctx.replay
     payload = research.build_research_receipt(
         ctx.session,

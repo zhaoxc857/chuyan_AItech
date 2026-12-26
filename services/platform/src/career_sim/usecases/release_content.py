@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, or_, select
@@ -29,6 +30,7 @@ from career_sim.domain.models import (
 )
 from career_sim.domain.session_rules import Question
 from career_sim.providers.base import ActorRequest, ConfirmedAnswer, JudgeRequest
+from career_sim.providers.dialogue import grounded_question
 
 
 class ContentLookupError(LookupError):
@@ -193,7 +195,7 @@ def confirmed_answers(
         )
     rows = list(
         session.execute(
-            select(Utterance, Turn.question_text)
+            select(Utterance, Turn.question_text, Turn.probe_key)
             .join(Turn, Utterance.turn_id == Turn.id)
             .where(
                 Utterance.session_id == training_session_id,
@@ -206,7 +208,7 @@ def confirmed_answers(
         .all()
     )
     answers: list[ConfirmedAnswer] = []
-    for row, question in rows:
+    for row, question, probe_key in rows:
         segments = tuple(
             (str(item.get("segmentId")), str(item.get("text")))
             for item in (row.segments or [])
@@ -219,6 +221,7 @@ def confirmed_answers(
                 text=row.text,
                 segments=segments,
                 question=question,
+                probe_key=probe_key,
             )
         )
     return answers
@@ -245,10 +248,15 @@ def build_actor_request(
     request_key: str,
     actor_config: dict[str, Any] | None = None,
     next_question: tuple[str, Question] | None = None,
+    controlled_mode: bool = False,
 ) -> ActorRequest:
     """组装一次扮演调用（docs/ai-and-scoring.md §3.1 的上下文口径）。"""
     phase = pack.phase(next_question[0] if next_question else turn.phase_code)
     prompt = next_question[1] if next_question else None
+    confirmed = tuple(answer.text for answer in answers)
+    probe_text = prompt.text if prompt else None
+    if prompt and prompt.kind == "probe" and not controlled_mode:
+        probe_text = grounded_question(prompt.probe_key, prompt.text, confirmed)
     role = pack.role
     allowed = pack.allowed_facts(phase.code)
     prewritten: str | None = None
@@ -273,9 +281,11 @@ def build_actor_request(
         role_emotion_tone=str(role.get("emotionTone", "")),
         allowed_facts=tuple(str(rule.get("fact", "")) for rule in allowed),
         prewritten_text=prewritten,
-        confirmed_answers=tuple(answer.text for answer in answers),
+        confirmed_answers=confirmed,
+        presented_questions=tuple(answer.question for answer in answers),
+        controlled_mode=controlled_mode,
         probe_candidates=(prompt.probe_key,) if prompt and prompt.probe_key else phase.probe_keys,
-        probe_text=prompt.text if prompt else None,
+        probe_text=probe_text,
         closing=len(answers) >= pack.max_completed_turns,
         max_reply_chars=pack.max_reply_chars,
         model_id=str(effective_cfg.get("modelId", "")),
@@ -283,6 +293,38 @@ def build_actor_request(
         max_output_tokens=int(effective_cfg.get("maxOutputTokens", 400)),
         timeout_ms=int(effective_cfg.get("timeoutMs", 8000)),
     )
+
+
+def _opportunity_turns(
+    pack: ReleasePack, answers: list[ConfirmedAnswer],
+) -> dict[str, tuple[int, ...]]:
+    """用本次发布包的显式绑定定位追问，既不判定行为，也不改变下发范围。"""
+    if not answers:
+        return {}
+    declared = {key for phase in pack.phases for key in phase.probe_keys}
+    seen: set[int] = set()
+    known: dict[int, str] = {}
+    for answer in answers:
+        turn = answer.turn_ordinal
+        if type(turn) is not int or turn < 1 or turn in seen:
+            return {}
+        seen.add(turn)
+        key = answer.probe_key
+        # 开场通常没有追问编号。降级题与正式追问没有可推定的对应关系。
+        if key and key in declared:
+            known[turn] = key
+    if not known:
+        return {}
+
+    result: dict[str, tuple[int, ...]] = {}
+    for code in pack.bound_criteria:
+        keys = (pack.behavior(code) or {}).get("probeKeys")
+        if not isinstance(keys, list) or not keys or not all(isinstance(k, str) and k in declared for k in keys):
+            continue
+        turns = tuple(sorted(n for n, key in known.items() if key in keys))
+        if turns or len(known) == len(seen):
+            result[code] = turns
+    return result
 
 
 def build_judge_request(
@@ -317,7 +359,11 @@ def build_judge_request(
             if behavior["code"] in pack.bound_criteria
         },
         approved_reference_facts=approved_reference_facts,
-        confirmed_answers=tuple(answers),
+        opportunity_turns=_opportunity_turns(pack, answers),
+        confirmed_answers=tuple(
+            replace(answer, probe_key=None) if answer.probe_key is not None else answer
+            for answer in answers
+        ),
         judge=JudgeConfig(
             provider=str(effective_cfg.get("provider", "mock")),
             model_id=str(effective_cfg.get("modelId", "")),

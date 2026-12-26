@@ -40,6 +40,9 @@ export function createPageDriver() {
     },
     // Button 的宽度测量不属于本驱动器的验证范围。
     useEffect() {},
+    useSyncExternalStore(_subscribe, getSnapshot) {
+      return getSnapshot();
+    },
     useId() {
       return slot("id", () => `driver-id-${++idCounter}`).value;
     },

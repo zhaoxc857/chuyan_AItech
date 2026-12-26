@@ -16,6 +16,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -33,7 +34,13 @@ from career_sim.audio import (
 from career_sim.clock import Clock
 from career_sim.config import Settings
 from career_sim.content.pack import ReleasePack
-from career_sim.domain.actor_output import ActorOutputCheck, validate_actor_output
+from career_sim.domain.actor_output import (
+    ActorOutputCheck,
+    has_unprovided_detail,
+    public_actor_model_id,
+    repeats_question,
+    validate_actor_output,
+)
 from career_sim.domain.evidence import verify_judge_criteria
 from career_sim.domain.models import (
     AssessmentSample,
@@ -61,9 +68,12 @@ from career_sim.providers.base import (
     AsrProvider,
     JudgeProvider,
     ProviderError,
+    text_model_issue,
     ProviderInvalidOutput,
 )
 from career_sim.providers.faults import FaultSpec
+from career_sim.providers.mock import MockActorProvider
+from career_sim.providers.openai_compatible import OpenAIActorProvider, deepseek_chat
 from career_sim.providers.profiles import is_snapshot_profile_valid, provider_profile_digest
 from career_sim.providers.resolver import ProviderProfileDriftError, ProviderResolver
 
@@ -166,10 +176,20 @@ class ActorTurnHandler:
             pack = release_pack_from_db(session, training.release_id)
             if self._resolver is not None:
                 try:
+                    profile = None
+                    if "textPlanId" in payload:
+                        profile = self._resolver.resolve_runtime_profile(
+                            session, principal_id=training.principal_id, pack=pack,
+                        )
+                        if self._resolver.text_plan_id(training.principal_id, profile) != payload["textPlanId"]:
+                            raise ProviderProfileDriftError()
                     provider_name, actor_provider, actor_cfg = self._resolver.resolve_actor(
-                        session, principal_id=training.principal_id, pack=pack
+                        session, principal_id=training.principal_id, pack=pack, profile=profile,
                     )
                 except ProviderError as exc:
+                    if "textPlanId" in payload:
+                        # 仅在尚未调用 generate 时允许原答重试，禁止把已派发的失败当成未发送。
+                        return JobResult.failure("provider_profile_mismatch", retryable=False)
                     resolve_error = exc
             else:
                 if self._actor is None:
@@ -196,7 +216,11 @@ class ActorTurnHandler:
                     request_key=_request_key(ctx.job_type, ctx.job.logical_key, ctx.job.generation),
                     actor_config=actor_cfg,
                     next_question=planned,
+                    controlled_mode=bool(training.controlled_mode),
                 )
+                # 连续降级改用已选题时，也要使用同一份核对过归因的文字。
+                if planned and request.probe_text and request.probe_text != planned[1].text:
+                    planned = (planned[0], replace(planned[1], text=request.probe_text))
 
         if resolve_error is not None:
             if not resolve_error.retryable or ctx.job.attempts >= ctx.job.max_attempts:
@@ -226,7 +250,8 @@ class ActorTurnHandler:
                 failure_code=exc.failure_code,
                 detail=exc.detail or str(exc),
             )
-            return self._degrade(ctx, turn_id, training, pack, check, consent, planned, asked)
+            issue = text_model_issue(provider_name, exc.kind.value, exc.detail)
+            return self._degrade(ctx, turn_id, training, pack, check, consent, planned, asked, issue=issue)
 
         check = validate_actor_output(
             reply.reply,
@@ -238,12 +263,25 @@ class ActorTurnHandler:
         )
 
         reply_text = normalize_text(reply.reply).strip() if check.ok else ""
-        if check.ok and reply_text in asked:
+        if check.ok and repeats_question(reply_text, asked):
             check = ActorOutputCheck(ok=False, reason="repeated_question")
+        if check.ok and isinstance(actor_provider, OpenAIActorProvider):
+            material = (
+                *request.allowed_facts, *request.presented_questions, *request.confirmed_answers,
+                request.prewritten_text or "", request.probe_text or "",
+                request.role_identity, request.role_stance,
+            )
+            if has_unprovided_detail(reply_text, material):
+                check = ActorOutputCheck(ok=False, reason="unprovided_detail")
+            elif planned and request.prewritten_text and request.prewritten_text not in reply_text:
+                check = ActorOutputCheck(ok=False, reason="missing_disclosure")
+            elif planned and request.controlled_mode and planned[1].text not in reply_text:
+                check = ActorOutputCheck(ok=False, reason="controlled_question_changed")
         if check.ok and planned is None and any(token in reply_text for token in ("？", "?", "请")):
             check = ActorOutputCheck(ok=False, reason="question_after_limit")
         if not check.ok:
-            return self._degrade(ctx, turn_id, training, pack, check, consent, planned, asked)
+            issue = text_model_issue(provider_name, "invalid_output", None)
+            return self._degrade(ctx, turn_id, training, pack, check, consent, planned, asked, issue=issue)
 
         role_mode = RoleMode.MODEL
         source = UtteranceSource.ROLE_MODEL
@@ -269,7 +307,7 @@ class ActorTurnHandler:
                         kind=UtteranceKind.ROLE_REPLY,
                         source=source,
                         text=reply_text,
-                        quality=self._prompt_metadata(planned),
+                        quality=self._prompt_metadata(planned, actor_provider, reply.model_id),
                         text_digest=text_digest(reply_text),
                         segments=_segments_payload(reply_text),
                     )
@@ -299,13 +337,32 @@ class ActorTurnHandler:
         )
 
     @staticmethod
-    def _prompt_metadata(planned: tuple[str, Question] | None) -> dict | None:
-        if not planned:
-            return None
-        phase, question = planned
-        return {"nextQuestion": {
-            "phaseCode": phase, "kind": question.kind, "probeKey": question.probe_key,
-        }}
+    def _prompt_metadata(
+        planned: tuple[str, Question] | None,
+        provider: ActorProvider | None,
+        model_id: str = "",
+    ) -> dict:
+        # 与本轮可见回复一起落库。用户之后改选供应商时不能影响历史标识。
+        metadata: dict = {}
+        if planned:
+            phase, question = planned
+            metadata["nextQuestion"] = {
+                "phaseCode": phase, "kind": question.kind, "probeKey": question.probe_key,
+            }
+        if provider is None:
+            metadata["actorSource"] = "script_fallback"
+        elif isinstance(provider, MockActorProvider):
+            metadata["actorSource"] = "mock"
+        elif isinstance(provider, OpenAIActorProvider):
+            metadata["actorSource"] = provider.actor_source
+            if provider.actor_source == "openai-compatible":
+                metadata["actorEndpointScope"] = provider.endpoint_scope
+                metadata["actorService"] = (
+                    "deepseek" if deepseek_chat(provider.base_url, model_id) else "other-compatible"
+                )
+            if safe_id := public_actor_model_id(model_id):
+                metadata["actorModelId"] = safe_id
+        return metadata
 
     def _degrade(
         self,
@@ -317,6 +374,8 @@ class ActorTurnHandler:
         consent: DispatchConsent | None,
         planned: tuple[str, Question] | None,
         asked: set[str],
+        *,
+        issue: str | None,
     ) -> JobResult:
         """降级到当前阶段的预审固定话术，轮次照常完成。
 
@@ -329,7 +388,7 @@ class ActorTurnHandler:
             phase_code, question = planned
             fallback = pack.fallback_probe(phase_code) or {}
             reply_text = normalize_text(str(fallback.get("text", "")))
-            if reply_text in asked:
+            if repeats_question(reply_text, asked):
                 # 连续降级时改用同阶段尚未问过的发布题文，保留降级标记。
                 reply_text = question.text
             else:
@@ -367,7 +426,10 @@ class ActorTurnHandler:
                         kind=UtteranceKind.ROLE_REPLY,
                         source=UtteranceSource.ROLE_SCRIPT_FALLBACK,
                         text=reply_text,
-                        quality=self._prompt_metadata(planned),
+                        quality={
+                            **self._prompt_metadata(planned, None),
+                            **({"actorIssue": issue} if issue else {}),
+                        },
                         text_digest=text_digest(reply_text),
                         segments=_segments_payload(reply_text),
                     )

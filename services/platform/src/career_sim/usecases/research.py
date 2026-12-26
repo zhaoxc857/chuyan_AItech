@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from career_sim.domain.models import (
     Account,
+    ConsentEvent,
     Principal,
     Report,
     ReportStatus,
@@ -29,10 +30,10 @@ from career_sim.domain.models import (
     Utterance,
     UtteranceKind,
 )
-from career_sim.enums import CriterionStatus
+from career_sim.enums import ConsentPurpose, CriterionStatus
 from career_sim.errors import ApiError, FieldIssue, not_found
 from career_sim.errors import ErrorCode as E
-from career_sim.usecases import evaluation, training
+from career_sim.usecases import evaluation, identity, training
 from career_sim.usecases.release_content import release_pack_from_db
 
 _ALLOWED_ARMS = frozenset({"intervention", "control", "unspecified"})
@@ -485,24 +486,29 @@ def _build_session_entry(
     return entry
 
 
-def build_research_receipt(
+def require_receipt_access(
     session: Session,
     *,
     principal_id: uuid.UUID,
     session_ids: Sequence[str],
-    study_pseudonym: str | None = None,
-    study_arm: str | None = None,
-    timepoint: str | None = None,
-    form_id: str | None = None,
-    now: datetime,
-) -> dict[str, Any]:
-    """校验所有权与报告就绪态后，构造带 JCS SHA-256 摘要的 research-receipt.v1 回执包。"""
+) -> list[tuple[TrainingSession, Report]]:
+    """新导出与批量幂等重放均须核验当前会话可见性、报告状态和研究授权。"""
     if not session_ids:
         raise ApiError(
             E.VALIDATION_FAILED,
             "sessionIds 至少需要 1 个会话。",
             details=[FieldIssue(field="sessionIds", issue="min_items")],
         )
+
+    # 单条 GET 与撤回、删除共用主体锁，确保读取授权与组包期间状态一致。
+    # 批量 POST 在同一事务内已经持有主体写锁。
+    active = session.scalar(
+        select(Principal.id)
+        .where(Principal.id == principal_id, Principal.disabled_at.is_(None))
+        .with_for_update(read=True)
+    )
+    if active is None:
+        raise not_found()
 
     # 1. 所有权与存在性校验最先执行（非所有者/已删除一律 404，不泄露存在性）。
     trainings: list[TrainingSession] = []
@@ -533,6 +539,35 @@ def build_research_receipt(
             raise _not_ready(row)
         pairs.append((row, report))
 
+    # 4. 独立的研究授权只约束研究导出，不影响本人查看与导出个人报告。
+    latest = session.execute(
+        select(ConsentEvent.granted, ConsentEvent.notice_version)
+        .where(
+            ConsentEvent.principal_id == principal_id,
+            ConsentEvent.purpose == ConsentPurpose.RESEARCH_PARTICIPATION.value,
+        )
+        .order_by(ConsentEvent.event_seq.desc())
+        .limit(1)
+    ).one_or_none()
+    if latest is None or not latest.granted or latest.notice_version != identity.NOTICE_VERSION:
+        raise ApiError(E.CONSENT_REQUIRED, "导出研究回执前，请先确认当前版本的研究参与同意。")
+    return pairs
+
+
+def build_research_receipt(
+    session: Session,
+    *,
+    principal_id: uuid.UUID,
+    session_ids: Sequence[str],
+    study_pseudonym: str | None = None,
+    study_arm: str | None = None,
+    timepoint: str | None = None,
+    form_id: str | None = None,
+    now: datetime,
+) -> dict[str, Any]:
+    """校验当前导出条件，构造带 JCS SHA-256 摘要的 research-receipt.v1 回执包。"""
+    pairs = require_receipt_access(session, principal_id=principal_id, session_ids=session_ids)
+    trainings = [row for row, _ in pairs]
     resolved_pseudonym = _resolve_pseudonym(session, principal_id, study_pseudonym)
     protect_labels = any(t.controlled_mode for t in trainings)
     resolved_arm = _resolve_batch_field(
@@ -586,4 +621,4 @@ def build_research_receipt(
     }
 
 
-__all__ = ["build_research_receipt"]
+__all__ = ["build_research_receipt", "require_receipt_access"]

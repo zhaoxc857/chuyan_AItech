@@ -1,22 +1,24 @@
 # 版本清单
 
-**0.1.3 · Windows x64 · 中文 MSI / NSIS EXE · 2026-12-25**
+**0.6.7 · Windows x64 · 中文 MSI · 2026-12-26**
 
-应用源码基线 `b8c6b23`，迁移 head `0007`。本版包含 0.1.2 测试包的修复。见[发布与验收](docs/发布与验收-0.1.3.md)及[下载页](https://github.com/zhaoxc857/chuyan_AItech/releases/tag/v0.1.3)。
+本机工作区构建，详见[分版验收记录](docs/roadmap-acceptance.md)与[模型连接说明](docs/chatgpt-and-feedback.md)。v1.0.0 仍在验收准备阶段。下方 0.1.3 信息作为历史记录保留。
 
 ## 1. 组件与业务基线
 
 | 组件 | 当前源码版本 / 标识 | 来源与边界 |
 | --- | --- | --- |
-| Python API / Worker | `career-sim-platform 0.1.3`，`__version__=0.1.3` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
-| Web UI | `@career-sim/desktop 0.1.3` | `apps/desktop/package.json` |
-| Tauri 壳 | `career-sim-desktop 0.1.3` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
+| Python API / Worker | `career-sim-platform 0.6.7`，`__version__=0.6.7` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
+| Web UI | `@career-sim/desktop 0.6.7` | `apps/desktop/package.json` |
+| Tauri 壳 | `career-sim-desktop 0.6.7` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
 | 契约 | OpenAPI `1.2.0` | `contracts/openapi/v1.json` |
 | 枚举基线 | `schemaVersion=1.2.0` | `contracts/enums.json` |
 | 数据库结构 | 27 张模型表；迁移 head `0007`，链 `0001→0002→0003→0004→0005→0006→0007` | SQLAlchemy 模型及 `services/platform/migrations/versions/`；`0004` 增加 BYOK 连接元数据表，`0005` 增加 `assessment_snapshots.release_content_digest`，`0006` 支持 BYOK 多槽位与辅助指标，`0007` 增加受控施测字段（`controlled_mode`、`study_arm`、`timepoint`、`form_id`） |
 | 内容目录 | 18 个发布任务（`I01–I06`、`C01-v4/C02–C06`、`P01–P06`，每角色 6 题；Form A: `I01+C01-v4`、Form B: `I02+P01` 各覆盖全部 18 项指标） | `content/catalog.json`；mock 基线，量规锚点待两轮专家审定 |
 | C01 发布内容 | `c01 v4`，摘要 `sha256:2503658344f48cd574e26daccb19361fbdfafe218646773b3fc3817507938076` | `content/c01/release.c01.json` |
-| 训练模型配置 | `mock-poc-01`（默认回落）+ 运行时 `ProviderResolver` | 桌面离线演示评审使用 `mock-judge-demo-v2`。运行时按 `PLATFORM_PROVIDER_MODE`（桌面默认 `auto`）解析 BYOK 槽位或回落 mock |
+| 训练模型配置 | `mock-poc-01`（默认回落）+ 运行时 `ProviderResolver` | 新建桌面离线演示评审使用 `mock-judge-demo-v6`，v2/v3/v4/v5 在途任务按原规则重试。运行时按 `PLATFORM_PROVIDER_MODE`（桌面默认 `auto`）解析 BYOK 槽位或回落 mock |
+| DeepSeek API | 角色与评审分别设置 Flash 或 Pro，官方地址启用结构化输出 | 预设只写入草稿。本版用合成响应回归，真实 API 额度与模型质量待验 |
+| ChatGPT 套餐 | 本机账号可自选已授权模型，须确认后测试 | v0.6.7 安装后通过真实订阅完成 4 轮角色对话和两次评审。研究准入仍需独立核验 |
 | BYOK | `actor / judge / asr` 多槽位配置、安全凭据管理与真实双模型/ASR 接入 | 已支持基于 `ProviderResolver` 与本地 OpenAI 兼容模拟桩的全链路验证；外部真实供应商密钥按需联调 |
 
 内容、量规与数据库迁移版本沿用上次发布。会话、评审来源、成长和回执契约有增量调整，详见下表摘要。
@@ -27,14 +29,211 @@
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `apps/desktop/pnpm-lock.yaml` | `301cf8f94ab20d6ff1cf178764c239901e1bf073c4da4c08137e0d88b421691e` |
-| `services/platform/uv.lock` | `dc577847196c8612bf6e6d1a8db450316624449dd9f4f9ec49755b757cf217e4` |
-| `apps/desktop/src-tauri/Cargo.lock` | `e81b13d7ae72abda6e31d2fe93f6e9172ffd640ab4a583f2c0635e802ee62bb4` |
-| `contracts/openapi/v1.json` | `ce1d7a29ebc7daf3f1da16130a875b5ff84fa4f841ff146458891c2b0bfa7235` |
+| `apps/desktop/pnpm-lock.yaml` | `190aaf3fcc30a16138b5d2765b6f4e3315757583d498c82dc8f3bcd0845358c3` |
+| `services/platform/uv.lock` | `06632b0ae7678a32307e10b24f1ee908277aa61712e7108324dcdabccc56b57d` |
+| `apps/desktop/src-tauri/Cargo.lock` | `b12f4acfa307b59d6e583e7780f2fc492a4c5a2ab6c8ee7dce141a96b6c021ed` |
+| `contracts/openapi/v1.json` | `a5321342abd7ff1d1f6fcf6ccc920d10371f0e0dde6451ea8a59d6484df2aafc` |
 | `contracts/enums.json` | `9ca8856b387963537da4bace32c69576881a01ff957dffdfc0136e4f036dfc2d` |
 | `content/c01/release.c01.json` | `d327caedea7be671d74530dedfc38893f24415fa1d5652a106dde84b06457156` |
 
-### 已构建桌面端产物摘要（`0.1.3`）
+### Windows 安装包（`0.6.7`）
+
+本机按生产配置重建后端、前端及桌面程序，仅发布中文 x64 MSI 构建产物，未签名。见 [Windows 首启与订阅验收记录](docs/releases/chatgpt-windows-check.md)。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.6.7-windows-x64-zh-CN.msi` | `476288b0346fff87adbc47bd4dae7086092fa5a1b4434296d54cf2dd8457b80c` |
+
+### 历史试用版产物摘要（`0.6.6`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.6.6-windows-x64-zh-CN.msi` | `7e5c8d6c47458f64aabaf4e87d440240f2ee831a1c631fe5d021dcf0c05ba4ed` |
+| `CareerSim-0.6.6-windows-x64-setup.exe` | `6dc3ec66f5173815379e1f235da1774cb9f9d0e19274d8ddd46accef2c6cd3c1` |
+
+### 历史试用版产物摘要（`0.6.5`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.6.5-windows-x64-zh-CN.msi` | `6a1c21098b1007e7af81fa208856ab56ab3d9e498ea92be1468795bb94ef7f6e` |
+| `CareerSim-0.6.5-windows-x64-setup.exe` | `43f42136e83125cf9e879304afb0e4c09e9fa65feb2042c0683c4f30a6e9a21f` |
+
+### 历史试用版产物摘要（`0.6.4`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.6.4-windows-x64-zh-CN.msi` | `2b1a20341cce884dba1a1871308eb9de3f2a7bdf39e7510a60b3ed78eead1b28` |
+| `CareerSim-0.6.4-windows-x64-setup.exe` | `f1d42575d084951848a1d02b758333f4c2eaa3ca0ef6999dfc25171b8a27ed5f` |
+
+### 历史试用版产物摘要（`0.6.3`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.6.3-windows-x64-zh-CN.msi` | `d8c3ac4ba3f43c00b47acec02a76da1a344ca097f9bae377fda599850a5815aa` |
+| `CareerSim-0.6.3-windows-x64-setup.exe` | `f19fc9418f19fbe7a51d6c4435d7e0f289916bfa281fdefc6ce473f4d69addcc` |
+
+### 历史试用版产物摘要（`0.6.2`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.6.2-windows-x64-zh-CN.msi` | `fa654430c352ec36d693bf2629b792d0f6ee7e0a7a78f4c33aeddf6b57f37902` |
+| `CareerSim-0.6.2-windows-x64-setup.exe` | `ac75a96b2084485026eed3e8869f8b720e497f24bf12d418650ec9200d1fa1c3` |
+
+### 历史试用版产物摘要（`0.6.1`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.6.1-windows-x64-zh-CN.msi` | `660fc80be2dbb1e5215cd55075a744f4e7196cb08fb1afc1dcbab9b9196bd28d` |
+| `CareerSim-0.6.1-windows-x64-setup.exe` | `6f55d42f694ae8200725bbe46e4613610d6758f7bf6dc1c1a0f8891ba2c841fc` |
+
+### 历史试用版产物摘要（`0.6.0`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.6.0-windows-x64-zh-CN.msi` | `db66dbd308cc3ee10fa0c6c5780264069fd2409718ae944a5cbff5ddbe65a00e` |
+| `CareerSim-0.6.0-windows-x64-setup.exe` | `da69cf6b403fbb16d024ff6a25d7567fc4090c3de66137285d3f65faf530702e` |
+
+### 历史试用版产物摘要（`0.5.9`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.5.9-windows-x64-zh-CN.msi` | `81444d980de202ec005c419011c2e7b165ed9a93ba8022f7c36d0822bcded3ad` |
+| `CareerSim-0.5.9-windows-x64-setup.exe` | `6c5990972881f3efd73ef9571d5b1225b92870b6cb18c3dd2d1073e5f9675164` |
+
+### 历史试用版产物摘要（`0.5.8`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.5.8-windows-x64-zh-CN.msi` | `e4bf7c77edafef45852a658e55d6ac3a466f49ac00d42b63d28eeccc496402af` |
+| `CareerSim-0.5.8-windows-x64-setup.exe` | `fe0a387d9a6f91448cebc982ad5d0047a6f183dfdd72b12340dc6ed1738fb17f` |
+
+### 历史试用版产物摘要（`0.5.7`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.5.7-windows-x64-zh-CN.msi` | `c1acafdc19aeefc12af1967d04cd4a56b5040cbb9662a79b585e491b54f976fd` |
+| `CareerSim-0.5.7-windows-x64-setup.exe` | `8d40e175f463f0d5f78b71a5c6f907aed92ba3a8de47c46506efd3dbdc95e628` |
+
+### 历史试用版产物摘要（`0.5.6`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.5.6-windows-x64-zh-CN.msi` | `0e36f69099e4ed3eafb4b96b07399756fcd4bdd3d9e301c774d61047f7cb5a73` |
+| `CareerSim-0.5.6-windows-x64-setup.exe` | `1565d7094ff6638e5d7604929f2498ab6e459c691ed86f3990eae9dcf71894c0` |
+
+### 历史试用版产物摘要（`0.5.5`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.5.5-windows-x64-zh-CN.msi` | `16e3b8f8923a2d99ba5e1c8b642afcd1dd22af7aa906bc2103a07712c229670c` |
+| `CareerSim-0.5.5-windows-x64-setup.exe` | `83f6d797629c9d75e98b9a16c04a62f7004cfb07977e4047d8e5b678436f4e6a` |
+
+### 历史试用版产物摘要（`0.5.4`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.5.4-windows-x64-zh-CN.msi` | `509884e77690fc019dea31659d38b39593ba68f64c7c36a62cae65cd82fb1e5e` |
+| `CareerSim-0.5.4-windows-x64-setup.exe` | `b9147541e076e892409d0c245114a451363564163fa30bc4259cd40bb3a4d978` |
+
+### 历史试用版产物摘要（`0.5.3`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.5.3-windows-x64-zh-CN.msi` | `57070bc6e3b3a37c777f590f1c9e12d1faa0dedc49fefb2c1d194ddf435555a6` |
+| `CareerSim-0.5.3-windows-x64-setup.exe` | `06f78aecf996aa543c23c8e5de5846ccff5dd584f0269abe13e25c7ef80e2459` |
+
+### 历史试用版产物摘要（`0.5.2`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.5.2-windows-x64-zh-CN.msi` | `01936ce6fb3ad55accc18f35b331160a0373fe48489db6fbbbf95473c9036852` |
+| `CareerSim-0.5.2-windows-x64-setup.exe` | `6b3b4090eeebc96620f5b35fe4d670e8bc20d456f77be6cf485debbd9c4d69bf` |
+
+### 历史试用版产物摘要（`0.5.1`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.5.1-windows-x64-zh-CN.msi` | `a5195d49e520b910678f4ef55e291f59f8927b2f5a606b153d86e2d969d4c87d` |
+| `CareerSim-0.5.1-windows-x64-setup.exe` | `c44193191fbf489fa76e2d18cf148aac6670640b74bc85667681f411492c4d55` |
+
+### 历史试用版产物摘要（`0.5.0`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.5.0-windows-x64-zh-CN.msi` | `cf85617184c3d1ea5def17858da25239d85b38026a659f6a9fd200d5f3bf8f04` |
+| `CareerSim-0.5.0-windows-x64-setup.exe` | `a5e0ef51652b72f072691542740e9b6db9adaaf560250bcf9c50e0a8c45743e8` |
+
+### 历史试用版产物摘要（`0.4.3`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.4.3-windows-x64-zh-CN.msi` | `eee0f8f64c00b8837332338e1ca4d9517a9c1e2d5870d7aa4fedb783240b6f15` |
+| `CareerSim-0.4.3-windows-x64-setup.exe` | `88bcd3bf62fb17eda8014e8db738a32b76a5bb653aff239c2f8e75aa1a18d3b3` |
+
+### 历史试用版产物摘要（`0.4.2`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.4.2-windows-x64-zh-CN.msi` | `9c70907bce3fe1b13232b9be11a3fe254e37beb6d3587ff1e36b62dcfd06c995` |
+| `CareerSim-0.4.2-windows-x64-setup.exe` | `b753e7a80118343c4f5e4789733b6f185a066d97160b97935b5f3591d2259cad` |
+
+### 历史试用版产物摘要（`0.4.1`）
+
+Windows x64 本地构建，未做分发签名。安装包与本次验收文件逐字节一致。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.4.1-windows-x64-zh-CN.msi` | `4260c0a81b3e0fd295284e4c7b23a9649932270c2c5d6893412990a85a592c5b` |
+| `CareerSim-0.4.1-windows-x64-setup.exe` | `1d667206c891f94663a0f8ebd423e1e1bba357a5625435fa4ef0fb5d4702e1b9` |
+
+### 历史试用版产物摘要（`0.4.0`）
+
+本机构建的 MSI、NSIS 均未进行发布签名。这里记录实际验收文件的摘要，重新构建或签名后需另行核对。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.4.0-windows-x64-zh-CN.msi` | `f5826f0507f31a807c25aa54c59b2aaa6167efbfc6cd04e96574120379811906` |
+| `CareerSim-0.4.0-windows-x64-setup.exe` | `24c6979e3df681813f442ae7be3613927944e19f76e2a5bb54ff14a33769e55b` |
+
+### 历史桌面端产物摘要（`0.1.3`）
 
 | 产物 | SHA-256 |
 | --- | --- |
@@ -84,6 +283,32 @@ GitHub 上的安装包使用简短文件名。文件内容与上表对应的 MSI
 
 | 日期 | 版本 | 说明 |
 | --- | --- | --- |
+| 2026-12-26 | 0.6.7 | Windows 首选端口整段不可用时自动切换、显式中文数据路径兼容、ChatGPT 套餐回环代理与虚拟网卡适配、AI 评审指标编号校验 |
+| 2026-12-26 | 0.6.6 | 修复 ChatGPT 套餐的 HTTP 错误识别、用量查询中断提示与超时处理，修复缺测雷达图和筛选提示，增补离线作答盲评和批次核对 |
+| 2026-12-26 | 0.6.5 | 云端角色回复、整场评分和改写复评区分余额、用量、授权及模型请求失败，逐轮保留预设话术原因 |
+| 2026-12-26 | 0.6.4 | 修正模拟评语误报和交付行动漏判，试用表分别核对 DeepSeek API 和 ChatGPT 订阅 |
+| 2026-12-26 | 0.6.3 | 修正 Windows 纯文本朗读，补充同一指标的反馈对照和两轮专家审阅核对 |
+| 2026-12-26 | 0.6.2 | 复评前核对本轮题面和新稿，直连与兼容服务明确区分，复评来源不符时隐藏反馈 |
+| 2026-12-26 | 0.6.1 | 逐轮记录 DeepSeek 服务来源，核对结构化回复，处理套餐未完成事件，空账号查询不创建文件 |
+| 2026-12-26 | 0.6.0 | 成长曲线按同一指标核对两次原话、角色与评语，支持就地改写，统一时间显示 |
+| 2026-12-26 | 0.5.9 | 云端角色追问、评审归因与改写核对，区分更新时间和交付承诺 |
+| 2026-12-26 | 0.5.8 | 开练服务预览、派发前核对、配置切换与原答恢复 |
+| 2026-12-26 | 0.5.7 | DeepSeek API 预设、订阅切换提示、单份报告读取与成长分页 |
+| 2026-12-25 | 0.5.6 | 评分进度、回复来源、评语核对与本机评审候选改进 |
+| 2026-12-25 | 0.5.5 | 本机评审极端分歧暂缓评分、分级提示、对方视角引文筛选与旧版回读 |
+| 2026-12-25 | 0.5.4 | 本机按指标筛选引文、提前交卷复验、成长建议按评审口径分组与研究引文核对 |
+| 2026-12-25 | 0.5.3 | 同分摘要、复述识别、时间核对和本机模型追问与收尾 |
+| 2026-12-25 | 0.5.2 | 本机评审逐项选证、反馈时长核对、离线低表现识别、原答与新稿对照、试用记录扩展 |
+| 2026-12-25 | 0.5.1 | 首轮引文和低表现优化、岗位贡献归属、启动诊断摘要、本机模型实测、分版本试用记录 |
+| 2026-12-25 | 0.5.0 | 普通练习可确认单项新稿复评，优化演示评分与专项轮换，补充套餐用量提示与分版验收 |
+| 2026-12-25 | 0.4.3 | 按指标匹配复练题目，保留简历紧邻量化成果，将改写与本轮点评关联，优化会话摘要及历史分页 |
+| 2026-12-25 | 0.4.2 | 研究回执按当前同意状态导出，验证删除和授权撤回后的备份恢复 |
+| 2026-12-25 | 0.4.1 | 修复中文安装路径变更后本地服务启动失败，按逐轮记录核对角色来源并区分提交时的评审 |
+| 2026-12-25 | 0.4.0 | 增加本机字幕预览、静音停录、训练中心和同组对照，修正普通模式的题库案例归因 |
+| 2026-12-25 | 0.3.0 | 本地读取简历、对照岗位原文、按要求进行两轮专项演练 |
+| 2026-12-25 | 0.2.0 | 根据作答细节追问、逐轮复盘和改写对照 |
+| 2026-12-25 | 0.1.5 | 启动分阶段提示、草稿保护、研究资格说明与套餐连接自检 |
+| 2026-12-25 | 0.1.4 | 本地账号接入 ChatGPT 授权和模型来源展示 |
 | 2026-12-25 | 0.1.2 | 桌面启动互斥与服务归属校验、先给题再作答、桌面演示按证据评分、成长与正式研究分组、语音任务隔离、依赖锁同步。已构建 Windows x64 MSI 测试包。 |
 | 2026-12-01 | 0.1.1 | 完成 M7 Phase 2 Tier 5 白盒对抗性加固第 3 轮收口（`submit_session` 与 `_aggregate_session_acoustic` 严格限定 `Turn.state == COMPLETE`、`confirmed_answers` 排除 `DISCARDED`/`FAILED` 并仅对重试中的 `ActorTurnHandler` 自身轮次保留作答、`create_text_turn`/`create_voice_turn`/`submit_session` 与 `session_rules.allowed_actions`/Mock `db.ts` 均阻断未放弃的 `FAILED` 轮次并发或提前提交、解除 `_redact_pii_text`/`redactPiiText` 的 32 轮上限以完整脱敏任意链式路径，补充 `test_tier5_adversarial.py` 与前端/Mock 回归测试并重建冻结后端与 Windows `.exe`/`.msi`/`-setup.exe` 安装包）；迁移 head `0007` |
 | 2026-12-01 | 0.1.1 | 完成 M7 Phase 2 Tier 5 白盒对抗性加固第 2 轮收口（过滤已放弃轮次的 `STUDENT_CONFIRMED` 作答与声学辅助指标并取消挂起 `training.actor_turn` 作业、对齐非授权失败轮次的 `allowedActions`/`VoiceTurnPanel` 恢复界面与授权重试预填、修复 `AsrTranscribeHandler` 缺失 `AudioStaging` 卡死在 `ASR_PENDING`、迭代脱敏嵌套 POSIX/Windows 用户路径，补充 `test_tier5_adversarial.py` 与前端/Mock 回归测试并重建冻结后端与 Windows `.exe`/`.msi`/`-setup.exe` 安装包）；迁移 head `0007` |

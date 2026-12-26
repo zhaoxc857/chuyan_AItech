@@ -53,7 +53,7 @@
 
 ## 4. 部件与调用边界
 
-查看[交互式目标架构图](../.archify/architecture-career-simulation-20261121-091417/career-simulation.html)。下列部件是预计的逻辑归属，并非每个部件都是微服务。
+工作区内的交互式目标架构图位于 `.archify/architecture-career-simulation-20261121-091417/career-simulation.html`，不随安装包分发。下列部件是预计的逻辑归属，并非每个部件都是微服务。
 
 | 部件 | 持有的责任 | 禁止跨越的边界 |
 | --- | --- | --- |

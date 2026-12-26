@@ -396,6 +396,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/{sessionId}/voice-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 本机普通语音练习临时字幕预览
+         * @description 仅同源本机已登录账号本人、已确认训练告知、非受控 OPEN 语音练习且已启用并备妥本地识别模型时可用。只在内存处理，不下载模型、不外发、不存储录音或字幕，不创建轮次或更新 revision，不需要幂等键。忙时可跳过当前片段。
+         */
+        post: operations["postSessionVoicePreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessions/{sessionId}/tts": {
         parameters: {
             query?: never;
@@ -436,6 +456,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sessions/{sessionId}/report/rewrite-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 仅核对当前复评模型和授权，不提交新稿 */
+        get: operations["getRewritePlan"];
+        put?: never;
+        /**
+         * 用户确认费用后复评一项改写，不计入原报告
+         * @description 仅限本机正式账号及已发布的普通练习。反馈只在本次响应返回。已受理请求的同键重放返回 409，防止重复调用及落库新稿或反馈。
+         */
+        post: operations["reviewRewrite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sessions/{sessionId}/report/export": {
         parameters: {
             query?: never;
@@ -465,7 +506,7 @@ export interface paths {
         };
         /**
          * 导出单会话脱敏研究回执
-         * @description 按 research-receipt.v1 导出单个已发布报告会话的脱敏研究回执包（含 RFC 8785 JCS SHA-256 摘要，不含直接 PII 或内部标识）。
+         * @description 按 research-receipt.v1 导出单个已发布报告会话的脱敏研究回执包（含 RFC 8785 JCS SHA-256 摘要，不含直接 PII 或内部标识）。需要当前有效的研究参与同意，未同意或已撤回时返回 403 CONSENT_REQUIRED。
          */
         get: operations["getSessionResearchReceipt"];
         put?: never;
@@ -602,6 +643,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/chatgpt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取 ChatGPT 登录和套餐授权状态 */
+        get: operations["getChatGPTConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/chatgpt/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 在系统浏览器中登录 ChatGPT */
+        post: operations["loginChatGPT"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/chatgpt/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消正在等待的登录 */
+        post: operations["cancelChatGPT"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/chatgpt/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 刷新当前 ChatGPT 账号可用的模型 */
+        post: operations["refreshChatGPT"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/chatgpt/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 断开 ChatGPT 登录并停用套餐 */
+        post: operations["logoutChatGPT"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/chatgpt/configure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 选择 ChatGPT 模型并启用或停用套餐 */
+        post: operations["configureChatGPT"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/chatgpt/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 用户确认使用套餐额度后，用固定短句测试当前启用的 ChatGPT 模型 */
+        post: operations["testChatGPTConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/chatgpt/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 在浏览器中管理 ChatGPT 用量 */
+        post: operations["usageChatGPT"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/progress": {
         parameters: {
             query?: never;
@@ -633,7 +810,7 @@ export interface paths {
         put?: never;
         /**
          * 批量导出脱敏研究回执包
-         * @description 按 research-receipt.v1 将同一主体的多个已发布会话打包导出为单个含 JCS SHA-256 摘要的脱敏研究回执包。受控会话的分组、时间点和卷号须一致，允许以 unspecified 退出分组或以 practice 导出练习。
+         * @description 按 research-receipt.v1 将同一主体的多个已发布会话打包导出为单个含 JCS SHA-256 摘要的脱敏研究回执包。受控会话的分组、时间点和卷号须一致，允许以 unspecified 退出分组或以 practice 导出练习。每次导出均需当前有效的研究参与同意，包括重复请求，未同意或已撤回时返回 403 CONSENT_REQUIRED。
          */
         post: operations["postResearchReceipts"];
         delete?: never;
@@ -667,7 +844,82 @@ export interface components {
         ModelConnectionUpdate: components["schemas"]["Update"];
         ModelConnectionTestRequest: components["schemas"]["TestRequest"];
         ModelConnectionTestResult: components["schemas"]["TestResult"];
+        ChatGPTConnection: {
+            available: boolean;
+            connected: boolean;
+            sharing: boolean;
+            enabled: boolean;
+            pending: boolean;
+            email: string | null;
+            modelId: string | null;
+            connectionId: string | null;
+            error: string | null;
+            models: {
+                id: string;
+                name: string;
+            }[];
+            registrations?: {
+                id: string;
+                email: string | null;
+            }[];
+            activeRegistrationId?: string | null;
+        };
+        ChatGPTConnectionTestRequest: {
+            registrationId: string;
+            connectionId: string;
+            modelId: string;
+            /**
+             * @description 用户明确同意使用套餐额度发起一次固定短句测试。
+             * @constant
+             */
+            confirmCost: true;
+        };
+        ChatGPTPlanConfiguration: {
+            modelId: string;
+            enabled: boolean;
+        };
+        ChatGPTLoginOptions: {
+            registrationId?: string;
+            newAccount?: boolean;
+        };
         ModelConnectionCapabilities: components["schemas"]["Capabilities"];
+        RewritePlan: {
+            planId: string;
+            /** @enum {string} */
+            provider: "chatgpt-plan" | "openai-compatible";
+            modelId: string;
+            /**
+             * @description 仅评审地址及型号均匹配 DeepSeek 直连配置时返回。
+             * @constant
+             */
+            deepseek?: true;
+            /** @description 个人兼容接口的协议、主机及非默认端口，不含服务路径和凭据。仅自备接口返回。 */
+            serviceOrigin?: string;
+        };
+        RewriteReviewRequest: {
+            planId: string;
+            utteranceId: string;
+            criterionCode: string;
+            draft: string;
+            /** @constant */
+            confirmCost: true;
+        };
+        RewriteReviewResult: {
+            /** @enum {string} */
+            provider: "chatgpt-plan" | "openai-compatible";
+            modelId: string;
+            /**
+             * @description 与本次确认的复评计划一致。仅直连 DeepSeek 时返回。
+             * @constant
+             */
+            deepseek?: true;
+            criterionCode: string;
+            /** @enum {string} */
+            status: "observed" | "not_observed";
+            finding: string;
+            action: string;
+            quote?: string;
+        };
         TtsSynthesizeRequest: {
             /** @enum {string} */
             source: "opening" | "turn";
@@ -945,6 +1197,8 @@ export interface components {
             updatedAt: string;
             hasReport: boolean;
         };
+        /** @enum {string} */
+        TextModelIssue: "deepseek_balance" | "chatgpt_usage_limit" | "chatgpt_usage_unavailable" | "chatgpt_access" | "api_access" | "api_rate_limit" | "unsupported" | "connection_changed" | "timeout" | "service_unavailable" | "invalid_output" | "incomplete" | "refused";
         /** 会话详情 */
         SessionDetail: {
             /** @constant */
@@ -989,6 +1243,16 @@ export interface components {
                     state: components["schemas"]["TurnState"];
                 } | null;
             };
+            scoreIssue?: components["schemas"]["TextModelIssue"];
+            /** @description 仅交卷后等待报告时返回。手动重试重新计时，后台自动重试沿用当前计时。只统计已成功的评审采样。 */
+            scoringProgress?: {
+                /** @enum {string} */
+                stage: "queued" | "reviewing" | "retrying" | "adjudicating" | "finalizing";
+                completedSamples: number;
+                /** @enum {integer} */
+                plannedSamples: 2 | 3;
+                elapsedSeconds: number;
+            };
             recentTurns: components["schemas"]["TurnSummary"][];
             latestRoleMode: components["schemas"]["RoleMode"];
             consent?: {
@@ -1029,6 +1293,24 @@ export interface components {
             state: components["schemas"]["TurnState"];
             modality: components["schemas"]["Modality"];
             roleMode: components["schemas"]["RoleMode"];
+            /**
+             * @description 本轮实际回复来源。未记录来源的旧会话省略此字段，不能据 roleMode=model 推断 AI 生成。
+             * @enum {string}
+             */
+            actorSource?: "openai-compatible" | "chatgpt-plan" | "mock" | "script_fallback";
+            /**
+             * @description 兼容接口在该轮实际使用的连接类别。旧会话可能未记录。回环地址仅说明直接连接目标，不保证下游不转发。
+             * @enum {string}
+             */
+            actorEndpointScope?: "loopback" | "remote";
+            actorIssue?: components["schemas"]["TextModelIssue"];
+            /**
+             * @description 仅标记该轮实际调用的兼容服务类别。旧记录可缺省，不按型号推断。
+             * @enum {string}
+             */
+            actorService?: "deepseek" | "other-compatible";
+            /** @description 本轮模型适配器实际请求的模型标识，仅在适合公开时提供。 */
+            actorModelId?: string;
             phaseCode: string;
             question?: {
                 probeKey?: string;
@@ -1299,6 +1581,11 @@ export interface components {
             providerProfileId: string;
             actorModelId: string;
             actorProvider?: string;
+            /**
+             * @description 仅在各轮均有兼容服务记录时提供。不同类别标明 mixed，不从评审配置推断。
+             * @enum {string}
+             */
+            actorService?: "deepseek" | "other-compatible" | "mixed";
             judgeProvider?: string;
             judgeModelId: string;
             scorerPolicyVersion: string;
@@ -1489,7 +1776,7 @@ export interface components {
         /** @enum {string} */
         Slot: "actor" | "judge" | "asr";
         /** @enum {string} */
-        Status: "untested" | "testing" | "interrupted" | "connected" | "auth_failed" | "rate_limited" | "timeout" | "network_error" | "provider_error" | "unsupported" | "invalid_response" | "refused" | "incomplete" | "unsafe_endpoint" | "superseded";
+        Status: "untested" | "testing" | "interrupted" | "connected" | "auth_failed" | "rate_limited" | "usage_unavailable" | "timeout" | "network_error" | "provider_error" | "unsupported" | "invalid_response" | "refused" | "incomplete" | "unsafe_endpoint" | "superseded";
         Connection: {
             /** Format: uuid */
             id: string;
@@ -1544,6 +1831,14 @@ export interface components {
             inputTokens?: number | null;
             outputTokens?: number | null;
         };
+        TextService: {
+            /** @enum {unknown} */
+            provider: "mock" | "openai-compatible" | "chatgpt-plan" | "unavailable";
+            modelId?: string;
+            serviceOrigin?: string;
+            deepseek?: boolean;
+            testStatus?: components["schemas"]["Status"];
+        };
         VoiceCapabilities: {
             local_asr_available: boolean;
             local_asr_ready: boolean;
@@ -1559,6 +1854,18 @@ export interface components {
         };
         Capabilities: {
             storageAvailable?: boolean;
+            /** @description 本机当前文本服务选择，不触发推理。不可用时省略 planId。上次测试结果不能保证当前额度或可用性。 */
+            textPlan?: {
+                planId?: string;
+                actor: components["schemas"]["TextService"];
+                judge: components["schemas"]["TextService"];
+            };
+            textProviders?: {
+                /** @enum {unknown} */
+                actor: "mock" | "openai-compatible" | "chatgpt-plan" | "unavailable";
+                /** @enum {unknown} */
+                judge: "mock" | "openai-compatible" | "chatgpt-plan" | "unavailable";
+            };
             voice_capabilities: components["schemas"]["VoiceCapabilities"];
         };
     };
@@ -1678,6 +1985,8 @@ export interface components {
     parameters: {
         /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
         IdempotencyKey: string;
+        /** @description 传入开练前核对的 textPlan.planId。文字作答、确认转写和提交评审时核对当前服务。变化后返回 412，需重新核对。旧客户端可省略。语音初始化不派发文本。 */
+        TextPlan: string;
         /** @description 基于会话 `revision` 的乐观锁；同键重放优先于旧版本检查，新请求版本不符 `412 STALE_REVISION`，缺头 `428`。 */
         IfMatch: string;
         /** @description CSRF token；同时要求同源 Origin。 */
@@ -1969,6 +2278,8 @@ export interface operations {
                 cursor?: components["parameters"]["Cursor"];
                 /** @description 每页数量，默认 20，最大 100。 */
                 limit?: components["parameters"]["Limit"];
+                /** @description training 仅返回本人最近更新的进行中、待处理、报告各至多一条，按此顺序排列。同一组更新时间相同时按会话 ID 降序取第一条。忽略 cursor 与 limit，nextCursor 为 null。省略时按创建时间分页。 */
+                view?: "training";
             };
             header?: never;
             path?: never;
@@ -2085,6 +2396,8 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description 传入开练前核对的 textPlan.planId。文字作答、确认转写和提交评审时核对当前服务。变化后返回 412，需重新核对。旧客户端可省略。语音初始化不派发文本。 */
+                "X-Text-Plan"?: components["parameters"]["TextPlan"];
                 /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description 基于会话 `revision` 的乐观锁；同键重放优先于旧版本检查，新请求版本不符 `412 STALE_REVISION`，缺头 `428`。 */
@@ -2200,6 +2513,8 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description 传入开练前核对的 textPlan.planId。文字作答、确认转写和提交评审时核对当前服务。变化后返回 412，需重新核对。旧客户端可省略。语音初始化不派发文本。 */
+                "X-Text-Plan"?: components["parameters"]["TextPlan"];
                 /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description 基于会话 `revision` 的乐观锁；同键重放优先于旧版本检查，新请求版本不符 `412 STALE_REVISION`，缺头 `428`。 */
@@ -2277,6 +2592,8 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description 传入开练前核对的 textPlan.planId。文字作答、确认转写和提交评审时核对当前服务。变化后返回 412，需重新核对。旧客户端可省略。语音初始化不派发文本。 */
+                "X-Text-Plan"?: components["parameters"]["TextPlan"];
                 /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description 基于会话 `revision` 的乐观锁；同键重放优先于旧版本检查，新请求版本不符 `412 STALE_REVISION`，缺头 `428`。 */
@@ -2376,6 +2693,47 @@ export interface operations {
             428: components["responses"]["PreconditionRequired"];
         };
     };
+    postSessionVoicePreview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                /** @description 会话 UUID；非所有者返回 `404`。 */
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        /** @description 16 kHz 单声道 PCM16 WAV，标准 44 字节头，最长 6 秒，共不超过 192044 字节。 */
+        requestBody: {
+            content: {
+                "audio/wav": string;
+            };
+        };
+        responses: {
+            /** @description 当前片段的本地识别文字。静音或无识别结果时返回空字符串，不作为正式转写。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        text: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     postSessionTts: {
         parameters: {
             query?: never;
@@ -2444,6 +2802,74 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    getRewritePlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 会话 UUID；非所有者返回 `404`。 */
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前会话、账号、授权和模型绑定的复评计划 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RewritePlan"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    reviewRewrite: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                /** @description 会话 UUID；非所有者返回 `404`。 */
+                sessionId: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RewriteReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description 本轮单项练习反馈 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RewriteReviewResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     getSessionReportExport: {
         parameters: {
             query?: never;
@@ -2501,6 +2927,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
@@ -2808,11 +3235,263 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    getChatGPTConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本地连接状态，不含令牌 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatGPTConnection"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    loginChatGPT: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ChatGPTLoginOptions"];
+            };
+        };
+        responses: {
+            /** @description 本地连接状态，不含令牌 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatGPTConnection"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    cancelChatGPT: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本地连接状态，不含令牌 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatGPTConnection"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    refreshChatGPT: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本地连接状态，不含令牌 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatGPTConnection"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    logoutChatGPT: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本地连接状态，不含令牌 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatGPTConnection"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    configureChatGPT: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatGPTPlanConfiguration"];
+            };
+        };
+        responses: {
+            /** @description 本地连接状态，不含令牌 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatGPTConnection"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    testChatGPTConnection: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatGPTConnectionTestRequest"];
+            };
+        };
+        responses: {
+            /** @description 测试已结束或连接已变化，不含凭据与供应商响应正文 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResult"];
+                };
+            };
+            /** @description 同键测试已受理，不重复调用 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    usageChatGPT: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本地连接状态，不含令牌 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatGPTConnection"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     getMeProgress: {
         parameters: {
             query?: {
                 /** @description 仅针对该会话生成专项推荐，省略时返回历史推荐。 */
                 sessionId?: string;
+                /** @description 单份报告模式。开启时必须传入 sessionId，仅返回该会话的点或不可比理由。仅当它确为首份合格外部报告时返回基线。保留历史复练顺序，忽略分页游标。 */
+                reportOnly?: boolean;
                 /** @description 游标；为空表示第一页。 */
                 cursor?: components["parameters"]["Cursor"];
                 /** @description 每页数量，默认 20，最大 100。 */
@@ -2834,6 +3513,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     postResearchReceipts: {

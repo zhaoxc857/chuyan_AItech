@@ -6,7 +6,9 @@ import hashlib
 import json
 from typing import Any
 
-from career_sim.providers.demo import DEMO_MODEL
+from career_sim.domain.cloud_claims import CLAIM_CHECK
+from career_sim.providers.demo import DEMO_MODELS
+from career_sim.providers.openai_compatible import DEEPSEEK_JSON, deepseek_chat, local_qwen35
 
 
 def provider_profile_digest(profile: dict[str, Any]) -> str:
@@ -47,6 +49,57 @@ def is_snapshot_profile_valid(
         return False
     if dispatched_profile is not None and snapshot_profile != dispatched_profile:
         return False
+    # The interpretation of a saved result is bound to this exact local
+    # protocol, independently of the default used to create future profiles.
+    judge = snapshot_profile["judge"]
+    # 版本后缀与冻结配置必须成对出现。旧评审继续使用原提示词和采信规则。
+    suffix = f"-{CLAIM_CHECK}"
+    if "claimCheck" in snapshot_profile["actor"]:
+        return False
+    if profile_id.endswith(suffix) or "claimCheck" in judge:
+        if (judge.get("claimCheck") != CLAIM_CHECK or not profile_id.endswith(suffix)
+                or (snapshot_profile.get("source") != "chatgpt-plan" and judge.get("textFormat") != DEEPSEEK_JSON)):
+            return False
+        profile_id = profile_id.removesuffix(suffix)
+    for slot in (snapshot_profile["actor"], judge):
+        if "textFormat" in slot and not (
+            slot["textFormat"] == DEEPSEEK_JSON
+            and slot.get("provider") == "openai-compatible"
+            and deepseek_chat(str(slot.get("baseUrl", "")), str(slot.get("modelId", "")))
+            and not slot.get("localReviewFormat")
+        ):
+            return False
+    if profile_id.endswith(f"-{DEEPSEEK_JSON}") or judge.get("textFormat") == DEEPSEEK_JSON:
+        source = snapshot_profile.get("source")
+        return (
+            source in ("http", "byok")
+            and profile_id == (f"{source}-{DEEPSEEK_JSON}" if judge.get("claimCheck")
+                               else f"{source}-openai-compatible-{DEEPSEEK_JSON}")
+            and snapshot_profile.get("status") == "approved"
+            and judge.get("textFormat") == DEEPSEEK_JSON
+            and judge.get("timeoutMs") == 90000 and judge.get("maxOutputTokens") == 4096
+        )
+    fmt = judge.get("localReviewFormat")
+    if profile_id.endswith(("-ref-v5", "-ref-v6")) or fmt in ("ref-v5", "ref-v6"):
+        source = snapshot_profile.get("source")
+        return (
+            source in ("http", "byok")
+            and fmt in ("ref-v5", "ref-v6")
+            and profile_id == f"{source}-openai-compatible-{fmt}"
+            and snapshot_profile.get("status") == "approved"
+            and judge.get("provider") == "openai-compatible"
+            and local_qwen35(str(judge.get("baseUrl", "")), str(judge.get("modelId", "")), allow_local=True)
+        )
+    if snapshot_profile.get("source") == "chatgpt-plan":
+        actor, judge = snapshot_profile["actor"], snapshot_profile["judge"]
+        return (
+            profile_id == "chatgpt-plan" and snapshot_profile.get("status") == "approved"
+            and actor.get("provider") == judge.get("provider") == "chatgpt-plan"
+            and all(isinstance(actor.get(k), str) and actor[k] and actor[k] == judge.get(k)
+                    for k in ("connectionId", "modelId"))
+            and all(isinstance(cfg.get("timeoutMs"), int) and 0 < cfg["timeoutMs"] <= 90000
+                    for cfg in (actor, judge))
+        )
     if snapshot_profile.get("source") in {"byok", "http"}:
         return True
     if snapshot_profile == pack_profile:
@@ -59,9 +112,11 @@ def is_snapshot_profile_valid(
     pack_without_asr = {k: v for k, v in pack_profile.items() if k != "asr"}
     if (
         pack_profile["judge"].get("provider") == "mock"
-        and snapshot_profile["judge"].get("modelId") == DEMO_MODEL
+        and snapshot_profile["judge"].get("modelId") in DEMO_MODELS
     ):
-        pack_without_asr["judge"] = {**pack_profile["judge"], "modelId": DEMO_MODEL}
+        pack_without_asr["judge"] = {
+            **pack_profile["judge"], "modelId": snapshot_profile["judge"]["modelId"],
+        }
     if snapshot_without_asr != pack_without_asr:
         return False
     snapshot_asr = snapshot_profile.get("asr")

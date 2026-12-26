@@ -442,6 +442,8 @@ def test_t2_f14_01_stale_frozen_backend_fails_freshness_gate(
         Path("pywin32_system32") / "pythoncom312.dll",
         Path("pywin32_system32") / "pywintypes312.dll",
         Path("win32") / "win32api.pyd",
+        Path("win32") / "win32crypt.pyd",
+        Path("cryptography") / "hazmat" / "bindings" / "_rust.pyd",
     ):
         marker_path = internal_tmp / rel_marker
         marker_path.parent.mkdir(parents=True, exist_ok=True)

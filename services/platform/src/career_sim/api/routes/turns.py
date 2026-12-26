@@ -104,6 +104,9 @@ def post_turn(
             text=body.text,
             now=now,
             queue=ctx.queue,
+            text_plan_id=training.actor_plan_id(
+                session, training_session, resolver, request.headers.get("X-Text-Plan"),
+            ),
         )
         payload = _turn_payload(turn, training_session, str(training_session.id))
     response = JSONResponse(status_code=202, content=payload)
@@ -152,6 +155,9 @@ def put_confirm(
         turn=turn,
         text=body.text,
         source=body.source,
+        text_plan_id=training.actor_plan_id(
+            session, training_session, resolver, request.headers.get("X-Text-Plan"),
+        ),
         now=now,
         queue=ctx.queue,
         resolver=resolver,

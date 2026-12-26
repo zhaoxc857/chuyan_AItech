@@ -6,7 +6,9 @@ import argparse
 import ctypes
 import json
 import os
+import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -153,7 +155,7 @@ class Desktop:
                 if error.is_file() and "本地服务启动失败" in titles.values():
                     instance, detail = error.read_text(encoding="utf-8").splitlines()
                     assert instance.startswith(f"{proc.pid}-"), "错误必须来自本次启动"
-                    assert "启动数据库失败" in detail and "缺少 PG_VERSION" in detail, detail
+                    assert "检查数据库目录失败" in detail and "缺少 PG_VERSION" in detail, detail
                     hwnd = next(key for key, title in titles.items() if title == "本地服务启动失败")
                     text = window_text(hwnd, proc.pid)
                     if detail in text:
@@ -195,16 +197,87 @@ class Desktop:
         assert not self.runtime.exists()
 
 
-def cleanup_work(scratch: tempfile.TemporaryDirectory) -> None:
+_CACHE_PATHS = {
+    Path("LocalLow/ChatterflyPY/LOG/APP"): ("ChatterflyPY", re.compile(r"FyTool_[0-9]+\.log")),
+    Path("Roaming/Tencent/beacon"): (
+        "Tencent/beacon", re.compile(r"bc_[A-Za-z0-9]+_[0-9]+\.db(?:-(?:wal|shm|journal))?"),
+    ),
+}
+
+
+def _cache_kind(path: Path, appdata: tuple[str, ...]) -> str | None:
+    """只识别测试配置内已知的第三方路径和文件名，不凭扩展名放行。"""
+    if re.search("postgres|sqlite|career", path.name, re.I):
+        return None
+    for base in appdata:
+        for suffix, (label, pattern) in _CACHE_PATHS.items():
+            if path.parent == Path(base) / suffix and pattern.fullmatch(path.name):
+                return label
+    return None
+
+
+def check_cleanup(root: Path, *, appdata: tuple[str, ...]) -> bool:
+    """只读核对本次工作目录。目录消失才算清理完成，未知残留一律失败。"""
+    allowed_dirs = {Path(".")}
+    for base in appdata:
+        for suffix in _CACHE_PATHS:
+            leaf = Path(base) / suffix
+            allowed_dirs.update((leaf, *leaf.parents))
+    counts = {"ChatterflyPY": 0, "Tencent/beacon": 0}
+    pending = [root]
+    while pending:
+        item = pending.pop()
+        try:
+            info = item.lstat()
+        except FileNotFoundError:
+            if item == root:
+                return True
+            continue
+        assert not stat.S_ISLNK(info.st_mode) and not (
+            getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        ), "清理后存在链接或重解析点"
+        assert item.resolve(strict=True) == item, "残留路径指向了其他位置"
+        relative = item.relative_to(root)
+        if stat.S_ISDIR(info.st_mode):
+            assert relative in allowed_dirs, "清理后仍有未知目录"
+            pending.extend(item.iterdir())
+        else:
+            assert stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "清理后存在特殊文件或硬链接"
+            kind = _cache_kind(relative, appdata)
+            assert kind, "清理后仍有未知文件"
+            counts[kind] += 1
+    print("警告：临时目录清理未完成。残留仅匹配已知第三方路径及其父目录。",
+          f"ChatterflyPY={counts['ChatterflyPY']}，Tencent/beacon={counts['Tencent/beacon']}。",
+          "仅核对文件属性和路径，未读取文件内容。", flush=True)
+    return False
+
+
+def cleanup_work(scratch: tempfile.TemporaryDirectory, *, appdata: tuple[str, ...] = (),
+                 finish_partial: bool = False) -> bool:
     # WebView2 退出时可能短暂持有自己的缓存锁。只重试本次新建的临时目录。
+    root = Path(scratch.name).absolute() if appdata else None
     for attempt in range(21):
         try:
             scratch.cleanup()
-            return
+            break
         except OSError as exc:
-            if getattr(exc, "winerror", None) not in {5, 32, 145} or attempt == 20:
+            code = getattr(exc, "winerror", None)
+            if code not in {5, 32, 145}:
                 raise
-            time.sleep(0.25)
+            if attempt < 20:
+                time.sleep(0.25)
+                continue
+            if root is None or not isinstance(exc, PermissionError) or code != 32 or not exc.filename:
+                raise
+            locked = Path(exc.filename).resolve()
+            if not locked.is_relative_to(root) or not _cache_kind(locked.relative_to(root), appdata):
+                raise
+            if finish_partial:
+                # 升级脚本原有的一次收尾，只处理本次创建的临时目录。
+                assert root.parent == Path(tempfile.gettempdir()).resolve() and root.name.startswith("career-upgrade-")
+                assert root.resolve(strict=True) == root
+                shutil.rmtree(root, ignore_errors=True)
+    return root is None or check_cleanup(root, appdata=appdata)
 
 
 def check_payload(exe: Path) -> None:
@@ -272,9 +345,13 @@ def main(argv: list[str] | None = None, *, logs: Path | None = None) -> None:
         else:
             image = work / "image"
             image.mkdir()
+            command = subprocess.list2cmdline([
+                "msiexec.exe", "/a", str(args.msi.resolve(strict=True)), "/qn",
+                "/L*v", str(logs / "extract.log"), "REBOOT=ReallySuppress",
+            ])
+            # msiexec expects TARGETDIR="path with spaces", not "TARGETDIR=path with spaces".
             subprocess.run(
-                ["msiexec.exe", "/a", str(args.msi.resolve(strict=True)), "/qn", f"TARGETDIR={image}",
-                 "/L*v", str(logs / "extract.log")],
+                command + f' TARGETDIR="{image}"', shell=False, timeout=180,
                 creationflags=subprocess.CREATE_NO_WINDOW, check=True,
             )
         apps = list(image.rglob("career-sim-desktop.exe"))
@@ -288,7 +365,7 @@ def main(argv: list[str] | None = None, *, logs: Path | None = None) -> None:
                 if source_logs.is_dir():
                     shutil.copytree(source_logs, logs / name / "logs")
     finally:
-        cleanup_work(scratch)
+        cleanup_work(scratch, appdata=("one", "two"))
     print("MSI 首启、双开、目录隔离、连续关窗、错误提示和恢复重开验证通过")
 
 

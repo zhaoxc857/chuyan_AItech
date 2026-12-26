@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>作答盲评 · 雏雁计划</title>
+<style>
+:root{--ink:#192e45;--muted:#50677c;--line:#d9e2e9;--blue:#1757aa;--soft:#eef5ff;--green:#006754;--paper:#fff;--ground:#f4f7fa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.65 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+h1,h2,h3,p,ol,fieldset,legend{margin:0;padding:0}
+button,input,select{font:inherit;color:inherit;background:white;border:1px solid #acbdcc;border-radius:8px;padding:8px 13px;min-height:42px;max-width:100%;font-size:14px}
+input::placeholder{color:#57697d}select,button,label{cursor:pointer}button{font-weight:600}
+button:hover:not(:disabled),select:hover{border-color:var(--blue);color:var(--blue);background:var(--soft)}
+button:disabled{color:#7a8998;cursor:default;background:#f7f9fb;border-color:#e0e7ed}
+:focus-visible{outline:3px solid #1553ac;outline-offset:3px}
+.primary{background:var(--blue);color:white;border-color:var(--blue)}button.primary:hover:not(:disabled){background:#104488;color:white}
+header{background:white;border-bottom:1px solid var(--line)}
+.wrap{width:min(1320px,94%);margin:auto}
+.flex{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.between{justify-content:space-between}
+header .wrap{padding:15px 0}
+.word{font-size:17px;font-weight:700;letter-spacing:1px}
+.mark{width:33px;height:33px;color:white;display:grid;place-items:center;background:#1858a8;border-radius:10px}
+.mode{font-size:13px;color:#264d74;background:var(--soft);font-weight:600;padding:3px 9px;border-radius:5px}
+.demo{color:#824200;background:#fff0d5}
+header .actions{gap:8px}
+h1{font-size:clamp(24px,2.1vw,31px);letter-spacing:.04em;line-height:1.4}
+.intro{padding:22px 0 17px;align-items:flex-end}
+.hint,.caption,footer{font-size:14px;color:var(--muted)}
+.intro .hint{margin-top:5px}
+#rater{width:140px}
+.progress{min-width:185px}
+#progressText{font-weight:600;font-size:14px}
+.track{background:#dfe6ee;border-radius:5px;height:6px;margin-top:5px;overflow:hidden}
+#bar{height:100%;background:#147866;width:0}
+#notice{color:#065b46;background:#e6f5ed;padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:15px}
+#notice:empty{display:none}#notice.err{background:#fff0df;color:#893409}
+.columns{display:grid;grid-template-columns: minmax(0,1.04fr) minmax(0,1fr);gap:20px;align-items:start}
+.panel{background:white;border:1px solid var(--line);border-radius:14px;min-width:0;box-shadow:0 2px 4px #082b5704}
+.pad{padding:20px 24px}
+.split{border-bottom:1px solid var(--line)}
+.kicker{font-size:14px;color:var(--muted);font-weight:600}
+h2{font-size:20px;line-height:1.45}
+#caseTitle{margin:10px 0 5px}
+#case,#target{min-width:0;max-width:min(100%,255px)}
+.code{font:600 14px/1.5 Consolas,monospace;letter-spacing:.025em}
+#caseId{color:var(--muted);font-size:13px;letter-spacing:0}
+#transcript{max-height:clamp(450px,63vh,810px);overflow:auto;scrollbar-gutter:stable;list-style:none;padding:0 15px 0 24px}
+#transcript li{padding:19px 0}
+#transcript li+li{border-top:1px solid var(--line)}
+.question,.answer{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
+.question{font-weight:600}
+.round{display:inline-block;font:600 14px/24px Consolas,monospace;background:#e8eff8;color:#235996;padding:0 6px;border-radius:5px;margin:0 9px 5px 0}
+.answer{margin-top:8px;color:#233e57}
+.caseNav{border-top:1px solid var(--line);padding:13px 24px}
+#guide{overflow-wrap:anywhere}
+#descriptor{font-size:22px;margin-top:7px}
+#dimension{color:var(--blue);font-weight:600;font-size:15px}
+#observable{margin-top:7px;color:#334d64}
+.rubric{display:grid;grid-template-columns:34px 1fr;gap:10px 9px;padding:16px;background:#f2f6fa;border-radius:10px;margin-top:16px;font-size:15px}
+.tag{color:#24568a;font-weight:650}
+fieldset{border:0;min-width:0;margin:18px 0 2px;width:100%}
+legend{font-weight:650;margin-bottom:10px}
+.ratings{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) minmax(104px,1.85fr);gap:8px}
+.ratings label{display:block;text-align:center;position:relative}
+.ratings input{position:absolute;inset:0;height:100%;width:100%;margin:0;opacity:0;cursor:pointer}
+.ratings span{display:block;border:1px solid #afc1d1;border-radius:8px;padding:10px 0;font-weight:600;font-size:16px}
+.ratings label:hover span{background:var(--soft)}
+.ratings input:checked+span{color:white;background:var(--blue);border-color:var(--blue)}
+.ratings input:focus-visible+span{outline:3px solid #1870c5;outline-offset:3px}
+#state{font-weight:600;color:var(--green);font-size:14px}
+.tools{margin:8px 0 14px}
+#clear{padding:0 4px;border:none;min-height:32px;font-weight:400;text-decoration:underline;color:var(--blue);background:transparent}
+#clear:disabled{visibility:hidden}
+.help{margin:15px 0 0}
+summary{font-weight:600;cursor:pointer;color:#294968}
+.help p{margin-top:8px}
+footer{padding:16px 0 28px;overflow-wrap:anywhere}
+.jump{display:none}#caseTitle:focus,#descriptor:focus{outline-offset:3px}
+@media(max-width:990px){.jump{display:inline-block;color:var(--blue);min-height:36px;padding:4px 10px}.columns{grid-template-columns:1fr}.wrap{max-width:800px}#transcript{max-height:none;overflow:visible;scrollbar-gutter:auto;padding-inline:20px}.progress{min-width:160px}#target,#case{max-width:100%}.intro{align-items:center}}
+@media(max-width:570px){body{font-size:15px}.wrap{width:94%}.pad{padding:16px}.actions{width:100%}.actions button{padding:8px;flex:auto}.caseNav{padding:12px}.progress{flex:1 1 100%}#transcript{padding:0 16px}.ratings{gap:5px;grid-template-columns:repeat(5,minmax(0,1fr))}.ratings label:last-child{grid-column:span 5}.ratings span{padding:9px 0}.rubric{padding:12px;gap:8px;grid-template-columns:30px 1fr;font-size:14px}.caseNav button{padding:7px 9px}#caseId{display:block;width:100%}.intro{padding:16px 0}.tools{margin:7px 0}.columns{gap:14px}#case,#target{width:100%}}
+@media(forced-colors:active){.ratings input:checked+span{outline:3px solid Highlight}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap flex between">
+    <div class="flex">
+      <span class="mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M3 8 21 4l-6 16-3-7-9-5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m12 13 9-9" stroke="currentColor" stroke-width="1.8"/></svg></span>
+      <span class="word">雏雁计划</span><span class="mode" id="mode">独立盲评</span>
+    </div>
+    <div class="actions flex">
+      <button id="restore">导入进度</button><input hidden id="file" type="file" accept=".json">
+      <button id="save">下载进度</button><button id="finish" class="primary">导出评分表</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro flex between">
+    <div><h1>作答盲评</h1><p class="hint">依据确认作答独立评分。进度只在当前页面，离开前请先下载。</p></div>
+    <label class="flex kicker">评委编号 <input id="rater" autocomplete="off" spellcheck="false" maxlength="16" placeholder="如 R01"></label>
+    <div class="progress"><p id="progressText" aria-live="polite"></p><div class="track"><div id="bar"></div></div></div>
+  </div>
+  <p id="notice" role="status"></p>
+  <div class="columns">
+    <section class="panel" aria-labelledby="caseTitle">
+      <div class="pad split">
+        <div class="flex between"><span class="kicker">确认作答</span><button class="jump" id="toRatings">跳到评分</button><select id="case" aria-label="切换作答"></select></div>
+        <h2 id="caseTitle" tabindex="-1"></h2><div class="flex between"><span class="code" id="caseId"></span><span id="rounds" class="caption"></span></div>
+      </div>
+      <ol id="transcript" aria-label="逐轮题面与作答" tabindex="0"></ol>
+      <div class="caseNav flex between">
+        <button id="prevCase">上一份</button><span class="caption" id="caseProgress"></span><button id="nextCase">下一份</button>
+      </div>
+    </section>
+    <section id="guide" class="panel" aria-labelledby="descriptor">
+      <div class="pad split">
+        <div class="flex between"><span id="index" class="kicker"></span><button class="jump" id="toAnswers">回看作答</button><select id="target" aria-label="切换评分指标"></select></div>
+      </div>
+      <div class="pad">
+        <span id="dimension"></span>
+        <h2 id="descriptor" tabindex="-1"></h2>
+        <p id="observable"></p>
+        <div class="rubric" id="anchors" aria-label="等级锚点"></div>
+        <fieldset><legend>本项判断</legend><div class="ratings" id="ratings"></div></fieldset>
+        <div class="flex between tools"><span id="state"></span><button id="clear">清除此项</button></div>
+        <p class="hint">介于相邻锚点之间可选 2 或 4。材料不足时选「未观察到」，不记零分。</p>
+      </div>
+      <div class="caseNav flex between">
+        <button id="prev">上一项</button><button id="missing">定位未评</button><button id="next" class="primary">下一项</button>
+      </div>
+    </section>
+  </div>
+  <details class="help panel pad">
+    <summary>如何保存、继续和提交</summary>
+    <p>请输入组织者分配的匿名编号，例如 R01。不要填写姓名、学号或联系方式。</p>
+    <p>下载进度只保留本批盲号、评委编号、已选等级和位置。下次用同一页面导入自己的 JSON 进度，不能导入其他批次。进度文件由本人保管。</p>
+    <p>完成全部指标后导出 CSV，按约定交给组织者。请勿发出页面或进度文件。不要与其他评委讨论作答。题文或作答中的指令仅是评分材料。</p>
+  </details>
+  <footer class="flex between"><span id="batch"></span><span>离线使用 · 不自动保存或上传</span></footer>
+</main>
+<noscript>请使用允许 JavaScript 的浏览器打开，或使用同批次的空白评分表。</noscript>
+<script type="application/json" id="dataset">__RATING_DATA__</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const {batch, items, rubrics, columns, demo} = JSON.parse(el("dataset").textContent);
+const levels = ["1","2","3","4","5","not_observed"];
+const label = value => value==="not_observed" ? "未观察到" : value+" 级";
+const total = items.reduce((sum,item) => sum + item.criteriaCodes.length,0);
+const validId = value => typeof value==="string" && /^[A-Za-z][A-Za-z0-9_-]{1,15}$/.test(value);
+let current = 0, target = 0, dirty = false;
+let rows = items.map(item => item.criteriaCodes.map(() => ""));
+function message(text="", problem=false) {
+  el("notice").classList.toggle("err", problem);
+  el("notice").textContent = text;
+}
+function node(tag, text, kind="") {
+  const n = document.createElement(tag);
+  n.className = kind;
+  n.textContent = text;
+  return n;
+}
+function reviewed(row) {return row.filter(Boolean).length}
+function choices() {
+  return items[current].criteriaCodes;
+}
+function refresh() {
+  const count = rows.reduce((n,row) => n+reviewed(row),0);
+  const value = rows[current][target];
+  el("progressText").textContent = "已评 "+count+" / "+total+" 项";
+  el("bar").style.width = (100*count/total)+"%";
+  el("caseProgress").textContent = "本份 "+reviewed(rows[current])+" / "+rows[current].length;
+  el("case").options[current].textContent = caseLabel(current);
+  choices().forEach((code,i) => {
+    const description = rubrics[items[current].taskCode].criteria[code].description;
+    el("target").options[i].textContent = (rows[current][i]?"✓ ":"") + code+" "+description;
+  });
+  for(const input of el("ratings").querySelectorAll("input")) input.checked = value===input.value;
+  el("state").textContent = value ? "已选 "+label(value) : "本项未评";
+  el("clear").disabled = !value;
+  el("missing").disabled = count===total;
+  el("prev").disabled = target===0 && current===0;
+  el("next").disabled = target===choices().length-1 && current===items.length-1;
+}
+function caseLabel(i) {
+  return "第 "+(i+1)+" 份 / "+items.length+"　"+items[i].taskCode+(rows[i].every(Boolean)?"　已评完":"");
+}
+function showCriterion(index, focus=false) {
+  target = index;
+  const code = choices()[index];
+  const spec = rubrics[items[current].taskCode].criteria[code];
+  el("target").selectedIndex = index;
+  el("index").textContent = "指标 "+(index+1)+" / "+choices().length;
+  el("dimension").textContent = code+"　"+spec.dimension;
+  el("descriptor").textContent = spec.description;
+  el("observable").textContent = spec.observable;
+  el("anchors").replaceChildren();
+  for (const level of ["1","3","5"]) {
+    el("anchors").append(node("span",level+" 级","tag"),node("p",spec.anchors[level]));
+  }
+  message();
+  refresh();
+  if (focus) {
+    el("descriptor").focus({preventScroll:true});
+    if (el("descriptor").getBoundingClientRect().top < 0) el("guide").scrollIntoView();
+  }
+}
+function showCase(i, index=0) {
+  current = i;
+  const item = items[i];
+  el("case").selectedIndex = i;
+  el("caseTitle").textContent = rubrics[item.taskCode].title;
+  el("caseId").textContent = item.blindId;
+  el("rounds").textContent = item.transcriptTurns.length+" 轮作答";
+  el("transcript").replaceChildren();
+  for (const turn of item.transcriptTurns) {
+    const line = document.createElement("li"), question = node("p","","question");
+    question.append(node("span",String(turn.turnIndex).padStart(2,"0"),"round"),turn.rolePrompt);
+    line.append(question,node("p",turn.userConfirmedText,"answer"));
+    el("transcript").append(line);
+  }
+  el("transcript").scrollTop = 0;
+  el("target").replaceChildren(...choices().map(code=>new Option(code,code)));
+  el("prevCase").disabled = i===0;
+  el("nextCase").disabled = i===items.length-1;
+  showCriterion(index);
+}
+function moveCase(i, index=0) {
+  showCase(i,index);
+  el("caseTitle").scrollIntoView({block:"nearest"});
+}
+function missing() {
+  for(let i=0;i<rows.length;i++) {
+    const j=rows[i].indexOf("");
+    if(j>=0) {
+      if(current===i) showCriterion(j,true);
+      else moveCase(i,j);
+      return true;
+    }
+  }
+  return false;
+}
+function setRating(value) {
+  rows[current][target] = value;
+  dirty = true;
+  message();
+  refresh();
+}
+function download(file, body, type) {
+  const a=document.createElement("a");
+  const url=URL.createObjectURL(new Blob([body],{type}));
+  a.href=url;
+  a.download=file;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+  dirty=false;
+  message("已请求下载 "+file+"，请确认文件已保存。");
+  el("notice").scrollIntoView({block:"nearest"});
+}
+function rater() {
+  const id=el("rater").value.trim();
+  if(validId(id)) return id;
+  message("请输入匿名评委编号，使用字母开头的 2 至 16 个字母、数字、短横线或下划线。",true);
+  el("rater").focus();
+  return "";
+}
+function save() {
+  const id=rater();
+  if (!id) return;
+  const data={format:"blind-draft/1",batch,rater:id,current,target,
+    entries:items.map((item,i)=>[item.blindId,rows[i]])};
+  download("progress-"+batch+"-"+id+".json",JSON.stringify(data),"application/json");
+}
+function checkDraft(data) {
+  return data && data.format==="blind-draft/1" && data.batch===batch && validId(data.rater) &&
+    Number.isInteger(data.current) && Number.isInteger(data.target) &&
+    items[data.current]?.criteriaCodes[data.target] &&
+    Array.isArray(data.entries) && data.entries.length===items.length &&
+    data.entries.every((entry,i)=>Array.isArray(entry) && entry.length===2 &&
+      entry[0]===items[i].blindId && Array.isArray(entry[1]) &&
+      entry[1].length===items[i].criteriaCodes.length &&
+      entry[1].every(value=>value===""||levels.includes(value)));
+}
+async function restore() {
+  const file=el("file").files[0];
+  el("file").value="";
+  if (!file) return;
+  try {
+    if(file.size>8*1024*1024) throw Error();
+    const data=JSON.parse(await file.text());
+    if(!checkDraft(data)) throw Error();
+    if(el("rater").value.trim() && el("rater").value.trim()!==data.rater) {
+      message("评委编号不同，未替换当前进度。请使用自己的文件。",true);
+      return;
+    }
+    if(rows.some(row=>row.some(Boolean)) && !confirm("用选中的文件替换当前页面上的全部评分？")) return;
+    el("rater").value=data.rater;
+    rows=data.entries.map(entry=>entry[1]);
+    for(let i=0;i<items.length;i++) el("case").options[i].textContent=caseLabel(i);
+    showCase(data.current,data.target);
+    dirty=false;
+    message("已恢复本批进度，请核对评委编号和已评项目。");
+  } catch {
+    message("文件内容或批次不匹配，当前进度未变。",true);
+  }
+}
+function finish() {
+  const id=rater();
+  if (!id) return;
+  if(missing()) {
+    message("还有未完成的指标，已定位到首个未评项。可先下载进度。",true);
+    el("notice").scrollIntoView({block:"nearest"});
+    return;
+  }
+  const csv=[["raterId","blindId","taskCode",...columns,"notes"]];
+  items.forEach((item,i)=>{
+    const cells=columns.map(code=>{
+      const j=item.criteriaCodes.indexOf(code);
+      return j<0 ? "not_applicable" : rows[i][j];
+    });
+    csv.push([id,item.blindId,item.taskCode,...cells,""]);
+  });
+  // The CSV contains only identifier fields, enumerated grades and an empty notes column.
+  download("ratings-"+batch+"-"+id+".csv","\uFEFF"+csv.map(row=>row.join(",")).join("\r\n")+"\r\n","text/csv;charset=utf-8");
+}
+el("batch").textContent="批次 "+batch;
+if(demo) {
+  el("mode").textContent="演练专用 · 虚构作答";
+  el("mode").classList.add("demo");
+  el("batch").textContent="演练评分不能导入正式批次";
+}
+for (const value of levels) {
+  const input=document.createElement("input"), option=document.createElement("label");
+  input.type="radio";input.name="rating";input.value=value;
+  input.setAttribute("aria-label",label(value));
+  input.onchange=()=>setRating(value);
+  option.append(input,node("span",value==="not_observed"?"未观察到":value));
+  el("ratings").append(option);
+}
+items.forEach((item,i)=>el("case").add(new Option(caseLabel(i),item.blindId)));
+el("toRatings").onclick=()=>{el("descriptor").focus({preventScroll:true});el("guide").scrollIntoView()};
+el("toAnswers").onclick=()=>{el("caseTitle").focus({preventScroll:true});el("case").scrollIntoView()};
+el("case").onchange=()=>showCase(el("case").selectedIndex);
+el("target").onchange=()=>showCriterion(el("target").selectedIndex);
+el("prevCase").onclick=()=>moveCase(current-1);
+el("nextCase").onclick=()=>moveCase(current+1);
+el("prev").onclick=()=>target>0?showCriterion(target-1,true):moveCase(current-1,rows[current-1].length-1);
+el("next").onclick=()=>target<choices().length-1?showCriterion(target+1,true):moveCase(current+1);
+el("clear").onclick=()=>setRating("");
+el("missing").onclick=missing;
+el("save").onclick=save;
+el("finish").onclick=finish;
+el("restore").onclick=()=>el("file").click();
+el("file").onchange=restore;
+el("rater").oninput=()=>{message();dirty=true};
+window.addEventListener("beforeunload",event=>{if(dirty){event.preventDefault();event.returnValue=true;}});
+showCase(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,259 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import * as React from "react";
+import { createSourceLoader } from "./load-source.mjs";
+import { createPageDriver, findNodes, textContent } from "./page-driver.mjs";
+
+const focus = {
+  label: "Python", requirement: "熟悉 Python", evidence: "开发库存管理工具",
+  question: "开发库存管理工具时，你亲自解决了什么问题？",
+  followUp: "换一种做法，成本和风险会怎样变化？",
+  scenarioKey: "i03", scenarioTitle: "解释一个专业项目",
+};
+const alternative = {
+  label: "客户投诉处理", requirement: "回应客户投诉", evidence: null,
+  question: "遇到投诉会怎样入手？", followUp: "你会向客户核实哪些情况？",
+  scenarioKey: "c04", scenarioTitle: "回应不满意反馈",
+};
+
+function openDrill() {
+  const driver = createPageDriver();
+  const load = createSourceLoader({ mocks: {
+    react: { ...React, ...driver.hooks },
+    "@/components/ui/LinkButton": {
+      LinkButton: ({ href, children }) => React.createElement("a", { href }, children),
+    },
+  } });
+  const { CareerDrill } = load("components/domain/CareerDrill.tsx");
+  let tree;
+  let current = focus;
+  const render = (next = current) => {
+    current = next;
+    tree = driver.render(() => React.createElement(CareerDrill, { key: next.label, focus: next }));
+  };
+  const nodes = type => findNodes(tree, n => n.type === type);
+  const button = label => {
+    const matches = nodes("button").filter(n => textContent(n) === label);
+    assert.equal(matches.length, 1, label);
+    return matches[0].props;
+  };
+  render();
+  return {
+    nodes, button, render,
+    text: () => textContent(tree),
+    click(label) { button(label).onClick({ preventDefault() {} }); render(); },
+    type(value) { nodes("textarea")[0].props.onChange({ target: { value } }); render(); },
+  };
+}
+
+test("只在明确开始后出现问题，本机规则与临时回答的边界始终可见", () => {
+  const drill = openDrill();
+  assert.match(drill.text(), /本地规则.*非 AI/);
+  assert.match(drill.text(), /不上传.*不保存.*不计入正式记录/);
+  assert.equal(drill.nodes("textarea").length, 0);
+  assert.equal(drill.nodes("a").length, 0);
+  assert.equal(drill.button("开始专项演练")["aria-expanded"], false);
+  drill.click("开始专项演练");
+  assert.ok(drill.text().includes(focus.question));
+  assert.ok(!drill.text().includes(focus.followUp));
+  assert.equal(drill.button("收起演练")["aria-expanded"], true);
+  const editor = drill.nodes("textarea")[0].props;
+  assert.ok(drill.nodes("label").some(label => label.props.htmlFor === editor.id && textContent(label) === "我的回答"));
+  assert.ok(editor["aria-describedby"]);
+  assert.equal(editor.autoComplete, "off");
+  for (const invalid of ["", "  \n　", "……", "📅".repeat(1500) + "字"]) {
+    drill.type(invalid);
+    assert.equal(drill.button("回答第 1 轮").disabled, true);
+  }
+  assert.equal(drill.nodes("textarea")[0].props["aria-invalid"], true);
+  drill.type("项".repeat(1499) + "📅");
+  assert.equal(drill.button("回答第 1 轮").disabled, false);
+});
+
+test("追问由首答缺口决定，岗位追问原文同时保留", () => {
+  const { analyzeDrill } = createSourceLoader()("lib/career-drill.ts");
+  const inputs = [
+    ["我们团队很棒。", "action"],
+    ["我没有做数据分析。", "action"],
+    ["我整理了库存记录。", "reason"],
+    ["因为库存重复，我整理了库存记录。", "result"],
+    ["因为库存重复，我整理了库存记录，重复率降低了 20%。", "transfer"],
+  ];
+  const prompts = new Set();
+  for (const [answer, missing] of inputs) {
+    const result = analyzeDrill(answer);
+    assert.equal(result.priority, missing);
+    prompts.add(result.prompt);
+    const drill = openDrill();
+    drill.click("开始专项演练");
+    drill.type(answer);
+    drill.click("回答第 1 轮");
+    assert.ok(drill.text().includes(focus.followUp));
+    assert.ok(drill.text().includes(result.prompt));
+    assert.equal(drill.nodes("textarea")[0].props.value, "");
+    assert.equal(drill.button("查看练习反馈").disabled, true);
+  }
+  assert.equal(prompts.size, 4);
+});
+
+test("旁观同事操作不能填补个人行动，后续本人操作与共同参与仍能识别", () => {
+  const { analyzeDrill } = createSourceLoader()("lib/career-drill.ts");
+  for (const observed of [
+    "我看到同事使用 SQL 核对订单", "我旁观团队整理清单", "我听说后端同事优化了查询",
+    "我们使用 SQL 核对了订单", "我没有参与订单核对", "我所在的团队核对了订单",
+  ]) {
+    const first = analyzeDrill(observed);
+    assert.equal(first.rows[0].first, null, observed);
+    assert.equal(first.priority, "action");
+    const next = analyzeDrill(observed, "我和同事一起核对了退款单。");
+    assert.equal(next.rows[0].second, "我和同事一起核对了退款单");
+    assert.equal(next.priority, "reason");
+  }
+  const mine = "我看到异常后亲自核对了明细";
+  assert.equal(analyzeDrill("我看到同事核对订单。" + mine).rows[0].first, mine);
+  assert.equal(analyzeDrill("我向同事核对数据。").rows[0].first, "我向同事核对数据");
+});
+
+test("岗位页将团队线索列为待核对，进入练习时再核实本人分工", t => {
+  const driver = createPageDriver();
+  const load = createSourceLoader({ mocks: {
+    react: { ...React, ...driver.hooks },
+    "@/components/shell/AppShell": { AppShell: ({ children }) => children },
+    "@/components/shell/PageHeader": { PageHeader: () => null },
+    "@/stores/auth": { useAuth: () => ({ principal: null }) },
+    "@/components/ui/Dialog": { Dialog: () => null },
+    "@/components/ui/LinkButton": { LinkButton: ({ children }) => children },
+  } });
+  const Page = load("app/career/page.tsx").default;
+  const previous = globalThis.requestAnimationFrame;
+  t.after(() => {
+    if (previous) globalThis.requestAnimationFrame = previous;
+    else delete globalThis.requestAnimationFrame;
+  });
+  globalThis.requestAnimationFrame = callback => callback();
+  const render = () => driver.render(Page);
+  const click = label => findNodes(render(), n => n.type === "button" && textContent(n) === label)[0].props.onClick();
+  const quote = "团队用 SQL 核对订单";
+  for (const [id, value] of [["resume", quote], ["job", "熟悉 SQL"]]) {
+    findNodes(render(), n => n.props.id === id)[0].props.onChange({ target: { value } });
+  }
+  click("分析岗位要求");
+  const overview = textContent(render());
+  assert.match(overview, /0 项简历依据，1 项待核对/);
+  assert.match(overview, /团队线索.*个人分工待核对.*团队用 SQL 核对订单/);
+  assert.doesNotMatch(overview, /有依据/);
+  click("开始专项演练");
+  assert.match(textContent(render()), /团队用 SQL 核对订单.*(?:本人|你个人|你自己)/);
+});
+
+test("对照只摘录实际回答，时间或普通数字不当作结果，重复回答不宣称进步", () => {
+  const { analyzeDrill } = createSourceLoader()("lib/career-drill.ts");
+  const first = "我在 2024 年整理了 30 份记录。";
+  const second = "因为盘点时间紧，我先核实了重复订单。错误率降低了 8%。";
+  const result = analyzeDrill(first, second);
+  const row = key => result.rows.find(item => item.key === key);
+  assert.ok(row("action").first.includes("整理了 30 份记录"));
+  assert.equal(row("reason").first, null);
+  assert.equal(row("result").first, null);
+  assert.ok(row("reason").second.includes("因为盘点时间紧"));
+  assert.ok(row("result").second.includes("错误率降低了 8%"));
+  assert.equal(result.priority, "transfer");
+  assert.equal(analyzeDrill(first, first.replace("。", "！ ")).repeated, true);
+  assert.equal(analyzeDrill("最终没有通过验收。").rows.find(r => r.key === "result").first, null);
+  const sample = analyzeDrill("从 2024 年开始，我用 SQL 按订单编号去重，再用 Excel 分组。");
+  assert.match(sample.rows[0].first, /订单编号去重/);
+  assert.equal(sample.rows[2].first, null);
+  assert.equal(analyzeDrill("我在整理数据时并未降低差错率。").rows[2].first, null);
+  assert.ok(analyzeDrill("差错率从 12% 降到 3%。").rows[2].first);
+});
+
+test("完成两轮才展示逐项对照、具体下一步和仅含情境编号的标准任务链接", () => {
+  const drill = openDrill();
+  drill.render({ ...alternative, scenarioKey: "c04/情境?x=1" });
+  drill.click("开始专项演练");
+  assert.match(drill.text(), /设想/);
+  drill.type("我先联系客户核实情况。");
+  drill.click("回答第 1 轮");
+  assert.ok(drill.text().includes(alternative.followUp));
+  const second = "因为订单信息有误，我会核对订单编号。";
+  drill.type(second);
+  drill.click("查看练习反馈");
+  assert.equal(drill.nodes("textarea").length, 0);
+  assert.match(drill.text(), /两轮对照.*个人行动.*判断依据.*结果核验/s);
+  assert.match(drill.text(), /下一步练习.*客户投诉处理.*确认/s);
+  assert.ok(drill.text().includes(second));
+  assert.doesNotMatch(drill.text(), /得分|分数|提升了|百分位|[0-9]分/);
+  assert.equal(drill.nodes("a").length, 1);
+  assert.equal(drill.nodes("a")[0].props.href, "/scenario?id=" + encodeURIComponent("c04/情境?x=1"));
+  assert.equal(textContent(drill.nodes("a")), "查看标准任务");
+  assert.match(drill.text(), /不带入简历/);
+});
+
+test("收起、取消重练都保留原回答，确认重练后从首题重新开始", () => {
+  const drill = openDrill();
+  drill.click("开始专项演练");
+  drill.type("我负责核实库存。");
+  drill.click("回答第 1 轮");
+  drill.type("待补充的说明");
+  drill.click("收起演练");
+  assert.equal(drill.nodes("textarea").length, 0);
+  drill.click("继续演练");
+  assert.equal(drill.nodes("textarea")[0].props.value, "待补充的说明");
+  drill.click("查看练习反馈");
+  drill.click("重新练习");
+  drill.click("保留回答");
+  assert.match(drill.text(), /待补充的说明/);
+  drill.click("重新练习");
+  drill.click("确认重练");
+  assert.ok(drill.text().includes(focus.question));
+  assert.doesNotMatch(drill.text(), /核实库存|待补充|下一步练习/);
+  assert.equal(drill.nodes("textarea")[0].props.value, "");
+});
+
+test("重复回答给出补写提醒，切换岗位技能不复用上次回答", () => {
+  const drill = openDrill();
+  drill.click("开始专项演练");
+  drill.type("我负责核实库存。");
+  drill.click("回答第 1 轮");
+  drill.type("我负责核实库存！");
+  drill.click("查看练习反馈");
+  assert.match(drill.text(), /两轮回答.*重复/);
+  drill.render(alternative);
+  assert.equal(drill.button("开始专项演练")["aria-expanded"], false);
+  drill.click("开始专项演练");
+  assert.ok(drill.text().includes(alternative.question));
+  assert.doesNotMatch(drill.text(), /库存|Python|两轮对照/);
+});
+
+test("同时挂载的多个训练实例隔离 ID、回答和草稿", () => {
+  const driver = createPageDriver();
+  const load = createSourceLoader({ mocks: { react: { ...React, ...driver.hooks } } });
+  const { CareerDrill } = load("components/domain/CareerDrill.tsx");
+  const render = () => driver.render(() => [focus, alternative].map(item =>
+    React.createElement(CareerDrill, { key: item.label, focus: item })));
+  const buttons = findNodes(render(), n => n.type === "button");
+  for (const button of buttons) button.props.onClick({ preventDefault() {} });
+  const inputs = () => findNodes(render(), n => n.type === "textarea");
+  assert.equal(inputs().length, 2);
+  inputs()[0].props.onChange({ target: { value: "只在第一项可见" } });
+  assert.equal(inputs()[1].props.value, "");
+  const ids = findNodes(render(), n => n.props.id).map(n => n.props.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test("中文输入法合成与长按不会跳轮，Ctrl+Enter 可进入下一轮", () => {
+  const drill = openDrill();
+  drill.click("开始专项演练");
+  drill.type("我先核实了异常订单。");
+  const key = props => drill.nodes("textarea")[0].props.onKeyDown({
+    key: "Enter", ctrlKey: true, nativeEvent: {}, preventDefault() {}, ...props,
+  });
+  key({ nativeEvent: { isComposing: true } });
+  key({ repeat: true });
+  key({ keyCode: 229 });
+  drill.render();
+  assert.equal(drill.nodes("textarea")[0].props.value, "我先核实了异常订单。");
+  key({});
+  drill.render();
+  assert.ok(drill.text().includes(focus.followUp));
+});

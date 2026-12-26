@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import * as React from "react";
 import { createSourceLoader } from "./load-source.mjs";
@@ -34,27 +35,33 @@ function makeBaseReport(overrides = {}) {
   };
 }
 
-function setupReportPage({ report, progressResource }) {
+function setupReportPage({ report, progressResource, session, api, sources, sourceState, renderCards = false }) {
   const driver = createPageDriver();
+  let loadEvidence;
   let idCounter = 0;
   const loadSource = createSourceLoader({
     mocks: {
+      ...(api ? { "@/api/client": { api, ApiError: class extends Error {} } } : {}),
       react: { ...React, ...driver.hooks, useMemo: (fn) => fn(), useId: () => `select-id-${++idCounter}` },
       "next/navigation": { useSearchParams: () => new URLSearchParams({ session: report.sessionId }) },
       "@/components/shell/AppShell": {
         AppShell: ({ header, children }) => React.createElement("div", null, header, React.createElement("main", null, children)),
       },
       "@/components/shell/PageHeader": { PageHeader: ({ actions }) => actions ?? null },
-      "@/components/domain/ChartContainer": { ChartContainer: () => null },
+      ...(!renderCards ? { "@/components/domain/ChartContainer": { ChartContainer: () => null } } : {}),
       "@/components/domain/charts/DimensionRadar": { DimensionRadar: () => null },
-      "@/components/domain/CriterionCard": { CriterionCard: () => null },
+      ...(!renderCards ? { "@/components/domain/CriterionCard": { CriterionCard: () => null } } : {}),
+      "@/components/domain/RewritePractice": {
+        RewritePractice: ({ original }) => React.createElement("div", { "data-original": original }, "动手改写"),
+      },
       "@/components/ui/Dialog": { Dialog: () => null },
       "@/components/ui/LinkButton": { LinkButton: ({ href, children }) => React.createElement("a", { href }, children) },
       "@/hooks/useAsyncResource": {
         useAsyncResource: (_load, deps) => {
           if (deps[0] === "progress") return progressResource;
           if (deps[0] === report.sessionId) return { data: report, loading: false, error: null, reload: () => {} };
-          return { data: [], loading: false, error: null, reload: () => {} };
+          loadEvidence = _load;
+          return { data: sources ?? (session ? { meta: session, utterances: [] } : null), loading: false, error: null, reload: () => {}, ...sourceState };
         },
       },
       "@/lib/announcer": { announce: () => {} },
@@ -67,11 +74,227 @@ function setupReportPage({ report, progressResource }) {
   const tree = driver.render(Page);
   return {
     tree,
+    loadEvidence,
+    render: () => driver.render(Page),
     text: textContent(tree),
     links: findNodes(tree, (n) => n.type === "a"),
     alerts: findNodes(tree, (n) => n.props.role === "alert"),
   };
 }
+
+async function roundReviewFixture(change = () => {}) {
+  const report = makeBaseReport({
+    comparisonKey: { providerProfileId: "plan", scriptFallbackUsed: false },
+    generatedBy: { judgeProvider: "chatgpt-plan", judgeModelId: "review-test", providerProfileId: "plan" },
+  });
+  const confirmedAt = "2026-12-05T08:00:00Z";
+  const turns = ["我来协调。\n📆周四交付。", "先评估成本，再确定工期。", "没有被评分引用的第三次回答。"].map((text, i) => ({
+    turnId: "t" + i, ordinal: i + 1, state: "COMPLETE", roleMode: "model", modality: "text",
+    question: { text: ["怎么安排交付？", "工期受什么影响？", "还有要补充的吗？"][i] },
+    actorSource: ["mock", "script_fallback", undefined][i],
+    roleReply: { text: ["追问工期", "进一步补充", "本次已结束"][i], source: i === 1 ? "role_script_fallback" : "role_model" },
+    studentAnswer: { utteranceId: "a" + i, confirmedAt, text, source: "typed", segments: [{ segmentId: "s", text }] },
+  }));
+  const session = {
+    sessionId: report.sessionId, controlledMode: false, recentTurns: [
+      turns[1], turns[0], turns[2], { ...turns[2], state: "DISCARDED", turnId: "t3", ordinal: 4 },
+    ],
+  };
+  const details = turns.map((turn) => ({
+    turnId: turn.turnId, sessionId: report.sessionId, ordinal: turn.ordinal, state: "COMPLETE",
+    utterances: [{ ...turn.studentAnswer, role: "student", confirmed: true }],
+  }));
+  report.criteria[0].evidence = [{ utteranceId: "a0", segmentId: "s", quote: "周四交付", startCp: 7, endCp: 11 }];
+  report.criteria[0].example = "先报交期，再说明责任人。";
+  report.criteria[1].evidence = [{ utteranceId: "a1", segmentId: "s", quote: "先评估成本", startCp: 0, endCp: 5 }];
+  change({ report, session, turns, details });
+  const requested = [];
+  const api = {
+    session: async () => session,
+    turn: async (_sessionId, id) => {
+      requested.push(id);
+      return details[Number(id.slice(1))];
+    },
+  };
+  const options = { report, api, progressResource: { data: null } };
+  const sources = await setupReportPage(options).loadEvidence();
+  const view = setupReportPage({ ...options, sources });
+  const section = () => {
+    const found = findNodes(view.render(), (node) => node.props.id === "report-rounds");
+    assert.equal(found.length, 1, "报告必须有一个独立的逐轮复盘区");
+    return [found[0]];
+  };
+  const button = (n) => findNodes(section(), (node) => node.type === "button" && textContent(node) === "第 " + n + " 轮")[0];
+  return {
+    requested, turns, button, text: () => textContent(section()),
+    sourceSummary: () => textContent(findNodes(view.render(), (node) =>
+      node.type === "details" && textContent(node).includes("评分来源与报告编号"))),
+    original: () => findNodes(section(), (n) => n.props["data-original"] != null)[0]?.props["data-original"],
+  };
+}
+
+test("对话来源按已完成轮次归并，优先标明预设降级，缺失轮次不套用提交配置", async () => {
+  const view = await roundReviewFixture(({ report, turns }) => {
+    report.coverage.completedTurns = 4;
+    Object.assign(report.generatedBy, { actorProvider: "openai-compatible", actorModelId: "stale-at-submit" });
+    Object.assign(turns[0], { actorSource: "openai-compatible", actorModelId: "org/actor-v1" });
+    Object.assign(turns[1], { actorSource: "chatgpt-plan", actorModelId: "not-used", roleMode: "script_fallback" });
+    turns[1].roleReply.source = "role_model";
+    turns[2].actorModelId = "missing-provider";
+  });
+  assert.doesNotMatch(view.sourceSummary(), /stale-at-submit|not-used|missing-provider/);
+  assert.match(view.sourceSummary(), /混合来源.*兼容接口（org\/actor-v1） 1 轮.*预设话术 1 轮.*来源未记录 2 轮/);
+  assert.match(view.sourceSummary(), /评审模型 review-test/);
+  assert.match(view.text(), /角色回应 · 兼容接口（org\/actor-v1）/);
+  view.button(2).props.onClick();
+  assert.match(view.text(), /角色回应 · 预设话术/);
+  assert.doesNotMatch(view.text(), /not-used/);
+  view.button(3).props.onClick();
+  assert.match(view.text(), /角色回应 · 来源未记录/);
+});
+
+test("同一型号按各轮冻结的服务范围显示，评审配置和型号都不能替代缺失的角色范围", async () => {
+  const view = await roundReviewFixture(({ report, turns }) => {
+    report.generatedBy = { judgeProvider: "openai-compatible", providerProfileId: "byok-openai-compatible-ref-v6" };
+    for (const [i, turn] of turns.entries()) {
+      Object.assign(turn, { actorSource: "openai-compatible", actorModelId: "qwen3.5:4b",
+        actorEndpointScope: ["loopback", "remote", undefined][i] });
+      turn.roleReply.source = "role_model";
+    }
+  });
+  assert.match(view.sourceSummary(), /混合来源.*本机接口（qwen3\.5:4b） 1 轮.*远程接口（qwen3\.5:4b） 1 轮.*兼容接口（qwen3\.5:4b） 1 轮/);
+  for (const [index, expected] of ["本机接口", "远程接口", "兼容接口"].entries()) {
+    view.button(index + 1).props.onClick();
+    assert.ok(view.text().includes("角色回应 · " + expected + "（qwen3.5:4b）"));
+    assert.match(view.text(), /本机 AI 评审/);
+  }
+});
+
+test("同名的 DeepSeek 型号按实际连接逐轮标注，不能把旧记录或其他接口当成官方来源", async () => {
+  const view = await roundReviewFixture(({ report, turns }) => {
+    Object.assign(report.generatedBy, { judgeProvider: "openai-compatible", providerProfileId: "byok-deepseek-json-v1-claims-v1" });
+    for (const [i, turn] of turns.entries()) {
+      Object.assign(turn, { actorSource: "openai-compatible", actorModelId: "deepseek-flash",
+        actorEndpointScope: "remote", actorService: ["deepseek", "other-compatible", undefined][i] });
+      turn.roleReply.source = "role_model";
+    }
+  });
+  assert.match(view.sourceSummary(), /混合来源.*DeepSeek API（deepseek-flash） 1 轮.*远程接口（deepseek-flash） 2 轮/);
+  for (const [index, expected] of ["DeepSeek API", "远程接口", "远程接口"].entries()) {
+    view.button(index + 1).props.onClick();
+    assert.ok(view.text().includes("角色回应 · " + expected + "（deepseek-flash）"));
+    assert.match(view.text(), /DeepSeek API 评审/);
+  }
+});
+
+test("对话来源核对详情降级，并隐藏未核实或不宜公开的型号", async () => {
+  const view = await roundReviewFixture(({ turns, details }) => {
+    Object.assign(turns[0], { actorSource: "openai-compatible", actorModelId: "unused" });
+    details[0].roleMode = "script_fallback";
+    Object.assign(turns[1], { actorSource: "chatgpt-plan", actorModelId: "org/sk-test-invalid" });
+    turns[1].roleReply.source = "role_model";
+    Object.assign(turns[2], { actorSource: "chatgpt-plan", actorModelId: "https://example.invalid" });
+  });
+  assert.match(view.sourceSummary(), /预设话术 1 轮.*ChatGPT 订阅（型号未记录） 2 轮/);
+  assert.doesNotMatch(view.sourceSummary(), /unused|sk-test|example\.invalid/);
+  assert.match(view.text(), /角色回应 · 预设话术/);
+  view.button(2).props.onClick();
+  assert.match(view.text(), /角色回应 · ChatGPT 订阅（型号未记录）/);
+  assert.doesNotMatch(view.text(), /sk-test/);
+});
+
+test("对话来源在练习未读到或加载失败时不推定外部 AI", () => {
+  const report = makeBaseReport({ generatedBy: { actorProvider: "openai-compatible", actorModelId: "stale-at-submit" } });
+  const show = (sourceState) => setupReportPage({ report, sourceState, progressResource: { data: null } }).text;
+  assert.match(show({ loading: true }), /正在核对逐轮来源/);
+  const failed = show({ error: new Error("offline") });
+  assert.match(failed, /无法核对对话来源/);
+  assert.doesNotMatch(failed, /对话角色[^。]*外部 AI|stale-at-submit/);
+});
+
+test("逐轮复盘只展示选中回合的提问、完整作答、来源和经码点核验的同指标反馈", async () => {
+  const view = await roundReviewFixture();
+  assert.equal(view.button(1).props["aria-pressed"], true);
+  assert.equal(view.button(4), undefined);
+  assert.match(view.text(), /逐轮复盘.*怎么安排交付？[\s\S]*我来协调。\n📆周四交付。/);
+  assert.match(view.text(), /本地模拟/);
+  assert.match(view.text(), /ChatGPT 订阅评审/);
+  assert.match(view.text(), /D1\.1[\s\S]*周四交付[\s\S]*结构清晰[\s\S]*保持[\s\S]*先报交期/);
+  assert.doesNotMatch(view.text(), /工期受什么影响|方案比较不足/);
+  assert.equal(view.original(), view.turns[0].studentAnswer.text);
+  assert.match(view.text(), /改写草稿只在当前轮临时保留，切换轮次或离开即清空/);
+  view.button(2).props.onClick();
+  assert.equal(view.button(2).props["aria-pressed"], true);
+  assert.match(view.text(), /工期受什么影响/);
+  assert.match(view.text(), /预设话术/);
+  assert.match(view.text(), /先评估成本.*方案比较不足.*补齐对比维度/);
+  assert.doesNotMatch(view.text(), /怎么安排交付|结构清晰|先报交期/);
+  assert.equal(view.original(), view.turns[1].studentAnswer.text);
+  view.button(3).props.onClick();
+  assert.match(view.text(), /没有被评分引用的第三次回答/);
+  assert.match(view.text(), /没有.*评分引用/);
+  assert.doesNotMatch(view.text(), /AI 回复|结构清晰|方案比较不足/);
+  assert.deepEqual(view.requested.sort(), ["t0", "t1"], "未引用的轮次直接复用已确认记录");
+});
+
+test("逐轮复盘拒绝错位引用、跨轮详情与未确认发言，受控练习隐藏改写", async () => {
+  const view = await roundReviewFixture(({ report, session, details, turns }) => {
+    session.controlledMode = true;
+    report.generatedBy.judgeProvider = "mock";
+    report.criteria[0].evidence[0].quote = "伪造的短引";
+    details[1].turnId = "other-turn";
+    turns[2].studentAnswer.confirmedAt = null;
+  });
+  assert.match(view.text(), /未能核验/);
+  assert.match(view.text(), /模拟评审/);
+  assert.doesNotMatch(view.text(), /改写草稿|动手改写|伪造的短引|结构清晰|先报交期|AI 评语|ChatGPT/);
+  view.button(2).props.onClick();
+  assert.match(view.text(), /未能核验/);
+  assert.doesNotMatch(view.text(), /方案比较不足|补齐对比维度|动手改写/);
+  view.button(3).props.onClick();
+  assert.match(view.text(), /缺少已确认的作答/);
+  assert.doesNotMatch(view.text(), /第三次回答|动手改写/);
+});
+
+test("report 页：个人成长以服务端同会话分组为准，研究提示仅在对应的受控施测中显示", () => {
+  const report = makeBaseReport({
+    comparisonKey: { providerProfileId: "plan", scriptFallbackUsed: false },
+    generatedBy: { judgeProvider: "chatgpt-plan", judgeModelId: "test-model", providerProfileId: "plan", scorerPolicyVersion: "1" },
+  });
+  const session = { sessionId: report.sessionId, controlledMode: true, studyArm: "intervention", formId: "form_a", timepoint: "T0" };
+  const progress = { recommendations: [], series: [{ assessmentMode: "external", points: [{ sessionId: report.sessionId }] }] };
+  const show = (changes = {}, meta = session, data = progress) =>
+    setupReportPage({ report: { ...report, ...changes }, session: meta, progressResource: { data } }).text;
+  assert.match(show(), /已纳入个人成长曲线.*不接受 ChatGPT 套餐评审/);
+  assert.match(show({}, session, { ...progress, baseline: session }), /本次是你的个人成长基线/);
+  assert.doesNotMatch(show({}, { ...session, sessionId: "another" }), /研究用途/);
+  assert.doesNotMatch(show({}, { ...session, controlledMode: false }), /研究用途|正式研究/);
+  assert.doesNotMatch(show({}, session, null), /已纳入个人成长曲线/);
+  const api = { generatedBy: { ...report.generatedBy, judgeProvider: "openai-compatible" } };
+  assert.match(show(api), /正式研究仍需核验/);
+  const fallback = show({ ...api, comparisonKey: { ...report.comparisonKey, scriptFallbackUsed: true } });
+  assert.match(fallback, /预设话术.*不纳入成长曲线.*不能纳入正式研究/);
+  assert.doesNotMatch(fallback, /已纳入个人成长曲线/);
+  assert.match(show({ ...api, quality: "partial" }), /评分不完整.*不能纳入正式研究/);
+});
+
+test("report 页：无引用和原文请求失败时均保留受控施测元数据，未校验原文不可定位", async () => {
+  const report = makeBaseReport();
+  const meta = { sessionId: report.sessionId, controlledMode: true, studyArm: "control", formId: "form_a", timepoint: "T4" };
+  const api = {
+    session: async () => ({ ...meta, recentTurns: [{ turnId: "t1", studentAnswer: { utteranceId: "u1" } }] }),
+    turn: async () => { throw new Error("offline"); },
+  };
+  const load = () => setupReportPage({ report, api, progressResource: { data: null } }).loadEvidence();
+  const noEvidence = await load();
+  assert.deepEqual(noEvidence.meta, meta);
+  assert.equal(noEvidence.missingTurns, false);
+  report.criteria[0].evidence = [{ utteranceId: "u1" }];
+  const failed = await load();
+  assert.deepEqual(failed.meta, meta);
+  assert.equal(failed.missingTurns, true);
+  assert.equal(failed.utterances.length, 0);
+});
 
 test("report 页：薄弱维度优先推荐非当前任务的专项复练链接且移除禁用占位按钮", () => {
   const view = setupReportPage({
@@ -98,10 +321,349 @@ test("report 页：薄弱维度优先推荐非当前任务的专项复练链接�
     },
   });
   assert.equal(view.text.includes("专项训练尚未开放"), false);
+  assert.match(view.text, /先练「方案对比」/);
+  assert.match(view.text, /D4\.2 · 3 级/);
+  assert.match(view.text, /补齐对比维度/);
+  assert.doesNotMatch(view.text, /为中等表现|所有指标都显示为/);
+  assert.match(view.text, /不计入个人成长基线/);
+  assert.match(view.text, /本次未使用外部 AI 评估/);
+  assert.ok(view.links.some((node) => node.props.href === "/account#model-connections"));
   assert.equal(view.alerts.length, 0);
   const target = view.links.find((node) => /专项|复练|去练习/.test(textContent(node)));
   assert.ok(target, "应渲染匹配 /专项|复练|去练习/ 的可执行链接");
   assert.equal(target.props.href, "/scenario?id=i01");
+});
+
+test("报告指向 D4.2 时，不能把同维度 D4.1 的题目当成对应复练", () => {
+  const other = { status: "available", dimensionCode: "D4", criterionCode: "D4.1", scenarioStableKeys: ["c02"] };
+  const exercise = recommendations => setupReportPage({
+    report: makeBaseReport(),
+    progressResource: { data: { recommendations, series: [], incomparable: [] }, loading: false, error: null },
+  }).links.find(node => /专项/.test(textContent(node)))?.props.href;
+  assert.equal(exercise([other]), "/catalog?dimension=D4");
+  assert.equal(exercise([other, { ...other, criterionCode: "D4.2", scenarioStableKeys: ["p03"] }]), "/scenario?id=p03");
+});
+
+test("原评语只复述引文时，结论、维度表与指标卡保留依据和改法，不把阅读提示当成 AI 评语", () => {
+  const quote = "我会先核对工期。";
+  for (const finding of [quote, "你说：“我会先核对工期。”", "模型只复述了原话，未解释该项判断。"]) {
+    const report = makeBaseReport({
+      comparisonKey: { providerProfileId: "plan" },
+      generatedBy: { judgeProvider: "chatgpt-plan", judgeModelId: "review-test" },
+    });
+    const criterion = report.criteria[1];
+    Object.assign(criterion, { finding, evidence: [{ quote, utteranceId: "a1", segmentId: "s1" }],
+      example: "先比较两套安排各需要多少人天。" });
+    const before = structuredClone(report);
+    const view = setupReportPage({ report, progressResource: { data: null }, renderCards: true });
+    const section = label => textContent(findNodes(view.tree, n => n.props["aria-labelledby"] === label));
+    const conclusion = section("report-conclusion");
+    const evidence = section("report-evidence");
+    for (const text of [conclusion, evidence]) {
+      assert.ok(text.includes("D4.2") && text.includes(criterion.action) && text.includes(criterion.example));
+      assert.equal(text.split(quote).length - 1, 1);
+      assert.match(text, /本地提示.*建议/);
+      assert.doesNotMatch(text, /AI 评语|模型只复述了原话|你说：/);
+    }
+    assert.equal(evidence.split("本地提示").length - 1, 2);
+    assert.deepEqual(report, before);
+  }
+});
+
+test("逐轮复盘区分复述和有具体判断的评语，只看本指标的引文", async () => {
+  const view = await roundReviewFixture(({ report }) => {
+    report.criteria[0].finding = "“周四交付。”";
+    report.criteria[1].finding = "“先评估成本”点出了比较依据，尚未说清取舍。";
+  });
+  assert.match(view.text(), /本地提示.*建议/);
+  assert.doesNotMatch(view.text(), /点评“周四交付/);
+  assert.match(view.text(), /D1\.1.*“周四交付”/s);
+  view.button(2).props.onClick();
+  assert.match(view.text(), /点评“先评估成本”点出了比较依据，尚未说清取舍。/);
+  assert.doesNotMatch(view.text(), /本地提示/);
+});
+
+test("评语中的承诺来自其他轮时只提示回看，不把承诺归到当前轮或更改评分", async () => {
+  const finding = "将未经验证的联调延误说成事实，且承诺‘全部交付’与题设冲突。";
+  const view = await roundReviewFixture(({ report, turns }) => {
+    report.criteria[0].finding = finding;
+    turns[1].roleReply.text = "请问能否全部交付？";
+    turns[2].studentAnswer.text = "即使没有回复，我也先保证周五全部交付。";
+  });
+  assert.match(view.text(), /周四交付.*评语待核对.*第 3 轮/s);
+  assert.doesNotMatch(view.text(), /联调延误|第 2 轮出现|我也先保证/);
+  view.button(3).props.onClick();
+  assert.match(view.text(), /保证周五全部交付.*没有对应的评分引用/s);
+  assert.doesNotMatch(view.text(), /评语待核对|联调延误/);
+});
+
+test("同一指标引用多轮时只展示本轮已核引文并引导查看整场点评", async () => {
+  const view = await roundReviewFixture(({ report }) => {
+    report.criteria[0].evidence.push(report.criteria[1].evidence[0]);
+    report.criteria[0].finding = "“先评估成本”涉及工期因素。";
+  });
+  assert.match(view.text(), /周四交付.*引用了多轮.*整场点评/s);
+  assert.doesNotMatch(view.text(), /先评估成本|涉及工期因素/);
+});
+
+test("历史模拟量规名只在已知模板中按指标展示，不改写存档或跳过真实引文核对", () => {
+  const finding = "离线演示在第 2 轮匹配到「主动确认关键限制」的文字线索。";
+  const display = (judgeProvider, judgeModelId, text = finding) => {
+    const report = makeBaseReport({ generatedBy: { judgeProvider, judgeModelId } });
+    Object.assign(report.criteria[1], { status: "observed", finding: text, action: "请说明时间。",
+      evidence: [{ quote: "周四可以吗？", utteranceId: "a1", segmentId: "s1" }] });
+    const before = structuredClone(report);
+    const view = setupReportPage({ report, progressResource: { data: null }, renderCards: true });
+    assert.deepEqual(report, before);
+    return view.text;
+  };
+  for (const version of [2, 3, 4, 5]) {
+    const text = display("mock", "mock-judge-demo-v" + version);
+    assert.match(text, /第 2 轮.*主动确认关键限制/s);
+    assert.doesNotMatch(text, /评语待核对/);
+  }
+  for (const provider of ["openai-compatible", "chatgpt-plan"]) {
+    assert.match(display(provider, "mock-judge-demo-v5"), /评语待核对/);
+  }
+  assert.match(display("mock", "mock-judge-demo-v6"), /评语待核对/);
+  assert.match(display("mock", "mock-judge-demo-v5", finding + "你说「一定完成」。"), /评语待核对/);
+});
+
+test("旧报告评语中的引号与本项不符时标明待核对，处理成对加粗符号但不改动引文、分数和原文", () => {
+  const report = makeBaseReport({ comparisonKey: { providerProfileId: "byok-openai-compatible-ref-v4" },
+    generatedBy: { judgeProvider: "openai-compatible", providerProfileId: "byok-openai-compatible-ref-v4" } });
+  const raw = "我还没有核实影响范围，应该问题不大，先按原计划走吧。";
+  Object.assign(report.criteria[1], { finding: "承诺‘全部交付’与题设冲突。", action: "先**核对**再答复。",
+    example: "目前**已确认**是**待核实**事项。", evidence: [{ quote: raw, utteranceId: "a1", segmentId: "s1" }],
+    stability: { samples: 2, primaryLevel: 3, resampleLevel: 3, agreement: "exact", delta: 0 } });
+  const before = structuredClone(report);
+  const view = setupReportPage({ report, progressResource: { data: null }, renderCards: true });
+  const section = label => textContent(findNodes(view.tree, n => n.props["aria-labelledby"] === label));
+  assert.match(section("report-conclusion"), /评语待核对.*未在.*引文.*先核对再答复.*目前已确认是待核实事项/s);
+  assert.equal(section("report-evidence").split("评语待核对").length - 1, 2);
+  assert.match(section("report-evidence"), /记录的两次评分.*相同/);
+  assert.match(view.text, /68\.0/);
+  assert.ok(view.text.includes(raw));
+  assert.doesNotMatch(view.text, /\*\*|采纳的两次评分一致/);
+  assert.deepEqual(report, before);
+});
+
+test("引号核查不合并分散引文、不把小数换成整数、不信任未确认作答，不把模型内容当作 HTML", () => {
+  const driver = createPageDriver();
+  const { ReportFinding } = createSourceLoader()("components/domain/ReportFinding.tsx");
+  const evidence = [{ quote: "费用为10.5元。" }, { quote: "周五全部" }, { quote: "交付。" }];
+  const show = finding => driver.render(() => React.createElement(ReportFinding, { finding, evidence, label: "AI 评语",
+    turns: [{ state: "COMPLETE", ordinal: 7, studentAnswer: { text: "全部交付" } }] }));
+  for (const finding of ["你承诺「全部交付」。", "他说“105元”。", "你说'全部交付'。", '你说"全部交付"。']) {
+    assert.match(textContent(show(finding)), /评语待核对/);
+    assert.doesNotMatch(textContent(show(finding)), /第 7 轮/);
+  }
+  const tree = show("**“10.5元”** 是单价。<em>需核实</em>");
+  assert.equal(textContent(tree), "AI 评语“10.5元” 是单价。<em>需核实</em>");
+  assert.equal(findNodes(tree, node => node.type === "em").length, 0);
+});
+
+test("没有具体建议的旧模拟报告保留原话并提示可补充什么，不虚构评价", () => {
+  const report = makeBaseReport();
+  Object.assign(report.criteria[1], { finding: "先评估成本。", action: "", evidence: [{ quote: "先评估成本。" }] });
+  const { text } = setupReportPage({ report, progressResource: { data: null }, renderCards: true });
+  assert.match(text, /本地提示.*(?:具体做法|理由)/);
+  assert.doesNotMatch(text, /观察结果先评估成本|AI 评语/);
+});
+
+test("旧评语可识别第二处引文中的长摘录，保留短词、数字差异和真正的分析", () => {
+  const driver = createPageDriver();
+  const { ReportFinding } = createSourceLoader()("components/domain/ReportFinding.tsx");
+  const evidence = [{ quote: "费用为10.5元。" }, { quote: "我还没有核实影响范围，应该问题不大，先按原计划走吧。" }];
+  const render = finding => textContent(driver.render(() => React.createElement(ReportFinding, {
+    finding, evidence, label: "AI 评语", action: "先核实延期影响的流程。",
+  })));
+  assert.match(render("还没有核实影响范围, 应该问题不大"), /本地提示/);
+  for (const finding of ["问题不大", "费用为105元。", "原话中的“应该问题不大”缺少核实依据。"]) {
+    assert.equal(render(finding), "AI 评语" + finding);
+  }
+});
+
+test("浏览器固定等级样例不能将示例人物的优点归给当前作答者", () => {
+  const fixture = name => JSON.parse(readFileSync(new URL("../../../../contracts/fixtures/" + name, import.meta.url), "utf8"));
+  const pack = fixture("c01-release-pack.json");
+  const sample = fixture("report-receipt-sample.json");
+  for (const c of sample.criteria) if (c.status === "observed") c.level = 4;
+  const { buildReport } = createSourceLoader({ mocks: {
+    "../../../../../contracts/fixtures/c01-release-pack.json": pack,
+    "../../../../../contracts/fixtures/report-receipt-sample.json": sample,
+  } })("lib/mock/db.ts");
+  const report = buildReport({ sessionId: "simulated", modality: "text", turns: [{
+    state: "COMPLETE", phaseCode: pack.content.scenario.endRules.terminalPhase, question: {},
+    utterances: [{ role: "student", utteranceId: "student", segments: [{ segmentId: "s", text: "收到。" }] }],
+  }] });
+  assert.equal(report.quality, "complete");
+  assert.ok(report.dimensions.every(d => d.score === 75));
+  assert.match(report.summary, /固定样例/);
+  assert.doesNotMatch(report.summary, /表现最好|先说明延期影响/);
+  for (const c of report.criteria.filter(c => c.status === "observed")) {
+    assert.equal(c.evidence[0].quote, "收到。");
+    assert.notEqual(c.finding, sample.criteria.find(row => row.code === c.code).finding);
+  }
+});
+
+test("report 页：只有外部评审回执才显示 AI 评估，引用、建议和评分来自同一指标", () => {
+  const report = makeBaseReport({
+    comparisonKey: { providerProfileId: "byok-openai-compatible", scorerPolicyVersion: "1.0.0" },
+    generatedBy: {
+      actorProvider: "mock", actorModelId: "role-local", judgeProvider: "openai-compatible",
+      judgeModelId: "judge-example", providerProfileId: "byok-openai-compatible",
+    },
+  });
+  report.criteria[0].evidence = [{ quote: "我们今天开会。" }];
+  report.criteria[1].evidence = [{ quote: "我建议优先交付核心流程。" }];
+  report.criteria[1].example = "如果优先交付，验证时间会缩短。";
+  const render = () => setupReportPage({
+    report, progressResource: { data: { recommendations: [] }, loading: false, error: null },
+  });
+  const view = render();
+  assert.match(view.text, /AI 评估/);
+  assert.match(view.text, /兼容接口评审/);
+  assert.match(view.text, /judge-example/);
+  assert.match(view.text, /我建议优先交付核心流程。/);
+  assert.match(view.text, /方案比较不足/);
+  assert.match(view.text, /补齐对比维度/);
+  assert.match(view.text, /如果优先交付，验证时间会缩短。/);
+  assert.doesNotMatch(view.text, /模拟评分，仅供演示/);
+  report.generatedBy.judgeProvider = "chatgpt-plan";
+  assert.match(render().text, /ChatGPT 订阅评审/);
+  assert.match(render().text, /AI 评语/);
+  report.generatedBy.judgeProvider = "mock";
+  report.generatedBy.actorProvider = "openai-compatible";
+  assert.match(render().text, /本次未使用外部 AI 评估/);
+  delete report.generatedBy.judgeProvider;
+  assert.match(render().text, /未记录评审来源/);
+  assert.doesNotMatch(render().text, /外部评审模型/);
+});
+
+test("报告只按本次本机评审配置说明候选引文筛选，保留旧版来源和型号脱敏", () => {
+  const profile = "http-openai-compatible-ref-v4";
+  const show = (providerProfileId, judgeProvider = "openai-compatible") => setupReportPage({
+    report: makeBaseReport({
+      comparisonKey: { providerProfileId: profile, scorerPolicyVersion: "1.0.0" },
+      generatedBy: { judgeProvider, judgeModelId: "org/sk-test-invalid", providerProfileId },
+    }),
+    progressResource: { data: null },
+  }).text;
+  const current = show(profile);
+  assert.match(current, /本机 AI 评审.*型号未记录/);
+  assert.match(current, /本地文字规则.*按指标.*候选短引.*模型判断/);
+  assert.match(current, /漏掉同义表达.*误解.*核对原话.*不能用于正式评定/);
+  assert.match(current, /任务综合分68\.0/);
+  assert.doesNotMatch(current, /外部评审模型|sk-test-invalid|http-openai-compatible/);
+  for (const old of ["http-openai-compatible-ref-v3", profile + "-other", undefined]) {
+    const previous = show(old);
+    assert.match(previous, /兼容接口评审.*AI 根据已确认的作答/);
+    assert.doesNotMatch(previous, /本机 AI 评审|候选短引/);
+  }
+  assert.doesNotMatch(show(profile, "chatgpt-plan"), /本机 AI 评审|候选短引/);
+  assert.doesNotMatch(show(profile, "mock"), /本机 AI 评审|候选短引/);
+});
+
+test("逐轮复盘只在新版本机评审中标明本机模型，角色来源仍按回合核对", async () => {
+  const view = await roundReviewFixture(({ report }) => {
+    report.generatedBy = { judgeProvider: "openai-compatible", providerProfileId: "byok-openai-compatible-ref-v4" };
+  });
+  assert.match(view.text(), /角色回应 · 本地模拟.*关联点评.*本机 AI 评审/);
+  view.button(2).props.onClick();
+  assert.match(view.text(), /角色回应 · 预设话术.*关联点评.*本机 AI 评审/);
+  assert.doesNotMatch(view.text(), /外部 AI 评审|候选短引/);
+});
+
+const localJudge = { judgeProvider: "openai-compatible", judgeModelId: "qwen3.5:4b", providerProfileId: "byok-openai-compatible-ref-v5" };
+const disagreement = { code: "D3.1", status: "not_observed", notObservedReason: "rater_disagreement",
+  note: "对同一指标的判断出现了 1 级和 5 级。", evidence: [] };
+const disputedDimension = { code: "D3", name: "专业准确性", status: "not_observed", score: null,
+  criteria: ["D3.1"], observedCriteria: 0, weight: 1, notObservedReason: "rater_disagreement" };
+
+test("本机评审有分歧时只引导回看，不把分歧归咎于没作答、选为短板或要求重做", () => {
+  for (const note of [disagreement.note, undefined]) {
+    const report = makeBaseReport({
+      generatedBy: localJudge, comparisonKey: { providerProfileId: localJudge.providerProfileId },
+      quality: "insufficient", overallScore: null, overallScoreDisplay: null,
+      summary: "本次「旧报告」练习中，暂未找到足以评分的作答依据。下次可以结合具体例子回答追问。",
+      dimensions: [disputedDimension], criteria: [{ ...disagreement, note }],
+      coverage: { observedCriteria: 0, boundCriteria: 1 },
+    });
+    const before = structuredClone(report);
+    const view = setupReportPage({ report, progressResource: { data: null }, renderCards: true });
+    const section = label => textContent(findNodes(view.tree, n => n.props["aria-labelledby"] === label));
+    assert.match(section("report-conclusion"), /本机 AI 评审.*候选短引.*暂不评分.*评分分歧/s);
+    assert.match(textContent(findNodes(view.tree, n => n.type === "figcaption")), /专业准确性.*评分分歧/);
+    assert.match(textContent(findNodes(view.tree, n => n.type === "figure")), /专业准确性评分分歧/);
+    assert.match(section("report-evidence"), /D3\.1.*评分分歧.*不.*零分/s);
+    assert.equal(section("report-evidence").includes("1 级和 5 级"), Boolean(note));
+    assert.match(section("report-action"), /D3\.1.*核对/s);
+    assert.doesNotMatch(view.text, /先补充作答|缺少评分依据|没有足够的作答依据|暂未找到足以评分|不够清楚|两次评审|补做本任务|先练「|专项复练|rater_disagreement|ref-v5/);
+    assert.ok(view.links.some(n => n.props.href === "#report-rounds"));
+    assert.deepEqual(report, before);
+  }
+});
+
+test("报告中低分、缺少可核验依据、评审有分歧同时出现时各给对应的行动", () => {
+  const report = makeBaseReport({
+    generatedBy: localJudge, comparisonKey: { providerProfileId: localJudge.providerProfileId },
+    quality: "partial", overallScore: null, overallScoreDisplay: null,
+    dimensions: [
+      { code: "D1", name: "表达结构", status: "observed", score: 0, weight: 1, criteria: ["D1.1"], observedCriteria: 1 },
+      disputedDimension,
+      { code: "D4", name: "方案对比", status: "not_observed", score: null, weight: 1, criteria: ["D4.2"], observedCriteria: 0, notObservedReason: "no_valid_evidence" },
+    ],
+    criteria: [
+      { code: "D4.2", status: "not_observed", notObservedReason: "no_valid_evidence", note: "probe.options.evidence 未命中。" },
+      disagreement,
+      { code: "D1.1", status: "observed", level: 1, action: "先报交期，再解释原因。" },
+    ],
+    coverage: { observedCriteria: 1, boundCriteria: 3 },
+  });
+  const view = setupReportPage({ report, progressResource: { data: null } });
+  const section = label => textContent(findNodes(view.tree, n => n.props["aria-labelledby"] === label));
+  assert.match(section("report-conclusion"), /评分分歧/);
+  assert.match(section("report-conclusion"), /先练「表达结构」.*D1\.1 · 1 级.*先报交期/s);
+  const actions = findNodes(view.tree, n => n.type === "li").map(textContent);
+  assert.ok(actions.some(text => /D3\.1.*核对/s.test(text) && !text.includes("D4.2")));
+  assert.ok(actions.some(text => /D4\.2.*可核对的事实/s.test(text) && !text.includes("D3.1")));
+  assert.doesNotMatch(section("report-action"), /专业准确性、方案对比|专业准确性」缺少/);
+  assert.doesNotMatch(view.text, /probe\.options/);
+  assert.ok(view.links.some(node => node.props.href === "/catalog?dimension=D1"));
+});
+
+test("逐轮复盘保留已核实的低级别，整场分歧说明不充当任一回合的点评", async () => {
+  const view = await roundReviewFixture(({ report }) => {
+    report.generatedBy = localJudge;
+    report.criteria = [{ ...report.criteria[0], level: 1 }, disagreement];
+    report.dimensions[1] = disputedDimension;
+  });
+  assert.match(view.text(), /本机 AI 评审/);
+  assert.match(view.text(), /D1\.1.*1 级.*周四交付/s);
+  assert.match(view.text(), /整场.*评分分歧/s);
+  assert.doesNotMatch(view.text(), /D3\.1|1 级和 5 级|rater_disagreement|ref-v5/);
+  view.button(2).props.onClick();
+  assert.match(view.text(), /未被引用不代表答错/);
+  assert.doesNotMatch(view.text(), /D1\.1|D3\.1|1 级|5 级/);
+  assert.deepEqual(view.requested, ["t0"]);
+});
+
+test("历史三次评审只要有 1 级和 5 级，即使采用的一对相同也明确提示并保留原分", () => {
+  const report = makeBaseReport();
+  const entry = report.criteria[0];
+  Object.assign(entry, { level: 5, evidence: [{ quote: "先交付核心功能。", utteranceId: "a1", segmentId: "s1" }],
+    stability: { samples: 3, primaryLevel: 5, resampleLevel: 1, adjudicationLevel: 5, agreement: "exact", delta: 0 } });
+  const show = () => setupReportPage({ report, progressResource: { data: null }, renderCards: true });
+  const before = structuredClone(report);
+  const view = show();
+  const summary = findNodes(view.tree, n => n.type === "summary").map(textContent).find(s => s.includes("三次评分"));
+  assert.match(summary, /1 级.*5 级/);
+  assert.match(view.text, /首次 5 级.*第二次 1 级.*追加复评 5 级/s);
+  assert.match(view.text, /68\.0/);
+  assert.deepEqual(report, before);
+  entry.stability.resampleLevel = 5;
+  assert.doesNotMatch(show().text, /1 级.*5 级/);
 });
 
 test("report 页：仅有未观察到维度时引导补做本任务测量", () => {
@@ -126,6 +688,38 @@ test("report 页：仅有未观察到维度时引导补做本任务测量", () =
   const link = view.links.find((node) => textContent(node) === "补做本任务测量");
   assert.ok(link);
   assert.equal(link.props.href, "/scenario?id=c01");
+  assert.match(view.text, /权衡取舍/);
+  assert.match(view.text, /等角色提出追问/);
+  assert.doesNotMatch(view.text, /先练「权衡取舍」/);
+});
+
+test("report 页：未观察到指标时说明如何补充，不把缺少数据误报为零分或强项", () => {
+  const view = setupReportPage({
+    report: makeBaseReport({
+      quality: "insufficient", overallScore: null, overallScoreDisplay: null,
+      dimensions: [{ code: "D1", name: "表达结构", status: "not_observed", score: null, criteria: ["D1.1"] }],
+      criteria: [{ code: "D1.1", status: "not_observed", notObservedReason: "no_valid_evidence" }],
+      coverage: { observedCriteria: 0, boundCriteria: 1 },
+    }),
+    progressResource: { data: null, loading: false, error: null },
+  });
+  assert.match(view.text, /暂不评分/);
+  assert.match(view.text, /可核对的事实/);
+  assert.match(view.text, /未找到足够的作答证据/);
+  assert.doesNotMatch(view.text, /有机会但|表现稳健|先练「表达结构」/);
+});
+
+test("report 页：单项偏低时显示真实等级，推荐加载失败仍能按本次维度选题", () => {
+  const view = setupReportPage({
+    report: makeBaseReport({
+      criteria: [{ code: "D4.2", status: "observed", level: 1, action: "比较两种方案的代价。" }],
+    }),
+    progressResource: { data: null, loading: false, error: new Error("offline") },
+  });
+  assert.match(view.text, /D4\.2 · 1 级/);
+  assert.match(view.text, /暂时无法匹配练习题/);
+  assert.doesNotMatch(view.text, /为中等表现/);
+  assert.ok(view.links.some((node) => node.props.href === "/catalog?dimension=D4"));
 });
 
 test("report 页：全强项报告不渲染薄弱专项引导且不出现误导文案", () => {
@@ -162,7 +756,7 @@ test("progress 页：专项推荐展示维度/指标与可点击任务及维度�
   const progressPayload = {
     baseline: { sessionId: "s-1", reportId: "r-1", measuredAt: "2026-11-30T00:00:00Z", quality: "complete" },
     series: [],
-    incomparable: [{ sessionId: "s-1", scenarioStableKey: "c01", reason: "insufficient_points", detail: "不足2点" }],
+    incomparable: [{ sessionId: "s-2", scenarioStableKey: "c01", reason: "script_fallback_affected" }],
     recommendations: [
       {
         dimensionCode: "D4",
@@ -195,6 +789,10 @@ test("progress 页：专项推荐展示维度/指标与可点击任务及维度�
   const tree = driver.render(ProgressPage);
   const links = findNodes(tree, (n) => n.type === "a");
   assert.ok(textContent(tree).includes("D4 · D4.2"));
+  assert.match(textContent(tree), /ChatGPT 套餐和 API 评审都可用于个人成长对比/);
+  assert.match(textContent(tree), /个人成长基线.*预设话术.*回看作答和评语/);
+  assert.match(textContent(tree), /两种方案/);
+  assert.doesNotMatch(textContent(tree), /质量 complete|不是 complete/);
   assert.ok(links.some((n) => n.props.href === "/scenario?id=c01"));
   assert.ok(links.some((n) => n.props.href === "/scenario?id=i01"));
   assert.ok(links.some((n) => n.props.href === "/catalog?dimension=D4"));
@@ -262,4 +860,57 @@ test("catalog 页：支持 ?dimension= 过滤且「按角色筛选」保持在 D
   const firstLabels = findNodes(tree, (n) => n.type === "label").map(textContent);
   assert.equal(firstLabels[0], "按角色筛选");
   assert.equal(firstLabels[1], "按维度筛选");
+  assert.doesNotMatch(text, /全部任务都覆盖/);
+  selects[1].props.onChange({ target: { value: "D1" } });
+  const all = textContent(driver.render(CatalogPage));
+  assert.match(all, /全部任务都覆盖 D1/);
+  assert.ok(all.includes("共 2 个已发布任务"));
+});
+
+function radarFor(scores) {
+  const driver = createPageDriver();
+  const { DimensionRadar } = createSourceLoader({ mocks: { react: { ...React, ...driver.hooks } } })("components/domain/charts/DimensionRadar.tsx");
+  const dimensions = scores.map((score, i) => ({
+    code: "D" + (i + 1), name: "能力" + (i + 1), score,
+    status: score === null ? "not_observed" : "observed",
+  }));
+  const tree = driver.render(() => React.createElement(DimensionRadar, { dimensions }));
+  return {
+    dots: findNodes(tree, (n) => n.type === "circle"),
+    edges: findNodes(tree, (n) => n.type === "line" && n.props["data-from"]),
+    fill: findNodes(tree, (n) => n.type === "polygon" && n.props.fill && n.props.fill !== "none"),
+    text: textContent(tree),
+  };
+}
+
+test("六维雷达不把全缺测画成中心零分", () => {
+  const radar = radarFor(Array(6).fill(null));
+  assert.deepEqual([radar.dots.length, radar.edges.length, radar.fill.length], [0, 0, 0]);
+  assert.match(radar.text, /暂无可计分的维度/);
+});
+
+test("雷达保留真实零分，缺测轴两侧均断开，首尾相邻时可连线", () => {
+  const radar = radarFor([0, null, 60, 70, null, 50]);
+  assert.deepEqual(radar.dots.map((n) => n.props["data-code"]), ["D1", "D3", "D4", "D6"]);
+  assert.equal(radar.dots[0].props.cx, radar.dots[0].props.cy);
+  assert.deepEqual(radar.edges.map((n) => [n.props["data-from"], n.props["data-to"]]), [["D3", "D4"], ["D6", "D1"]]);
+  assert.equal(radar.fill.length, 0);
+  assert.match(radar.text, /未观察到/);
+});
+
+test("雷达只在六维完整时填充，100 分标在最外圈", () => {
+  const radar = radarFor([100, 70, 40, 50, 20, 75]);
+  assert.equal(radar.dots.length, 6);
+  assert.equal(radar.fill.length, 1);
+  assert.equal(radar.dots[0].props.cy, 64);
+  assert.match(radar.text, /100\.0/);
+});
+
+test("复盘保留该轮预设话术原因，不影响其他轮次", async () => {
+  const view = await roundReviewFixture(({ turns }) => {
+    Object.assign(turns[0], { roleMode: "script_fallback", actorSource: "script_fallback", actorIssue: "deepseek_balance" });
+  });
+  assert.match(view.text(), /DeepSeek API 余额不足/);
+  view.button(2).props.onClick();
+  assert.doesNotMatch(view.text(), /余额不足/);
 });

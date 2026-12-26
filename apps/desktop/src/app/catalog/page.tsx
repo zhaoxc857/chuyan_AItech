@@ -8,6 +8,7 @@ import { ApiError, api } from "@/api/client";
 import { errorGuidance } from "@/utils/errors";
 import { AppShell } from "@/components/shell/AppShell";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { RolePortrait, roleProfile } from "@/components/domain/RolePortrait";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -36,6 +37,43 @@ function formBadgeLabel(stableKey: string): string | null {
   return null;
 }
 
+function ScenarioCard({ scenario, single }: { scenario: ScenarioSummary; single: boolean }): React.JSX.Element {
+  const who = roleProfile(scenario.scenarioStableKey);
+  const form = formBadgeLabel(scenario.scenarioStableKey);
+  return (
+    <Card className={`flex h-full min-w-0 flex-col ${single ? "sm:p-7" : ""}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <RolePortrait person={who.key} />
+          <div>
+            <p className="text-body font-semibold text-ink">{scenario.roleName || who.label}</p>
+            <p className="text-help text-ink-soft">约 {scenario.estimatedMinutes} 分钟 · {modalityText(scenario)}</p>
+          </div>
+        </div>
+        <span className="cs-numeric text-help font-semibold uppercase text-ink-soft">{scenario.scenarioStableKey}</span>
+      </div>
+      <h2 className="mt-5 text-h3 font-semibold text-ink">{scenario.scenarioTitle}</h2>
+      <p className="mt-2 max-w-prose flex-1 text-body text-ink-soft">{scenario.goal}</p>
+      {single && scenario.summary && scenario.summary !== scenario.goal ? (
+        <p className="mt-2 max-w-prose text-body text-ink-soft">{scenario.summary}</p>
+      ) : null}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {form ? <Badge variant="info">{form}</Badge> : null}
+          <span className="text-micro text-ink-soft">{formatRelative(scenario.publishedAt)}发布</span>
+        </div>
+        <LinkButton
+          href={`/scenario?id=${encodeURIComponent(scenario.scenarioStableKey)}`}
+          aria-label={`查看任务 · ${scenario.scenarioTitle}`}
+          variant="primary"
+        >
+          查看任务
+        </LinkButton>
+      </div>
+    </Card>
+  );
+}
+
 /** 错误态文案：服务端 message 在前、可执行的下一步在后（契约错误体 → 人话）。 */
 function errorText(error: unknown): string {
   if (error instanceof ApiError) {
@@ -50,7 +88,7 @@ function CatalogFallback(): React.JSX.Element {
       header={
         <PageHeader
           title="任务库"
-          subtitle="开始前会展示目标、约束与所需输入；已发布任务才会出现在这里"
+          subtitle="选一个想练的情境，先看看对话角色和开场白。"
           breadcrumb={[{ label: "欢迎", href: "/welcome" }, { label: "任务库" }]}
         />
       }
@@ -141,7 +179,7 @@ function CatalogContent(): React.JSX.Element {
       header={
         <PageHeader
           title="任务库"
-          subtitle="开始前会展示目标、约束与所需输入；已发布任务才会出现在这里"
+          subtitle="选一个想练的情境，先看看对话角色和开场白。"
           breadcrumb={[{ label: "欢迎", href: "/welcome" }, { label: "任务库" }]}
           actions={
             <div className="w-48">
@@ -176,7 +214,7 @@ function CatalogContent(): React.JSX.Element {
           /* 目录本身为空：与「筛选无结果」分开，否则空页上的「看全部任务」是死路 */
           <EmptyState
             title="目前没有已发布任务"
-            description="内容维护者提交并通过审核后，任务才会出现在目录里。你可以先去成长页看看已有记录。"
+            description="新任务发布后会出现在这里。你也可以先查看以前的练习记录。"
             action={
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <Button variant="secondary" onClick={reload}>
@@ -190,8 +228,8 @@ function CatalogContent(): React.JSX.Element {
           />
         ) : items.length === 0 ? (
           <EmptyState
-            title="当前筛选条件下暂时没有已发布任务"
-            description="换一个角色或维度看看，或清掉筛选条件查看全部已发布任务。"
+            title="没有符合条件的任务"
+            description="试试其他角色或能力维度，或清除筛选条件。"
             action={
               <Button
                 variant="secondary"
@@ -211,6 +249,9 @@ function CatalogContent(): React.JSX.Element {
                 共 {items.length} 个已发布任务
                 {role !== ALL_ROLES ? `（角色：${role}）` : ""}
                 {dimension !== ALL_DIMENSIONS ? `（维度：${dimension}）` : ""}
+                {dimension !== ALL_DIMENSIONS && items.length === published.length && (
+                  <span className="mt-1 block">全部任务都覆盖 {dimension}，可再按角色缩小范围。</span>
+                )}
               </p>
               <div className="w-44">
                 <Select
@@ -231,51 +272,16 @@ function CatalogContent(): React.JSX.Element {
             </div>
             <ul
               className="grid list-none gap-6 p-0"
-              style={{ gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))" }}
+              style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))" }}
             >
               {items.map((scenario) => (
-                <li key={scenario.scenarioStableKey} className="flex">
-                  {/* 不加 interactive：卡片本身不是点击区（只有「查看任务」是），
-                      不给「整张卡能点」的假 affordance；hover 反馈由按钮承担。 */}
-                  <Card
-                    className="flex w-full flex-col"
-                    title={scenario.scenarioTitle}
-                    subtitle={`${scenario.roleName} · 约 ${scenario.estimatedMinutes} 分钟`}
-                    actions={
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {formBadgeLabel(scenario.scenarioStableKey) ? (
-                          <Badge variant="info">{formBadgeLabel(scenario.scenarioStableKey)}</Badge>
-                        ) : null}
-                        <Badge variant="neutral">{scenario.scenarioStableKey}</Badge>
-                      </div>
-                    }
-                  >
-                    <p className="flex-1 text-body text-ink-soft">{scenario.goal}</p>
-                    <dl className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-micro text-ink-faint">
-                      <div className="flex items-center gap-1">
-                        <dt>所需输入</dt>
-                        <dd className="m-0 text-left">{modalityText(scenario)}</dd>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <dt>发布时间</dt>
-                        <dd className="m-0 text-left">{formatRelative(scenario.publishedAt)}</dd>
-                      </div>
-                    </dl>
-                    <div className="mt-5">
-                      <LinkButton
-                        href={`/scenario?id=${encodeURIComponent(scenario.scenarioStableKey)}`}
-                        variant="primary"
-                        size="sm"
-                      >
-                        查看任务
-                      </LinkButton>
-                    </div>
-                  </Card>
+                <li key={scenario.scenarioStableKey} className="min-w-0">
+                  <ScenarioCard scenario={scenario} single={items.length === 1} />
                 </li>
               ))}
             </ul>
             <p className="mt-6 text-help text-ink-soft">
-              研究等值卷说明：等值卷 A（I01 + C01）与等值卷 B（I02 + P01）各自完整覆盖全部 6 维 18 项指标，可用于前后测受控施测。
+              参加前后测时，请按要求选择等值卷 A（I01 与 C01）或等值卷 B（I02 与 P01）。日常练习可自由选择。
             </p>
           </>
         )}

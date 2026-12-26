@@ -229,6 +229,10 @@
         "providerProfileId": { "type": "string", "pattern": "^[a-z0-9-]{3,40}$" },
         "actorModelId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "actorProvider": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "actorService": {
+          "description": "仅在各轮均有兼容服务记录时提供。不同类别标明 mixed，不从评审配置推断。",
+          "type": "string", "enum": ["deepseek", "other-compatible", "mixed"]
+        },
         "judgeProvider": { "type": "string", "minLength": 1, "maxLength": 64 },
         "judgeModelId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "scorerPolicyVersion": { "$ref": "common.schema.json#/$defs/Version" },

@@ -6,6 +6,9 @@
 
 from __future__ import annotations
 
+from datetime import UTC
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
 
@@ -20,9 +23,12 @@ from career_sim.api.deps import (
     require_if_match,
     write_context,
 )
+from career_sim.api.routes.byok import local_account
 from career_sim.api.schemas import SessionCreateRequest, TtsSynthesizeRequest
+from career_sim.audio import preview_samples
 from career_sim.clock import utcnow
 from career_sim.config import Settings
+from career_sim.domain.models import Modality, SessionState
 from career_sim.errors import ApiError, not_found
 from career_sim.errors import ErrorCode as E
 from career_sim.providers.base import (
@@ -32,6 +38,7 @@ from career_sim.providers.base import (
     TtsRequest,
 )
 from career_sim.usecases import training
+from career_sim.usecases.identity import granted_purposes
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -76,11 +83,14 @@ def post_sessions(
 def get_sessions(
     cursor: str | None = Query(default=None, max_length=512),
     limit: int = Query(default=20, ge=1, le=100),
+    view: Literal["training"] | None = Query(default=None),
     principal: PrincipalContext = Depends(current_principal),
     factory=Depends(get_session_factory),
 ) -> dict:
-    """个人会话史：游标分页，按 (created_at, id) 固定排序；仅所有者。"""
+    """本人会话。训练中心按状态取最近记录，历史列表沿用创建时间游标。"""
     with factory() as session:
+        if view == "training":
+            return training.latest_sessions(session, principal.principal_id)
         return training.list_sessions(
             session, principal.principal_id, cursor=cursor, limit=limit
         )
@@ -120,6 +130,7 @@ def post_submit(
         now=now,
         queue=ctx.queue,
         resolver=resolver,
+        expected_plan=request.headers.get("X-Text-Plan"),
     )
     detail = training.session_detail(session, training_session, ctx.principal.kind)
     payload = {
@@ -203,6 +214,45 @@ def delete_session(
     response = JSONResponse(status_code=202, content=payload)
     ctx.remember(response)
     return response
+
+
+@router.post("/{sessionId}/voice-preview", operation_id="postSessionVoicePreview")
+def post_session_voice_preview(
+    sessionId: str,
+    request: Request,
+    principal: PrincipalContext = Depends(local_account),
+    factory=Depends(get_session_factory),
+    resolver=Depends(get_provider_resolver),
+) -> JSONResponse:
+    """只读字幕预览。音频留在当前请求中，绝不走写操作的幂等回执或正式作答流程。"""
+    require_csrf(request, principal)
+    if request.headers.get("origin") != f"{request.url.scheme}://{request.url.netloc}":
+        raise ApiError(E.CSRF_TOKEN_INVALID, "字幕预览仅允许本机同源请求。")
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "audio/wav":
+        raise ApiError(E.AUDIO_FORMAT_UNSUPPORTED, "字幕预览仅支持 WAV。")
+    try:
+        with factory() as session:
+            current = _owned(session, principal.principal_id, sessionId)
+            expiry = current.expires_at
+            if expiry and expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=UTC)
+            if current.state != SessionState.OPEN.value or (expiry and expiry <= utcnow()):
+                raise ApiError(E.SESSION_NOT_OPEN, "练习已结束，无法继续预览字幕。")
+            if current.controlled_mode or current.modality != Modality.VOICE.value:
+                raise ApiError(E.FORBIDDEN, "字幕预览仅适用于普通语音练习。")
+            if "training_notice" not in granted_purposes(session, principal.principal_id):
+                raise ApiError(E.CONSENT_REQUIRED, "请先确认训练告知。")
+            provider = resolver.local_preview_provider(session, principal_id=principal.principal_id)
+
+        samples = preview_samples(request.state.raw_body)
+        text = provider.preview(samples)
+    except ProviderError as exc:
+        if exc.detail == "local_asr_busy":
+            raise ApiError(E.RATE_LIMITED, "本机识别正忙，本段暂不显示字幕。") from None
+        raise ApiError(
+            E.PROVIDER_UNAVAILABLE, "本机字幕暂不可用，仍可继续录音。", retryable=False,
+        ) from None
+    return JSONResponse(content={"text": text}, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/{sessionId}/tts", operation_id="postSessionTts")

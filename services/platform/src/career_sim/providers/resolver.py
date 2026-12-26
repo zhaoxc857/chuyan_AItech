@@ -5,13 +5,17 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable, Iterable
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from career_sim.config import Settings
 from career_sim.content.pack import ReleasePack
+from career_sim.domain.actor_output import public_actor_model_id
+from career_sim.domain.cloud_claims import CLAIM_CHECK
 from career_sim.domain.models import ModelConnection
+from career_sim.providers import chatgpt_login
 from career_sim.providers.base import (
     ActorProvider,
     AsrProvider,
@@ -31,16 +35,26 @@ from career_sim.providers.faults import FaultSpec
 from career_sim.providers.local_asr import LocalAsrProvider
 from career_sim.providers.mock import MockActorProvider, MockAsrProvider, MockJudgeProvider
 from career_sim.providers.openai_compatible import (
+    DEEPSEEK_JSON,
+    LOCAL_REVIEW_FORMAT,
+    ChatGPTActorProvider,
+    ChatGPTJudgeProvider,
     OpenAIActorProvider,
     OpenAIAsrProvider,
     OpenAIJudgeProvider,
+    ProviderTestError,
+    deepseek_chat,
+    local_qwen35,
+    normalize_base_url,
 )
+from career_sim.providers.profiles import provider_profile_digest
 from career_sim.providers.tts import (
     MockTtsProvider,
     UnavailableTtsProvider,
     WindowsLocalTtsProvider,
     parse_env_tts_faults,
 )
+from career_sim.usecases.byok import connection_test_status
 
 
 class ProviderProfileDriftError(ProviderError):
@@ -120,8 +134,117 @@ class ProviderResolver:
         except CredentialError:
             raise ProviderUnavailable("系统凭据存储不可用", detail="credential_store_error") from None
         if not secret:
+            if slot in ("actor", "judge"):
+                raise ProviderUnavailable("已保存的模型密钥不可用，请在账号页重新保存。", retryable=False)
             return None
         return row, secret
+
+    def _plan(self, principal_id: uuid.UUID | None) -> dict[str, str] | None:
+        if (principal_id is None or not self.settings.is_local
+                or self.settings.provider_mode.lower() not in {"auto", "byok"}):
+            return None
+        state = chatgpt_login.status(principal_id)
+        if not state["available"] and state.get("error"):
+            raise ProviderUnavailable("无法读取 ChatGPT 连接，请检查账号设置。")
+        if state.get("pending"):
+            raise ProviderUnavailable("ChatGPT 账号正在切换，请登录完成后重新确认。", retryable=False)
+        if not state["enabled"]:
+            return None
+        if not (state["available"] and state["connected"] and state["sharing"]
+                and state["modelId"] and state["connectionId"]
+                and ("models" not in state or any(
+                    item.get("id") == state["modelId"] for item in state["models"]
+                ))):
+            raise ProviderUnavailable("ChatGPT 授权已失效，请重新登录并选择模型。")
+        return {"provider": "chatgpt-plan", "modelId": state["modelId"],
+                "connectionId": state["connectionId"]}
+
+    def _plan_token(self, principal_id: uuid.UUID | None, cfg: dict[str, Any]) -> str:
+        active = self._plan(principal_id)
+        if (not principal_id or not active
+                or any(cfg.get(key) != value for key, value in active.items())):
+            raise ProviderProfileDriftError("ChatGPT 连接或模型已变更，请检查账号设置。")
+        try:
+            return chatgpt_login.access_token(principal_id, active["connectionId"])
+        except chatgpt_login.ChatGPTError:
+            raise ProviderProfileDriftError("ChatGPT 连接不可用，请检查订阅授权。") from None
+
+    def _text_slot(
+        self, session: Session | None, principal_id: uuid.UUID | None, slot: str,
+        plan: dict[str, str] | None,
+    ) -> tuple[dict[str, Any], str | None]:
+        """开练预览与实际派发共用选择规则。测试结果仅用于展示。"""
+        mode = self.settings.provider_mode.lower()
+        if plan:
+            return {**plan, "timeoutMs": 45000 if slot == "actor" else 90000}, None
+        if mode in {"auto", "byok"} and session is not None and principal_id is not None:
+            selection = self._byok_slot(session, principal_id, slot)
+            if selection is not None:
+                row, _ = selection
+                return {
+                    "provider": "openai-compatible", "modelId": row.model_id,
+                    "baseUrl": row.base_url, "connectionId": str(row.id), "revision": row.revision,
+                }, connection_test_status(row)
+        if mode in {"auto", "http"} and self.settings.provider_http_base_url:
+            cfg = {"provider": "openai-compatible", "baseUrl": self.settings.provider_http_base_url}
+            model = getattr(self.settings, f"provider_{slot}_model", "")
+            if model:
+                cfg["modelId"] = model
+            return cfg, None
+        if mode in {"auto", "mock"}:
+            return {"provider": "mock"}, None
+        raise ProviderUnavailable(
+            f"请先在账号设置中配置 {slot} 模型连接与 API Key。", detail=f"missing_byok_slot:{slot}",
+        )
+
+    def text_plan_id(self, principal_id: uuid.UUID, profile: dict[str, Any]) -> str:
+        """仅绑定文本接收方和配置版本。不要将密钥、测试结果或语音设置写入。"""
+        identity: dict[str, Any] = {"principal": str(principal_id)}
+        for slot in ("actor", "judge"):
+            cfg = profile[slot]
+            route = {"provider": cfg["provider"]}
+            if cfg["provider"] in {"chatgpt-plan", "openai-compatible"}:
+                route.update({k: cfg[k] for k in ("baseUrl", "modelId", "connectionId", "revision") if k in cfg})
+                # 环境接口未指定模型时沿用发布包，任务库没有任务特定的默认型号。
+                if not cfg.get("connectionId") and not getattr(self.settings, f"provider_{slot}_model", ""):
+                    route.pop("modelId", None)
+            identity[slot] = route
+        return provider_profile_digest(identity).removeprefix("sha256:")
+
+    def text_plan(self, session: Session, *, principal_id: uuid.UUID) -> dict[str, Any]:
+        """只检查本机选择。不会登录、刷新令牌、请求模型或返回账号标识。"""
+        unavailable = {"provider": "unavailable"}
+        try:
+            plan = self._plan(principal_id)
+        except ProviderUnavailable:
+            return {"actor": unavailable, "judge": unavailable}
+        profile: dict[str, Any] = {}
+        result: dict[str, Any] = {}
+        for slot in ("actor", "judge"):
+            try:
+                cfg, tested = self._text_slot(session, principal_id, slot, plan)
+                detail = {"provider": cfg["provider"]}
+                if model := public_actor_model_id(cfg.get("modelId")):
+                    detail["modelId"] = model
+                if cfg.get("baseUrl"):
+                    url = normalize_base_url(cfg["baseUrl"], allow_local=self.allow_local)
+                    parts = urlsplit(url)
+                    detail["serviceOrigin"] = f"{parts.scheme}://{parts.netloc}"
+                    if deepseek_chat(url, cfg.get("modelId", "")):
+                        detail["deepseek"] = True
+                if tested:
+                    detail["testStatus"] = tested
+                result[slot] = detail
+                profile[slot] = cfg
+            except (ProviderUnavailable, ProviderTestError):
+                result[slot] = unavailable
+        if len(profile) == 2:
+            result["planId"] = self.text_plan_id(principal_id, profile)
+        return result
+
+    def text_providers(self, session: Session, *, principal_id: uuid.UUID) -> dict[str, str]:
+        preview = self.text_plan(session, principal_id=principal_id)
+        return {slot: preview[slot]["provider"] for slot in ("actor", "judge")}
 
     def resolve_runtime_profile(
         self,
@@ -150,9 +273,19 @@ class ProviderResolver:
         resolved_slots: dict[str, dict[str, Any]] = {}
         any_byok = False
         any_http = False
+        plan = self._plan(principal_id) if session is not None else None
 
         for slot in ("actor", "judge", "asr"):
             base_cfg = pack_slots[slot]
+            if slot in {"actor", "judge"}:
+                selection, _ = self._text_slot(session, principal_id, slot, plan)
+                if selection["provider"] == "openai-compatible":
+                    if selection.get("connectionId"):
+                        any_byok = True
+                    else:
+                        any_http = True
+                resolved_slots[slot] = {**base_cfg, **selection}
+                continue
             if slot == "asr" and asr_pref == "mock":
                 resolved_slots[slot] = {**base_cfg, "provider": "mock"}
                 continue
@@ -188,7 +321,7 @@ class ProviderResolver:
                     "modelId": model_override or str(base_cfg.get("modelId", "")),
                     "baseUrl": self.settings.provider_http_base_url,
                 }
-            elif mode == "byok" and (slot in {"actor", "judge"} or require_asr):
+            elif mode == "byok" and require_asr:
                 raise ProviderUnavailable(
                     f"请先在账号设置中配置 {slot} 模型连接与 API Key。",
                     detail=f"missing_byok_slot:{slot}",
@@ -203,17 +336,39 @@ class ProviderResolver:
             else:
                 resolved_slots[slot] = base_cfg
 
+        for name in ("actor", "judge"):
+            cfg = resolved_slots[name]
+            if cfg.get("provider") != "openai-compatible":
+                continue
+            base_url, model_id = str(cfg.get("baseUrl", "")), str(cfg["modelId"])
+            if deepseek_chat(base_url, model_id):
+                cfg.update(textFormat=DEEPSEEK_JSON, timeoutMs=45000 if name == "actor" else 90000)
+                if name == "judge":
+                    cfg["maxOutputTokens"] = 4096
+            elif local_qwen35(base_url, model_id, allow_local=self.allow_local):
+                # Freeze the local inference deadline with this session, including cold model loads.
+                cfg["timeoutMs"] = 45000 if name == "actor" else 90000
+                if name == "judge":
+                    cfg["localReviewFormat"] = LOCAL_REVIEW_FORMAT
         simulated = resolved_slots["judge"].get("provider") == "mock"
         if simulated and mode == "auto":
             resolved_slots["judge"] = {**resolved_slots["judge"], "modelId": DEMO_MODEL}
-        if not any_byok and not any_http:
+        if not any_byok and not any_http and not plan:
             profile = dict(pack.provider_profile)
             profile.update(resolved_slots)
             return profile
 
-        source = "byok" if any_byok else "http"
+        source = "chatgpt-plan" if plan else ("byok" if any_byok else "http")
+        profile_id = source if plan else ("mock-poc-01" if simulated else f"{source}-openai-compatible")
+        if resolved_slots["judge"].get("localReviewFormat") == LOCAL_REVIEW_FORMAT:
+            profile_id += f"-{LOCAL_REVIEW_FORMAT}"
+        elif resolved_slots["judge"].get("textFormat") == DEEPSEEK_JSON:
+            profile_id = f"{source}-{DEEPSEEK_JSON}"
+        if plan or resolved_slots["judge"].get("textFormat") == DEEPSEEK_JSON:
+            resolved_slots["judge"]["claimCheck"] = CLAIM_CHECK
+            profile_id += f"-{CLAIM_CHECK}"
         return {
-            "profileId": "mock-poc-01" if simulated else f"{source}-openai-compatible",
+            "profileId": profile_id,
             "status": "simulated" if simulated else "approved",
             "source": source,
             "actor": resolved_slots["actor"],
@@ -254,6 +409,8 @@ class ProviderResolver:
                 raise ProviderUnavailable(f"请先配置 {slot} 模型连接。", detail=f"missing_byok_slot:{slot}")
             if strict_frozen and (
                 row.base_url != slot_cfg.get("baseUrl") or row.model_id != slot_cfg.get("modelId")
+                or ("connectionId" in slot_cfg and str(row.id) != slot_cfg["connectionId"])
+                or ("revision" in slot_cfg and row.revision != slot_cfg["revision"])
             ):
                 raise ProviderProfileDriftError(f"BYOK {slot} 连接配置已在提交后发生变化。")
             try:
@@ -290,13 +447,19 @@ class ProviderResolver:
             return provider_name, self._overrides["actor"], actor_cfg
         if provider_name == "mock":
             return "mock", self._mock_actor, actor_cfg
+        if provider_name == "chatgpt-plan":
+            return provider_name, ChatGPTActorProvider(
+                model_id=actor_cfg["modelId"],
+                token=self._plan_token(principal_id, actor_cfg),
+                timeout_ms=int(actor_cfg["timeoutMs"]),
+            ), actor_cfg
         base_url, model_id, api_key = self._slot_credentials(
             session,
             principal_id=principal_id,
             slot="actor",
             slot_cfg=actor_cfg,
             source=effective.get("source"),
-            strict_frozen=False,
+            strict_frozen=profile is not None,
         )
         provider = OpenAIActorProvider(
             base_url=base_url,
@@ -304,8 +467,46 @@ class ProviderResolver:
             api_key=api_key,
             allow_local=self.allow_local,
             timeout_ms=int(actor_cfg.get("timeoutMs", 8000)),
+            deepseek_json=actor_cfg.get("textFormat") == DEEPSEEK_JSON,
         )
         return provider_name, provider, actor_cfg
+
+    def rewrite_config(
+        self, session: Session, *, principal_id: uuid.UUID, pack: ReleasePack,
+    ) -> dict[str, Any]:
+        """只读取本人选择的套餐或评审槽位。预览不刷新令牌，不触发其他槽位或环境回退。"""
+        if self.settings.is_local and self.settings.provider_mode.lower() in {"auto", "byok"}:
+            plan = self._plan(principal_id)
+            if plan:
+                state = chatgpt_login.status(principal_id)
+                if (
+                    state.get("pending") or not state.get("enabled")
+                    or not state.get("activeRegistrationId")
+                    or state.get("connectionId") != plan["connectionId"]
+                    or state.get("modelId") != plan["modelId"]
+                    or not any(m.get("id") == plan["modelId"] for m in state.get("models", []))
+                ):
+                    raise ProviderUnavailable("请确认当前 ChatGPT 账号和模型。")
+                return {
+                    **pack.judge_config, **plan, "timeoutMs": 90000,
+                    "registrationId": state["activeRegistrationId"], "claimCheck": CLAIM_CHECK,
+                }
+            selected = self._byok_slot(session, principal_id, "judge")
+            if selected:
+                row, _secret = selected
+                try:
+                    base_url = normalize_base_url(row.base_url, allow_local=self.allow_local)
+                except ProviderTestError:
+                    raise ProviderUnavailable("请检查当前评审模型的服务地址。") from None
+                return {
+                    **pack.judge_config, "provider": "openai-compatible", "modelId": row.model_id,
+                    "baseUrl": base_url, "connectionId": str(row.id), "revision": row.revision,
+                    **({"timeoutMs": 90000, "textFormat": DEEPSEEK_JSON, "maxOutputTokens": 4096, "claimCheck": CLAIM_CHECK}
+                       if deepseek_chat(base_url, row.model_id) else {}),
+                    **({"timeoutMs": 90000, "localReviewFormat": LOCAL_REVIEW_FORMAT}
+                       if local_qwen35(base_url, row.model_id, allow_local=self.allow_local) else {}),
+                }
+        raise ProviderUnavailable("请先选择个人评审模型。")
 
     def resolve_judge(
         self,
@@ -324,6 +525,13 @@ class ProviderResolver:
             return provider_name, self._overrides["judge"], judge_cfg
         if provider_name == "mock":
             return "mock", self._mock_judge, judge_cfg
+        if provider_name == "chatgpt-plan":
+            return provider_name, ChatGPTJudgeProvider(
+                model_id=judge_cfg["modelId"],
+                token=self._plan_token(principal_id, judge_cfg),
+                timeout_ms=int(judge_cfg["timeoutMs"]),
+                check_claims=judge_cfg.get("claimCheck") == CLAIM_CHECK,
+            ), judge_cfg
         base_url, model_id, api_key = self._slot_credentials(
             session,
             principal_id=principal_id,
@@ -338,6 +546,9 @@ class ProviderResolver:
             api_key=api_key,
             allow_local=self.allow_local,
             timeout_ms=int(judge_cfg.get("timeoutMs", 20000)),
+            local_review_format=judge_cfg.get("localReviewFormat"),
+            deepseek_json=judge_cfg.get("textFormat") == DEEPSEEK_JSON,
+            check_claims=judge_cfg.get("claimCheck") == CLAIM_CHECK,
         )
         return provider_name, provider, judge_cfg
 
@@ -500,6 +711,14 @@ class ProviderResolver:
         if mode == "byok":
             return "byok"
         return "local"
+
+    def local_preview_provider(
+        self, session: Session, *, principal_id: uuid.UUID
+    ) -> LocalAsrProvider:
+        """预览仅复用内置的本机实例，不构造外部识别器，也不使用测试或演示替代。"""
+        if "asr" in self._overrides or self.active_asr_mode(session, principal_id=principal_id) != "local":
+            raise ProviderUnavailable("当前未启用本机语音识别。", retryable=False)
+        return self._local_asr
 
     def asr_requires_egress_consent(
         self, session: Session | None, *, principal_id: uuid.UUID | None

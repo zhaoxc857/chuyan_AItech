@@ -10,10 +10,15 @@ export interface DimensionTableProps {
   className?: string;
 }
 
+export function dimensionScoreText(row: DimensionResult): string {
+  if (row.score !== null) return row.score.toFixed(1);
+  return row.notObservedReason === "rater_disagreement" ? "评分分歧，未计分" : "未观察到";
+}
+
 /**
  * 维度表（design.md §4.7 / §0.2-2）：等宽 + tabular-nums，数值列右对齐，
  * 便于逐行比对 25.0 / 75.0 / 100.0。
- * **未观察到的维度显示「未观察到」而不是 0**——这是本表最容易被写错的一格。
+ * 未计分与真实的零分分开。表格与雷达图使用相同的原因说明。
  */
 export function DimensionTable({
   dimensions,
@@ -26,7 +31,7 @@ export function DimensionTable({
       key: "score",
       header: "本次",
       numeric: true,
-      render: (row) => (row.score === null ? "未观察到" : row.score.toFixed(1)),
+      render: dimensionScoreText,
     },
     {
       key: "weight",

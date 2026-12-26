@@ -5,31 +5,34 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { announce } from "@/lib/announcer";
 import { auth } from "@/stores/auth";
+import { ApiError } from "@/api/client";
 import { errorGuidance } from "@/utils/errors";
-import { AppShell } from "@/components/shell/AppShell";
-import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { ConsentGate } from "@/components/domain/ConsentGate";
+import { AuthFrame } from "../welcome/AuthFrame";
 
-/**
- * 访客入口：创建 24 小时短期会话；说明边界（无云端长期档案、无跨设备历史、报告需显式下载）。
- * 移植自参考项目 GuestView.vue，并在创建后展示 ConsentGate（参考项目中同意门在练习前出现）。
- */
 export default function GuestPage(): React.JSX.Element {
   const router = useRouter();
   const [alias, setAlias] = useState("");
+  const [aliasError, setAliasError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [created, setCreated] = useState(false);
 
   async function start(): Promise<void> {
-    setSubmitting(true);
     setError(null);
+    const name = alias.trim();
+    if (name && Array.from(name).length < 2) {
+      const message = "化名至少需要 2 个字，也可以留空。";
+      setAliasError(message);
+      announce(message, "assertive");
+      return;
+    }
+    setSubmitting(true);
     try {
-      await auth.guest(alias.trim() || undefined);
+      await auth.guest(name || undefined);
       announce("访客会话已创建");
       setCreated(true);
     } catch (cause) {
@@ -41,68 +44,55 @@ export default function GuestPage(): React.JSX.Element {
   }
 
   return (
-    <AppShell
-      header={
-        <PageHeader
-          title="访客体验"
-          subtitle="不注册也能完整体验一次「练习 → 等待评分 → 查看报告」的流程"
-          breadcrumb={[{ label: "欢迎", href: "/welcome" }, { label: "访客" }]}
-        />
+    <AuthFrame
+      title="访客体验"
+      headline={created ? "访客会话已创建" : "先试一次练习"}
+      intro="访客会话 24 小时有效。你可以练习对话、查看报告。想留一份报告，请在离开前手动下载。"
+      note={
+        <p>访客记录不跨设备同步，不建立长期档案，也不会默认用于研究。请勿在作答中透露个人信息或工作机密。</p>
       }
     >
-      <div className="mx-auto max-w-content-narrow space-y-6">
-        <Card padded="roomy">
-          <form
-            className="space-y-5"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              void start();
+      {created ? (
+        <>
+          <ConsentGate purposes={["training_notice", "text_egress"]} onGranted={() => router.push("/catalog")} />
+          <p className="cs-auth-note">
+            同意以上两项后就能开始练习。只想看看有哪些任务，可以先
+            <Link href="/catalog">直接进入任务库</Link>。
+          </p>
+        </>
+      ) : (
+        <form
+          className="cs-auth-form"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            void start();
+          }}
+        >
+          <Input
+            id="guest-alias"
+            label="化名（可选）"
+            value={alias}
+            onChange={(event) => {
+              setAlias(event.target.value);
+              if (aliasError) setAliasError(undefined);
             }}
-          >
-            <Input
-              id="guest-alias"
-              label="化名（可选）"
-              value={alias}
-              onChange={(event) => setAlias(event.target.value)}
-              maxLength={32}
-              autoComplete="off"
-              help="不填则随机生成；化名不是身份验证，请勿使用真实姓名。"
-            />
-            <Notice variant="info">
-              <p>
-                访客会话 24 小时内有效：不建立云端长期档案、不默认纳入研究、无跨设备历史。
-                报告不会自动保存在浏览器，需要你在报告页显式下载。
-              </p>
+            maxLength={32}
+            autoComplete="off"
+            error={aliasError}
+            help="可填 2–32 个字，留空会随机生成。请勿使用真实姓名。"
+          />
+          {error ? (
+            <Notice variant="danger" title="访客会话创建失败" assertive>
+              {errorGuidance(error instanceof ApiError ? error.code : undefined)}
             </Notice>
-            <Button type="submit" variant="primary" loading={submitting} loadingLabel="创建中…">
-              创建访客会话并开始
-            </Button>
-          </form>
-        </Card>
-
-        {error ? (
-          <Notice variant="danger" title="访客会话创建失败" assertive>
-            <p className="mt-1">{errorGuidance(undefined)}</p>
-          </Notice>
-        ) : null}
-
-        {created ? (
-          <>
-            <ConsentGate
-              purposes={["training_notice", "text_egress"]}
-              onGranted={() => router.push("/catalog")}
-            />
-            <Card>
-              <p className="text-body text-ink-soft">
-                同意上述两项后即可开始评分练习；只想先看看界面，也可以
-                <Link href="/catalog" className="font-semibold text-primary"> 直接进入任务库 </Link>
-                （正式评分练习需要同意，服务端会返回 403 CONSENT_REQUIRED）。
-              </p>
-            </Card>
-          </>
-        ) : null}
-      </div>
-    </AppShell>
+          ) : null}
+          <Button type="submit" variant="primary" loading={submitting} loadingLabel="正在创建…">
+            创建访客会话并开始
+          </Button>
+          <p className="cs-auth-links">想保存练习记录？<Link href="/register">注册</Link></p>
+        </form>
+      )}
+    </AuthFrame>
   );
 }

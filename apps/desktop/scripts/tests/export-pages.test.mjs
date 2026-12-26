@@ -356,7 +356,7 @@ test("历史：空列表禁用导出，不保存空文件或产生成功提示",
 
 test("报告：缺少会话参数不暴露导出动作、不读取或保存其他报告", (t) => {
   const page = setup(t, "report", { sessionId: null });
-  assert.ok(page.text().includes("链接里缺少会话 ID"));
+  assert.ok(page.text().includes("这个链接没有指定练习。请在历史记录中找到对应任务，再打开报告。"));
   assert.equal(page.nodes((node) => node.type === "button" && textContent(node) === page.label).length, 0);
   assert.equal(page.requests.length, 0);
   assert.equal(page.saves.length, 0);

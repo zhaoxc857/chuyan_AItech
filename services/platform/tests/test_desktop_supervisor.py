@@ -18,6 +18,72 @@ import pytest
 from career_sim.desktop import supervisor
 
 
+@pytest.mark.parametrize("preferred", [48080, 55432, 65535, 0])
+def test_busy_port_range_uses_an_os_assigned_loopback_port(monkeypatch, preferred):
+    attempts = []
+
+    def busy(port, host):
+        attempts.append((port, host))
+        return False
+
+    monkeypatch.setattr(supervisor, "_port_is_free", busy)
+    selected = supervisor._pick_port(preferred)
+    assert 0 < selected <= 65535
+    expected = range(preferred, min(65536, preferred + supervisor.PORT_SCAN_LIMIT)) if preferred else ()
+    assert attempts == [(port, "127.0.0.1") for port in expected]
+    with supervisor.socket.socket() as service:
+        service.bind(("127.0.0.1", selected))
+
+
+def test_port_selection_prefers_first_free_candidate_and_catches_bind_error(monkeypatch):
+    monkeypatch.setattr(supervisor, "_port_is_free", lambda port, host: port == 48082)
+    assert supervisor._pick_port(48080) == 48082
+
+    def fail(*args):
+        raise OSError("test-only bind failure")
+
+    monkeypatch.setattr(supervisor.socket, "socket", fail)
+    with pytest.raises(RuntimeError, match="系统未能分配本地端口"):
+        supervisor._pick_port(55432)
+
+
+@pytest.mark.parametrize(("operation", "winerror", "expected", "tries"), [
+    ("mkdir", 5, 81, 1), ("open", 5, 81, 1),
+    ("mkdir", 32, 82, 3), ("open", 33, 82, 3),
+    ("open", 112, 83, 1),
+])
+def test_early_log_failure_has_a_bounded_private_exit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    operation: str, winerror: int, expected: int, tries: int,
+) -> None:
+    logs = tmp_path / "logs"
+    attempts = []
+    target = logs if operation == "mkdir" else logs / "supervisor.log"
+    original = getattr(Path, operation)
+
+    def deny(path: Path, *args, **kwargs):
+        if path != target:
+            return original(path, *args, **kwargs)
+        attempts.append(path)
+        error = PermissionError("private-user") if winerror != 112 else OSError("private-user")
+        error.winerror = winerror
+        raise error
+
+    monkeypatch.setattr(Path, operation, deny)
+    monkeypatch.setattr(supervisor.time, "sleep", lambda _: None)
+    monkeypatch.setattr(supervisor, "Supervisor", lambda **_: pytest.fail("must not start"))
+    captured = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", captured)
+    stdout = sys.stdout
+    assert supervisor.main(["--data-dir", str(tmp_path)]) == expected
+    assert len(attempts) == tries
+    assert sys.stdout is stdout and sys.stderr is captured
+    assert "private-user" not in captured.getvalue()
+    assert str(tmp_path) not in captured.getvalue()
+    assert not (tmp_path / "runtime.json").exists()
+    assert not (logs / "startup-error.txt").exists()
+
+
 def _clean_env(monkeypatch: pytest.MonkeyPatch, **overrides: str) -> None:
     for key in (
         "CAREER_SIM_DATA_DIR",
@@ -80,6 +146,10 @@ def test_explicit_non_ascii_data_dir_never_falls_back_and_rejects(
         assert log_file.is_file()
         assert "数据目录 含非 ASCII 字符" in log_file.read_text(encoding="utf-8", errors="replace")
         assert not (bad_dir / "runtime.json").exists()
+        err = (bad_dir / "logs" / "startup-error.txt").read_text(encoding="utf-8")
+        assert "检查安装和数据路径失败" in err
+        stage = (bad_dir / "logs" / "startup-stage.txt").read_text(encoding="utf-8").splitlines()
+        assert stage == [err.splitlines()[0], "检查安装和数据路径"]
 
 
 def test_non_ascii_localappdata_fallback_and_user_hash_isolation(
@@ -527,5 +597,63 @@ def test_postgres_losing_port_after_selection_retries_on_new_port(tmp_path, monk
     try:
         sup.start_postgres()
         assert attempts == [55432, 55433]
+    finally:
+        sup.stop()
+
+
+@pytest.mark.parametrize("blocked", ["initdb", "runtime"])
+def test_one_sharing_violation_does_not_abort_first_launch(tmp_path, monkeypatch, blocked):
+    sup = supervisor.Supervisor(data_dir=tmp_path, pg_bin=tmp_path, ui_dir=None,
+                                api_port=48080, pg_port=55432, log_stream=io.StringIO())
+    calls = []
+    method = "rename" if blocked == "initdb" else "replace"
+    original = getattr(Path, method)
+
+    def temporary_lock(path, target):
+        if target in (sup.pgdata, sup.runtime_path) and not calls:
+            calls.append(path)
+            error = PermissionError("temporary sharing violation")
+            error.winerror = 32
+            raise error
+        return original(path, target)
+
+    def emulate_initdb(cmd, path, name):
+        location = Path(cmd[cmd.index("-D") + 1])
+        location.mkdir(exist_ok=True)
+        (location / "PG_VERSION").write_text("17", encoding="ascii")
+
+    monkeypatch.setattr(Path, method, temporary_lock)
+    monkeypatch.setattr(sup, "_run", emulate_initdb)
+    monkeypatch.setattr(sup, "_ensure_pg_writable_acls", lambda *a: None)
+    monkeypatch.setattr(sup, "start_postgres", sup._initdb_if_needed)
+    for step in ("bootstrap", "start_services", "_wait_api_ready"):
+        monkeypatch.setattr(sup, step, lambda: None)
+    try:
+        sup.start()
+        assert calls
+        assert (sup.pgdata / "PG_VERSION").read_text() == "17"
+        assert json.loads(sup.runtime_path.read_text(encoding="utf-8"))["firstRun"] is True
+        assert not list(tmp_path.glob("pg-init-*"))
+    finally:
+        sup.stop()
+
+
+def test_persistent_file_lock_has_bounded_retries(tmp_path, monkeypatch):
+    sup = supervisor.Supervisor(data_dir=tmp_path, pg_bin=tmp_path, ui_dir=None,
+                                api_port=48080, pg_port=55432, log_stream=io.StringIO())
+    sleeps = []
+
+    def always_locked(*args):
+        error = PermissionError("file locked")
+        error.winerror = 33
+        raise error
+
+    monkeypatch.setattr(Path, "replace", always_locked)
+    monkeypatch.setattr(supervisor.time, "sleep", sleeps.append)
+    try:
+        with pytest.raises(PermissionError):
+            sup.write_runtime()
+        assert 0 < sum(sleeps) <= 4
+        assert not sup.runtime_path.exists()
     finally:
         sup.stop()
