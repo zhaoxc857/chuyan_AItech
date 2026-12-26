@@ -361,6 +361,29 @@ def test_report_guard_rejects_invalid_target_or_lease(env, change):
         assert len(session.scalars(select(AssessmentSample)).all()) == 2
 
 
+def test_report_retry_cannot_ack_another_scoring_failure(env):
+    """普通退避后再认领也不能代替别的评分作业确认失败。"""
+    snapshot_id = _snapshot(env, slots=("primary", "resample"))
+    _enqueue(env, ReportBuildHandler.job_type, f"snapshot:{snapshot_id}:report", {
+        "snapshotId": str(snapshot_id),
+    })
+    first = _claim(env, ReportBuildHandler.job_type)
+    env.queue.fail(first.job_id, first.lease_token, error_code="samples_pending")
+    env.clock.advance(3)
+    retry = _claim(env, ReportBuildHandler.job_type)
+    assert retry.job.attempts == 2
+    _invalidate(env, retry, "score_failed")
+
+    with pytest.raises(LeaseLostError) as rejected:
+        ReportBuildHandler(env.factory, clock=env.clock)(retry)
+
+    assert rejected.value.reason == WritebackRejection.WRONG_STATE
+    with env.factory() as session:
+        assert session.get(TrainingSession, env.session_id).revision == 1
+        assert session.get(Job, retry.job_id).last_error_code == "samples_pending"
+        assert not session.scalar(select(Report.id))
+
+
 @pytest.mark.parametrize("failure", ["judge_timeout", "report_unexpected_exception"])
 def test_terminal_scoring_failure_revokes_leased_and_pending_siblings(env, failure):
     """真实 Worker.fail：SCORE_FAILED、dead 和 sibling 撤租在终态收敛。"""

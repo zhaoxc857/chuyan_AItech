@@ -369,7 +369,7 @@ def _prepare_mutation(case, operation):
                 _completed_turn(session, row, ordinal)
             session.flush()
             if operation == "retry-score":
-                from career_sim.jobs.queue import JobQueue
+                from career_sim.jobs.queue import JobQueue, mark_score_failed
 
                 training.submit_session(
                     session, training=row, now=utcnow(), queue=JobQueue(case.factory)
@@ -379,7 +379,8 @@ def _prepare_mutation(case, operation):
                 for job in session.scalars(select(Job)):
                     job.state = "dead"
                     job.updated_at = utcnow() - timedelta(minutes=10)
-                row.state = "SCORE_FAILED"
+                # 退避从会话失败时算起，作业的更新时间可因重新认领而改变。
+                mark_score_failed(row, utcnow() - timedelta(minutes=10))
         revision = int(row.revision)
         session.commit()
     if operation == "confirm":

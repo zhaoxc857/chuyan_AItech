@@ -47,6 +47,7 @@ from career_sim.domain.models import (
     AssessmentSnapshot,
     AudioStaging,
     AudioStagingStatus,
+    Job,
     SampleKind,
     SampleStatus,
     SessionState,
@@ -1391,13 +1392,18 @@ class ReportBuildHandler:
                 return JobResult.failure(
                     "snapshot_missing", "快照不存在", retryable=False
                 )
+            # 只有本作业已提交失败、尚未执行 queue.fail 就退出时，才允许补确认。
+            # 普通退避也会增加 attempts，不能据此放行其他作业导致的 SCORE_FAILED。
             training = lock_job_training(
                 session, ctx, snapshot.session_id,
-                states=(SessionState.SUBMITTED.value, SessionState.REPORT_READY.value,
-                        SessionState.SCORE_FAILED.value),
+                states=(
+                    (SessionState.SCORE_FAILED.value,)
+                    if ctx.job.last_error_code == "score_failed"
+                    else (SessionState.SUBMITTED.value, SessionState.REPORT_READY.value)
+                ),
             )
             if training.state == SessionState.SCORE_FAILED:
-                return JobResult.failure("score_failed", retryable=False)
+                return JobResult.failure("score_failed", ctx.job.last_error_detail or "", retryable=False)
             if training.state == "REPORT_READY":
                 # 已发布：刷新/重试不产生第二份报告（幂等）。
                 return JobResult.success({"skipped": "report_already_published"})
@@ -1411,7 +1417,14 @@ class ReportBuildHandler:
                 training = lock_job_training(
                     session, ctx, snapshot.session_id, states=(SessionState.SUBMITTED.value,)
                 )
-                mark_score_failed(training, self._clock.now())
+                now = self._clock.now()
+                mark_score_failed(training, now)
+                # 上面的校验已锁定该租约，失败来源与会话状态必须同时提交。
+                session.execute(
+                    update(Job).where(Job.id == ctx.job_id).values(
+                        last_error_code="score_failed", last_error_detail=str(exc)[:300], updated_at=now,
+                    )
+                )
                 session.commit()
                 return JobResult.failure("score_failed", str(exc), retryable=False)
 
