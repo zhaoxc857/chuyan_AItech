@@ -255,7 +255,9 @@ function comparableDemoSource(session: MockSession, report: Report): boolean {
     !!key.scorerPolicyVersion && key.scorerPolicyVersion === source.scorerPolicyVersion &&
     !!key.promptVersion && key.promptVersion === source.promptVersion &&
     !!key.comparisonGroup && !!key.language && !!key.inputContract && !!key.rubricVersion &&
-    typeof key.scriptFallbackUsed === "boolean" && Number.isFinite(Date.parse(report.generatedAt));
+    // 旧报告缺标记时，已完成轮次能证实脚本降级，不能据此再误报评审配置异常。
+    (typeof key.scriptFallbackUsed === "boolean" || (key.scriptFallbackUsed === undefined && hasScriptFallback(session))) &&
+    Number.isFinite(Date.parse(report.generatedAt));
 }
 
 function mockRecommendations(reports: Report[], single: boolean): ProgressResponse["recommendations"] {

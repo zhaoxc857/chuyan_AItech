@@ -111,6 +111,7 @@ test("真实 Chrome / React：历史导出的加载边界、分页标记与实�
     await fulfill(requestId, { items, nextCursor });
     await wait(() => visible(items.length ? "已加载会话" : "还没有练习记录"), "真实资源 hook 完成列表加载");
     if (items.length) {
+      assert.equal(await visible("访客模式只保留"), false, "正式账号不应看到访客时限");
       await wait(() => evaluate(cdp, `(${buttonExpression(exportLabel)})?.disabled === false`), "有记录时允许显式导出");
       const rows = await evaluate(cdp, "[...document.querySelectorAll('main table tbody tr')].map(row => [...row.cells].map(cell => cell.textContent.trim()))");
       assert.equal(rows.length, items.length, "实际列表数量必须与合成响应一致");

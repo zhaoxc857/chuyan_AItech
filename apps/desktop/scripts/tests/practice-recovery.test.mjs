@@ -202,6 +202,13 @@ test("提前结束：空白无需二次确认，受控施测不显示覆盖提�
   assert.deepEqual(page.writes().map(req => req.path), [sessionPath + "/submit"]);
 });
 
+test("提前结束：只有零宽字符不算未发草稿", async (t) => {
+  const page = finishPractice(t, "\u200b\u200d \ufe0f");
+  await page.settle();
+  assert.doesNotMatch(page.text(), /还有一条回答未发送/);
+  assert.deepEqual(page.writes().map(req => req.path), [sessionPath + "/submit"]);
+});
+
 test("提前结束：等待交卷时不误报发送草稿，交卷失败仍可继续编辑", async (t) => {
   const page = finishPractice(t);
   const submit = deferred(t);
@@ -296,6 +303,18 @@ for (const reason of ["FAILED", "DISCARDED", "interrupted", "other-turn"]) {
   });
 }
 
+test("文字练习：完成最后一轮后收起空白编辑框与发送快捷键，仍可交卷", t => {
+  const page = setup(t, { session: {
+    ...openSession,
+    progress: { ...openSession.progress, completedTurns: openSession.progress.maxCompletedTurns },
+  } });
+  assert.match(page.text(), /已达到轮次上限/);
+  assert.doesNotMatch(page.text(), /Ctrl \+ Enter/);
+  assert.equal(page.nodes(node => node.type === "textarea").length, 0);
+  assert.equal(page.button("发送回答").props.disabled, true);
+  assert.equal(page.button("结束并评分").props.disabled, false);
+});
+
 test("文字练习：服务器先呈现题文，空白字符不会启用提交", (t) => {
   const page = setup(t, { session: openSession });
   const draft = page.nodes(n => n.type === "textarea")[0];
@@ -303,6 +322,31 @@ test("文字练习：服务器先呈现题文，空白字符不会启用提交",
   page.render();
   assert.equal(page.button("发送回答").props.disabled, true);
   assert.ok(page.text().includes(openSession.nextQuestion.text));
+});
+
+test("文字练习：零宽字符不能提交，单个表情可发送，保留原始作答", async (t) => {
+  const page = setup(t, { session: openSession });
+  page.postTurn = () => response({ ...finalTurn, state: "ROLE_PENDING", revision: 20 }, 202);
+  const input = () => page.nodes(n => n.type === "textarea")[0].props;
+  for (const blank of ["\u200b", " \u200c\u200d\u2060\ufeff\ufe0f", "\u00ad\u034f"]) {
+    input().onChange(blank);
+    page.render();
+    assert.equal(page.button("发送回答").props.disabled, true);
+    assert.match(input().error, /可见字符/);
+    input().onSubmit();
+    await page.settle();
+    assert.deepEqual(page.requests, []);
+  }
+  const original = " \u200b👩‍💻\n";
+  for (const visible of ["🙂", original]) {
+    input().onChange(visible);
+    page.render();
+    assert.equal(page.button("发送回答").props.disabled, false);
+    assert.equal(input().error, undefined);
+  }
+  input().onSubmit();
+  await page.settle();
+  assert.deepEqual(page.writes().map(req => req.body), [{ modality: "text", text: original }]);
 });
 
 test("文字练习：会话先完成时，迟到的轮次响应不得覆盖下一轮输入", (t) => {

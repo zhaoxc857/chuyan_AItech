@@ -193,6 +193,7 @@ test("mock 语音链路：同意门校验、上传幂等、转写确认、丢弃
   assert.equal(reviewTurn.state, "TRANSCRIPT_REVIEW");
   assert.equal(reviewTurn.asrDraft.editable, true);
   assert.ok(reviewTurn.asrDraft.acoustic.speechRateCharsPerMin > 0);
+  assert.match(reviewTurn.asrDraft.acoustic.notice, /本次使用模拟转写/);
   assert.ok(reviewTurn.allowedActions.includes("confirm_turn"));
   assert.ok(reviewTurn.allowedActions.includes("discard_turn"));
 
@@ -257,6 +258,7 @@ test("mock 语音链路：同意门校验、上传幂等、转写确认、丢弃
   const voiceReport = db.buildReport(mockSession);
   const textReport = db.buildReport(textSession);
   assert.ok(voiceReport.auxiliaryMetrics?.acoustic);
+  assert.match(voiceReport.auxiliaryMetrics.acoustic.notice, /本次使用模拟转写/);
   assert.equal(textReport.auxiliaryMetrics, undefined);
   assert.equal(voiceReport.overallScore, textReport.overallScore);
   assert.deepEqual(voiceReport.dimensions, textReport.dimensions);
@@ -371,7 +373,7 @@ test("PracticePage 语音状态机回归：上传失败刷新恢复、转写草�
         "@/components/shell/AppShell": { AppShell: ({ header, children }) => [header, children] },
         "@/components/shell/PageHeader": { PageHeader: () => null },
         "@/components/domain/AnswerComposer": {
-          AnswerComposer: ({ label, value, onChange, disabled }) =>
+          AnswerComposer: ({ label, value, onChange, disabled, onSubmit, error }) =>
             React.createElement(
               "div",
               null,
@@ -380,6 +382,8 @@ test("PracticePage 语音状态机回归：上传失败刷新恢复、转写草�
                 id: "answer",
                 value,
                 disabled,
+                onSubmit,
+                error,
                 onChange: (event) => onChange(event.target.value),
               }),
             ),
@@ -594,6 +598,18 @@ test("PracticePage 语音状态机回归：上传失败刷新恢复、转写草�
     assert.equal(turnPoll.refreshes, refreshes, "终态失败保持文字补救，不循环查轮次");
     assert.match(recovering.text(), /改用文字发送本轮/);
     const editor = () => recovering.nodes((n) => n.type === "textarea" && n.props.id === "answer")[0];
+    const checkInvisible = async (label) => {
+      for (const blank of ["　 ", "\u200b\u200d\ufe0f"]) {
+        editor().props.onChange({ target: { value: blank } });
+        recovering.render();
+        assert.equal(recovering.nodes((n) => n.type === "button" && textContent(n) === label)[0].props.disabled, true);
+        assert.match(editor().props.error, /可见字符/);
+        editor().props.onSubmit();
+        await recovering.settle();
+        assert.deepEqual(confirmations, [], "快捷键也不能提交空白作答");
+      }
+    };
+    if (!manualDraft) await checkInvisible("改用文字发送本轮");
     if (manualDraft) {
       editor().props.onChange({ target: { value: manualDraft } });
       recovering.render();
@@ -614,6 +630,7 @@ test("PracticePage 语音状态机回归：上传失败刷新恢复、转写草�
     assert.doesNotMatch(recovering.text(), /该轮次已不能确认|轮次已更新/);
     recovering.receiveSession(sameTurnSession("TRANSCRIPT_REVIEW"));
     assert.equal(turnPoll.refreshes, previous + 1, "核对期间不重复取回同一草稿");
+    if (!manualDraft) await checkInvisible("确认并发送作答");
     if (manualDraft) {
       assert.match(recovering.text(), /查看原始转写/);
       assert.match(recovering.text(), /队列重试得到的转写/);
@@ -761,6 +778,21 @@ test("PracticePage 语音状态机回归：上传失败刷新恢复、转写草�
   assert.equal(pageAbandoned.text().includes("处理失败"), false);
 });
 
+test("模拟转写固定样例必须提示核对，不能把计算出的样例语速当作个人录音数据", () => {
+  const driver = createPageDriver();
+  const load = createSourceLoader({ mocks: { react: { ...React, ...driver.hooks } } });
+  const { VoiceTurnPanel } = load("components/domain/VoiceTurnPanel.tsx");
+  const render = notice => driver.render(() => React.createElement(VoiceTurnPanel, {
+    draftText: "演示样例",
+    turnDetail: { state: "TRANSCRIPT_REVIEW", allowedActions: ["confirm_turn"],
+      asrDraft: { text: "演示样例", acoustic: { notice, speechRateCharsPerMin: 20700, effectiveSpeechSec: 0.2 } } },
+  }));
+  const sample = render("本次使用模拟转写，声学数据仅供演示。");
+  assert.match(textContent(sample), /模拟转写.*示例.*确认并发送作答/s);
+  assert.doesNotMatch(textContent(sample), /字\/分|识别出的文本/);
+  assert.match(textContent(render("按时长估算")), /本次录音声学参考/);
+});
+
 test("语音结束：录音、校验、上传失败及未确认转写期间均不得静默结束", async () => {
   const driver = createPageDriver();
   let check, start, stop, submitted = 0;
@@ -816,6 +848,17 @@ test("语音结束：录音、校验、上传失败及未确认转写期间均�
   blocked();
   button("移除未上传录音").props.onClick();
   assert.equal(button("结束并评分").props.disabled, false);
+  props.onUploadVoice = async () => true;
+  button("开始录音").props.onClick();
+  start();
+  await nextTurn();
+  button("停止录音").props.onClick();
+  stop({ file, durationMs: 2200 });
+  await nextTurn();
+  assert.match(textContent(render()), /00:02\s*\/\s*02:00/);
+  button("上传并转写").props.onClick();
+  await nextTurn();
+  assert.match(textContent(render()), /00:00\s*\/\s*02:00/);
   props.awaitingAudioTurnId = "voice";
   blocked();
   props.pendingTurnId = "voice";

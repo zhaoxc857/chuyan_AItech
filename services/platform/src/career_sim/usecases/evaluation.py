@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from career_sim.audio import count_spoken_chars
+from career_sim.audio import count_spoken_chars, merge_acoustic_notices
 from career_sim.content.pack import ReleasePack, digest_of
 from career_sim.domain.models import (
     AssessmentSample,
@@ -571,13 +571,7 @@ def _aggregate_session_acoustic(
         if total_chars > 0
         else 0.0
     )
-    notices = list(
-        dict.fromkeys(
-            str(a["notice"]).strip()
-            for a, _ in voice_rows
-            if isinstance(a.get("notice"), str) and a["notice"].strip()
-        )
-    )
+    notices = [a["notice"].strip() for a, _ in voice_rows if isinstance(a.get("notice"), str)]
     aggregated: dict[str, Any] = {
         "speechRateCharsPerMin": speech_rate,
         "pauseCount": int(pause_count),
@@ -588,8 +582,8 @@ def _aggregate_session_acoustic(
         "effectiveSpeechSec": round(total_effective_speech, 3),
         "sampleCount": sample_count,
     }
-    if notices:
-        aggregated["notice"] = "；".join(notices)[:300]
+    if notice := merge_acoustic_notices(*notices):
+        aggregated["notice"] = notice
     return aggregated
 
 

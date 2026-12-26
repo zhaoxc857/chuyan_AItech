@@ -7,7 +7,7 @@
  * 移植自参考项目（Vue 版学生端，已下线）的 ConsentGate.vue。按钮文案以
  * 「同意「…」」开头（qa 依赖的流程顺序），与本项目的 Badge / Notice 组件复用。
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { announce } from "@/lib/announcer";
 import { auth, useAuth } from "@/stores/auth";
 import { Badge } from "@/components/ui/Badge";
@@ -50,6 +50,8 @@ const PURPOSE_TEXT: Record<ConsentPurpose, { title: string; detail: string }> = 
 export function ConsentGate({ purposes, onGranted, className, reconfirmResearch }: ConsentGateProps): React.JSX.Element {
   const { principal } = useAuth();
   const [pending, setPending] = useState<ConsentPurpose | null>(null);
+  const [failed, setFailed] = useState<ConsentPurpose | null>(null);
+  const registering = useRef(false);
 
   const noticeVersion = principal?.retention.noticeVersion ?? "1.0.0";
   const isGranted = (purpose: ConsentPurpose): boolean =>
@@ -57,6 +59,10 @@ export function ConsentGate({ purposes, onGranted, className, reconfirmResearch 
     Boolean(principal?.consents.find((c) => c.purpose === purpose)?.granted);
 
   async function grant(purpose: ConsentPurpose): Promise<void> {
+    // 每次登记都会重新读取全部同意项。并发回读会让两个回调同时触发开练。
+    if (registering.current) return;
+    registering.current = true;
+    setFailed(null);
     setPending(purpose);
     try {
       await auth.setConsent(purpose, true);
@@ -65,8 +71,10 @@ export function ConsentGate({ purposes, onGranted, className, reconfirmResearch 
         onGranted?.();
       }
     } catch (error) {
+      setFailed(purpose);
       announce(error instanceof Error ? error.message : "同意登记失败", "assertive");
     } finally {
+      registering.current = false;
       setPending(null);
     }
   }
@@ -94,12 +102,16 @@ export function ConsentGate({ purposes, onGranted, className, reconfirmResearch 
                   <Button
                     variant="primary"
                     size="sm"
+                    disabled={pending !== null}
                     loading={pending === purpose}
                     loadingLabel="登记中…"
                     onClick={() => void grant(purpose)}
                   >
                     {`同意「${PURPOSE_TEXT[purpose].title}」`}
                   </Button>
+                )}
+                {failed === purpose && !isGranted(purpose) && (
+                  <p className="mt-2" role="alert">未能确认登记结果，请重试。</p>
                 )}
               </div>
             </Notice>

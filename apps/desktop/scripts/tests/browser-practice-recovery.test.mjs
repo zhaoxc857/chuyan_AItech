@@ -297,6 +297,19 @@ test("真实 Chrome / React：切换模型后保留草稿，重新确认不代�
   await wait(() => visible("deepseek-v4-pro"), "显示预选评审服务");
   await evaluate(cdp, `(${answerBox}).focus()`);
   await cdp.send("Input.insertText", { text: draft });
+  await evaluate(cdp, `(${buttonExpression("结束并评分")}).focus()`);
+  await click("结束并评分");
+  await wait(() => evaluate(cdp, `document.activeElement === ${buttonExpression("继续编辑")}`), "优先保留草稿");
+  await click("继续编辑");
+  await wait(() => evaluate(cdp, `document.activeElement === ${answerBox}`), "继续编辑后可直接打字");
+  for (const selector of ['.practice-info a[href*="scenario"]', '.chat-mode a', 'a[href*="/home"]']) {
+    await evaluate(cdp, `document.querySelector(${JSON.stringify(selector)}).click()`);
+    await wait(() => visible("离开会丢失未发送的回答"), "更换页面前提醒");
+    await click("继续编辑");
+    await wait(() => evaluate(cdp, `document.activeElement === ${answerBox}`), "取消离开后可直接编辑");
+    assert.equal(await evaluate(cdp, `(${answerBox}).value`), draft);
+    assert.deepEqual(writes, []);
+  }
   await click("结束并评分");
   await click("发送后再结束");
   await wait(() => visible("确认使用以上模型"), "发送前拦下已变化的服务");

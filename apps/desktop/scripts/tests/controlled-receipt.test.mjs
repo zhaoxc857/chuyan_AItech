@@ -65,6 +65,54 @@ function response(body, status = 200) {
   return { status, ok: status >= 200 && status < 300, json: async () => body, header: () => null };
 }
 
+test("首次开练：登记中的快速连点不会并发授权或重复创建，失败可重试", async () => {
+  const driver = createPageDriver();
+  const principal = { retention: { noticeVersion: "1" }, consents: [] };
+  const calls = [];
+  const pending = [];
+  let created = 0;
+  const auth = {
+    getPrincipal: () => principal,
+    async setConsent(purpose) {
+      calls.push(purpose);
+      await new Promise((resolve, reject) => pending.push({ resolve, reject }));
+      principal.consents.push({ purpose, granted: true });
+    },
+  };
+  const load = createSourceLoader({ mocks: {
+    react: makeReactMock(driver),
+    "@/stores/auth": { auth, useAuth: () => ({ principal }) },
+    "@/lib/announcer": { announce() {} },
+  } });
+  const { ConsentGate } = load("components/domain/ConsentGate.tsx");
+  const Page = () => React.createElement(ConsentGate, {
+    purposes: ["training_notice", "text_egress"], onGranted: () => created++,
+  });
+  const gate = () => driver.render(Page);
+  const render = () => findNodes(gate(), n => n.type === "button");
+  const [first, second] = render();
+  first.props.onClick();
+  second.props.onClick();
+  assert.deepEqual(calls, ["training_notice"]);
+  assert.ok(render().every(button => button.props.disabled));
+  pending.shift().reject(new Error("请重试"));
+  await nextTurn();
+  assert.match(textContent(gate()), /未能确认登记结果，请重试/);
+  assert.equal(created, 0);
+  assert.equal(render()[0].props.disabled, false);
+  render()[0].props.onClick();
+  pending.shift().resolve();
+  await nextTurn();
+  assert.equal(created, 0);
+  const [remaining] = render();
+  remaining.props.onClick();
+  remaining.props.onClick();
+  pending.shift().resolve();
+  await nextTurn();
+  assert.deepEqual(calls, ["training_notice", "training_notice", "text_egress"]);
+  assert.equal(created, 1);
+});
+
 test("catalog 页：Form A / Form B 仅以非聚焦徽标展示，不改变按钮顺序", () => {
   const driver = createPageDriver();
   const scenarios = [
@@ -169,7 +217,10 @@ test("scenario 页：对话与评审来源独立展示，受控施测隐藏提�
       estimatedMinutes: 8,
       maxCompletedTurns: 6,
       minCompletedTurns: 2,
-      rubricSummary: { dimensions: [{ code: "D1", name: "沟通", requiredMetrics: 2 }] },
+      rubricSummary: { dimensions: [
+        { code: "D1", name: "沟通", requiredMetrics: 2 },
+        { code: "D2", name: "协作", requiredMetrics: ["D2.1", "D2.2", "D2.3"] },
+      ] },
       consentRequirements: [],
       publishedAt: "2026-11-30T00:00:00Z",
     };
@@ -219,6 +270,9 @@ test("scenario 页：对话与评审来源独立展示，受控施测隐藏提�
   }
 
   const c01 = mountScenario("c01");
+  assert.match(c01.text(), /沟通 · 2 项必需指标/);
+  assert.match(c01.text(), /协作 · 3 项必需指标/);
+  assert.doesNotMatch(c01.text(), /D2\.1/);
   assert.match(c01.text(), /AI 对话本机模拟作答评审本机模拟/);
   const mixed = mountScenario("c01", { textProviders: { actor: "openai-compatible", judge: "mock" } }, "live");
   assert.match(mixed.text(), /AI 对话已配置的 API 服务作答评审本机模拟/);

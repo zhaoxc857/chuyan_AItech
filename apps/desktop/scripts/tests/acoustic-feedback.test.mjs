@@ -63,6 +63,17 @@ test("AcousticMetricsCard：兼容 acoustic/className，保留原始指标、统
   assert.doesNotMatch(actionText, FORBIDDEN_JUDGMENT_RE, "练习动作不得包含心理或胜任力结论");
 });
 
+test("包含模拟转写的汇总不能展示个人语速或给出语速建议", () => {
+  const rendered = renderAcousticCard({
+    effectiveSpeechSec: 0.2, speechRateCharsPerMin: 20700, sampleCount: 2,
+    notice: "压缩音频；本次使用模拟转写，声学数据仅供演示。",
+  });
+  assert.match(rendered.text, /模拟转写.*不计入/s);
+  assert.doesNotMatch(rendered.text, /字\/分|样本不足/);
+  assert.equal(rendered.actionNodes.length, 0);
+  assert.equal(rendered.dlNodes.length, 0);
+});
+
 test("AcousticMetricsCard：缺省 sampleCount 时不渲染统计轮次，仍提供 1 条可执行动作", () => {
   const rendered = renderAcousticCard({
     speechRateCharsPerMin: 196.0,

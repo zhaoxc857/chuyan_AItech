@@ -1,4 +1,5 @@
 import type { AcousticMetrics } from "@/types/models";
+import { includesSimulatedAsr } from "@/lib/acoustic";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
@@ -84,6 +85,16 @@ function buildAcousticNotice(rawNotice: string | undefined): string {
 
 /** 声学辅助指标展示卡：严格独立于六维主分与任务综合分。 */
 export function AcousticMetricsCard({ acoustic, className }: AcousticMetricsCardProps): React.JSX.Element {
+  if (includesSimulatedAsr(acoustic?.notice)) {
+    return (
+      <section aria-labelledby="report-acoustic" className={className}>
+        <h2 id="report-acoustic" className="text-h2 font-semibold text-ink">表达声学参考</h2>
+        <Notice variant="info" title="本次含模拟转写" className="mt-4">
+          示例文字可能与录音不同，无法据此判断你的语速和停顿。声学数据不计入六维主分与任务综合分。
+        </Notice>
+      </section>
+    );
+  }
   const validSample = hasValidAcousticSample(acoustic);
   const practiceAction = validSample ? selectAcousticPracticeAction(acoustic) : null;
   const noticeText = buildAcousticNotice(acoustic?.notice);

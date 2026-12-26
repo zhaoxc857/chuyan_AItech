@@ -44,7 +44,7 @@ from career_sim.providers.base import AsrRequest, AsrResult, ProviderTimeout, Us
 from career_sim.providers.local_asr import LocalAsrProvider
 from career_sim.providers.mock import MockActorProvider, MockAsrProvider
 from career_sim.providers.resolver import ProviderResolver
-from career_sim.usecases import identity
+from career_sim.usecases import evaluation, identity
 from career_sim.usecases.async_guard import require_dispatch_consent
 from career_sim.worker.handlers import (
     ActorTurnHandler,
@@ -199,9 +199,9 @@ def _attach_fake_local_asr(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("mode", ["auto", "mock"])
+@pytest.mark.parametrize("mode,override_mock", [("auto", False), ("mock", False), ("auto", True)])
 def test_local_and_mock_voice_flow_works_without_voice_asr_egress(
-    sqlite_session_factory, pack, contracts, tmp_path: Path, mode: str, monkeypatch
+    sqlite_session_factory, pack, contracts, tmp_path: Path, mode: str, override_mock: bool, monkeypatch
 ) -> None:
     # Auto mode checks local subscription selection before the mock actor override.
     # Keep this test independent of the desktop user's model connections.
@@ -221,11 +221,15 @@ def test_local_and_mock_voice_flow_works_without_voice_asr_egress(
     store = _MemoryCredentials()
     from career_sim.audio import load_audio
 
+    overrides: dict[str, Any] = {"actor": MockActorProvider()}
+    if override_mock:
+        # 解析结果仍是 local-sherpa，但实际产出草稿的适配器是 mock。
+        overrides["asr"] = MockAsrProvider()
     resolver = ProviderResolver(
         settings,
         credential_store=store,
         audio_loader=lambda key: load_audio(settings, key),
-        overrides={"actor": MockActorProvider()},
+        overrides=overrides,
     )
     fake_recognizer = _FakeRecognizer("本地零配置语音转写成功。")
     if mode == "auto":
@@ -259,7 +263,7 @@ def test_local_and_mock_voice_flow_works_without_voice_asr_egress(
     turn_id = vt.json()["turnId"]
     rev = vt.json()["revision"]
 
-    wav = _make_pcm16_wav()
+    wav = _make_pcm16_wav(amp=0.0 if override_mock else 0.35)
     up = client.post(
         f"/api/v1/sessions/{session_id}/turns/{turn_id}/audio",
         files={"file": ("voice.wav", wav, "audio/wav")},
@@ -298,10 +302,16 @@ def test_local_and_mock_voice_flow_works_without_voice_asr_egress(
     assert td.json()["state"] == "TRANSCRIPT_REVIEW"
     draft_text = td.json()["asrDraft"]["text"]
     assert draft_text
+    expected_notice = None
+    if mode == "mock" or override_mock:
+        expected_notice = "本次使用模拟转写，声学数据仅供演示。"
+        if override_mock:
+            expected_notice += "录音中未检测到有效语音能量。"
+    assert td.json()["asrDraft"]["acoustic"].get("notice") == expected_notice
 
     conf = client.put(
         f"/api/v1/sessions/{session_id}/turns/{turn_id}/confirm",
-        json={"text": draft_text, "source": "corrected_asr"},
+        json={"text": draft_text + "补充说明。", "source": "corrected_asr"},
         headers={
             "X-CSRF-Token": _csrf(client),
             "Idempotency-Key": f"conf-{uuid.uuid4().hex}",
@@ -312,7 +322,11 @@ def test_local_and_mock_voice_flow_works_without_voice_asr_egress(
     assert worker.run_once() == 1
     td2 = client.get(f"/api/v1/sessions/{session_id}/turns/{turn_id}")
     assert td2.json()["state"] == "COMPLETE"
-    if mode == "auto":
+    with sqlite_session_factory() as session:
+        acoustic = evaluation._aggregate_session_acoustic(session, uuid.UUID(session_id))
+        assert acoustic is not None
+        assert acoustic.get("notice") == expected_notice
+    if mode == "auto" and not override_mock:
         assert fake_recognizer.calls == 1
 
 

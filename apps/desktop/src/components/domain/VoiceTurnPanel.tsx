@@ -4,7 +4,7 @@ import { IconMic } from "../ui/icons";
 
 import { useEffect, useRef, useState } from "react";
 import { AUDIO_MAX_SECONDS, TEXT_MAX_CODEPOINTS } from "@/constants";
-import { countCodePoints } from "@/lib/answer-counter";
+import { countCodePoints, hasVisibleText } from "@/lib/answer-counter";
 import {
   AUDIO_FILE_ACCEPT,
   createVoiceRecorder,
@@ -15,6 +15,7 @@ import {
   type VoiceRecorderHandle,
 } from "@/lib/audio-recorder";
 import { createVoicePreview, type PreviewVoice } from "@/lib/voice-preview";
+import { includesSimulatedAsr } from "@/lib/acoustic";
 import { turnFailureText } from "@/utils/errors";
 import type { ConfirmSource, TurnDetail } from "@/types/models";
 import { AnswerComposer } from "@/components/domain/AnswerComposer";
@@ -44,6 +45,7 @@ export interface VoiceTurnPanelProps {
   onAbandonRequest: () => void;
   onBeforeRecordStart?: () => void;
   onRecordingChange?: (recording: boolean) => void;
+  onPendingAudioChange?: (pending: boolean) => void;
   onPreviewVoice?: PreviewVoice;
 }
 
@@ -83,6 +85,7 @@ export function VoiceTurnPanel({
   onAbandonRequest,
   onBeforeRecordStart,
   onRecordingChange,
+  onPendingAudioChange,
   onPreviewVoice,
 }: VoiceTurnPanelProps): React.JSX.Element {
   const [recording, setRecording] = useState(false);
@@ -145,6 +148,11 @@ export function VoiceTurnPanel({
   }, [onRecordingChange, recording, starting]);
 
   useEffect(() => {
+    onPendingAudioChange?.(preparing || selectedAudio !== null);
+    return () => onPendingAudioChange?.(false);
+  }, [onPendingAudioChange, preparing, selectedAudio]);
+
+  useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -191,6 +199,8 @@ export function VoiceTurnPanel({
       return;
     }
     if (!next) {
+      setElapsedMs(0);
+      setStopReason("");
       setSelectedAudio(null);
       return;
     }
@@ -199,6 +209,7 @@ export function VoiceTurnPanel({
         ? URL.createObjectURL(next.file)
         : null;
     previewUrlRef.current = url;
+    setElapsedMs(next.durationMs);
     setSelectedAudio({ ...next, previewUrl: url });
   }
 
@@ -235,7 +246,6 @@ export function VoiceTurnPanel({
         setRecording(false);
         setStopReason(reason === "silence" ? "连续静音 3 秒，已自动停止录音。" :
           reason === "background" ? "页面已切到后台，已停止录音。" : "达到录音时长上限，已停止录音。");
-        setElapsedMs(recorded.durationMs);
         replaceSelectedAudio({ file: recorded.file, name: recorded.file.name, durationMs: recorded.durationMs });
       },
       onError: (msg) => {
@@ -282,7 +292,6 @@ export function VoiceTurnPanel({
     try {
       const recorded = await recorder.stop();
       if (!mountedRef.current || gen !== selectionGenRef.current) return;
-      setElapsedMs(recorded.durationMs);
       replaceSelectedAudio({ file: recorded.file, name: recorded.file.name, durationMs: recorded.durationMs });
     } catch (cause) {
       if (!mountedRef.current || gen !== selectionGenRef.current) return;
@@ -316,19 +325,22 @@ export function VoiceTurnPanel({
 
   const codepoints = countCodePoints(draftText);
   const overLimit = codepoints > TEXT_MAX_CODEPOINTS;
-  const emptyDraft = codepoints === 0;
+  const emptyDraft = !hasVisibleText(draftText);
   const canConfirm = turnDetail?.allowedActions.includes("confirm_turn") ?? false;
   const canDiscard = turnDetail?.allowedActions.includes("discard_turn") ?? false;
 
   if (turnDetail?.state === "TRANSCRIPT_REVIEW") {
     const acoustic = turnDetail.asrDraft?.acoustic;
+    const simulated = includesSimulatedAsr(acoustic?.notice);
     return (
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="info">待核对转写</Badge>
-          <span className="text-help text-ink-soft">请确认或修改识别出的文本，确认后才会推进对话并计入后续评估。</span>
+          <Badge variant="info">{simulated ? "模拟转写 · 待核对" : "待核对转写"}</Badge>
+          <span className="text-help text-ink-soft">{simulated
+            ? "下方是示例文字，可能与录音不同。请改成你的实际回答，再确认发送。"
+            : "请确认或修改识别出的文本，确认后才会推进对话并计入后续评估。"}</span>
         </div>
-        {acoustic ? (
+        {acoustic && !simulated ? (
           <div className="rounded-md border border-line bg-sunken p-3">
             <p className="text-help font-medium text-ink-soft">本次录音声学参考（不计入评分）</p>
             <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-micro text-ink-soft">
@@ -358,7 +370,7 @@ export function VoiceTurnPanel({
           onSubmit={() => onConfirmTurn("corrected_asr", draftText)}
           error={draftError}
           disabled={submitting}
-          help="支持直接编辑识别文本；确认前不会发送给扮演角色。"
+          help={simulated ? "确认前不会发送给扮演角色。" : "支持直接编辑识别文本；确认前不会发送给扮演角色。"}
         />
         <div className="flex flex-wrap items-center gap-3">
           <Button
@@ -571,7 +583,6 @@ export function VoiceTurnPanel({
               onClick={() => {
                 selectionGenRef.current += 1;
                 replaceSelectedAudio(null);
-                setElapsedMs(0);
                 setLocalError(null);
               }}>
               移除未上传录音

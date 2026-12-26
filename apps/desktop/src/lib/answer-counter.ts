@@ -20,6 +20,11 @@ export function countCodePoints(text: string): number {
   return codepointLength(text);
 }
 
+/** 仅判断是否有可见内容，保留作答原文及组合表情中的连接符。 */
+export function hasVisibleText(text: string): boolean {
+  return /[^\s\p{Default_Ignorable_Code_Point}]/u.test(text);
+}
+
 /**
  * 计数器等级（design.md §4.4）：
  * - `normal`：< 90%

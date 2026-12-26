@@ -6,12 +6,12 @@ import { auth } from "@/stores/auth";
 import { reportScope, trackReport } from "@/lib/report-notices";
 import { announce } from "@/lib/announcer";
 import { usePolling } from "@/hooks/usePolling";
-import { ApiError, api } from "@/api/client";
+import { ApiError, api, canManageModelConnection } from "@/api/client";
 import { getSettings, useSettings } from "@/lib/settings";
 import { canPreviewVoice } from "@/lib/voice-preview";
 import { ttsPlayer, useTtsPlayer } from "@/lib/tts-player";
 import { errorGuidance, turnFailureText } from "@/utils/errors";
-import { countCodePoints } from "@/lib/answer-counter";
+import { countCodePoints, hasVisibleText } from "@/lib/answer-counter";
 import { RolePortrait, roleProfile } from "@/components/domain/RolePortrait";
 import { PracticeThread } from "@/components/domain/PracticeThread";
 import { ScoringWait } from "@/components/domain/ScoringWait";
@@ -182,6 +182,9 @@ function PracticeContent(): React.JSX.Element {
   const [scoringRefreshFailed, setScoringRefreshFailed] = useState(false);
   const [turnPollPaused, setTurnPollPaused] = useState(false);
   const [isVoiceRecording, setIsVoiceRecording] = useState(false);
+  const [pendingAudio, setPendingAudio] = useState(false);
+  const [leaveHref, setLeaveHref] = useState<string | null>(null);
+  const resumeEditing = useRef(false);
   const [asrRequiresEgressConsent, setAsrRequiresEgressConsent] = useState<boolean | null>(null);
   const [asrModelMissing, setAsrModelMissing] = useState(false);
   const [previewCaps, setPreviewCaps] = useState<VoiceCapabilities | null>(null);
@@ -479,7 +482,7 @@ function PracticeContent(): React.JSX.Element {
         if (initializedDraftKeyRef.current !== draftKey) {
           const recovering = initializedDraftKeyRef.current === `${result.turnId}:failed`;
           initializedDraftKeyRef.current = draftKey;
-          setAnswer((draft) => recovering && draft.trim() ? draft : result.asrDraft?.text ?? "");
+          setAnswer((draft) => recovering && hasVisibleText(draft) ? draft : result.asrDraft?.text ?? "");
           setAnswerError(undefined);
         }
         setSubmitError((error: unknown) => error instanceof ApiError &&
@@ -652,8 +655,52 @@ function PracticeContent(): React.JSX.Element {
 
   const codepoints = countCodePoints(answer);
   const overLimit = codepoints > TEXT_MAX_CODEPOINTS;
-  const emptyDraft = !answer.trim();
+  const emptyDraft = !hasVisibleText(answer);
+  const emptyDraftHint = "请输入至少一个可见字符。";
+  const draftError = answerError ?? (emptyDraft && codepoints > 0 ? emptyDraftHint : undefined);
   const turnBlocked = !canCreateTurn || submitting || emptyDraft || overLimit || planBlocked;
+
+  const unsentAudio = isVoiceRecording || pendingAudio;
+  const protectDraft = session?.state === "OPEN" && (unsentAudio || !emptyDraft);
+  useEffect(() => {
+    if (!protectDraft || typeof document === "undefined" || typeof window === "undefined") return;
+    // 练习区和侧栏都可以离开当前会话。只拦截当前窗口内的站内跳转。
+    function checkLink(event: MouseEvent): void {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+          event.altKey || event.shiftKey || !(event.target instanceof Element)) return;
+      const link = event.target.closest<HTMLAnchorElement>("a[href]");
+      if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+      const url = new URL(link.href);
+      if (url.origin !== location.origin || url.pathname.startsWith("//") ||
+          (url.pathname === location.pathname && url.search === location.search && url.hash)) return;
+      event.preventDefault();
+      setInfoOpen(false);
+      setLeaveHref(url.pathname + url.search + url.hash);
+    }
+    function checkUnload(event: BeforeUnloadEvent): void {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    document.addEventListener("click", checkLink, true);
+    window.addEventListener("beforeunload", checkUnload);
+    return () => {
+      document.removeEventListener("click", checkLink, true);
+      window.removeEventListener("beforeunload", checkUnload);
+    };
+  }, [protectDraft]);
+
+  function continueEditing(): void {
+    resumeEditing.current = true;
+    setFinishDraftRevision(null);
+    setLeaveHref(null);
+  }
+
+  // 弹窗关闭时会先将焦点归还触发按钮。仅在主动选择继续编辑时交还输入框。
+  useEffect(() => {
+    if (!resumeEditing.current || finishDraftRevision !== null || leaveHref !== null) return;
+    resumeEditing.current = false;
+    document.getElementById("answer")?.focus();
+  }, [finishDraftRevision, leaveHref]);
 
   // 等待期间浏览器会让禁用的输入框失焦。只在用户没有移向其他控件时交还焦点。
   const returnToAnswer = useRef(false);
@@ -674,7 +721,7 @@ function PracticeContent(): React.JSX.Element {
     if (planBlocked || !session || !activeRef.current || writingRef.current || submitting || !canCreateTurn ||
         session.revision < latestSessionRevisionRef.current) return;
     if (emptyDraft) {
-      setAnswerError("请输入作答内容，不能只输入空白字符。");
+      setAnswerError(emptyDraftHint);
       return;
     }
     if (overLimit) {
@@ -780,7 +827,11 @@ function PracticeContent(): React.JSX.Element {
   async function onConfirmTurn(source: ConfirmSource, text: string): Promise<void> {
     if (planBlocked || !session || !activeRef.current || !turnDetail || submitting || writingRef.current) return;
     const cp = countCodePoints(text);
-    if (!text.trim() || cp > TEXT_MAX_CODEPOINTS) {
+    if (!hasVisibleText(text)) {
+      setAnswerError(emptyDraftHint);
+      return;
+    }
+    if (cp > TEXT_MAX_CODEPOINTS) {
       setAnswerError(`作答需为 1–${TEXT_MAX_CODEPOINTS} 码点，当前 ${cp}。`);
       return;
     }
@@ -1070,7 +1121,8 @@ function PracticeContent(): React.JSX.Element {
     );
   }
 
-  const modelInfo = mode === "mock" ? "本地模拟 · 连接 AI" : providerHint?.label;
+  const canConfigure = mode === "live" && auth.getPrincipal()?.kind === "account" && canManageModelConnection();
+  const modelInfo = mode === "mock" ? "本地模拟" : providerHint?.label;
   const scoreIssue = modelIssueMessage(session.scoreIssue);
   const progress = session.progress;
   const steps = progress.phases.map((phase) => ({ key: phase.code, label: phase.name }));
@@ -1172,7 +1224,11 @@ function PracticeContent(): React.JSX.Element {
         <div className="chat-composer" data-mode={showVoicePanel ? "voice" : "text"}>
           {session.state === "OPEN" && <div className="chat-mode">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-              <a className="min-w-0 [overflow-wrap:anywhere]" href="/account#model-connections">{modelInfo ?? "对话与评估设置"}<span aria-hidden="true"> ↗</span></a>
+              {canConfigure ? (
+                <a className="min-w-0 [overflow-wrap:anywhere]" href="/account#model-connections">{modelInfo ?? "对话与评估设置"}<span aria-hidden="true"> ↗</span></a>
+              ) : (
+                <span className="min-w-0 [overflow-wrap:anywhere]">{modelInfo?.replace(/ · 连接 AI$/, "") ?? "对话与评估"}</span>
+              )}
               {mode === "live" && providerHint?.usesPlan && <ChatGPTUsage />}
             </div>
             <span>{turnLimitReached ? "已达到轮次上限" : `还可回答 ${remainingTurns} 轮`}</span>
@@ -1276,7 +1332,7 @@ function PracticeContent(): React.JSX.Element {
                     setAnswer(value);
                     if (answerError) setAnswerError(undefined);
                   }}
-                  draftError={answerError}
+                  draftError={draftError}
                   submitting={submitting}
                   ending={ending}
                   onUploadVoice={onUploadVoice}
@@ -1294,6 +1350,7 @@ function PracticeContent(): React.JSX.Element {
                   onAbandonRequest={() => setAbandonOpen(true)}
                   onBeforeRecordStart={() => ttsPlayer.stop()}
                   onRecordingChange={setIsVoiceRecording}
+                  onPendingAudioChange={setPendingAudio}
                 />
               ) : turnDetail?.state === "FAILED" ? (
                 <div className="space-y-4">
@@ -1329,25 +1386,27 @@ function PracticeContent(): React.JSX.Element {
                 </div>
               ) : (
                 <>
-                  <AnswerComposer
+                  {turnLimitReached && emptyDraft ? (
+                    <p className="text-help text-ink-soft">对话已完成。可以回看回答，然后结束并评分。</p>
+                  ) : <AnswerComposer
                     value={answer}
                     onChange={(value) => {
                       setAnswer(value);
                       if (answerError) setAnswerError(undefined);
                     }}
                     onSubmit={() => onSubmitTurn()}
-                    error={answerError ?? (emptyDraft && codepoints > 0 ? "不能只输入空白字符。" : undefined)}
+                    error={draftError}
                     disabled={!canCreateTurn || submitting}
                     className="chat-draft"
-                    placeholder={turnLimitReached ? "对话已完成，可以结束并查看评分" : waitingTurn ? "请稍等，正在生成回复…" : "输入你的回答…"}
+                    placeholder={waitingTurn ? "请稍等，正在生成回复…" : "输入你的回答…"}
                     help=""
-                  />
+                  />}
                   <div className="chat-actions">
                     <Button variant="ghost" size="sm" onClick={() => setAbandonOpen(true)}>放弃练习</Button>
                     <Button id="finish-session" variant={turnLimitReached ? "primary" : "secondary"} size="sm"
                       loading={ending} loadingLabel="正在结束"
                       disabled={!canSubmit || submitting || planBlocked} onClick={onSubmitSession}>结束并评分</Button>
-                    <span className="chat-shortcut">Ctrl + Enter 发送</span>
+                    {!turnLimitReached && <span className="chat-shortcut">Ctrl + Enter 发送</span>}
                     <Button className="chat-send" variant="primary" icon={<IconSend size={18}/>}
                       loading={submitting && !ending} loadingLabel="发送中" disabled={turnBlocked} onClick={() => onSubmitTurn()}>发送回答</Button>
                   </div>
@@ -1445,7 +1504,7 @@ function PracticeContent(): React.JSX.Element {
         initialFocusSelector='button[data-autofocus="edit"]'
         footer={
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" data-autofocus="edit" onClick={() => setFinishDraftRevision(null)}>
+            <Button variant="ghost" data-autofocus="edit" onClick={continueEditing}>
               继续编辑
             </Button>
             <Button variant="primary" disabled={turnBlocked} onClick={() => onSubmitTurn(true)}>
@@ -1459,6 +1518,25 @@ function PracticeContent(): React.JSX.Element {
       >
         {overLimit ? "草稿过长，请先缩短回答再发送。" : "选择发送后，会等本轮回复完成再结束练习。"}
         放弃草稿将只提交此前已完成的回答。
+      </Dialog>
+      <Dialog
+        open={leaveHref !== null && protectDraft}
+        onClose={() => setLeaveHref(null)}
+        title={unsentAudio ? "离开会丢失未上传的录音" : "离开会丢失未发送的回答"}
+        initialFocusSelector='button[data-autofocus="stay"]'
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="primary" data-autofocus="stay" onClick={continueEditing}>
+              {unsentAudio ? "返回练习" : "继续编辑"}
+            </Button>
+            <Button variant="danger" onClick={() => {
+              if (leaveHref) router.push(leaveHref);
+              setLeaveHref(null);
+            }}>仍要离开</Button>
+          </div>
+        }
+      >
+        已提交的轮次会保留。{unsentAudio ? "未上传的录音" : "当前编辑的内容"}不会自动保存。
       </Dialog>
       <Dialog
         open={abandonOpen}

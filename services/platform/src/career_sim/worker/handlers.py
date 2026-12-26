@@ -18,18 +18,21 @@ from collections.abc import Iterable
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session, sessionmaker
 
 from career_sim.audio import (
+    MOCK_ASR_NOTICE,
     AudioFeatures,
     audio_features_from_duration,
     compute_acoustic_metrics,
     delete_audio,
     extract_audio_features,
     load_audio,
+    merge_acoustic_notices,
 )
 from career_sim.clock import Clock
 from career_sim.config import Settings
@@ -656,7 +659,10 @@ class AsrTranscribeHandler:
                     features = audio_features_from_duration(audio_duration_ms, audio_fmt)
 
             draft_quality = dict(result.quality or {})
-            draft_quality["acoustic"] = compute_acoustic_metrics(features, text)
+            acoustic = compute_acoustic_metrics(features, text)
+            if getattr(asr_provider, "provider_id", None) == "mock":
+                acoustic["notice"] = merge_acoustic_notices(MOCK_ASR_NOTICE, acoustic.get("notice", ""))
+            draft_quality["acoustic"] = acoustic
         except Exception as exc:  # noqa: BLE001
             marked = self._mark_failed(
                 ctx,
@@ -1349,7 +1355,7 @@ class PurgeAudioHandler:
                 )
             )
             session.commit()
-            purged = int(result.rowcount or 0)
+            purged = int(cast("CursorResult[Any]", result).rowcount or 0)
         return JobResult.success({"purged": purged})
 
 

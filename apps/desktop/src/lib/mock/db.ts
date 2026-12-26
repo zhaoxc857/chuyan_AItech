@@ -40,6 +40,7 @@ import type {
 } from "@/types/models";
 import { NOTICE_VERSION, TEXT_MAX_CODEPOINTS } from "@/constants";
 import { randomId } from "@/utils/uuid";
+import { SIMULATED_ASR_NOTICE } from "@/lib/acoustic";
 // 相对路径深度：本文件位于 apps/desktop/src/lib/mock/，上溯 5 层到仓库根，再进 contracts/fixtures。
 import releasePack from "../../../../../contracts/fixtures/c01-release-pack.json";
 import reportSampleRaw from "../../../../../contracts/fixtures/report-receipt-sample.json";
@@ -476,7 +477,7 @@ export function canSubmit(session: MockSession): boolean {
 
 /** 下一句角色发言（固定开场或下一个未答追问；故障固定追问在主线用尽后兜底）。 */
 export function nextQuestion(session: MockSession): { probeKey?: string; text: string } | null {
-  if (session.turns.length === 0) {
+  if (!completedTurnsOf(session).length) {
     return { text: session.opening.roleText };
   }
   // 演示开关：强制本轮走故障降级分支（预审固定追问），见 fallbackEnabled 注释。
@@ -734,7 +735,7 @@ function buildSyntheticAcoustic(text: string, durationMs?: number): AcousticMetr
     fillerRate: 0.03,
     effectiveSpeechSec,
     sampleCount: 1,
-    notice: "声学辅助指标基于语音转写与音频时长统计，仅用于辅助复盘，不计入六维主分或综合分。",
+    notice: SIMULATED_ASR_NOTICE,
   };
 }
 
@@ -815,20 +816,7 @@ export function discardVoiceTurn(session: MockSession, turn: MockTurn): void {
   saveState();
 }
 
-function buildMockRoleReply(phaseCode: string, ordinal: number, roleMode: RoleMode): string {
-  if (roleMode === "script_fallback") {
-    return FALLBACK_PROBES[phaseCode]?.text ?? `第 ${ordinal} 轮预审固定追问：请补充可核验的时间与范围条件。`;
-  }
-  const byPhase: Record<string, string> = {
-    impact_ack: "听您说明了初步影响，请再具体交代这次延期会影响哪些验收节点，以及目前哪些部分仍待核实。",
-    deadline_probe: "我这边希望周五先保核心流程可试，制定补救安排前您还要向我核实哪些时间和范围限制？",
-    options_compare: "请比较至少两种补救方案的收益、成本与适用条件，并说明您建议如何选择。",
-    next_update: "请最后确认谁在何时交付哪些可验证材料、下次何时同步以及超时升级机制。",
-  };
-  return byPhase[phaseCode] ?? `已收到您第 ${ordinal} 轮的说明，请继续明确后续可验证节点与待核实事项。`;
-}
-
-/** Worker：轮次完成 → 固化学生作答、生成角色回复、推进阶段。 */
+/** Worker：完成本轮并推进阶段，回复使用学生下一轮实际要回答的问题。 */
 export function completeTurn(sessionId: string, turnId: string): void {
   const state = getState();
   const session = state.sessions[sessionId];
@@ -836,18 +824,6 @@ export function completeTurn(sessionId: string, turnId: string): void {
   const turn = session.turns.find((t) => t.turnId === turnId);
   if (!turn || turn.state === "COMPLETE") return;
   const now = nowIso();
-  const replyText = buildMockRoleReply(turn.phaseCode, turn.ordinal, turn.roleMode);
-  const replySource = turn.roleMode === "script_fallback" ? "role_script_fallback" : "role_model";
-  const existingRoleIdx = turn.utterances.findIndex((u) => u.role === "role");
-  const roleUtterance: MockUtterance = {
-    utteranceId: `role-${pad2(turn.ordinal)}`,
-    role: "role",
-    text: replyText,
-    source: replySource,
-    createdAt: now,
-  };
-  if (existingRoleIdx >= 0) turn.utterances[existingRoleIdx] = roleUtterance;
-  else turn.utterances.unshift(roleUtterance);
   turn.state = "COMPLETE";
   turn.updatedAt = now;
   turn.completeAt = null;
@@ -868,6 +844,17 @@ export function completeTurn(sessionId: string, turnId: string): void {
       }
     }
   }
+  const next = computeAllowedActions(session).includes("create_turn") ? nextQuestion(session) : null;
+  const existingRoleIdx = turn.utterances.findIndex((u) => u.role === "role");
+  const roleUtterance: MockUtterance = {
+    utteranceId: `role-${pad2(turn.ordinal)}`,
+    role: "role",
+    text: next?.text ?? "谢谢您的说明，本次交流到此结束。",
+    source: turn.roleMode === "script_fallback" ? "role_script_fallback" : "role_model",
+    createdAt: now,
+  };
+  if (existingRoleIdx >= 0) turn.utterances[existingRoleIdx] = roleUtterance;
+  else turn.utterances.unshift(roleUtterance);
   session.revision += 1;
   session.updatedAt = nowIso();
   saveState();
@@ -1106,7 +1093,7 @@ export function buildReport(session: MockSession): Report {
           effectiveSpeechSec:
             Math.round(acousticSamples.reduce((sum, item) => sum + item.effectiveSpeechSec, 0) * 10) / 10,
           sampleCount: acousticSamples.length,
-          notice: "声学辅助指标基于语音转写与音频时长统计，仅用于辅助复盘，不计入六维主分或综合分。",
+          notice: SIMULATED_ASR_NOTICE,
         }
       : undefined;
 
@@ -1227,6 +1214,7 @@ export function toTurnSummary(turn: MockTurn): TurnSummary {
 
 export function toSessionDetail(session: MockSession, principalKind: PrincipalKind): SessionDetail {
   const controlledMode = Boolean(session.controlledMode);
+  const allowedActions = computeAllowedActions(session);
   return {
     schemaVersion: "1.0.0",
     sessionId: session.sessionId,
@@ -1243,7 +1231,8 @@ export function toSessionDetail(session: MockSession, principalKind: PrincipalKi
       ...session.opening,
       studentHint: controlledMode ? "" : session.opening.studentHint,
     },
-    allowedActions: computeAllowedActions(session),
+    allowedActions,
+    nextQuestion: allowedActions.includes("create_turn") ? nextQuestion(session) ?? undefined : undefined,
     progress: sessionProgress(session),
     recentTurns: session.turns.filter((t) => t.state !== "DISCARDED").slice(-8).map(toTurnSummary),
     latestRoleMode: session.latestRoleMode,

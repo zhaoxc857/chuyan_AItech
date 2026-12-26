@@ -233,10 +233,12 @@ function ScenarioBody({
 
         <Card title="评分会看什么" subtitle="评审会从你的作答中寻找以下能力的具体表现。">
           <ul className="space-y-2 text-body text-ink-soft">
-            {scenario.rubricSummary.dimensions.map((dimension) => (
-              <li key={dimension.code}>
-                <span className="cs-numeric">{dimension.code}</span> {dimension.name}
-                <span className="text-ink-soft"> · {dimension.requiredMetrics} 项指标</span>
+            {scenario.rubricSummary.dimensions.map(({ code, name, requiredMetrics }) => (
+              <li key={code}>
+                <span className="cs-numeric">{code}</span> {name}
+                <span className="text-ink-soft">
+                  {" · "}{Array.isArray(requiredMetrics) ? requiredMetrics.length : requiredMetrics} 项必需指标
+                </span>
               </li>
             ))}
           </ul>

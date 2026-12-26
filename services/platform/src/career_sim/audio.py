@@ -37,6 +37,7 @@ MAX_PREVIEW_BYTES = 44 + 6 * 16000 * 2
 MAX_AUDIO_DURATION_MS = 120_000
 PAUSE_MIN_SEC = 0.250
 FRAME_WINDOW_SEC = 0.020
+MOCK_ASR_NOTICE = "本次使用模拟转写，声学数据仅供演示。"
 
 _MIME_INFO: dict[str, tuple[str, str, str]] = {
     "audio/wav": ("audio/wav", "wav", "wav"),
@@ -836,6 +837,13 @@ def count_spoken_chars(text: str) -> int:
     )
 
 
+def merge_acoustic_notices(*notices: str) -> str:
+    """多轮音频提示去重，来源提示始终放在最前，避免被长度上限截掉。"""
+    prefix = MOCK_ASR_NOTICE if any(n.startswith(MOCK_ASR_NOTICE) for n in notices) else ""
+    details = dict.fromkeys(n.removeprefix(MOCK_ASR_NOTICE).strip() for n in notices)
+    return (prefix + "；".join(filter(None, details)))[:300]
+
+
 def compute_acoustic_metrics(
     audio_features: AudioFeatures | dict[str, Any],
     text: str,
@@ -896,6 +904,7 @@ __all__ = [
     "MAX_AUDIO_BODY_BYTES",
     "MAX_AUDIO_BYTES",
     "MAX_AUDIO_DURATION_MS",
+    "MOCK_ASR_NOTICE",
     "PAUSE_MIN_SEC",
     "AudioDecodeError",
     "AudioFeatures",
@@ -908,6 +917,7 @@ __all__ = [
     "delete_audio",
     "extract_audio_features",
     "load_audio",
+    "merge_acoustic_notices",
     "resolve_audio_staging_dir",
     "save_audio",
     "validate_and_inspect_audio",

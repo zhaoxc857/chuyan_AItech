@@ -141,6 +141,53 @@ function test(name, body) {
   }
 }
 
+test("the displayed mock question is the one answered and reviewed, including across phases", ({ db, principal }) => {
+  const session = db.createSession(principal.id, "text");
+  const detail = () => db.toSessionDetail(session, principal.kind);
+  const questions = new Set();
+  let shown = session.opening.roleText;
+  for (let n = 1; n <= db.MAX_COMPLETED_TURNS; n++) {
+    const current = detail().nextQuestion;
+    assert.equal(current?.text, shown);
+    assert.ok(!questions.has(shown), "a new turn must not repeat the same phase template");
+    questions.add(shown);
+    const turn = db.createTurn(session, "合成作答，先核实交付范围。");
+    assert.equal(turn.question.text, shown);
+    assert.equal(turn.question.probeKey, current.probeKey);
+    assert.equal(detail().nextQuestion, undefined, "no new question while the response is pending");
+    db.completeTurn(session.sessionId, turn.turnId);
+    const latest = detail().recentTurns.at(-1);
+    assert.equal(latest.question.text, shown);
+    shown = latest.roleReply.text;
+    if (n < 4) assert.doesNotMatch(shown, /周五/, "do not disclose the deadline early");
+    if (n === 4) assert.match(shown, /周五/);
+  }
+  assert.match(shown, /结束/);
+  assert.equal(detail().nextQuestion, undefined);
+  assert.ok(!detail().allowedActions.includes("create_turn"));
+});
+
+test("discarding the first recording retains the opening question and early submission hides the next prompt", ({ db, principal }) => {
+  const session = db.createSession(principal.id, "voice");
+  const detail = () => db.toSessionDetail(session, principal.kind);
+  const first = db.createVoiceTurn(session);
+  db.discardVoiceTurn(session, first);
+  assert.equal(detail().nextQuestion?.text, session.opening.roleText);
+  while (!detail().allowedActions.includes("submit")) {
+    assert.ok(session.turns.length <= db.MAX_COMPLETED_TURNS, "submission should become available before the limit");
+    const current = detail().nextQuestion;
+    assert.ok(current);
+    const again = db.createVoiceTurn(session);
+    assert.equal(again.question.text, current.text);
+    db.confirmVoiceTurn(session, again, "我先核实影响范围。", "typed_recovery");
+    db.completeTurn(session.sessionId, again.turnId);
+  }
+  assert.ok(detail().allowedActions.includes("create_turn"));
+  assert.equal(detail().nextQuestion?.text, detail().recentTurns.at(-1).roleReply.text);
+  db.submitSession(session);
+  assert.equal(detail().nextQuestion, undefined);
+});
+
 test("complete mock report appears as one demo point without a formal baseline", (runtime) => {
   const session = reportedSession(runtime);
   assert.equal(session.report.quality, "complete");
@@ -209,6 +256,14 @@ for (const { name, flag, fallbackAt, change } of [
   });
 }
 
+test("a missing fallback flag without completed fallback evidence is still unverified", (runtime) => {
+  const session = reportedSession(runtime);
+  legacyFlag(session, undefined);
+  const progress = persisted(runtime).buildProgress(runtime.principal.id);
+  assertPoints(progress, []);
+  assertIncomparable(progress, session, "different_provider_profile");
+});
+
 test("partial and insufficient reports enter neither trend nor baseline", (runtime) => {
   const partial = reportedSession(runtime, { turnCount: 3 });
   const insufficient = reportedSession(runtime, { turnCount: 0 });
@@ -225,16 +280,20 @@ test("partial and insufficient reports enter neither trend nor baseline", (runti
     const missing = session.report.dimensions.filter((dim) => dim.status === "not_observed");
     assert.ok(missing.length > 0);
     const { recommendations } = reloaded.buildProgress(runtime.principal.id, session.sessionId);
+    // Match growth.py and growth-insights.test.mjs: an excluded session gets no
+    // recommendations. Only the empty history view can suggest need_measurement.
+    assert.deepEqual(Array.from(recommendations), []);
     for (const dim of missing) {
       assert.equal(dim.score, null, "unobserved dimensions have no numeric score");
-      assert.ok(recommendations.some((rec) =>
-        rec.dimensionCode === dim.code && rec.status === "need_measurement"));
     }
-    for (const rec of recommendations.filter((item) => item.status === "available")) {
-      assert.ok(session.report.criteria.some((criterion) =>
-        criterion.code === rec.criterionCode && criterion.status === "observed" && criterion.level <= 3),
-      "recommendations must reference a weak observation from the selected session");
-    }
+  }
+  const selected = reloaded.buildProgress(runtime.principal.id, healthy.sessionId);
+  const available = selected.recommendations.filter((item) => item.status === "available");
+  assert.ok(available.length > 0, "fixture must include a weak observation");
+  for (const rec of available) {
+    assert.ok(healthy.report.criteria.some((criterion) =>
+      criterion.code === rec.criterionCode && criterion.status === "observed" && criterion.level <= 3),
+    "recommendations must reference a weak observation from the selected session");
   }
 });
 

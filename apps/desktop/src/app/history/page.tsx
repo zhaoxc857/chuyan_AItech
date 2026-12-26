@@ -297,7 +297,7 @@ export default function HistoryPage(): React.JSX.Element {
       header={
         <PageHeader
           title="历史记录"
-          subtitle="按创建时间排序；删除立即从普通接口隐藏，并取消未发布作业"
+          subtitle="按创建时间排列。删除后，练习将从列表中移除，尚未完成的评分也会取消。"
           breadcrumb={[{ label: "欢迎", href: "/welcome" }, { label: "历史记录" }]}
           actions={
             <div className="flex flex-wrap items-center gap-2">
@@ -347,7 +347,9 @@ export default function HistoryPage(): React.JSX.Element {
             }
           />
         ) : (
-          <Card title="已加载会话" subtitle="访客模式只保留 24 小时，且不跨设备">
+          <Card title="已加载会话" subtitle={principal?.kind === "guest" && principal.retention
+            ? `访客模式只保留 ${principal.retention.guestHours} 小时的记录，且不跨设备。`
+            : undefined}>
             <Table
               caption="历史会话等价数据表：编号、任务、时间、状态、覆盖与综合分"
               rows={rows}

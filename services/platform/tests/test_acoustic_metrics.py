@@ -22,6 +22,7 @@ from career_sim.audio import (
     compute_acoustic_metrics,
     delete_audio,
     load_audio,
+    merge_acoustic_notices,
     resolve_audio_staging_dir,
     save_audio,
     validate_and_inspect_audio,
@@ -206,6 +207,13 @@ def test_compute_acoustic_metrics_matches_json_schema_and_bounds() -> None:
     assert empty_metrics["fillerWordCount"] == 0
     assert empty_metrics["fillerRate"] == 0.0
     assert empty_metrics["speechRateCharsPerMin"] == 0.0
+
+
+def test_mixed_asr_notices_keep_demo_warning_once_before_truncation() -> None:
+    demo = "本次使用模拟转写，声学数据仅供演示。"
+    fallback = "语速基于录音总时长估算。"
+    assert merge_acoustic_notices(fallback, demo, demo + fallback) == demo + fallback
+    assert merge_acoustic_notices("长" * 300, demo) == (demo + "长" * 300)[:300]
 
 
 def test_audio_upload_validation_rejections() -> None:
