@@ -43,8 +43,9 @@ def test_port_selection_prefers_first_free_candidate_and_catches_bind_error(monk
         raise OSError("test-only bind failure")
 
     monkeypatch.setattr(supervisor.socket, "socket", fail)
-    with pytest.raises(RuntimeError, match="系统未能分配本地端口"):
+    with pytest.raises(supervisor.StartupError, match="系统未能分配本地端口") as failure:
         supervisor._pick_port(55432)
+    assert failure.value.code == "PORT_UNAVAILABLE"
 
 
 @pytest.mark.parametrize(("operation", "winerror", "expected", "tries"), [
@@ -148,6 +149,9 @@ def test_explicit_non_ascii_data_dir_never_falls_back_and_rejects(
         assert not (bad_dir / "runtime.json").exists()
         err = (bad_dir / "logs" / "startup-error.txt").read_text(encoding="utf-8")
         assert "检查安装和数据路径失败" in err
+        assert len(err.splitlines()) == 2
+        code = (bad_dir / "logs" / "startup-code.txt").read_text(encoding="utf-8").splitlines()
+        assert code == [err.splitlines()[0], "PATH_UNSUPPORTED"]
         stage = (bad_dir / "logs" / "startup-stage.txt").read_text(encoding="utf-8").splitlines()
         assert stage == [err.splitlines()[0], "检查安装和数据路径"]
 
@@ -456,12 +460,14 @@ def test_wait_api_ready_allows_slow_cold_start_but_remains_bounded(tmp_path, mon
         assert 85 <= now < 90
         assert "仍在等待" in stream.getvalue()
     elif outcome == "exit":
-        with pytest.raises(RuntimeError, match="api 提前退出"):
+        with pytest.raises(supervisor.StartupError, match="api 提前退出") as failure:
             sup._wait_api_ready()
+        assert failure.value.code == "API_EXITED"
         assert now < 5
     else:
-        with pytest.raises(RuntimeError, match="未就绪"):
+        with pytest.raises(supervisor.StartupError, match="未就绪") as failure:
             sup._wait_api_ready()
+        assert failure.value.code == "API_TIMEOUT"
         assert 85 < now < 180
 
 
@@ -655,5 +661,111 @@ def test_persistent_file_lock_has_bounded_retries(tmp_path, monkeypatch):
             sup.write_runtime()
         assert 0 < sum(sleeps) <= 4
         assert not sup.runtime_path.exists()
+    finally:
+        sup.stop()
+
+
+@pytest.mark.parametrize("fresh", [True, False])
+def test_startup_timing_is_per_step_and_skips_existing_database(tmp_path, monkeypatch, fresh):
+    from career_sim import cli
+    from career_sim.content import seed
+
+    sup = supervisor.Supervisor(data_dir=tmp_path, pg_bin=tmp_path, ui_dir=None,
+                                api_port=48080, pg_port=55432, log_stream=io.StringIO())
+    if not fresh:
+        sup.pgdata.mkdir()
+        (sup.pgdata / "PG_VERSION").write_text("17")
+    now = 0.0
+
+    def advance(seconds):
+        nonlocal now
+        now += seconds
+        return 0
+
+    def initdb(cmd, path, name):
+        staging = Path(cmd[cmd.index("-D") + 1])
+        staging.mkdir()
+        (staging / "PG_VERSION").write_text("17")
+        advance(1)
+
+    monkeypatch.setattr(supervisor.os, "environ", os.environ.copy())
+    monkeypatch.setattr(supervisor.time, "monotonic", lambda: now)
+    monkeypatch.setattr(supervisor, "_pick_port", lambda port: port)
+    monkeypatch.setattr(sup, "_ensure_pg_writable_acls", lambda *args: None)
+    monkeypatch.setattr(sup, "_run", initdb)
+    monkeypatch.setattr(sup, "_launch_postgres", lambda: advance(2))
+    monkeypatch.setattr(sup, "_ensure_database", lambda: advance(3))
+    monkeypatch.setattr(cli, "run_migrations", lambda url: advance(4))
+    monkeypatch.setattr(seed, "main", lambda args: advance(5))
+    monkeypatch.setattr(sup, "start_services", lambda: advance(1))
+    monkeypatch.setattr(sup, "_wait_api_ready", lambda: advance(5))
+    try:
+        sup.start()
+        rows = (sup.logs_dir / "startup-timing.jsonl").read_text(encoding="utf-8").splitlines()
+        phases = ("initdb", "postgres_start", "database", "migrations", "seed", "api_ready")
+        assert [json.loads(line) for line in rows] == [
+            {
+                "instanceId": sup.instance_id,
+                "phase": phase,
+                "durationMs": 0 if i == 1 and not fresh else i * 1000,
+                "status": "skipped" if i == 1 and not fresh else "ok",
+            }
+            for i, phase in enumerate(phases, 1)
+        ]
+    finally:
+        sup.stop()
+
+
+@pytest.mark.parametrize(("stage", "expected"), [
+    ("migrations", "MIGRATION_FAILED"), ("seed", "SEED_FAILED")
+])
+def test_bootstrap_failure_has_stable_code_and_keeps_legacy_marker(
+    tmp_path, monkeypatch, stage, expected
+):
+    from career_sim import cli
+    from career_sim.content import seed
+
+    sup = supervisor.Supervisor(data_dir=tmp_path, pg_bin=tmp_path, ui_dir=None,
+                                api_port=48080, pg_port=55432, log_stream=io.StringIO())
+    sup.logs_dir.mkdir()
+    sup._set_stage("数据库迁移与题库导入")
+
+    def failed_import(args):
+        raise ValueError("private-user")
+
+    monkeypatch.setattr(supervisor.os, "environ", os.environ.copy())
+    monkeypatch.setattr(sup, "_ensure_database", lambda: None)
+    monkeypatch.setattr(cli, "run_migrations", lambda url: 1 if stage == "migrations" else 0)
+    monkeypatch.setattr(seed, "main", failed_import)
+    try:
+        with pytest.raises(supervisor.StartupError) as failure:
+            sup.bootstrap()
+        sup.record_failure(failure.value)
+        marker = (sup.logs_dir / "startup-code.txt").read_text(encoding="utf-8")
+        assert marker.splitlines() == [sup.instance_id, expected]
+        instance, detail = (sup.logs_dir / "startup-error.txt").read_text(encoding="utf-8").splitlines()
+        assert instance == sup.instance_id and detail.startswith("数据库迁移与题库导入失败：")
+        timing = (sup.logs_dir / "startup-timing.jsonl").read_text(encoding="utf-8")
+        assert "private-user" not in detail + timing
+        last = json.loads(timing.splitlines()[-1])
+        assert last["phase"] == stage and last["status"] == "failed"
+    finally:
+        sup.stop()
+
+
+def test_timing_io_is_best_effort_and_preserves_sharing_error(tmp_path):
+    sup = supervisor.Supervisor(data_dir=tmp_path, pg_bin=tmp_path, ui_dir=None,
+                                api_port=48080, pg_port=55432, log_stream=io.StringIO())
+    (sup.logs_dir / "startup-timing.jsonl").mkdir(parents=True)
+    try:
+        with sup._timed_step("seed", "SEED_FAILED"):
+            pass
+        error = PermissionError("private-user")
+        error.winerror = 32
+        with pytest.raises(PermissionError) as failure, sup._timed_step("seed", "SEED_FAILED"):
+            raise error
+        sup.record_failure(failure.value)
+        marker = (sup.logs_dir / "startup-code.txt").read_text(encoding="utf-8")
+        assert marker.splitlines() == [sup.instance_id, "FILE_BUSY"]
     finally:
         sup.stop()

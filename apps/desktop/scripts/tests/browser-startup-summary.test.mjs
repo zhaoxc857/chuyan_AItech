@@ -65,3 +65,49 @@ test("启动失败页兼容初始化顺序，只复制可分享摘要，剪贴�
     assert.deepEqual(errors, []);
   }
 });
+
+test("首屏解除交互限制后才发出本次启动信号，桌面回执失败不阻塞使用", async (t) => {
+  const { cdp, origin, errors } = await openStaticBrowser(t, "");
+  const run = (expression) => evaluate(cdp, expression);
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    window.__CAREER_SIM_RUNTIME__ = { instanceId: "boot", port: Number(location.port), version: "test" };
+    window.commands = [];
+    window.__TAURI__ = { core: { invoke: async (name, args) => {
+      const button = document.querySelector(".cs-auth-start");
+      window.commands.push({ name, args, usable: !!button && !button.disabled && !button.closest("[inert]") });
+      throw new Error("synthetic unavailable bridge");
+    } } };
+  ` });
+  let auth;
+  cdp.on("Fetch.requestPaused", async ({ requestId, request }) => {
+    assert.equal(request.method, "GET");
+    if (request.url === origin + "/api/v1/me") {
+      auth = requestId;
+      return;
+    }
+    assert.equal(request.url, origin + "/desktop/preferences");
+    await cdp.send("Fetch.fulfillRequest", {
+      requestId, responseCode: 200,
+      responseHeaders: [
+        { name: "Content-Type", value: "application/json" },
+        { name: "X-Career-Instance", value: "boot" },
+      ],
+      body: Buffer.from(JSON.stringify({ version: 2, mode: "live", theme: "light" })).toString("base64"),
+    });
+  });
+  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*/desktop/preferences" }, { urlPattern: "*/api/*" }] });
+  await cdp.send("Page.navigate", { url: origin + "/" });
+  await waitFor(() => !!auth, "已加载偏好，登录状态待定", errors);
+  assert.equal(await run("!!document.querySelector('.cs-auth-start')?.closest('[inert]')"), true);
+  assert.deepEqual(await run("window.commands"), []);
+  await cdp.send("Fetch.fulfillRequest", {
+    requestId: auth, responseCode: 401,
+    responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+    body: Buffer.from(JSON.stringify({ code: "UNAUTHENTICATED" })).toString("base64"),
+  });
+  await waitFor(() => run("window.commands.length > 0"), "首屏可交互", errors);
+  assert.deepEqual(await run("window.commands"), [
+    { name: "first_interactive", args: { instanceId: "boot" }, usable: true },
+  ]);
+  assert.deepEqual(errors, []);
+});

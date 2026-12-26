@@ -19,6 +19,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { auth } from "@/stores/auth";
+import { getRuntimeInfo } from "@/lib/runtime-info";
 import { bootstrapSettings, getSettings } from "@/lib/settings";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -94,7 +95,20 @@ export function AuthGuard({ children }: { children: React.ReactNode }): React.JS
     }
     if (authenticated && pathname !== null && AUTH_ENTRY_PATHS.has(pathname)) {
       router.replace("/catalog");
+      return;
     }
+    // 已解除 inert 且没有待执行的重定向。在首个可交互帧通知桌面壳，页面不等待回执。
+    if (pathname !== "/") return;
+    const runtime = getRuntimeInfo();
+    const instanceId = runtime?.instanceId;
+    if (!instanceId || window.location.origin !== `http://127.0.0.1:${runtime.port}`) return;
+    const bridge = window.__TAURI__ as {
+      core?: { invoke?: (command: string, args: Record<string, string>) => Promise<unknown> };
+    } | undefined;
+    const frame = window.requestAnimationFrame(() => {
+      void bridge?.core?.invoke?.("first_interactive", { instanceId }).catch(() => {});
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [ready, pathname, router]);
 
   if (profile === "failed") {

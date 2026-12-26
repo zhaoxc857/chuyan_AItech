@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-first-interactive"
+description = "Enables the first_interactive command without any pre-configured scope."
+commands.allow = ["first_interactive"]
+
+[[permission]]
+identifier = "deny-first-interactive"
+description = "Denies the first_interactive command without any pre-configured scope."
+commands.deny = ["first_interactive"]

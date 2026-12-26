@@ -1346,7 +1346,7 @@ impl StartupSummary {
         }
     }
 
-    fn exited(last_phase: Option<&'static str>, local_detail: &str) -> Self {
+    fn exited(last_phase: Option<&'static str>, local_detail: &str, code: Option<&str>) -> Self {
         // 进程可能在下轮阶段轮询前就退出。优先使用本次失败标记中的确切阶段。
         let failure = local_detail.strip_prefix('\n').and_then(|line| line.split_once("失败："));
         let (phase, reason) = failure
@@ -1359,7 +1359,8 @@ impl StartupSummary {
                 Some((stage, reason))
             })
             .unwrap_or((last_phase.and_then(known_phase).unwrap_or("阶段未知"), ""));
-        let (kind, advice) = startup_advice(phase, reason);
+        // 新版只依赖稳定错误码。无本次记录时才兼容旧版的中文文案。
+        let (kind, advice) = startup_advice(code.unwrap_or_else(|| legacy_error_code(phase, reason)));
         Self { phase, kind, advice }
     }
 
@@ -1372,7 +1373,7 @@ impl StartupSummary {
 }
 
 // 只匹配 supervisor.record_failure 写入的已知前缀。不能靠退出码、文件路径或历史日志猜测原因。
-fn startup_advice(phase: &str, reason: &str) -> (&'static str, &'static str) {
+fn legacy_error_code(phase: &str, reason: &str) -> &'static str {
     let prefix = |value: &str| reason.starts_with(value);
     let timed_out = |name: &str| {
         reason.strip_prefix(name)
@@ -1385,36 +1386,46 @@ fn startup_advice(phase: &str, reason: &str) -> (&'static str, &'static str) {
             .is_some_and(|(first, last)| first.parse::<u16>().is_ok() && last.parse::<u16>().is_ok())
     };
     match phase {
-        "获取数据目录独占权" if prefix("此目录的本地服务已在运行") =>
-            ("已有实例", "请确认上一个窗口已正常关闭，稍后再试。不要删除锁文件。"),
-        _ if prefix("文件持续被占用") =>
-            ("文件占用", "请关闭其他安装或升级窗口，稍后再试。保留原数据目录。"),
-        _ if prefix("当前账号无权操作该目录") || reason == "PermissionError" =>
-            ("目录或文件权限", "请检查当前账号对安装目录和数据目录的读写权限。"),
-        "检查安装和数据路径" if prefix("数据目录 含非 ASCII 字符") || prefix("PostgreSQL bin/ 目录 含非 ASCII 字符") =>
-            ("路径兼容性", "请保留原数据，由维护人员核对安装路径和数据目录。"),
-        "检查数据库目录" if prefix("数据库目录非空但缺少 PG_VERSION") =>
-            ("数据库目录不完整", "请保留原目录和备份，由维护人员检查。不要删除或重新初始化数据库。"),
-        "初始化本地数据库" if prefix("initdb 退出码 ") || prefix("初始化未生成 PG_VERSION") =>
-            ("数据库初始化", "请保留原数据，由维护人员在本机核对初始化日志。"),
-        "启动数据库" if prefix("数据库仍在运行") =>
-            ("已有实例", "请等待上一个实例关闭后重试。不要删除数据库锁文件。"),
-        "启动数据库" | "启动 API 和后台任务" if ports_busy() || prefix("系统未能分配本地端口") =>
-            ("端口不可用", "请确认是否存在重复启动的窗口，稍后再试。"),
-        "启动数据库" if prefix("postgres 提前退出") =>
-            ("数据库进程提前退出", "请在本机核对同一时段的数据库日志，保留原数据。"),
-        "启动数据库" if timed_out("postgres 在 ") =>
-            ("数据库等待超时", "请检查磁盘空间，并在本机核对数据库日志。"),
-        "数据库迁移与题库导入" if prefix("alembic upgrade head 退出码 ") =>
-            ("数据库迁移", "请保留原库和备份，由维护人员核对升级前后的版本。"),
-        "数据库迁移与题库导入" if prefix("seed 退出码 ") =>
-            ("题库导入", "请保留原库，核对安装包和题库是否完整。"),
-        "启动 API 和后台任务" if timed_out("api 在 ") =>
-            ("接口等待超时", "请在本机核对同一时段的接口日志。"),
-        "启动 API 和后台任务" if prefix("api 提前退出") =>
-            ("接口进程提前退出", "请在本机核对同一时段的接口日志。"),
-        "启动 API 和后台任务" if prefix("worker 提前退出") =>
-            ("后台任务提前退出", "请在本机核对同一时段的后台任务日志。"),
+        "获取数据目录独占权" if prefix("此目录的本地服务已在运行") => "SERVICE_ACTIVE",
+        _ if prefix("文件持续被占用") => "FILE_BUSY",
+        _ if prefix("当前账号无权操作该目录") || reason == "PermissionError" => "ACCESS_DENIED",
+        "检查安装和数据路径" if prefix("数据目录 含非 ASCII 字符") || prefix("PostgreSQL bin/ 目录 含非 ASCII 字符") => "PATH_UNSUPPORTED",
+        "检查数据库目录" if prefix("数据库目录非空但缺少 PG_VERSION") => "PGDATA_INCOMPLETE",
+        "初始化本地数据库" if prefix("initdb 退出码 ") || prefix("初始化未生成 PG_VERSION") => "INITDB_FAILED",
+        "启动数据库" if prefix("数据库仍在运行") => "POSTGRES_ACTIVE",
+        "启动数据库" | "启动 API 和后台任务" if ports_busy() || prefix("系统未能分配本地端口") => "PORT_UNAVAILABLE",
+        "启动数据库" if prefix("postgres 提前退出") => "POSTGRES_EXITED",
+        "启动数据库" if timed_out("postgres 在 ") => "POSTGRES_TIMEOUT",
+        "数据库迁移与题库导入" if prefix("alembic upgrade head 退出码 ") => "MIGRATION_FAILED",
+        "数据库迁移与题库导入" if prefix("seed 退出码 ") => "SEED_FAILED",
+        "启动 API 和后台任务" if timed_out("api 在 ") => "API_TIMEOUT",
+        "启动 API 和后台任务" if prefix("api 提前退出") => "API_EXITED",
+        "启动 API 和后台任务" if prefix("worker 提前退出") => "WORKER_EXITED",
+        _ => "UNKNOWN",
+    }
+}
+
+fn startup_advice(code: &str) -> (&'static str, &'static str) {
+    match code {
+        "SERVICE_ACTIVE" => ("已有实例", "请确认上一个窗口已正常关闭，稍后再试。不要删除锁文件。"),
+        "FILE_BUSY" => ("文件占用", "请关闭其他安装或升级窗口，稍后再试。保留原数据目录。"),
+        "ACCESS_DENIED" => ("目录或文件权限", "请检查当前账号对安装目录和数据目录的读写权限。"),
+        "PATH_UNSUPPORTED" => ("路径兼容性", "请保留原数据，由维护人员核对安装路径和数据目录。"),
+        "PGDATA_INCOMPLETE" => ("数据库目录不完整", "请保留原目录和备份，由维护人员检查。不要删除或重新初始化数据库。"),
+        "INITDB_FAILED" => ("数据库初始化", "请保留原数据，由维护人员在本机核对初始化日志。"),
+        "POSTGRES_ACTIVE" => ("已有实例", "请等待上一个实例关闭后重试。不要删除数据库锁文件。"),
+        "PORT_UNAVAILABLE" => ("端口不可用", "请确认是否存在重复启动的窗口，稍后再试。"),
+        "POSTGRES_EXITED" => ("数据库进程提前退出", "请在本机核对同一时段的数据库日志，保留原数据。"),
+        "POSTGRES_TIMEOUT" => ("数据库等待超时", "请检查磁盘空间，并在本机核对数据库日志。"),
+        "MIGRATION_FAILED" => ("数据库迁移", "请保留原库和备份，由维护人员核对升级前后的版本。"),
+        "SEED_FAILED" => ("题库导入", "请保留原库，核对安装包和题库是否完整。"),
+        "API_TIMEOUT" => ("接口等待超时", "请在本机核对同一时段的接口日志。"),
+        "API_EXITED" => ("接口进程提前退出", "请在本机核对同一时段的接口日志。"),
+        "WORKER_EXITED" => ("后台任务提前退出", "请在本机核对同一时段的后台任务日志。"),
+        "POSTGRES_OWNER_UNKNOWN" => ("数据库进程状态未知", "请保留数据库锁文件，核对上一实例是否已正常关闭。"),
+        "POSTGRES_FAILED" => ("启动数据库失败", "请保留原库，在本机核对数据库日志。"),
+        "DATABASE_FAILED" => ("创建或检查数据库失败", "请保留原库，在本机核对数据库日志和磁盘空间。"),
+        "SERVICE_FAILED" => ("本地进程启动失败", "请核对安装和本机的接口、后台任务日志。"),
         _ => ("原因待确认", "仅凭退出码无法确定原因。请保留数据，核对本次启动时的本机日志。"),
     }
 }
@@ -1467,7 +1478,8 @@ fn startup_exit_diagnostic(dir: &Path, instance: &str) -> (String, StartupSummar
         .ok()
         .and_then(|record| launch_phase(&record, instance));
     let local = startup_detail(dir, instance);
-    let summary = StartupSummary::exited(phase, &local);
+    let record = std::fs::read_to_string(dir.join("logs/startup-code.txt")).unwrap_or_default();
+    let summary = StartupSummary::exited(phase, &local, launch_record(&record, instance));
     (local, summary)
 }
 
@@ -1502,7 +1514,57 @@ fn show_startup_error(window: &tauri::WebviewWindow, message: &str, summary: &St
     }
 }
 
+// 与 supervisor 共用按实例追加的本地时间线。桌面只用本进程的单调钟，
+// service_ready 包含后端所有子步骤，不能与它们相加。
+fn log_startup_time(
+    dir: &Path, instance: &str, phase: &str, started: Instant, previous: Instant, now: Instant,
+) {
+    let event = serde_json::json!({
+        "instanceId": instance,
+        "phase": phase,
+        "status": "ok",
+        "durationMs": now.duration_since(previous).as_millis(),
+        "elapsedMs": now.duration_since(started).as_millis(),
+    });
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true).append(true).open(dir.join("logs/startup-timing.jsonl"))
+    {
+        let _ = writeln!(file, "{event}");
+    }
+}
+
+struct StartupClock {
+    dir: PathBuf,
+    instance: String,
+    port: u16,
+    started: Instant,
+    ready: Instant,
+    reported: AtomicBool,
+}
+
+impl StartupClock {
+    fn interactive(&self, label: &str, url: &Url, instance: &str) {
+        if label != MAIN_WINDOW || self.instance != instance || url.scheme() != "http"
+            || url.host_str() != Some("127.0.0.1") || url.port_or_known_default() != Some(self.port)
+            || self.reported.swap(true, Ordering::Relaxed)
+        {
+            return;
+        }
+        log_startup_time(&self.dir, &self.instance, "first_interactive",
+                         self.started, self.ready, Instant::now());
+    }
+}
+
+// 页面只发信号。日志路径、时间和端口均来自壳，刷新或重复导航不会重复计时。
+#[tauri::command]
+async fn first_interactive(window: tauri::WebviewWindow, instance_id: String) {
+    if let (Some(clock), Ok(url)) = (window.try_state::<StartupClock>(), window.url()) {
+        clock.interactive(window.label(), &url, &instance_id);
+    }
+}
+
 fn main() {
+    let desktop_started = Instant::now();
     // —— 跨阶段共享句柄：setup 里填入子进程，窗口事件里用来优雅停机 ——
     let backend: Arc<Mutex<Backend>> = Arc::new(Mutex::new(Backend::empty()));
     let main_created = Arc::new(AtomicBool::new(false));
@@ -1512,7 +1574,7 @@ fn main() {
 
     tauri::Builder::default()
         .manage(LoadingFailure::default())
-        .invoke_handler(tauri::generate_handler![cancel_startup, save_json_file])
+        .invoke_handler(tauri::generate_handler![cancel_startup, save_json_file, first_interactive])
         .setup({
             let backend = Arc::clone(&backend);
             let main_created = Arc::clone(&main_created);
@@ -1626,6 +1688,8 @@ fn main() {
                         return Ok(());
                     }
                 };
+                let spawned = Instant::now();
+                log_startup_time(&data_dir, &instance, "desktop_prepare", desktop_started, desktop_started, spawned);
                 if let Ok(mut guard) = backend.lock() {
                     *guard = Backend::new(child);
                     has_service.store(true, Ordering::SeqCst);
@@ -1688,6 +1752,16 @@ fn main() {
                         if let Some(info) = read_runtime(&data_dir) {
                             if info.instance_id.as_deref() == Some(instance.as_str())
                                 && ready_for_instance(info.port, &instance) {
+                                let ready = Instant::now();
+                                log_startup_time(&data_dir, &instance, "service_ready", desktop_started, spawned, ready);
+                                handle_for_thread.manage(StartupClock {
+                                    dir: data_dir.clone(),
+                                    instance: instance.clone(),
+                                    port: info.port,
+                                    started: desktop_started,
+                                    ready,
+                                    reported: AtomicBool::new(false),
+                                });
                                 let script = runtime_injection_script(&info);
                                 let handle_for_main = handle_for_thread.clone();
                                 let main_created_for_main = Arc::clone(&main_created_for_thread);
@@ -2212,7 +2286,7 @@ mod tests {
             ("启动数据库", "seed 退出码 1", "原因待确认"),
         ] {
             let full = format!("\n{stage}失败：{detail} {private}");
-            let summary = super::StartupSummary::exited(None, &full);
+            let summary = super::StartupSummary::exited(None, &full, None);
             assert_eq!(summary.phase, stage);
             assert_eq!(summary.kind, kind, "{stage} {detail}");
             let text = summary.text();
@@ -2222,6 +2296,75 @@ mod tests {
                 assert!(!text.contains(raw), "{text}");
             }
         }
+    }
+
+    #[test]
+    fn startup_code_overrides_changed_copy_only_for_current_launch() {
+        let dir = std::env::temp_dir().join(format!("career-code-{}", std::process::id()));
+        let logs = dir.join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let error = logs.join("startup-error.txt");
+        let code = logs.join("startup-code.txt");
+        std::fs::write(&error, "id\n数据库迁移与题库导入失败：seed 退出码 1").unwrap();
+        for (record, expected) in [
+            ("id\r\nMIGRATION_FAILED\r\n", "数据库迁移"),
+            ("id-old\nMIGRATION_FAILED", "题库导入"),
+            ("id\nMIGRATION_FAILED\nprivate-user", "题库导入"),
+            ("id\nprivate-user", "原因待确认"),
+        ] {
+            std::fs::write(&code, record).unwrap();
+            let (_, summary) = super::startup_exit_diagnostic(&dir, "id");
+            assert_eq!(summary.kind, expected);
+            assert!(!summary.text().contains("private-user"));
+        }
+        std::fs::write(&error, "id\nreworded private-user").unwrap();
+        std::fs::write(&code, "id\nPORT_UNAVAILABLE").unwrap();
+        let (_, summary) = super::startup_exit_diagnostic(&dir, "id");
+        assert_eq!(summary.kind, "端口不可用");
+        assert!(!summary.text().contains("private-user"));
+        std::fs::remove_file(error).unwrap();
+        std::fs::remove_file(code).unwrap();
+        std::fs::remove_dir(logs).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn startup_timing_accepts_only_one_interactive_signal_from_live_main() {
+        let dir = std::env::temp_dir().join(format!("career-clock-{}", std::process::id()));
+        let logs = dir.join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let path = logs.join("startup-timing.jsonl");
+        let ready = std::time::Instant::now();
+        let spawned = ready - std::time::Duration::from_millis(80);
+        let started = spawned - std::time::Duration::from_millis(30);
+        let clock = super::StartupClock {
+            dir: dir.clone(), instance: "new".into(), port: 58121, started, ready,
+            reported: std::sync::atomic::AtomicBool::new(false),
+        };
+        let url = super::Url::parse("http://127.0.0.1:58121/?private-user").unwrap();
+        clock.interactive("loading", &url, "new");
+        clock.interactive("main", &url, "old");
+        for invalid in ["http://127.0.0.1:48080/", "http://localhost:58121/", "https://127.0.0.1:58121/"] {
+            clock.interactive("main", &super::Url::parse(invalid).unwrap(), "new");
+        }
+        assert!(!path.exists());
+        super::log_startup_time(&dir, "new", "desktop_prepare", started, started, spawned);
+        super::log_startup_time(&dir, "new", "service_ready", started, spawned, ready);
+        clock.interactive("main", &url, "new");
+        clock.interactive("main", &url, "new");
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("private-user"));
+        let rows: Vec<serde_json::Value> = text.lines().map(|s| serde_json::from_str(s).unwrap()).collect();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0]["durationMs"], 30);
+        assert_eq!(rows[1]["durationMs"], 80);
+        assert_eq!(rows[1]["elapsedMs"], 110);
+        assert_eq!(rows[2]["phase"], "first_interactive");
+        assert_eq!(rows[2]["instanceId"], "new");
+        assert_eq!(rows[2]["elapsedMs"].as_u64().unwrap(), rows[2]["durationMs"].as_u64().unwrap() + 110);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(logs).unwrap();
+        std::fs::remove_dir(dir).unwrap();
     }
 
     #[test]
