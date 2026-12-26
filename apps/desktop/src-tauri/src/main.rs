@@ -601,46 +601,57 @@ fn short_path(_path: &Path) -> Option<PathBuf> {
 
 /// 显式指定的目录不能换成空白档案。桌面锁、日志和 WebView 仍用原路径，
 /// supervisor 与 PostgreSQL 只接受指向同一目录的 ASCII 别名。
-fn supervisor_data_path(data: &Path, local: Option<&Path>) -> PathBuf {
+fn supervisor_data_path(
+    data: &Path,
+    bases: impl IntoIterator<Item = PathBuf>,
+    short_path_fn: impl FnOnce(&Path) -> Option<PathBuf>,
+) -> Option<PathBuf> {
     if is_ascii_path(data) {
-        return data.to_path_buf();
+        return Some(data.to_path_buf());
     }
-    let Ok(root) = data.canonicalize() else {
-        return data.to_path_buf();
-    };
+    let root = data.canonicalize().ok()?;
     let same_dir = |path: &Path| matches!(path.canonicalize(), Ok(p) if p == root);
-    if let Some(short) = short_path(data) {
+    if let Some(short) = short_path_fn(data) {
         if is_ascii_path(&short) && same_dir(&short) {
-            return short;
+            return Some(short);
         }
     }
-    // 只在当前用户的本机应用目录下建链接。跳过已有同名目录、断链和重定向，
-    // 无法验证时沿用原路径，由 supervisor 返回原有的路径诊断。
-    let Some(local) = local.filter(|p| p.is_absolute() && is_ascii_path(p)) else {
-        return data.to_path_buf();
-    };
-    let Ok(local_root) = local.canonicalize() else {
-        return data.to_path_buf();
-    };
-    let aliases = local.join("CareerSimDesktop-Paths");
-    let expected = local_root.join("CareerSimDesktop-Paths");
-    if expected.starts_with(&root)
-        || std::fs::create_dir_all(&aliases).is_err()
-        || !matches!(aliases.canonicalize(), Ok(p) if p == expected)
-    {
-        return data.to_path_buf();
-    }
+    // 只在现有的个人目录下创建链接，不借用公共目录，不覆盖同名目录或断链。
     let tag = sha256_hex(root.to_string_lossy().as_bytes());
-    for len in [16, 24, 32] {
-        let link = aliases.join(&tag[..len]);
-        if matches!(link.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
-            let _ = junction::create(data, &link);
+    for base in bases {
+        if !base.is_absolute() || !is_ascii_path(&base) {
+            continue;
         }
-        if junction::exists(&link).unwrap_or(false) && same_dir(&link) {
-            return link;
+        let Ok(base_root) = base.canonicalize() else {
+            continue;
+        };
+        let aliases = base.join("CareerSimDesktop-Paths");
+        let expected = base_root.join("CareerSimDesktop-Paths");
+        if expected.starts_with(&root)
+            || std::fs::create_dir_all(&aliases).is_err()
+            || !matches!(aliases.canonicalize(), Ok(p) if p == expected)
+        {
+            continue;
+        }
+        for len in [16, 24, 32] {
+            let link = aliases.join(&tag[..len]);
+            if matches!(link.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+                let _ = junction::create(data, &link);
+            }
+            if junction::exists(&link).unwrap_or(false) && same_dir(&link) {
+                return Some(link);
+            }
         }
     }
-    data.to_path_buf()
+    None
+}
+
+fn prepare_supervisor_data_path(data: &Path) -> Result<PathBuf, StartupSummary> {
+    let bases = ["LOCALAPPDATA", "USERPROFILE", "CAREER_SIM_ALIAS_DIR"]
+        .into_iter()
+        .filter_map(non_empty_env)
+        .map(PathBuf::from);
+    supervisor_data_path(data, bases, short_path).ok_or(StartupSummary::DATA_ALIAS)
 }
 
 /// 解析出一个**全 ASCII** 的 PostgreSQL bin/ 目录。
@@ -720,6 +731,7 @@ fn resolve_ascii_pg_bin(backend_dir: &Path, data_dir: &Path) -> PathBuf {
 fn spawn_supervisor(
     backend_dir: &Path,
     resolution: &DataDirResolution,
+    data_dir: &Path,
     ui_dir: Option<&Path>,
     instance: &str,
 ) -> Result<Child, String> {
@@ -730,8 +742,6 @@ fn spawn_supervisor(
             exe.display()
         ));
     }
-    let local = non_empty_env("LOCALAPPDATA").map(PathBuf::from);
-    let data_dir = &supervisor_data_path(&resolution.data_dir, local.as_deref());
     let pg_bin = resolve_ascii_pg_bin(backend_dir, data_dir);
     let mut command = Command::new(&exe);
     command
@@ -1312,6 +1322,11 @@ impl StartupSummary {
         kind: "日志位置不可用",
         advice: "请检查可用磁盘空间及日志位置是否被同名文件或目录占用。请保留原数据。",
     };
+    const DATA_ALIAS: Self = Self {
+        phase: "检查安装和数据路径",
+        kind: "无法验证原数据目录的英文路径别名",
+        advice: "未切换档案。请保留原数据目录，在本机新建仅自己可写的纯英文目录，将 CAREER_SIM_ALIAS_DIR 设为该目录的绝对路径后重试。",
+    };
     const SPAWN: Self = Self {
         phase: "启动本地服务进程",
         kind: "进程未能启动",
@@ -1591,9 +1606,10 @@ fn main() {
                 };
 
                 let launch = prepare_supervisor_log(&data_dir)
+                    .and_then(|_| prepare_supervisor_data_path(&data_dir))
                     .map_err(|summary| (format!("{}失败：{}。", summary.phase, summary.kind), summary))
-                    .and_then(|_| {
-                        spawn_supervisor(&backend_dir, &resolution, ui_dir.as_deref(), &instance)
+                    .and_then(|alias| {
+                        spawn_supervisor(&backend_dir, &resolution, &alias, ui_dir.as_deref(), &instance)
                             .map_err(|message| (message, StartupSummary::SPAWN))
                     });
                 let child = match launch {
@@ -1964,10 +1980,20 @@ mod tests {
     use std::sync::Mutex;
 
     #[cfg(windows)]
+    fn alias_test_root() -> PathBuf {
+        let mut candidates = vec![std::env::temp_dir(), PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target")];
+        candidates.extend(super::non_empty_env("CAREER_SIM_ALIAS_DIR").map(PathBuf::from));
+        candidates.into_iter().find_map(|path| {
+            let root = if super::is_ascii_path(&path) { path } else { super::short_path(&path)? };
+            (root.is_absolute() && super::is_ascii_path(&root) && super::is_dir_writable(&root)).then_some(root)
+        }).expect("别名测试需要可写的 ASCII 临时目录，可设置 CAREER_SIM_ALIAS_DIR")
+    }
+
+    #[cfg(windows)]
     #[test]
     fn supervisor_data_alias_preserves_explicit_profile_and_occupied_paths() {
         use std::fs;
-        let base = std::env::temp_dir().join(format!(
+        let base = alias_test_root().join(format!(
             "career-data-alias-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
@@ -1983,16 +2009,66 @@ mod tests {
         let occupied = base.join("CareerSimDesktop-Paths").join(&tag[..16]);
         fs::create_dir_all(&occupied).unwrap();
         fs::write(occupied.join("marker"), b"other").unwrap();
-        let alias = super::supervisor_data_path(&target, Some(&base));
+        let resolve = || super::supervisor_data_path(&target, [base.clone()], |_| None).unwrap();
+        let alias = resolve();
         assert!(super::is_ascii_path(&alias), "{}", alias.display());
         assert_eq!(alias.canonicalize().unwrap(), root);
         assert_eq!(fs::read(alias.join("pgdata/marker")).unwrap(), b"original");
-        assert_eq!(super::supervisor_data_path(&target, Some(&base)), alias);
+        assert_eq!(resolve(), alias);
         assert_eq!(fs::read(occupied.join("marker")).unwrap(), b"other");
-        assert_eq!(super::supervisor_data_path(&base, None), base);
+        assert_eq!(super::supervisor_data_path(&base, [], |_| None), Some(base.clone()));
         if junction::exists(&alias).unwrap_or(false) {
             junction::delete(&alias).unwrap();
         }
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn chinese_profile_and_local_without_short_path_require_verified_alias() {
+        use std::fs;
+        let base = alias_test_root().join(format!(
+            "career-alias-fallback-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let target = base.join("我的练习");
+        let local = base.join("中文用户").join("AppData").join("Local");
+        let redirected = base.join("redirected");
+        let other = base.join("other");
+        let private = base.join("private");
+        for dir in [&target, &local, &redirected, &other, &private] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        fs::write(target.join("history"), b"original").unwrap();
+        fs::write(other.join("history"), b"unrelated").unwrap();
+        junction::create(&other, redirected.join("CareerSimDesktop-Paths")).unwrap();
+        let inaccessible = || [local.clone(), redirected.clone(), base.join("missing")];
+        assert_eq!(super::supervisor_data_path(&target, inaccessible(), |_| None), None);
+        assert_eq!(super::supervisor_data_path(&target, inaccessible(), |_| Some(other.clone())), None);
+        assert!(!base.join("missing").exists());
+        assert!(!local.join("CareerSimDesktop-Paths").exists());
+        assert_eq!(fs::read_dir(&other).unwrap().count(), 1);
+        let hint = super::StartupSummary::DATA_ALIAS.text();
+        assert!(hint.contains("CAREER_SIM_ALIAS_DIR") && hint.contains("保留原数据目录"));
+        assert!(!hint.contains("我的练习"));
+
+        let root = target.canonicalize().unwrap();
+        let tag = sha256_hex(root.to_string_lossy().as_bytes());
+        let aliases = private.join("CareerSimDesktop-Paths");
+        fs::create_dir(&aliases).unwrap();
+        let wrong = aliases.join(&tag[..16]);
+        junction::create(&other, &wrong).unwrap();
+        let resolve = || {
+            super::supervisor_data_path(&target, [local.clone(), private.clone()], |_| None).unwrap()
+        };
+        let alias = resolve();
+        assert!(super::is_ascii_path(&alias));
+        assert_eq!(alias.canonicalize().unwrap(), root);
+        assert_eq!(fs::read(alias.join("history")).unwrap(), b"original");
+        assert_eq!(resolve(), alias);
+        assert_eq!(fs::read(wrong.join("history")).unwrap(), b"unrelated");
+        assert!(!aliases.join("pgdata").exists());
         fs::remove_dir_all(base).unwrap();
     }
 
