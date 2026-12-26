@@ -56,11 +56,11 @@ def test_load_and_validate_split_parts_manifest(contracts) -> None:
     assert pack.role["name"] == "面试官"
 
 
-def test_load_catalog_pack_paths_returns_all_18_published_packs() -> None:
+def test_load_catalog_pack_paths_returns_all_22_published_packs() -> None:
     content_dir = default_content_dir()
     assert content_dir is not None
     paths = load_catalog_pack_paths(content_dir / "catalog.json")
-    assert len(paths) == 18
+    assert len(paths) == 22
     assert all(path.is_file() for path in paths)
 
 
@@ -72,8 +72,8 @@ def test_seed_check_all_and_missing_catalog_exit_2() -> None:
     assert seed_main(["--check", "--catalog", str(missing / "catalog.json")]) == 2
 
 
-def test_bootstrap_seeds_all_18_packs_idempotently_to_sqlite() -> None:
-    url = _sqlite_url("seed-all-18.db")
+def test_bootstrap_seeds_all_22_packs_idempotently_to_sqlite() -> None:
+    url = _sqlite_url("seed-all-22.db")
     try:
         assert cli.main(["bootstrap", "--database-url", url]) == 0
         assert cli.main(["bootstrap", "--database-url", url]) == 0
@@ -81,16 +81,17 @@ def test_bootstrap_seeds_all_18_packs_idempotently_to_sqlite() -> None:
         factory = make_session_factory(engine)
         with factory() as session:
             releases = list(session.scalars(select(Release)).all())
-            assert len(releases) == 18
-            assert len({item.stable_key for item in releases}) == 18
+            assert len(releases) == 22
             by_key = {item.stable_key: item for item in releases}
+            assert len(by_key) == 22
+            assert {"i07", "i08", "i09", "c07"} <= by_key.keys()
             i01 = release_pack_from_db(session, by_key["i01"].id)
             p01 = release_pack_from_db(session, by_key["p01"].id)
             assert i01.role_name == "面试官"
             assert p01.role_name == "项目经理"
         engine.dispose()
     finally:
-        _cleanup("seed-all-18.db")
+        _cleanup("seed-all-22.db")
 
 
 def test_seed_default_falls_back_to_c01_fixture_when_content_dir_missing(

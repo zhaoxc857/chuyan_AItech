@@ -150,7 +150,7 @@ def test_seed_all_catalog_is_idempotent_in_postgres(pg_session, pg_clean, contra
     content_dir = default_content_dir()
     assert content_dir is not None
     paths = load_catalog_pack_paths(content_dir / "catalog.json")
-    assert len(paths) == 18
+    assert len(paths) == 22
 
     for pack_path in paths:
         pack, report = load_and_validate_pack(pack_path, contracts)
@@ -165,9 +165,9 @@ def test_seed_all_catalog_is_idempotent_in_postgres(pg_session, pg_clean, contra
         assert res.existing and not res.created
     pg_session.commit()
 
-    assert pg_session.scalar(select(func.count()).select_from(Release)) == 18
-    assert pg_session.scalar(select(func.count()).select_from(Scenario)) == 18
-    assert pg_session.scalar(select(func.count()).select_from(RoleVersion)) == 18
-    assert pg_session.scalar(select(func.count()).select_from(ScenarioVersion)) == 18
-    assert pg_session.scalar(select(func.count()).select_from(RubricVersion)) == 18
-    assert pg_session.scalar(select(func.count()).select_from(PromptVersion)) == 18
+    assert pg_session.scalar(select(func.count()).select_from(Release)) == 22
+    assert pg_session.scalar(select(func.count()).select_from(Scenario)) == 22
+    assert pg_session.scalar(select(func.count()).select_from(RoleVersion)) == 22
+    assert pg_session.scalar(select(func.count()).select_from(ScenarioVersion)) == 22
+    assert pg_session.scalar(select(func.count()).select_from(RubricVersion)) == 22
+    assert pg_session.scalar(select(func.count()).select_from(PromptVersion)) == 22

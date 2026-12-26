@@ -425,10 +425,16 @@ class C01DraftPathTests(unittest.TestCase):
                 request = build_actor_request(
                     self.draft,
                     turn=SimpleNamespace(phase_code=turn["phase"]),
-                    answers=[SimpleNamespace(text=self.cases["studentAnswer"])] * (i + 1),
+                    answers=[
+                        ConfirmedAnswer(
+                            utterance_id=f"answer-{item['ordinal']}", turn_ordinal=item["ordinal"],
+                            text=self.cases["studentAnswer"], question=item["question"].text,
+                        ) for item in turns[:i + 1]
+                    ],
                     request_key=f"content-draft-{turn['ordinal']}",
                     next_question=(following["phase"], following["question"]) if following else None,
                 )
+                self.assertEqual(request.presented_questions, tuple(t["question"].text for t in turns[:i + 1]))
                 self.assertEqual(request.closing, following is None)
                 self.assertEqual(request.phase_code, (following or turn)["phase"])
                 if request.phase_code == "impact_ack":
@@ -480,9 +486,10 @@ class C01DraftPathTests(unittest.TestCase):
                         SimpleNamespace(), stored.id, SimpleNamespace(), self.draft,
                         ActorOutputCheck(ok=False, reason="synthetic_invalid_output"),
                         consent=None,  # 离线 mock 无外发，不替换生产同意检查。
-                        planned=planned, asked={item.question_text for item in answered},
+                        planned=planned, asked={item.question_text for item in answered}, issue="invalid_output",
                     )
                 utterance = session.add.call_args.args[0]
+                self.assertEqual(utterance.quality["actorIssue"], "invalid_output")
                 if turn["ordinal"] < len(turns):
                     next_phase = turns[turn["ordinal"]]["phase"]
                     fallback = self.draft.fallback_probe(next_phase)
@@ -491,7 +498,7 @@ class C01DraftPathTests(unittest.TestCase):
                     self.assertEqual(utterance.quality["nextQuestion"]["probeKey"], fallback["probeKey"])
                 else:
                     self.assertIsNone(planned)
-                    self.assertIsNone(utterance.quality)
+                    self.assertEqual(utterance.quality, {"actorSource": "script_fallback", "actorIssue": "invalid_output"})
                     self.assertEqual(utterance.text, "谢谢你的说明，本次交流到此结束。")
                 self.assertEqual(utterance.source, "role_script_fallback")
                 update = session.execute.call_args_list[-1].args[0].compile().params

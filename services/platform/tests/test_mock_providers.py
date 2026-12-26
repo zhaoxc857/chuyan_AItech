@@ -479,7 +479,7 @@ def test_mock_actor_rotates_probe_candidates_on_unknown_phase():
     ]
 
 
-def test_mock_actor_generalizes_across_all_18_published_packs(contracts):
+def test_mock_actor_generalizes_across_all_22_published_packs(contracts):
     from career_sim.content.loader import load_and_validate_pack, load_catalog_pack_paths
     from career_sim.content_path import default_content_dir
     from career_sim.domain.actor_output import validate_actor_output
@@ -490,7 +490,7 @@ def test_mock_actor_generalizes_across_all_18_published_packs(contracts):
     content_dir = default_content_dir()
     assert content_dir is not None
     pack_paths = load_catalog_pack_paths(content_dir / "catalog.json")
-    assert len(pack_paths) == 18
+    assert len(pack_paths) == 22
 
     for pack_path in pack_paths:
         pack, report = load_and_validate_pack(pack_path, contracts)

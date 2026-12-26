@@ -28,7 +28,12 @@ function populateCompleteDist(distDir) {
   write(path.join("content", "catalog.json"), catalogRaw);
   const catalog = JSON.parse(catalogRaw);
   for (const pack of catalog.packs) {
-    write(path.join("content", ...String(pack.path).split("/")), "{}");
+    const manifest = readFileSync(path.join(contentDir, pack.path));
+    write(path.join("content", pack.path), manifest);
+    for (const name of Object.values(JSON.parse(manifest.toString("utf8")).parts)) {
+      const rel = path.join(path.dirname(pack.path), name);
+      write(path.join("content", rel), readFileSync(path.join(contentDir, rel)));
+    }
   }
 
   const migDir = path.join(platformDir, "migrations", "versions");
@@ -76,6 +81,16 @@ test("checkBackendFreshness：完整产物含语音和 ChatGPT 登录组件，�
   const okRes = checkBackendFreshness(completeDir);
   assert.equal(okRes.ok, true, `unexpected issues: ${okRes.issues.join("; ")}`);
   assert.deepEqual(okRes.issues, []);
+
+  // The catalog and manifest can still exist when a single new rubric is absent or stale.
+  const pack = path.join(completeDir, "content", "i07");
+  const manifest = JSON.parse(readFileSync(path.join(pack, "release.i07.json"), "utf8"));
+  const rubric = path.join(pack, manifest.parts.rubric);
+  rmSync(rubric);
+  assert.ok(checkBackendFreshness(completeDir).issues.some((issue) => issue.includes(rubric)));
+  writeFileSync(rubric, "{}");
+  assert.ok(checkBackendFreshness(completeDir).issues.some((issue) =>
+    issue.includes(manifest.parts.rubric) && issue.includes("differs")));
 
   // Missing native DLL/.pyd must fail freshness parity
   for (const missingRel of [

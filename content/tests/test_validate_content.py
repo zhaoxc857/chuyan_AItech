@@ -41,6 +41,14 @@ class ContentValidatorTestCase(unittest.TestCase):
         return list(validator.ERRORS)
 
 
+class RoleDisclosureTests(ContentValidatorTestCase):
+    def test_reject_undeclared_fact_before_packaging(self):
+        bundle = copy.deepcopy(self.bundle)
+        fact_id = bundle["parts"]["role"]["disclosableFactIds"].pop()
+        validator.check_pack(bundle)
+        self.assertTrue(any(fact_id in e and "角色卡未声明" in e for e in validator.ERRORS))
+
+
 class EvidenceSourceIdentityTests(ContentValidatorTestCase):
     def duplicate_utterance_sample(self):
         sample = copy.deepcopy(self.bundle["samples"]["c01-good.json"])

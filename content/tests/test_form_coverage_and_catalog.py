@@ -1,4 +1,4 @@
-"""Form A / Form B 18-indicator coverage and 18-pack catalog unit tests."""
+"""Form A / Form B 18-indicator coverage and 22-pack catalog unit tests."""
 
 from __future__ import annotations
 
@@ -72,18 +72,18 @@ class FormCoverageAndCatalogTests(unittest.TestCase):
         validator.ERRORS.clear()
         validator.NOTES.clear()
 
-    def test_catalog_18_packs_and_role_versions(self) -> None:
-        self.assertEqual(self.catalog["expectedTotalTasks"], 18)
+    def test_catalog_22_packs_and_role_versions(self) -> None:
+        self.assertEqual(self.catalog["expectedTotalTasks"], 22)
         self.assertEqual(
             self.catalog["expectedRoleCounts"],
-            {"interviewer": 6, "customer-liaison": 6, "project-manager": 6},
+            {"interviewer": 9, "customer-liaison": 7, "project-manager": 6},
         )
         packs = self.catalog["packs"]
-        self.assertEqual(len(packs), 18)
+        self.assertEqual(len(packs), 22)
         self.assertEqual(packs[0]["stableKey"], "c01")
         expected_keys = (
-            {f"i0{n}" for n in range(1, 7)}
-            | {f"c0{n}" for n in range(1, 7)}
+            {f"i0{n}" for n in range(1, 10)}
+            | {f"c0{n}" for n in range(1, 8)}
             | {f"p0{n}" for n in range(1, 7)}
         )
         self.assertEqual({p["stableKey"] for p in packs}, expected_keys)
@@ -95,7 +95,7 @@ class FormCoverageAndCatalogTests(unittest.TestCase):
             pair = (str(role["stableKey"]), int(role["version"]))
             self.assertNotIn(pair, role_versions, f"Duplicate (roleStableKey, roleVersion): {pair}")
             role_versions.add(pair)
-        self.assertEqual(len(role_versions), 18)
+        self.assertEqual(len(role_versions), 22)
 
     def test_live_form_a_and_form_b_coverage_pass(self) -> None:
         validator.check_form_coverage(self.catalog, self.bundles)
@@ -147,9 +147,9 @@ class FormCoverageAndCatalogTests(unittest.TestCase):
             validator.ERRORS,
         )
 
-    def test_18_pack_catalog_missing_form_pack_fails(self) -> None:
+    def test_22_pack_catalog_missing_form_pack_fails(self) -> None:
         bundles_without_i01 = [b for b in self.bundles if b["entry"]["stableKey"] != "i01"]
-        validator.check_form_coverage({"expectedTotalTasks": 18}, bundles_without_i01)
+        validator.check_form_coverage({"expectedTotalTasks": 22}, bundles_without_i01)
         self.assertTrue(
             any("Form A" in err and "i01" in err for err in validator.ERRORS),
             validator.ERRORS,

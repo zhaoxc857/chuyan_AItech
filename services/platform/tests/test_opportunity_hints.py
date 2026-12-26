@@ -107,7 +107,7 @@ def test_all_published_bindings_match_scenario_expectations_independently():
         assert all(answer.probe_key is None for answer in request.confirmed_answers)
         probes += len(questions)
         bindings += len(request.opportunity_turns)
-    assert (len(releases), probes, bindings) == (18, 126, 204)
+    assert (len(releases), probes, bindings) == (22, 154, 248)
 
 
 @pytest.mark.parametrize("local", [False, True])

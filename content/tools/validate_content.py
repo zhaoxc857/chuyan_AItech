@@ -411,7 +411,11 @@ def check_pack(bundle: dict) -> set:
         fail(f"content: {label} 故障固定追问未覆盖全部阶段（缺 {missing}）")
 
     facts = {i.get("factId") for i in scenario.get("disclosureRules") or []}
-    missing_facts = set(role.get("disclosableFactIds") or []) - facts
+    role_facts = set(role.get("disclosableFactIds") or [])
+    undeclared = facts - role_facts
+    if undeclared:
+        fail(f"content: {label} 披露规则含角色卡未声明的事实 {sorted(map(str, undeclared))}")
+    missing_facts = role_facts - facts
     if missing_facts:
         fail(f"content: {label} 角色卡声明了未登记披露规则的事实 {sorted(missing_facts)}")
     for rule in scenario.get("disclosureRules") or []:
@@ -1036,16 +1040,41 @@ def check_samples(bundle: dict, bound: set) -> None:
 # --------------------------------------------------------------------------- #
 # 角色计数
 # --------------------------------------------------------------------------- #
+_PUBLISHED_ROLES = {"interviewer": 9, "customer-liaison": 7, "project-manager": 6}
+_PUBLISHED_TOTAL = sum(_PUBLISHED_ROLES.values())
+
+
+def _full_catalog(catalog: dict) -> bool:
+    # 完整发布目录带 schemaVersion。小型、无版本的多包测试目录按其自身声明校验。
+    return "schemaVersion" in catalog or catalog.get("expectedTotalTasks") == _PUBLISHED_TOTAL
+
+
 def check_role_counts(catalog: dict, bundles: list) -> None:
-    counts: dict = {}
+    errors_before = len(ERRORS)
+    full_catalog = _full_catalog(catalog)
+    counts: dict[str, set[str]] = {}
+    seen: set[str] = set()
     for bundle in bundles:
-        role_key = (bundle["parts"]["role"].get("stableKey"), bundle["parts"]["role"].get("version"))
-        counts.setdefault(role_key[0], set()).add(bundle["entry"]["stableKey"])
+        entry, manifest = bundle["entry"], bundle["manifest"]
+        key = entry.get("stableKey")
+        role = bundle["parts"]["role"].get("stableKey")
+        if not key or key != manifest.get("stableKey") or key in seen:
+            fail(f"content: {entry['path']} 目录 stableKey {key!r} 缺失、重复或与发布清单不符")
+        if not role or ((full_catalog or "roleStableKey" in entry) and entry.get("roleStableKey") != role):
+            fail(f"content: {entry['path']} 目录 roleStableKey 与角色卡不符")
+        if full_catalog and (entry.get("status") != "published" or manifest.get("releaseStatus") != "published"):
+            fail(f"content: {entry['path']} 目录和清单必须均为 published")
+        seen.add(key)
+        counts.setdefault(str(role), set()).add(str(key))
     table = {role: len(tasks) for role, tasks in counts.items()}
     print("  角色计数（role → 任务数）：")
     for role in sorted(table):
         print(f"    - {role}: {table[role]}（{', '.join(sorted(counts[role]))}）")
     expected = catalog.get("expectedRoleCounts") or {}
+    if full_catalog and (
+        expected != _PUBLISHED_ROLES or catalog.get("expectedTotalTasks") != _PUBLISHED_TOTAL
+    ):
+        fail(f"content: 正式发布目录应有 {_PUBLISHED_TOTAL} 题，角色分布应为 {_PUBLISHED_ROLES}")
     for role, want in expected.items():
         if table.get(role, 0) != want:
             fail(f"content: 角色 {role} 的任务数为 {table.get(role, 0)}，预期 {want}")
@@ -1054,7 +1083,8 @@ def check_role_counts(catalog: dict, bundles: list) -> None:
             fail(f"content: 角色 {role} 未在 catalog.expectedRoleCounts 中登记")
     if catalog.get("expectedTotalTasks") is not None and len(bundles) != catalog["expectedTotalTasks"]:
         fail(f"content: 任务总数为 {len(bundles)}，预期 {catalog['expectedTotalTasks']}")
-    note(f"content: 按角色计数通过（{len(table)} 个角色 / {len(bundles)} 个任务，与 catalog 一致）")
+    if len(ERRORS) == errors_before:
+        note(f"content: 按角色计数通过（{len(table)} 个角色 / {len(bundles)} 个任务，与 catalog 一致）")
 
 
 _ALL_18_INDICATORS = frozenset(f"D{dim}.{idx}" for dim in range(1, 7) for idx in range(1, 4))
@@ -1067,8 +1097,8 @@ _FORM_PAIRS = (
 def _reachable_bound_indicators(bundle: dict) -> set[str]:
     scenario = bundle["parts"]["scenario"]
     rubric = bundle["parts"]["rubric"]
-    bound_codes = {
-        str(behavior.get("code"))
+    bound_probes = {
+        str(behavior.get("code")): set(behavior.get("probeKeys") or [])
         for dim in rubric.get("dimensions") or []
         for behavior in dim.get("behaviors") or []
         if behavior.get("bound") is True
@@ -1086,11 +1116,12 @@ def _reachable_bound_indicators(bundle: dict) -> set[str]:
         phase = phases[code]
         for probe in phase.get("probes") or []:
             for crit in probe.get("expects") or []:
-                reachable_expects.add(str(crit))
+                if probe.get("probeKey") in bound_probes.get(str(crit), ()):
+                    reachable_expects.add(str(crit))
         nxt = (phase.get("advance") or {}).get("to")
         if nxt and str(nxt) in phases and str(nxt) not in visited:
             stack.append(str(nxt))
-    return bound_codes & reachable_expects
+    return reachable_expects
 
 
 def check_form_coverage(catalog: dict, bundles: list) -> None:
@@ -1099,7 +1130,7 @@ def check_form_coverage(catalog: dict, bundles: list) -> None:
         key = bundle["entry"].get("stableKey") or bundle["manifest"].get("stableKey")
         if key:
             by_key.setdefault(str(key), bundle)
-    full_catalog = catalog.get("expectedTotalTasks") == 18
+    full_catalog = _full_catalog(catalog)
     for form_name, (first_key, second_key) in _FORM_PAIRS:
         if first_key in by_key and second_key in by_key:
             covered = (
@@ -1116,6 +1147,46 @@ def check_form_coverage(catalog: dict, bundles: list) -> None:
         elif full_catalog:
             absent = [k for k in (first_key, second_key) if k not in by_key]
             fail(f"content: {form_name}（{first_key} + {second_key}）缺少任务包 {absent}，无法校验 18 项指标覆盖")
+
+
+def check_practice_coverage(catalog: dict, bundles: list) -> None:
+    """只计入日常题中与量规 probeKeys 一致、且主路径可达的提问机会。"""
+    if not _full_catalog(catalog):
+        return
+    reserved = {key for _, pair in _FORM_PAIRS for key in pair}
+    daily: dict[str, tuple[str, set[str]]] = {}
+    total = 0
+    for bundle in bundles:
+        key = str(bundle["manifest"].get("stableKey") or "")
+        reachable = _reachable_bound_indicators(bundle)
+        bound = {
+            str(b.get("code")) for d in bundle["parts"]["rubric"].get("dimensions") or []
+            for b in d.get("behaviors") or [] if b.get("bound") is True
+        }
+        if bound - reachable:
+            fail(f"content: {key} 绑定指标缺少匹配 probeKeys 的主路径可达提问机会 {sorted(bound - reachable)}")
+        total += len(bound)
+        if key not in reserved:
+            daily[key] = (str(bundle["parts"]["role"].get("stableKey")), reachable)
+    coverage = {
+        code: sum(code in codes for _, codes in daily.values())
+        for code in sorted(_ALL_18_INDICATORS)
+    }
+    daily_total = sum(coverage.values())
+    print(f"  全部 {len(bundles)} 题共 {total} 个绑定，排除 {len(reserved)} 道保留题后，"
+          f"日常 {len(daily)} 题共 {daily_total} 个可达绑定")
+    print("  日常各指标题数：" + "，".join(f"{code}={count}" for code, count in coverage.items()))
+    if (total, len(daily), daily_total) != (248, 18, 201) or not all(coverage.values()):
+        fail("content: 发布库应有 248 个绑定，其中日常 18 题的 201 个可达绑定应覆盖全部 18 项指标")
+    for role, code, required in (
+        ("interviewer", "D6.2", {"i07", "i08"}),
+        ("interviewer", "D5.1", {"i04", "i09"}),
+        ("customer-liaison", "D5.2", {"c04", "c07"}),
+    ):
+        keys = {key for key, (actual, codes) in daily.items() if actual == role and code in codes}
+        print(f"  日常 {role} {code}（{len(keys)} 题）：{', '.join(sorted(keys)).upper()}")
+        if required - keys:
+            fail(f"content: 日常 {role} {code} 缺少可达绑定 {sorted(required - keys)}")
 
 
 # --------------------------------------------------------------------------- #
@@ -1310,6 +1381,7 @@ def main(argv: list) -> int:
             check_samples(bundle, bound)
         check_role_counts(catalog, bundles)
         check_form_coverage(catalog, bundles)
+        check_practice_coverage(catalog, bundles)
         if check_fixture:
             golden = _load_json_strict(GOLDEN_PACK)
             matching = [

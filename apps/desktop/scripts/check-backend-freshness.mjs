@@ -3,7 +3,7 @@
  * Pre-build freshness gate for the frozen Python backend (`services/platform/packaging/dist/career-sim/`).
  *
  * Ensures Tauri builds never bundle an outdated or incomplete `career-sim.exe`,
- * `content/` (18 published scenario packs), `contracts/`, `migrations/`, or `postgres/`.
+ * `content/` (22 published scenario packs), `contracts/`, `migrations/`, or `postgres/`.
  *
  * Usage:
  *   node scripts/check-backend-freshness.mjs [--dist <dir>] [--rebuild]
@@ -14,6 +14,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP_DIR = path.resolve(SCRIPT_DIR, "..");
@@ -84,7 +85,6 @@ export function checkBackendFreshness(distDir = DEFAULT_DIST_DIR) {
   for (const rel of [
     "alembic.ini",
     path.join("contracts", "enums.json"),
-    path.join("content", "catalog.json"),
     path.join("postgres", "bin", "initdb.exe"),
   ]) {
     const full = path.join(distDir, rel);
@@ -94,27 +94,55 @@ export function checkBackendFreshness(distDir = DEFAULT_DIST_DIR) {
   }
 
   const srcCatalogPath = path.join(CONTENT_DIR, "catalog.json");
-  const distCatalogPath = path.join(distDir, "content", "catalog.json");
-  let packDirs = [];
-  if (existsSync(srcCatalogPath)) {
-    const srcCatalog = JSON.parse(readFileSync(srcCatalogPath, "utf-8"));
-    const packs = Array.isArray(srcCatalog.packs) ? srcCatalog.packs : [];
-    if (packs.length !== 18) {
-      issues.push(`stale: expected 18 published packs in content/catalog.json, found ${packs.length}`);
+  const packDirs = new Set();
+  // Enumerate files from source so a truncated bundled manifest cannot hide a missing part.
+  function checkContentFile(rel) {
+    const source = path.join(CONTENT_DIR, rel);
+    if (!statSync(source, { throwIfNoEntry: false })?.isFile()) {
+      issues.push(`stale: missing source file (${source})`);
+      return null;
     }
-    packDirs = [...new Set(packs.map((p) => String(p.path).split("/")[0]))].sort();
+    const raw = readFileSync(source);
+    const bundled = path.join(distDir, "content", rel);
+    if (!statSync(bundled, { throwIfNoEntry: false })?.isFile()) {
+      issues.push(`stale: missing bundled file (${bundled})`);
+    } else if (!raw.equals(readFileSync(bundled))) {
+      issues.push(`stale: dist/content/${rel} differs from content/${rel}`);
+    }
+    return raw;
+  }
+
+  const rawCatalog = checkContentFile("catalog.json");
+  if (rawCatalog) {
+    const catalog = JSON.parse(rawCatalog.toString("utf8"));
+    const packs = Array.isArray(catalog.packs) ? catalog.packs : [];
+    const expected = { interviewer: 9, "customer-liaison": 7, "project-manager": 6 };
+    const published = packs.filter((p) => p.stableKey && p.status === "published");
+    if (
+      catalog.expectedTotalTasks !== 22 || packs.length !== 22 ||
+      new Set(published.map((p) => p.stableKey)).size !== 22 ||
+      !isDeepStrictEqual(catalog.expectedRoleCounts, expected) ||
+      Object.entries(expected).some(([role, n]) => published.filter((p) => p.roleStableKey === role).length !== n)
+    ) {
+      issues.push("stale: expected 22 unique published packs (9/7/6 by role) in content/catalog.json");
+    }
+    const kinds = ["role", "scenario", "rubric", "prompt", "scorerPolicy"];
     for (const pack of packs) {
-      const distPack = path.join(distDir, "content", ...String(pack.path).split("/"));
-      if (!existsSync(distPack)) {
-        issues.push(`stale: missing bundled scenario pack (${distPack})`);
+      const dir = path.dirname(pack.path);
+      packDirs.add(dir);
+      const raw = checkContentFile(pack.path);
+      if (!raw) continue;
+      const manifest = JSON.parse(raw.toString("utf8"));
+      const parts = manifest.parts ?? {};
+      if (
+        manifest.stableKey !== pack.stableKey || manifest.releaseStatus !== "published" ||
+        Object.keys(parts).length !== kinds.length || new Set(Object.values(parts)).size !== kinds.length ||
+        kinds.some((kind) => typeof parts[kind] !== "string" || !parts[kind])
+      ) {
+        issues.push(`stale: invalid source manifest (${pack.path})`);
+        continue;
       }
-    }
-    if (existsSync(distCatalogPath)) {
-      const srcRaw = readFileSync(srcCatalogPath, "utf-8").trim();
-      const distRaw = readFileSync(distCatalogPath, "utf-8").trim();
-      if (srcRaw !== distRaw) {
-        issues.push(`stale: dist/content/catalog.json differs from content/catalog.json`);
-      }
+      for (const kind of kinds) checkContentFile(path.join(dir, parts[kind]));
     }
   }
 
@@ -169,7 +197,7 @@ export function checkBackendFreshness(distDir = DEFAULT_DIST_DIR) {
       path.join(PLATFORM_DIR, "packaging", "career-sim.spec"),
       CONTRACTS_DIR,
       srcCatalogPath,
-      ...packDirs.map((dir) => path.join(CONTENT_DIR, dir)),
+      ...Array.from(packDirs, (dir) => path.join(CONTENT_DIR, dir)),
     ];
     let newest = { mtimeMs: 0, file: "" };
     for (const target of watchTargets) {

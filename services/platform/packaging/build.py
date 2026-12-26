@@ -46,6 +46,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -121,19 +122,43 @@ def _published_pack_dirs() -> tuple[dict, list[str]]:
         raise SystemExit(f"找不到内容发布目录：{catalog_path}")
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     packs = catalog.get("packs") or []
-    if len(packs) != 18:
-        raise SystemExit(f"content/catalog.json 应含 18 个发布包，实际 {len(packs)}")
+    expected = {"interviewer": 9, "customer-liaison": 7, "project-manager": 6}
+    published = [p for p in packs if p.get("stableKey") and p.get("status") == "published"]
+    if (
+        catalog.get("expectedTotalTasks") != 22 or len(packs) != 22
+        or len({p["stableKey"] for p in published}) != 22
+        or catalog.get("expectedRoleCounts") != expected
+        or Counter(p.get("roleStableKey") for p in published) != expected
+    ):
+        raise SystemExit(f"content/catalog.json 应含 22 个唯一发布包，角色分布应为 {expected}")
     pack_dirs = sorted({Path(str(pack["path"])).parts[0] for pack in packs})
     return catalog, pack_dirs
+
+
+def _published_files(catalog: dict) -> list[Path]:
+    """按源发布清单枚举运行时文件，防止随包清单漏掉部件而蒙混过关。"""
+    files = [CONTENT / "catalog.json"]
+    for pack in catalog["packs"]:
+        source = CONTENT / pack["path"]
+        if not source.is_file():
+            raise SystemExit(f"缺少发布清单：{source}")
+        manifest = json.loads(source.read_text(encoding="utf-8"))
+        parts = manifest.get("parts") or {}
+        if (
+            manifest.get("stableKey") != pack["stableKey"] or manifest.get("releaseStatus") != "published"
+            or set(parts) != {"role", "scenario", "rubric", "prompt", "scorerPolicy"}
+            or len(set(parts.values())) != 5
+        ):
+            raise SystemExit(f"发布清单标识、状态或部件不完整：{source}")
+        files.append(source)
+        files.extend(source.parent / name for name in parts.values())
+    return files
 
 
 def _check_datas() -> None:
     missing = [str(source) for source, _ in DATAS if not source.exists()]
     catalog, _ = _published_pack_dirs()
-    for pack in catalog["packs"]:
-        pack_file = CONTENT / str(pack["path"])
-        if not pack_file.is_file():
-            missing.append(str(pack_file))
+    missing.extend(str(item) for item in _published_files(catalog) if not item.is_file())
     if missing:
         raise SystemExit(f"数据源不存在：{missing}")
 
@@ -234,17 +259,21 @@ def check_freshness(dist_dir: Path = DIST / ENTRY_NAME) -> tuple[bool, list[str]
     for rel in (
         "alembic.ini",
         "contracts/enums.json",
-        "content/catalog.json",
         "postgres/bin/initdb.exe",
     ):
         if not (dist_dir / rel).is_file():
             issues.append(f"stale: missing bundled file {dist_dir / rel}")
 
     catalog, _ = _published_pack_dirs()
-    for pack in catalog["packs"]:
-        rel = str(pack["path"])
-        if not (dist_dir / "content" / rel).is_file():
-            issues.append(f"stale: missing bundled scenario pack content/{rel}")
+    for source in _published_files(catalog):
+        rel = Path("content") / source.relative_to(CONTENT)
+        bundled = dist_dir / rel
+        if not source.is_file():
+            issues.append(f"stale: missing source file {source}")
+        elif not bundled.is_file():
+            issues.append(f"stale: missing bundled file {rel}")
+        elif bundled.read_bytes() != source.read_bytes():
+            issues.append(f"stale: bundled file {rel} differs from source")
 
     src_migs = sorted(p.name for p in (ROOT / "migrations" / "versions").glob("*.py"))
     dst_mig_dir = dist_dir / "migrations" / "versions"
