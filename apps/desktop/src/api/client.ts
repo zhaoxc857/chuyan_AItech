@@ -87,6 +87,7 @@ interface RequestOptions {
   ifMatch?: number;
   /** 仅传回本人核对过的文本配置标识。 */
   textPlanId?: string;
+  expectedPrincipal?: string;
   /** 是否需要 CSRF（默认：非 GET 即需要） */
   csrf?: boolean;
   /** 可选取消信号 */
@@ -104,6 +105,7 @@ async function rawRequest(
   if (options.idempotencyScope) {
     headers["Idempotency-Key"] = newIdempotencyKey(options.idempotencyScope);
   }
+  if (options.expectedPrincipal !== undefined) headers["X-Expected-Principal"] = options.expectedPrincipal;
   if (options.textPlanId !== undefined) {
     headers["X-Text-Plan"] = options.textPlanId;
   }
@@ -118,8 +120,8 @@ async function rawRequest(
 
   // CSRF 初始化是异步的，等待期间后端设置可能已变；发送凭据前再次检查。
   if (options.previewWav) requireLocalVoicePreview();
-  const rewrite = path.endsWith("/report/rewrite-review");
-  if (rewrite || path.startsWith("/me/chatgpt") ||
+  const privatePractice = options.expectedPrincipal !== undefined || path.endsWith("/report/rewrite-review") || path === "/me/practice-notes" || path === "/me/career-followup";
+  if (privatePractice || path.startsWith("/me/chatgpt") ||
     (path.startsWith("/me/model-connection") && path !== "/me/model-connection/capabilities")) {
     requireLocalModelBackend();
   }
@@ -191,7 +193,7 @@ async function rawRequest(
   const response = await fetch(url.toString(), {
     method,
     credentials: "include",
-    ...(options.previewWav || rewrite ? { mode: "same-origin" as const, redirect: "error" as const, cache: "no-store" as const } : {}),
+    ...(options.previewWav || privatePractice ? { mode: "same-origin" as const, redirect: "error" as const, cache: "no-store" as const } : {}),
     headers: fetchHeaders,
     body,
     signal: options.signal,
@@ -387,8 +389,8 @@ export const api = {
   },
 
   /* BYOK & 本机能力：保存与启动不调用模型，capabilities 可在访客/模拟模式读取。 */
-  modelConnectionCapabilities(): Promise<ModelConnectionCapabilities> {
-    return request("GET", "/me/model-connection/capabilities");
+  modelConnectionCapabilities(expectedPrincipal?: string): Promise<ModelConnectionCapabilities> {
+    return request("GET", "/me/model-connection/capabilities", { expectedPrincipal });
   },
   chatgptStatus(signal?: AbortSignal): Promise<ChatGPTConnection> {
     requireLocalModelBackend();
@@ -550,6 +552,32 @@ export const api = {
   },
   abandon(sessionId: string, revision: number): Promise<void> {
     return request("POST", `/sessions/${encodeURIComponent(sessionId)}/abandon`, { ifMatch: revision, idempotencyScope: "abandon" });
+  },
+
+  careerFollowup(
+    input: components["schemas"]["CareerFollowupRequest"], signal: AbortSignal, expectedPrincipal: string,
+  ): Promise<components["schemas"]["CareerFollowupResult"]> {
+    requireLocalModelBackend();
+    const { planId, requirement, experience, answers, confirmCost } = input;
+    if (confirmCost !== true) {
+      throw new ApiError(422, "VALIDATION_FAILED", "请先确认本轮发送内容和用量。", "followup-confirm", false);
+    }
+    return request("POST", "/me/career-followup", {
+      body: { planId, requirement, experience, answers: [...answers], confirmCost },
+      idempotencyScope: "career-followup", expectedPrincipal, signal,
+    });
+  },
+
+  listPracticeNotes(expectedPrincipal: string, signal?: AbortSignal): Promise<components["schemas"]["PracticeNoteList"]> {
+    requireLocalModelBackend();
+    return request("GET", "/me/practice-notes", { expectedPrincipal, signal });
+  },
+  savePracticeNote(input: components["schemas"]["PracticeNoteInput"], expectedPrincipal: string, signal?: AbortSignal): Promise<void> {
+    requireLocalModelBackend();
+    const { sessionId, utteranceId, criterionCode, draft, planned, expectedUpdatedAt } = input;
+    return request("PUT", "/me/practice-notes", {
+      body: { sessionId, utteranceId, criterionCode, draft, planned, expectedUpdatedAt }, idempotencyScope: "practice-note", expectedPrincipal, signal,
+    });
   },
 
   /* reports */

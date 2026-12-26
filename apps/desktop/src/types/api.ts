@@ -779,6 +779,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/career-followup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 逐次确认费用后生成个性化岗位追问，不计入训练报告 */
+        post: operations["careerFollowup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/practice-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取本人未到期的本机复练记录 */
+        get: operations["listPracticeNotes"];
+        /** 按场次、原话与指标保存目标及草稿，空草稿且未计划时清除 */
+        put: operations["savePracticeNote"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/progress": {
         parameters: {
             query?: never;
@@ -883,6 +918,54 @@ export interface components {
             newAccount?: boolean;
         };
         ModelConnectionCapabilities: components["schemas"]["Capabilities"];
+        CareerFollowupRequest: {
+            /** @description 传入本轮预览时的 textPlan.careerFollowupPlanId。 */
+            planId: string;
+            requirement: string;
+            experience: string;
+            answers: string[];
+            /** @constant */
+            confirmCost: true;
+        };
+        CareerFollowupResult: {
+            question: string;
+            /** @enum {string} */
+            provider: "chatgpt-plan" | "openai-compatible";
+            modelId: string;
+            /** @enum {integer} */
+            step: 1 | 2 | 3;
+        };
+        PracticeNoteInput: {
+            sessionId: string;
+            utteranceId: string;
+            criterionCode: string;
+            draft: string | null;
+            /**
+             * Format: date-time
+             * @description 原样传回记录的 updatedAt，新增传 null。记录已变化或过期时需重读。
+             */
+            expectedUpdatedAt: string | null;
+            planned: boolean;
+        };
+        PracticeNote: {
+            sessionId: string;
+            utteranceId: string;
+            criterionCode: string;
+            draft: string | null;
+            planned: boolean;
+            scenarioStableKey: string;
+            /** @description 已发布且绑定相同指标的另一道日常题，无匹配时省略。 */
+            nextScenarioKey?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        PracticeNoteList: {
+            items: components["schemas"]["PracticeNote"][];
+        };
         RewritePlan: {
             planId: string;
             /** @enum {string} */
@@ -1857,6 +1940,8 @@ export interface components {
             /** @description 本机当前文本服务选择，不触发推理。不可用时省略 planId。上次测试结果不能保证当前额度或可用性。 */
             textPlan?: {
                 planId?: string;
+                /** @description 岗位追问专用确认标识，绑定当前登录、外发授权和模型连接。不可用时省略。 */
+                careerFollowupPlanId?: string;
                 actor: components["schemas"]["TextService"];
                 judge: components["schemas"]["TextService"];
             };
@@ -1985,6 +2070,8 @@ export interface components {
     parameters: {
         /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
         IdempotencyKey: string;
+        /** @description 当前页面的账号标识，若与登录不一致则返回 401。 */
+        ExpectedPrincipal: string;
         /** @description 传入开练前核对的 textPlan.planId。文字作答、确认转写和提交评审时核对当前服务。变化后返回 412，需重新核对。旧客户端可省略。语音初始化不派发文本。 */
         TextPlan: string;
         /** @description 基于会话 `revision` 的乐观锁；同键重放优先于旧版本检查，新请求版本不符 `412 STALE_REVISION`，缺头 `428`。 */
@@ -3216,7 +3303,10 @@ export interface operations {
     getModelConnectionCapabilities: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 当前页面的账号标识，若与登录不一致则返回 401。 */
+                "X-Expected-Principal"?: components["parameters"]["ExpectedPrincipal"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3483,6 +3573,108 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    careerFollowup: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 当前页面的账号标识，若与登录不一致则返回 401。 */
+                "X-Expected-Principal"?: components["parameters"]["ExpectedPrincipal"];
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CareerFollowupRequest"];
+            };
+        };
+        responses: {
+            /** @description 逐次确认费用后生成个性化岗位追问，不计入训练报告 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CareerFollowupResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listPracticeNotes: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 当前页面的账号标识，若与登录不一致则返回 401。 */
+                "X-Expected-Principal"?: components["parameters"]["ExpectedPrincipal"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 读取本人未到期的本机复练记录 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeNoteList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    savePracticeNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 当前页面的账号标识，若与登录不一致则返回 401。 */
+                "X-Expected-Principal"?: components["parameters"]["ExpectedPrincipal"];
+                /** @description 客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description CSRF token；同时要求同源 Origin。 */
+                "X-CSRF-Token": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PracticeNoteInput"];
+            };
+        };
+        responses: {
+            /** @description 已保存或清除，本次请求不返回草稿 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     getMeProgress: {

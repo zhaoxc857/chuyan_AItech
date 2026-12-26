@@ -131,6 +131,7 @@
           "required": ["actor", "judge"],
           "properties": {
             "planId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "careerFollowupPlanId": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "岗位追问专用确认标识，绑定当前登录、外发授权和模型连接。不可用时省略。" },
             "actor": { "$ref": "#/$defs/TextService" },
             "judge": { "$ref": "#/$defs/TextService" }
           }

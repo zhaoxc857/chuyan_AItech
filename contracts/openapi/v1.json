@@ -1369,6 +1369,7 @@
         "summary": "读取本机与外部语音/模型能力元数据",
         "description": "返回本机离线 ASR/TTS 就绪状态、当前激活模式及是否需要外部 ASR 出境同意；不触发网络下载。",
         "operationId": "getModelConnectionCapabilities",
+        "parameters": [{ "$ref": "#/components/parameters/ExpectedPrincipal" }],
         "responses": {
           "200": {
             "description": "能力元数据",
@@ -1721,6 +1722,156 @@
         }
       }
     },
+    "/me/career-followup": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "逐次确认费用后生成个性化岗位追问，不计入训练报告",
+        "operationId": "careerFollowup",
+        "parameters": [
+          { "$ref": "#/components/parameters/ExpectedPrincipal" },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CareerFollowupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "逐次确认费用后生成个性化岗位追问，不计入训练报告",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CareerFollowupResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/me/practice-notes": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "读取本人未到期的本机复练记录",
+        "operationId": "listPracticeNotes",
+        "parameters": [{ "$ref": "#/components/parameters/ExpectedPrincipal" }],
+        "responses": {
+          "200": {
+            "description": "读取本人未到期的本机复练记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PracticeNoteList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "me"
+        ],
+        "summary": "按场次、原话与指标保存目标及草稿，空草稿且未计划时清除",
+        "operationId": "savePracticeNote",
+        "parameters": [
+          { "$ref": "#/components/parameters/ExpectedPrincipal" },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PracticeNoteInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "已保存或清除，本次请求不返回草稿"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/me/progress": {
       "get": {
         "tags": ["growth"],
@@ -1852,6 +2003,12 @@
         "required": true,
         "description": "客户端生成的稳定键；认证与权限检查后按「方法 + 规范路径」比对请求摘要。24 小时内同键同内容返回原回执，同键不同内容 `409 IDEMPOTENCY_CONFLICT`。",
         "schema": { "type": "string", "minLength": 8, "maxLength": 128 }
+      },
+      "ExpectedPrincipal": {
+        "in": "header",
+        "name": "X-Expected-Principal",
+        "schema": { "type": "string" },
+        "description": "当前页面的账号标识，若与登录不一致则返回 401。"
       },
       "TextPlan": {
         "name": "X-Text-Plan",
@@ -2698,6 +2855,201 @@
         }
       },
       "ModelConnectionCapabilities": { "$ref": "../schemas/byok.schema.json#/$defs/Capabilities" },
+      "CareerFollowupRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "planId",
+          "requirement",
+          "experience",
+          "answers",
+          "confirmCost"
+        ],
+        "properties": {
+          "planId": {
+            "description": "传入本轮预览时的 textPlan.careerFollowupPlanId。",
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "requirement": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "experience": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "answers": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 600
+            }
+          },
+          "confirmCost": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "CareerFollowupResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "question",
+          "provider",
+          "modelId",
+          "step"
+        ],
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "chatgpt-plan",
+              "openai-compatible"
+            ]
+          },
+          "modelId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "step": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      },
+      "PracticeNoteInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionId",
+          "utteranceId",
+          "criterionCode",
+          "draft",
+          "planned",
+          "expectedUpdatedAt"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "utteranceId": {
+            "type": "string",
+            "pattern": "^answer-[0-9]{2}$"
+          },
+          "criterionCode": {
+            "type": "string",
+            "pattern": "^D[1-6]\\.[1-3]$"
+          },
+          "draft": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 1500
+          },
+          "expectedUpdatedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "原样传回记录的 updatedAt，新增传 null。记录已变化或过期时需重读。"
+          },
+          "planned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PracticeNote": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionId",
+          "utteranceId",
+          "criterionCode",
+          "draft",
+          "planned",
+          "scenarioStableKey",
+          "createdAt",
+          "updatedAt",
+          "expiresAt"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "utteranceId": {
+            "type": "string",
+            "pattern": "^answer-[0-9]{2}$"
+          },
+          "criterionCode": {
+            "type": "string",
+            "pattern": "^D[1-6]\\.[1-3]$"
+          },
+          "draft": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 1500
+          },
+          "planned": {
+            "type": "boolean"
+          },
+          "scenarioStableKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "nextScenarioKey": { "type": "string", "description": "已发布且绑定相同指标的另一道日常题，无匹配时省略。", "minLength": 1, "maxLength": 64 },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PracticeNoteList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PracticeNote"
+            }
+          }
+        }
+      },
       "RewritePlan": {
         "type": "object",
         "additionalProperties": false,

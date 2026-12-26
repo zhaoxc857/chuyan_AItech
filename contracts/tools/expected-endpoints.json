@@ -50,6 +50,9 @@
     { "method": "GET", "path": "/sessions/{id}/report/export", "purpose": "导出个人脱敏副本", "successStatus": 200 },
     { "method": "GET", "path": "/sessions/{id}/research-receipt", "purpose": "导出单会话脱敏研究回执（research-receipt.v1）", "successStatus": 200 },
     { "method": "POST", "path": "/research-receipts", "purpose": "批量导出脱敏研究回执包（research-receipt.v1）", "successStatus": 200 },
+    {"method": "POST", "path": "/me/career-followup", "purpose": "逐次确认费用后生成个性化岗位追问，不计入训练报告", "successStatus": 200},
+    {"method": "GET", "path": "/me/practice-notes", "purpose": "读取本人未到期的本机复练记录", "successStatus": 200},
+    {"method": "PUT", "path": "/me/practice-notes", "purpose": "按场次、原话与指标保存目标及草稿，空草稿且未计划时清除", "successStatus": 204},
     { "method": "GET", "path": "/me/progress", "purpose": "个人进度、不可比理由与专项推荐", "successStatus": 200 }
   ]
 }
