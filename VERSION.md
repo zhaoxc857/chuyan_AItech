@@ -1,6 +1,6 @@
 # 版本清单
 
-**0.7.1 · Windows x64 · 源码开发版 · 2026-12-26**
+**0.7.2 · Windows x64 · 源码开发版 · 2026-12-26**
 
 本机工作区构建，详见[分版验收记录](docs/roadmap-acceptance.md)与[模型连接说明](docs/chatgpt-and-feedback.md)。v1.0.0 仍在验收准备阶段。下方 0.1.3 信息作为历史记录保留。
 
@@ -8,20 +8,21 @@
 
 | 组件 | 当前源码版本 / 标识 | 来源与边界 |
 | --- | --- | --- |
-| Python API / Worker | `career-sim-platform 0.7.1`，`__version__=0.7.1` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
-| Web UI | `@career-sim/desktop 0.7.1` | `apps/desktop/package.json` |
-| Tauri 壳 | `career-sim-desktop 0.7.1` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
+| Python API / Worker | `career-sim-platform 0.7.2`，`__version__=0.7.2` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
+| Web UI | `@career-sim/desktop 0.7.2` | `apps/desktop/package.json` |
+| Tauri 壳 | `career-sim-desktop 0.7.2` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
 | 契约 | OpenAPI `1.2.0` | `contracts/openapi/v1.json` |
 | 枚举基线 | `schemaVersion=1.2.0` | `contracts/enums.json` |
 | 数据库结构 | 28 张模型表，迁移 head `0008`，链 `0001→0002→0003→0004→0005→0006→0007→0008` | SQLAlchemy 模型及 `services/platform/migrations/versions/`；`0004` 增加 BYOK 连接元数据表，`0005` 增加 `assessment_snapshots.release_content_digest`，`0006` 支持 BYOK 多槽位与辅助指标，`0007` 增加受控施测字段（`controlled_mode`、`study_arm`、`timepoint`、`form_id`），`0008` 增加本机复练草稿与目标 |
-| 内容目录 | 18 个发布任务（`I01–I06`、`C01-v4/C02–C06`、`P01–P06`，每角色 6 题；Form A: `I01+C01-v4`、Form B: `I02+P01` 各覆盖全部 18 项指标） | `content/catalog.json`；mock 基线，量规锚点待两轮专家审定 |
+| 内容目录 | 22 个发布任务（`I01–I09`、`C01-v4/C02–C07`、`P01–P06`），其中 18 道日常练习。保留卷 A（`I01+C01-v4`）、B（`I02+P01`）各覆盖 18 项指标 | `content/catalog.json`；mock 基线，量规锚点待两轮专家审定 |
 | C01 发布内容 | `c01 v4`，摘要 `sha256:2503658344f48cd574e26daccb19361fbdfafe218646773b3fc3817507938076` | `content/c01/release.c01.json` |
+| 云评审规则 | `rev-v3` | v1、v2 及未标记协议的历史报告可回读，不跨规则续评或计算分差 |
 | 训练模型配置 | `mock-poc-01`（默认回落）+ 运行时 `ProviderResolver` | 新建桌面离线演示评审使用 `mock-judge-demo-v6`，v2/v3/v4/v5 在途任务按原规则重试。运行时按 `PLATFORM_PROVIDER_MODE`（桌面默认 `auto`）解析 BYOK 槽位或回落 mock |
 | DeepSeek API | 角色与评审分别设置 Flash 或 Pro，官方地址启用结构化输出 | 预设只写入草稿。本版用合成响应回归，真实 API 额度与模型质量待验 |
 | ChatGPT 套餐 | 本机账号可自选已授权模型，须确认后测试 | [上次安装验收](docs/releases/chatgpt-windows-check.md)使用旧版 0.6.7，完成 4 轮真实订阅角色对话和两次评审。本轮采用模拟服务 |
 | BYOK | `actor / judge / asr` 多槽位配置、安全凭据管理与真实双模型/ASR 接入 | 已支持基于 `ProviderResolver` 与本地 OpenAI 兼容模拟桩的全链路验证；外部真实供应商密钥按需联调 |
 
-新增本机复练记录与自愿开启的岗位追问。详见[逐版验证](docs/releases/roadmap-068-072.md)。
+新增本机复练记录、自愿开启的岗位追问、四个专项任务及跨题原话对照。详见[逐版验证](docs/releases/roadmap-068-072.md)。
 
 ## 2. 关键输入与依赖锁摘要
 
@@ -30,10 +31,11 @@
 | 文件 | SHA-256 |
 | --- | --- |
 | `apps/desktop/pnpm-lock.yaml` | `190aaf3fcc30a16138b5d2765b6f4e3315757583d498c82dc8f3bcd0845358c3` |
-| `services/platform/uv.lock` | `f748b6737d99843e7bbebf53ba4d25a029bfa9bfd412be72964daf5d704657cf` |
-| `apps/desktop/src-tauri/Cargo.lock` | `c3eae015edd641d68d2abec7dce5b7627f3ab5a1ad20195ef0b456577f4bea26` |
-| `contracts/openapi/v1.json` | `df87f5f5c6e079615a8e11196aa180cd7f5ade5ea681d21dc1f1442c7ec211f0` |
+| `services/platform/uv.lock` | `b63fdc9d00147bbf6afe48121c1750ff803c8a9d02434c52d2e5981a93099088` |
+| `apps/desktop/src-tauri/Cargo.lock` | `ea8739f7aa7b65bb9e59f34a8d6ecf1dff76aca01a005c5dd19cf043eeda0c75` |
+| `contracts/openapi/v1.json` | `04909e7bc58a9c2ec70b5088861135a5f19559a90666a7941b56f24046108619` |
 | `contracts/enums.json` | `9ca8856b387963537da4bace32c69576881a01ff957dffdfc0136e4f036dfc2d` |
+| `content/catalog.json` | `c4ed7dce63a8313ef9c48935ee6d091cc9d1cc3a02df82024b29f064d0d9769f` |
 | `content/c01/release.c01.json` | `d327caedea7be671d74530dedfc38893f24415fa1d5652a106dde84b06457156` |
 
 ### Windows 安装包（`0.6.7`）
@@ -283,6 +285,11 @@ GitHub 上的安装包使用简短文件名。文件内容与上表对应的 MSI
 
 | 日期 | 版本 | 说明 |
 | --- | --- | --- |
+| 2026-12-26 | 0.7.2 | 增至 22 题，按角色、维度和行为联合筛选。云评审升级到 rev-v3，保留旧版报告。修正复练日期和报告失败后的任务恢复 |
+| 2026-12-26 | 0.7.1 | 云评审 rev-v2 加入跨轮更正核对，支持同指标跨题原话对照 |
+| 2026-12-26 | 0.7.0 | 本机目标、草稿与可选的岗位 AI 追问，数据库迁移至 0008 |
+| 2026-12-26 | 0.6.9 | 分开交互与评审队列，增加报告通知、启动分段计时、失败恢复与云服务模拟测试 |
+| 2026-12-26 | 0.6.8 | 隔离云评审协议，改进跨端口偏好和中文目录处理，修复 ICC 临界值 |
 | 2026-12-26 | 0.6.7 | Windows 首选端口整段不可用时自动切换、显式中文数据路径兼容、ChatGPT 套餐回环代理与虚拟网卡适配、AI 评审指标编号校验 |
 | 2026-12-26 | 0.6.6 | 修复 ChatGPT 套餐的 HTTP 错误识别、用量查询中断提示与超时处理，修复缺测雷达图和筛选提示，增补离线作答盲评和批次核对 |
 | 2026-12-26 | 0.6.5 | 云端角色回复、整场评分和改写复评区分余额、用量、授权及模型请求失败，逐轮保留预设话术原因 |

@@ -105,7 +105,9 @@ ID 对外用 UUID；时间用 UTC `timestamptz`，展示按客户端时区。可
 | --- | --- |
 | `GET /auth/csrf`; `POST /auth/register`, `/auth/login`, `/auth/guest`, `/auth/logout` | 初始化 CSRF；注册以不含个人信息的自选账号名/口令，设置应用会话；登录/访客建立独立会话；注销撤销令牌。首次试点不要求邮箱、真实姓名、学号；如需求变更重新审查 |
 | `GET /me`; `PUT /me/consents/{purpose}`; `DELETE /me` | 自己的身份用途、带告知版本的单项授权/撤回、账号级异步删除并撤销令牌（`202`）；拒绝研究不阻碍练习，拒绝语音保留文字，拒绝文本外发不得静默调用模型，可限为本地固定脚本演示 |
-| `GET /scenarios`; `GET /scenarios/{id}` | 已发布目录/详情，仅含可见字段、时长、听说/文字入口与 `releaseId`；内容审核/下架采用受控运维工具，首期无公网写接口 |
+| `GET /scenarios`; `GET /scenarios/{id}` | 已发布目录/详情，默认每页 20 题，客户端跟随 `nextCursor`。列表中日常题按发布量规返回 `boundCriterionCodes`，保留卷不返回该字段。仅提供公开内容及发布编号 |
+| `GET /me/practice-notes`、`PUT /me/practice-notes` | 仅本人普通练习，目标与草稿可分别保存和清除。保存后 30 天到期，写入须核对账号和 `expectedUpdatedAt`。跨题仅展示目标设立之后另一场的同指标已核验原话 |
+| `POST /me/career-followup` | 自愿开启的岗位演练。逐轮核对 `careerFollowupPlanId`、本人账号和外发同意，仅发送选中的岗位要求、脱敏经历及已确认的前轮回答，独立于标准评分 |
 | `POST /sessions` | `201`；`scenarioId, releaseId`；正式评分练习要求训练告知与文本外发同意有效；拒绝外发仅可使用隔离的固定脚本演示，不发布能力分。Worker 每次外发前重新检查对应同意；锁定发布版本；版本已换或下架返回 `409 RELEASE_CHANGED` |
 | `GET /sessions`; `GET /sessions/{id}` | 列表 `cursor/limit`，按时间与 ID 固定排序；详情含公开阶段、最近轮次、开场和 `allowedActions`。仅所有者；访客只见短期会话，无跨设备历史 |
 | `POST /sessions/{id}/turns` | `202`；文字 `modality=text, text`；音频 `modality=voice, audio`；要求 `OPEN`、无未决轮、有对应同意；字数 ≤1,500 Unicode 码点，录音 ≤8 MiB、解码后 ≤120 秒（建议默认值） |

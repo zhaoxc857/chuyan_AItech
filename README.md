@@ -1,10 +1,12 @@
 # AI 职业情境模拟与能力诊断平台
 
-> 面向在校大学生的**纯桌面端、无服务器**职业情境训练与能力诊断原型（`v0.7.1`）。平台以「角色卡 + 任务脚本 + 行为量表 + 原文证据锚定」为核心架构，将开放式模拟对话约束为可重复、可量化、可追溯的职业能力训练闭环。平台定位为**训练与教学辅助工具**，不用于招聘筛选、心理测评、人员排名或自动淘汰决策。
+> 面向在校大学生的**纯桌面端、无服务器**职业情境训练与能力诊断原型（`v0.7.2`）。平台以「角色卡 + 任务脚本 + 行为量表 + 原文证据锚定」为核心架构，将开放式模拟对话约束为可重复、可量化、可追溯的职业能力训练闭环。平台定位为**训练与教学辅助工具**，不用于招聘筛选、心理测评、人员排名或自动淘汰决策。
 
 ---
 
-**当前版本 v0.7.1 · Windows x64 · 源码开发版**
+**当前版本 v0.7.2 · Windows x64 · 源码开发版**
+
+本轮新增跨轮更正核对、复练目标与本机草稿、可选的岗位 AI 追问，以及按角色和行为筛题。详见 [v0.6.8 至 v0.7.2 验收记录](docs/releases/roadmap-068-072.md)。
 
 上次安装包 `CareerSim-0.6.7-windows-x64-zh-CN.msi` 包含 Windows 启动、ChatGPT 订阅连接与 AI 评审修复。请先在 [版本清单](VERSION.md) 核对 SHA-256。本地构建未签名。
 
@@ -49,10 +51,10 @@ v0.6.3 修正 Windows 系统朗读的纯文本设置。语音合成与 DeepSeek 
   - 运行时通过 `ProviderResolver` 按 `PLATFORM_PROVIDER_MODE`（桌面默认 `auto`）动态解析 BYOK 或确定性离线 Mock，彻底解耦内容包与模型供应商；
   - **扮演与评审分离**：Actor 受控于服务端阶段状态机与白名单追问，越界/超时自动降级至预审固定话术；Judge 低温双采样独立评审，服务端按 Unicode 码点校验原文短引并按冻结权重聚合 0–100 分，「未观察到」显式弃权不计 0 分；
   - **语音与声学辅助观察**：支持浏览器逐轮录音上传（`/api/v1/sessions/{id}/turns` + `/v1/audio/transcriptions` 转写）、学生核对确认草稿、转写后自动清除临时音频；语速、停顿、填充词密度作为独立声学观察展示，**不混入 6 维主分数**。
-- **「4 + 14」18 题结构化情境库与薄弱项专项复练**
-  - 完整覆盖 **面试官（`I01–I06`）、客户（`C01-v4, C02–C06`）、项目经理（`P01–P06`）** 3 类角色 × 6 题 = **18 个发布任务包**（含 162 组合成校验样例与 230 条负例）；
+- **「4 + 18」22 题结构化情境库与薄弱项专项复练**
+  - 完整覆盖 **面试官（`I01–I09`）、客户（`C01-v4, C02–C07`）、项目经理（`P01–P06`）** 3 类角色，共 **22 个发布任务包**（含 198 组合成校验样例与 230 条负例）；
   - **前后测保留等值卷（4 题）**：Form A（`I01 + C01-v4`）与 Form B（`I02 + P01`）各自完整覆盖全部 **6 维 × 3 行为 = 18 项指标**，直接满足逐维 Cronbach's α 与人机 ICC(A,1) 的测量结构前提；
-  - **日常与专项训练库（14 题）**：与诊断报告页薄弱项自动映射，支持从报告/成长页一键跳转对应专项题复练。
+  - **日常与专项训练库（18 题）**：按角色、维度和行为筛选。报告和成长页可保存草稿和复练目标，同指标可换题练习，跨题仅核对作答证据。
 - **无服务器受控施测与离线研究统计闭环（`research/`）**
   - 支持受控施测模式（`controlled_mode`、`study_arm`、`timepoint`、`form_id`），一键导出脱敏的 `research-receipt.v1` 研究回执包（附严格 RFC 8785 JCS SHA-256 完整性摘要，自动递归脱敏/拦截 PII）；
   - 纯 Python 标准库离线工具链支持：批量防篡改校验与 CSV 汇总（`receipt_importer.py`）、双盲专家评分包生成与多评委对账（`blind_packet.py`）、以及端到端统计复算（`metrics.py` / `study_summary.py`：逐维 Cronbach's α + Feldt 95% CI、双向混合绝对一致 ICC(A,1) + 95% CI、含协变量/分层的 ANCOVA p 值与效应量 d、Holm-Bonferroni 多重校正）。
@@ -128,7 +130,7 @@ pnpm --dir apps/desktop desktop:build
 1. 启动桌面应用并注册正式账号（开放注册，无需邀请码）；
 2. 打开左侧导航 **「账号设置 → 模型连接（BYOK）」**；
 3. 分别配置 **`actor`（角色扮演）**、**`judge`（独立评审）** 与 **`asr`（语音转写，可选）** 三个槽位的 OpenAI 兼容 `Base URL`、`Model ID` 与 `API Key`（同一供应商的 Key 可复用，建议为 `actor` 与 `judge` 指定不同模型标识以保持生成与评审独立）；
-4. 点击「测试连接」验证连通性后，即可在目录页任选 18 道情境任务开始真实双模型文字/语音训练。
+4. 点击「测试连接」验证连通性后，即可在目录页选择情境任务开始练习。文字服务和语音能力取决于已确认的连接。
 
 ---
 
@@ -139,7 +141,7 @@ pnpm --dir apps/desktop desktop:build
 | [`apps/desktop/`](apps/desktop/) | Next.js 16 + React 19 + Tailwind CSS 4 前端与 Tauri 2 Windows 桌面壳（含 3 槽位 BYOK、录音/转写确认、声学观察卡、受控施测与离线回执导出） |
 | [`services/platform/`](services/platform/) | FastAPI 模块化单体（API / Worker 同包双入口）、28 张表、Alembic 迁移 `0001→0008`、`ProviderResolver`、OpenAI 兼容 Actor/Judge/ASR 适配器、桌面监督器与 PyInstaller 打包脚本 |
 | [`contracts/`](contracts/) | OpenAPI 3.1 规范（`openapi/v1.json`）、12 份 JSON Schema、枚举基线、golden fixtures 与契约校验器（43 项检查） |
-| [`content/`](content/) | 「4 + 14」18 套结构化情境任务发布包（`I01–I06, C01-v4, C02–C06, P01–P06`）、162 组合成样例、230 条负例与秒级校验器 |
+| [`content/`](content/) | 「4 + 18」22 套结构化情境任务发布包（`I01–I09, C01-v4, C02–C07, P01–P06`）、198 组合成样例、230 条负例与秒级校验器 |
 | [`research/`](research/) | 纯标准库离线研究工具链：回执防篡改校验与导入（`receipt_importer.py`）、双盲评分包生成与对账（`blind_packet.py`）、完整统计推断与汇总（`metrics.py` / `study_summary.py`）及 196 项回归测试（**不含任何真人研究数据**） |
 | [`qa/`](qa/) | 全量 PostgreSQL 回归运行器（`run_postgres_checks.py`）、四层黑盒端到端测试套件（`qa/e2e_suite/`）、浏览器无障碍/联调脚本与验收记录 |
 | [`docs/`](docs/) | 总体架构、领域与接口契约、任务与评分设计、交付与实证计划及历史归档文档 |
@@ -148,14 +150,14 @@ pnpm --dir apps/desktop desktop:build
 
 ---
 
-## 「4 + 14」18 题情境任务目录
+## 「4 + 18」22 题情境任务目录
 
 | 分组 | 题号 | 角色 | 场景主题 | 用途 |
 | :--- | :--- | :--- | :--- | :--- |
 | **Form A（保留等值卷）** | `I01`, `C01-v4` | 面试官 / 客户 | 实习经历深挖；向客户解释项目延期 | 前后测等值卷 A（双题合覆全部 6 维 18 指标） |
 | **Form B（保留等值卷）** | `I02`, `P01` | 面试官 / 项目经理 | 复盘进度失误；资源冲突排优先级 | 前后测等值卷 B（双题合覆全部 6 维 18 指标） |
-| **日常与专项训练（面试官）** | `I03–I06` | 面试官 | 专业项目科普、团队冲突处理、信息不全排优、数据反例答疑 | 日常训练与薄弱项专项复练 |
-| **日常与专项训练（客户）** | `C02–C06` | 客户 | 模糊需求澄清、范围变更协商、不满意反馈回应、技术取舍解释、试用验收核对 | 日常训练与薄弱项专项复练 |
+| **日常与专项训练（面试官）** | `I03–I09` | 面试官 | 专业项目科普、团队冲突处理、信息不全排优、数据反例答疑、宣讲会换场、版本提测阻塞、自助机闲置调查 | 日常训练与薄弱项专项复练 |
+| **日常与专项训练（客户）** | `C02–C07` | 客户 | 模糊需求澄清、范围变更协商、不满意反馈回应、技术取舍解释、试用验收核对、门店培训临时改版 | 日常训练与薄弱项专项复练 |
 | **日常与专项训练（项目经理）** | `P02–P06` | 项目经理 | 阶段进展汇报、残缺交接承接、新人风险支持、数据证伪停损、跨团队标准对齐 | 日常训练与薄弱项专项复练 |
 
 ---
@@ -189,7 +191,7 @@ python research/study_summary.py --receipts <receipts_dir_or_zip> --key-map <pri
 # 1. 契约校验（OpenAPI 3.1 + 12 份 Schema + 枚举 + 响应示例，43 项检查）
 python contracts/tools/validate_contracts.py
 
-# 2. 内容校验（18 题发布包 + Form A/B 18 指标覆盖 + 162 组样例 + 230 条负例，约 0.6s）
+# 2. 内容校验（22 题发布包 + Form A/B 18 指标覆盖 + 198 组样例 + 230 条负例，约 0.6s）
 python content/tools/validate_content.py --self-test --check-fixture
 python -m unittest discover -s content/tests -p "test_*.py" -v
 
@@ -225,7 +227,7 @@ python qa/e2e_suite/run_e2e.py --tier all --require-ready -v
 | [`VERSION.md`](VERSION.md) | 版本基线、迁移链、关键输入与 `0.6.7` MSI SHA-256 清单 |
 | [`docs/architecture.md`](docs/architecture.md) | 总体系统边界、模块化单体架构决策与组件职责 |
 | [`docs/domain-and-api.md`](docs/domain-and-api.md) | 会话/轮次状态机、PostgreSQL 数据模型、HTTP 契约与隐私留存边界 |
-| [`docs/ai-and-scoring.md`](docs/ai-and-scoring.md) | 18 题建模、双模型隔离编排、原文证据锚定、规则计分与声学观察口径 |
+| [`docs/ai-and-scoring.md`](docs/ai-and-scoring.md) | 22 题建模、双模型隔离编排、原文证据锚定、规则计分与声学观察口径 |
 | [`docs/delivery-and-study.md`](docs/delivery-and-study.md) | 交付里程碑、验收分层与四周前后测实证研究设计 |
 
 ---
