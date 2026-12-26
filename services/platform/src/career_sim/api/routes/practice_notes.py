@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, field_validator
 from sqlalchemy import and_, select
+from sqlalchemy.orm import Session
 
 from career_sim.api.deps import PrincipalContext, WriteContext, get_session_factory, write_context
 from career_sim.api.routes.byok import local_account
@@ -15,6 +17,7 @@ from career_sim.clock import iso_utc, utcnow
 from career_sim.domain.models import (
     AssessmentSnapshot,
     CriterionResult,
+    EvidenceSpan,
     PracticeNote,
     Release,
     Report,
@@ -25,6 +28,7 @@ from career_sim.domain.models import (
 )
 from career_sim.errors import ApiError
 from career_sim.errors import ErrorCode as E
+from career_sim.usecases.growth import _RESERVED_FORMS
 from career_sim.usecases.practice_targets import attach_targets
 
 router = APIRouter(prefix="/me", tags=["me"])
@@ -93,6 +97,49 @@ def _sources(owner: UUID):
     )
 
 
+def _cited():
+    # 只查是否确有该学生作答的引用。引文和文字在用户展开时才由前端取回核对。
+    return and_(
+        CriterionResult.status == "observed", CriterionResult.not_observed_reason.is_(None),
+        select(EvidenceSpan.id).where(
+            EvidenceSpan.criterion_result_id == CriterionResult.id,
+            EvidenceSpan.session_id == TrainingSession.id, EvidenceSpan.report_id == Report.id,
+            EvidenceSpan.turn_id == Turn.id, EvidenceSpan.utterance_id == Utterance.id,
+        ).exists(),
+    )
+
+
+def _attach_comparisons(
+    session: Session, owner: UUID, targets: list[tuple[dict[str, Any], datetime]],
+) -> None:
+    if not targets:
+        return
+    # 同一条批量查询只传输场次和指标的定位信息。不同题只提供行为对照，不用等级筛选。
+    after = min(created for _, created in targets)
+    query = (
+        _sources(owner)
+        .add_columns(TrainingSession.created_at, Report.published_at)
+        .where(
+            _cited(), CriterionResult.criterion_code.in_({item["criterionCode"] for item, _ in targets}),
+            TrainingSession.created_at > after, Report.published_at > after,
+            Release.scenario_stable_key.not_in(_RESERVED_FORMS),
+        )
+        .order_by(TrainingSession.created_at.desc(), TrainingSession.id.desc())
+    )
+    latest: dict[str, dict[str, Any]] = {}
+    for row in session.execute(query):
+        if row.utterance_key in row.answer_utterance_ids:
+            latest.setdefault(row.criterion_code, {}).setdefault(row.scenario_stable_key, row)
+    for item, created in targets:
+        for scenario, match in latest.get(item["criterionCode"], {}).items():
+            if (scenario.lower() == item["scenarioStableKey"].lower()
+                    or scenario.lower() in _RESERVED_FORMS
+                    or _utc(match.created_at) <= created or _utc(match.published_at) <= created):
+                continue
+            item.update(comparisonSessionId=str(match.session_id), comparisonScenarioKey=scenario)
+            break
+
+
 @router.get("/practice-notes", operation_id="listPracticeNotes")
 def list_notes(
     principal: PrincipalContext = Depends(local_account), factory=Depends(get_session_factory),
@@ -103,7 +150,7 @@ def list_notes(
             PracticeNote.utterance_id == Utterance.id,
             PracticeNote.criterion_result_id == CriterionResult.id,
         ))
-        .add_columns(PracticeNote)
+        .add_columns(PracticeNote, _cited().label("cited"))
         .where(PracticeNote.expires_at > utcnow())
         .order_by(
             PracticeNote.updated_at.desc(), TrainingSession.id, Utterance.utterance_key,
@@ -112,6 +159,7 @@ def list_notes(
     )
     with factory() as session:
         items = []
+        targets = []
         for row in session.execute(query):
             if row.utterance_key not in row.answer_utterance_ids:
                 continue
@@ -123,8 +171,12 @@ def list_notes(
                 "updatedAt": _utc(note.updated_at).isoformat(timespec="microseconds").replace("+00:00", "Z"),
                 "expiresAt": iso_utc(note.expires_at),
             })
+            # 草稿可以不加入计划。完成或移出计划后不再主动寻找对照。
+            if note.planned and row.cited:
+                targets.append((items[-1], _utc(note.created_at)))
         if items:
             attach_targets(session, items)
+            _attach_comparisons(session, principal.principal_id, targets)
         return {"items": items}
 
 
@@ -161,7 +213,8 @@ def save_note(body: PracticeNoteInput, ctx: WriteContext = Depends(write_context
         if note is None:
             note = PracticeNote(utterance_id=key[0], criterion_result_id=key[1], created_at=now)
             ctx.session.add(note)
-        elif version is None:
+        elif version is None or (body.planned and not note.planned):
+            # 保留草稿时也可能重建复练计划，只匹配本次加入以后新开的练习。
             note.created_at = now
         note.draft = body.draft
         note.planned = body.planned

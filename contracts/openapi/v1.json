@@ -616,7 +616,7 @@
         "summary": "会话详情",
         "description": "公开阶段、最近轮次、固定开场与 `allowedActions`；刷新后以服务端状态恢复当前阶段。非所有者返回 `404`，不暴露对象存在。",
         "operationId": "getSessionById",
-        "parameters": [{ "$ref": "#/components/parameters/SessionId" }],
+        "parameters": [{ "$ref": "#/components/parameters/ExpectedPrincipal" }, { "$ref": "#/components/parameters/SessionId" }],
         "responses": {
           "200": {
             "description": "会话详情",
@@ -806,7 +806,7 @@
         "summary": "轮次进展",
         "description": "返回轮次进展、ASR 草稿（本人且仍可确认）、当轮公开消息或类型化失败；不返回外部模型原始对象。",
         "operationId": "getSessionTurn",
-        "parameters": [
+        "parameters": [{ "$ref": "#/components/parameters/ExpectedPrincipal" },
           { "$ref": "#/components/parameters/SessionId" },
           { "$ref": "#/components/parameters/TurnId" }
         ],
@@ -1115,7 +1115,7 @@
         "summary": "读取诊断报告",
         "description": "报告就绪 `200`；未就绪 `409 REPORT_NOT_READY`，由会话状态决定后续操作。证据可定位到 utterance 与句段；「未观察到」不渲染为 0。",
         "operationId": "getSessionReport",
-        "parameters": [{ "$ref": "#/components/parameters/SessionId" }],
+        "parameters": [{ "$ref": "#/components/parameters/ExpectedPrincipal" }, { "$ref": "#/components/parameters/SessionId" }],
         "responses": {
           "200": {
             "description": "报告",
@@ -3020,6 +3020,8 @@
             "minLength": 1,
             "maxLength": 64
           },
+          "comparisonSessionId": { "type": "string", "format": "uuid", "description": "保存目标后完成的、同账号同指标的另一题场次，仅供核对行为引文。" },
+          "comparisonScenarioKey": { "type": "string", "minLength": 1, "maxLength": 64 },
           "nextScenarioKey": { "type": "string", "description": "已发布且绑定相同指标的另一道日常题，无匹配时省略。", "minLength": 1, "maxLength": 64 },
           "createdAt": {
             "type": "string",

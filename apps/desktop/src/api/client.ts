@@ -476,8 +476,8 @@ export const api = {
   sessions(query: { cursor?: string; limit?: number; view?: "training" } = {}): Promise<SessionPage> {
     return request("GET", "/sessions", { query });
   },
-  session(sessionId: string): Promise<SessionDetail> {
-    return request("GET", `/sessions/${encodeURIComponent(sessionId)}`);
+  session(sessionId: string, options?: { expectedPrincipal: string; signal?: AbortSignal }): Promise<SessionDetail> {
+    return request("GET", `/sessions/${encodeURIComponent(sessionId)}`, options);
   },
   deleteSession(sessionId: string, revision: number): Promise<DeletionAccepted> {
     return request("DELETE", `/sessions/${encodeURIComponent(sessionId)}`, { ifMatch: revision, idempotencyScope: "delete-session" });
@@ -506,8 +506,8 @@ export const api = {
       idempotencyScope: "upload-turn-audio",
     });
   },
-  turn(sessionId: string, turnId: string): Promise<TurnDetail> {
-    return request("GET", `/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}`);
+  turn(sessionId: string, turnId: string, options?: { expectedPrincipal: string; signal?: AbortSignal }): Promise<TurnDetail> {
+    return request("GET", `/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}`, options);
   },
   confirmTurn(sessionId: string, turnId: string, revision: number, input: TurnConfirmRequest, textPlanId?: string): Promise<TurnAccepted> {
     return request("PUT", `/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}/confirm`, {
@@ -581,8 +581,8 @@ export const api = {
   },
 
   /* reports */
-  report(sessionId: string): Promise<Report> {
-    return request("GET", `/sessions/${encodeURIComponent(sessionId)}/report`);
+  report(sessionId: string, options?: { expectedPrincipal: string; signal?: AbortSignal }): Promise<Report> {
+    return request("GET", `/sessions/${encodeURIComponent(sessionId)}/report`, options);
   },
   rewritePlan(sessionId: string, signal?: AbortSignal): Promise<components["schemas"]["RewritePlan"]> {
     requireLocalModelBackend();

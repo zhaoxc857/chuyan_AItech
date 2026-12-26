@@ -954,6 +954,12 @@ export interface components {
             draft: string | null;
             planned: boolean;
             scenarioStableKey: string;
+            /**
+             * Format: uuid
+             * @description 保存目标后完成的、同账号同指标的另一题场次，仅供核对行为引文。
+             */
+            comparisonSessionId?: string;
+            comparisonScenarioKey?: string;
             /** @description 已发布且绑定相同指标的另一道日常题，无匹配时省略。 */
             nextScenarioKey?: string;
             /** Format: date-time */
@@ -2422,7 +2428,10 @@ export interface operations {
     getSessionById: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 当前页面的账号标识，若与登录不一致则返回 401。 */
+                "X-Expected-Principal"?: components["parameters"]["ExpectedPrincipal"];
+            };
             path: {
                 /** @description 会话 UUID；非所有者返回 `404`。 */
                 sessionId: components["parameters"]["SessionId"];
@@ -2572,7 +2581,10 @@ export interface operations {
     getSessionTurn: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 当前页面的账号标识，若与登录不一致则返回 401。 */
+                "X-Expected-Principal"?: components["parameters"]["ExpectedPrincipal"];
+            };
             path: {
                 /** @description 会话 UUID；非所有者返回 `404`。 */
                 sessionId: components["parameters"]["SessionId"];
@@ -2864,7 +2876,10 @@ export interface operations {
     getSessionReport: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 当前页面的账号标识，若与登录不一致则返回 401。 */
+                "X-Expected-Principal"?: components["parameters"]["ExpectedPrincipal"];
+            };
             path: {
                 /** @description 会话 UUID；非所有者返回 `404`。 */
                 sessionId: components["parameters"]["SessionId"];

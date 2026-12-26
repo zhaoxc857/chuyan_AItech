@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
@@ -294,3 +295,56 @@ def test_simultaneous_creates_only_persist_winner(case):
     assert sorted(statuses) == [204, 412]
     with factory() as session:
         assert session.scalars(select(PracticeNote.draft)).one() == f"并发编辑{statuses.index(204)}"
+
+
+def test_cross_scenario_comparison_uses_only_cited_later_personal_runs(case, http_app, contracts, monkeypatch):
+    from career_sim.clock import utcnow
+    from career_sim.content.loader import load_and_validate_pack
+    from career_sim.content.seed import seed_release_pack
+
+    client, factory, body = case
+    with factory.begin() as session:
+        pack, validation = load_and_validate_pack(Path(__file__).resolve().parents[3] / "content/p04/release.p04.json", contracts)
+        assert validation.ok
+        release = str(seed_release_pack(session, pack, contracts).release_id)
+    body = {**body, "criterionCode": "D6.3"}
+    _put(client, body)
+    _put(client, body, utteranceId="answer-02")
+    assert all("comparisonSessionId" not in item for item in _items(client))
+    sid = _run_report_pipeline(http_app, "note-owner", release_id=release, now=utcnow() + timedelta(seconds=1))
+
+    def read():
+        notes = {n["utteranceId"]: n for n in _items(client)}
+        assert "comparisonSessionId" not in notes["answer-02"]  # 本轮作答未被引用
+        if notes["answer-01"]["planned"]:
+            assert notes["answer-01"]["nextScenarioKey"] == "p04"
+        return notes["answer-01"]
+
+    item = read()
+    assert item["comparisonScenarioKey"] == "p04" and item["comparisonSessionId"] == sid, item
+    assert not any(word in key.lower() for key in item for word in ("score", "level", "delta"))
+    for field, value in (("controlled_mode", True), ("study_arm", "control"), ("deleted_at", utcnow()),
+                         ("created_at", utcnow() - timedelta(days=1))):
+        with factory.begin() as session:
+            other = session.get(TrainingSession, UUID(sid))
+            old = getattr(other, field)
+            setattr(other, field, value)
+        assert "comparisonSessionId" not in read()
+        with factory.begin() as session:
+            setattr(session.get(TrainingSession, UUID(sid)), field, old)
+    with factory.begin() as session:
+        snapshot = session.scalars(select(AssessmentSnapshot).where(AssessmentSnapshot.session_id == UUID(sid))).one()
+        ids = snapshot.answer_utterance_ids
+        snapshot.answer_utterance_ids = []
+    assert "comparisonSessionId" not in read()
+    with factory.begin() as session:
+        snapshot = session.scalars(select(AssessmentSnapshot).where(AssessmentSnapshot.session_id == UUID(sid))).one()
+        snapshot.answer_utterance_ids = ids
+    # 只更新草稿应保留计划。移出后重加要从新计划开始计，不能配给上次的报告。
+    _put(client, body, draft="修订", expectedUpdatedAt=item["updatedAt"])
+    assert read()["comparisonSessionId"] == sid
+    _put(client, body, planned=False, expectedUpdatedAt=read()["updatedAt"])
+    assert "comparisonSessionId" not in read()
+    monkeypatch.setattr(practice_notes, "utcnow", lambda: utcnow() + timedelta(days=1))
+    _put(client, body, expectedUpdatedAt=read()["updatedAt"])
+    assert "comparisonSessionId" not in read()
