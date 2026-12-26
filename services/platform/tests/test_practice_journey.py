@@ -228,12 +228,13 @@ def test_cloud_omitting_required_fact_keeps_it_in_fallback(
 
 
 @pytest.mark.parametrize("deepseek", [False, True], ids=["chatgpt", "deepseek"])
-@pytest.mark.parametrize(("answer", "expect_follow_up"), [
-    ("我们把查询耗时降低了30%。", True),
-    ("我们完成了改造，我负责测试。", False),
+@pytest.mark.parametrize(("answer", "expect_follow_up", "fallback_first"), [
+    ("我们把查询耗时降低了30%。", True, False),
+    ("我们完成了改造，我负责测试。", False, False),
+    ("我们完成了改造。", False, True),
 ])
 def test_cloud_intern_first_turn_follow_up(
-    sqlite_session_factory, contracts, deepseek, answer, expect_follow_up, monkeypatch,
+    sqlite_session_factory, contracts, deepseek, answer, expect_follow_up, fallback_first, monkeypatch,
 ):
     """I01 首答经真实 API/Worker 走模拟 ChatGPT 与 DeepSeek，命中与未命中均保留原探针。"""
     import uuid
@@ -263,7 +264,7 @@ def test_cloud_intern_first_turn_follow_up(
         context = json.loads(request["messages" if deepseek else "input"][1]["content"])
         prompts.append(context)
         status, payload, _ = (_deepseek if deepseek else _completed)({
-            "reply": context["nextQuestion"],
+            "reply": "" if fallback_first and len(prompts) == 1 else context["nextQuestion"],
             "suggestedProbeKey": context["probeCandidates"][0],
         })
         return http_response(status, payload)
@@ -304,23 +305,30 @@ def test_cloud_intern_first_turn_follow_up(
         assert created.status_code == 201, created.text
         detail = created.json()
         url = "/api/v1/sessions/" + detail["sessionId"]
-        plan = client.get("/api/v1/me/model-connection/capabilities").json()["textPlan"]["planId"]
-        sent = client.post(
-            url + "/turns", json={"modality": "text", "text": answer},
-            headers={**headers(client), "If-Match": f'"{detail["revision"]}"', "X-Text-Plan": plan},
-        )
-        assert sent.status_code == 202, sent.text
-        clock.advance(seconds=5)
-        assert worker.run_once() == 1
-        detail = client.get(url).json()
-        latest = detail["recentTurns"][-1]
-        assert len(prompts) == 1
-        assert prompts[0]["probeCandidates"] == ["probe.intern.summary"]
-        assert prompts[0]["maxReplyChars"] == pack.max_reply_chars
+        # 首轮无效回复触发固定降级题，第二答后会再次选中相同的 summary key。
+        texts = ["我实习了两个月。", answer] if fallback_first else [answer]
+        for index, text in enumerate(texts, 1):
+            plan = client.get("/api/v1/me/model-connection/capabilities").json()["textPlan"]["planId"]
+            sent = client.post(
+                url + "/turns", json={"modality": "text", "text": text},
+                headers={**headers(client), "If-Match": f'"{detail["revision"]}"', "X-Text-Plan": plan},
+            )
+            assert sent.status_code == 202, sent.text
+            clock.advance(seconds=5)
+            assert worker.run_once() == 1
+            detail = client.get(url).json()
+            latest = detail["recentTurns"][-1]
+            assert len(prompts) == index
+            assert prompts[-1]["probeCandidates"] == ["probe.intern.summary"]
+            assert prompts[-1]["maxReplyChars"] == pack.max_reply_chars
+            if fallback_first and index == 1:
+                assert latest["actorSource"] == "script_fallback"
+                assert detail["nextQuestion"]["text"] == pack.fallback_probe("scope_clarify")["text"]
+                assert "followUp" not in prompts[-1]
         assert latest["actorSource"] == ("openai-compatible" if deepseek else "chatgpt-plan")
         assert detail["nextQuestion"]["text"] == pack.probe("probe.intern.summary")["text"]
         if expect_follow_up:
-            assert set(prompts[0]["followUp"]) == {"focus", "answerNumbers"}
-            assert prompts[0]["followUp"]["answerNumbers"] == [1]
+            assert set(prompts[-1]["followUp"]) == {"focus", "answerNumbers"}
+            assert prompts[-1]["followUp"]["answerNumbers"] == [1]
         else:
-            assert "followUp" not in prompts[0]
+            assert "followUp" not in prompts[-1]

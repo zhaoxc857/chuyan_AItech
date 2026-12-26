@@ -241,7 +241,7 @@ def _journey(contracts, key, *texts, controlled=False):
 
 @pytest.fixture(scope="module")
 def store(contracts):
-    return _journey(contracts, "c07", *("每人三分钟。",) * 8)
+    return _journey(contracts, "c07", *("四人轮流上机，每人三分钟。",) * 8)
 
 
 def test_store_time_conflict_only_after_disclosure_and_before_closing(store, monkeypatch):
@@ -275,6 +275,10 @@ def test_store_time_conflict_only_after_disclosure_and_before_closing(store, mon
     "每个人上机三分钟。", "四位新人依次上机，每人 3 分钟。",
     "只有一台训练机，我安排四人轮流上机，每人三分钟。",
     "四人各用3分钟独立操作，最后1分钟核对记录。",
+    "四名新人分别上机３分钟。", "我给每位新人安排三分钟上机。", "每人单独上机三分钟。",
+    "四人轮流使用训练机，每人三分钟。", "四人各在训练机上练习三分钟。",
+    "我给每人上机三分钟的时间。", "每人三分钟，四人轮流上机。",
+    "每人上机三分钟\n最后核对记录。",
 ])
 def test_store_uses_latest_assignment_only(store, monkeypatch, answer):
     request = store[6]
@@ -303,6 +307,17 @@ def test_store_uses_latest_assignment_only(store, monkeypatch, answer):
     "我们不打算每人三分钟。", "别安排每人三分钟。",
     "每人三分钟，但只能每人两分钟。", "每人三分钟，最后还是每人两分钟。",
     "每人三分钟，但其实两分钟就够。", "每人三分钟，实际按两分钟排。",
+    "每人三分钟。", "我给每人三分钟读讲义。", "每人三分钟看视频，然后轮流上机。",
+    "上机时每人两分钟，每人三分钟看演示。", "四人轮流上机，每人三分钟读讲义。",
+    "没安排每人上机三分钟。", "若每人上机三分钟。", "我不让每人上机三分钟。",
+    "四人轮流上机，每人三分钟。不是这样，应该每人两分钟。",
+    "每人上机三分钟，我是说每人两分钟。", "每人上机3分钟或2分钟。", "每人上机3分钟到5分钟。",
+    "每人上机３分钟以内。", "每人上机13分钟。", "每人上机十三分钟。",
+    "每人上机3分钟，含两分钟观摩。", "我只安排甲乙上机，每人三分钟。",
+    "两人一组轮流上机，每人三分钟。", "仅两名上机，每人三分钟。",
+    "如果分开轮流上机，每人三分钟。", "四人轮流上机，每人三分钟吗？",
+    "每人上机三分钟。这只是举例。", "每人上机三分钟。两分钟就好。",
+    "我安排14人轮流上机，每人3分钟。", "十四位新人各上机三分钟。",
 ])
 def test_store_does_not_reuse_old_plan_or_infer_uncertain_schedule(store, monkeypatch, answer):
     request = store[6]
@@ -327,6 +342,9 @@ def test_store_needs_actual_disclosures_and_room_for_original_question(store, mo
             *request.presented_questions[:4], "怎么保证每个人亲手试？", *request.presented_questions[5:],
         )),
         replace(request, presented_questions=("打算怎么带他们练？", *request.presented_questions[1:])),
+        replace(request, presented_questions=("十四位新人要学收货。", *request.presented_questions[1:])),
+        replace(request, presented_questions=(*request.presented_questions[:-1], "如果只给十分钟呢？")),
+        replace(request, presented_questions=(*request.presented_questions[:-2], "只给", "十分钟？")),
         replace(request, presented_questions=(
             *request.presented_questions[:5], first, request.presented_questions[6],
         )),
@@ -343,10 +361,16 @@ def test_store_needs_actual_disclosures_and_room_for_original_question(store, mo
         assert "followUp" not in _sent_via(monkeypatch, prewritten, channel)[1]
         assert "followUp" not in _sent_via(monkeypatch, request, channel, window=1)[1]
         assert "followUp" not in _sent_via(monkeypatch, request, channel, window=3)[1]
+        # 即使更早答过每人三分钟，也不能用旧句代替本轮回答。
+        latest = replace(request, confirmed_answers=(*request.confirmed_answers[:-1], "每人上机两分钟。"))
+        assert "followUp" not in _sent_via(monkeypatch, latest, channel)[1]
 
 
 @pytest.mark.parametrize("answer", [
     "我们完成了对账系统的改造。", "团队一起开发了批量核对脚本。", "我们把查询耗时降低了30%。",
+    "我们完成了改造。", "我们将查询耗时降低了３０％。", "我们对系统进行了改造。", "我们做了系统优化。",
+    "团队已经完成系统改造。", "我们的团队完成了改造。", "我们把查询耗时降低30%。",
+    "实习成果\n我们把查询耗时降低了30%。",
 ])
 def test_intern_interviewer_clarifies_team_outcome_without_attributing_it(contracts, monkeypatch, answer):
     request, = _journey(contracts, "i01", answer)
@@ -371,6 +395,7 @@ def test_intern_interviewer_clarifies_team_outcome_without_attributing_it(contra
     for guarded in (
         replace(request, presented_questions=(reply.reply,)),
         replace(request, presented_questions=()),
+        replace(request, presented_questions=("  ",)),
         replace(request, max_reply_chars=len(request.probe_text)),
         replace(request, probe_candidates=("fallback.intern.scope",)),
         replace(request, prewritten_text="先确认团队规模。"),
@@ -395,6 +420,13 @@ def test_intern_interviewer_clarifies_team_outcome_without_attributing_it(contra
     "团队不会上线这个改造项目。", "我们取消了改造项目。", "我们想把查询耗时降低30%。",
     "我们将优化对账系统。", "我们本来要完成改造。",
     "我们计划优化对账。", "我们人很多。", "我负责优化对账。",
+    "我们还未实现系统优化。", "我们不负责优化系统。", "我们明天完成改造。", "我们能完成项目。",
+    "我们打算把查询耗时降低30%。", "我们看着另一家公司完成了改造。", "对方团队完成了系统改造。",
+    "我们发现合作方完成了改造。", "我们还在讨论如何完成改造。", "我们完成了改造的计划。",
+    "我们完成了改造，我来负责测试。", "我们完成了改造，包括我负责的脚本。", "我们完成了改造，测试归我。",
+    "团队完成了改造，我的贡献是回归测试。", "团队完成了改造，测试部分我独立承担。",
+    "我们完成了改造，测试是由我和同事负责的。", "我们完成了改造，测试工作交给我了。",
+    "我们完成了改造，我是测试负责人。", "我们完成了系统改造吗。", "我们完成了改造，测试这块是我做的。",
 ])
 def test_interviewer_does_not_guess_individual_role(contracts, monkeypatch, answer):
     request, = _journey(contracts, "i01", answer)
@@ -402,6 +434,20 @@ def test_interviewer_does_not_guess_individual_role(contracts, monkeypatch, answ
     assert MockActorProvider().generate(request).reply == request.probe_text
     for channel in ("chatgpt", "deepseek"):
         assert "followUp" not in _sent_via(monkeypatch, request, channel)[1]
+
+
+def test_intern_repeated_candidate_after_fallback_is_not_first_turn(contracts, monkeypatch):
+    first, = _journey(contracts, "i01", "我在做实习。")
+    second = replace(
+        first,
+        confirmed_answers=(*first.confirmed_answers, "我们完成了改造。"),
+        presented_questions=(*first.presented_questions, "说说分工。"),
+    )
+    assert MockActorProvider().generate(second).reply == second.probe_text
+    for channel in ("chatgpt", "deepseek"):
+        _, sent = _sent_via(monkeypatch, second, channel, window=1)
+        assert sent["confirmedAnswers"] == ["我们完成了改造。"]
+        assert "followUp" not in sent
 
 
 @pytest.mark.parametrize(("scenario", "key", "positive", "unrelated", "neutral"), [
