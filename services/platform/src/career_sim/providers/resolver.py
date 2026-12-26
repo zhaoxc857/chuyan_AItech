@@ -145,7 +145,9 @@ class ProviderResolver:
             return None
         return row, secret
 
-    def _plan(self, principal_id: uuid.UUID | None) -> dict[str, str] | None:
+    def _plan(
+        self, principal_id: uuid.UUID | None, *, include_registration: bool = False,
+    ) -> dict[str, str] | None:
         if (principal_id is None or not self.settings.is_local
                 or self.settings.provider_mode.lower() not in {"auto", "byok"}):
             return None
@@ -162,8 +164,11 @@ class ProviderResolver:
                     item.get("id") == state["modelId"] for item in state["models"]
                 ))):
             raise ProviderUnavailable("ChatGPT 授权已失效，请重新登录并选择模型。")
-        return {"provider": "chatgpt-plan", "modelId": state["modelId"],
-                "connectionId": state["connectionId"]}
+        selected = {"provider": "chatgpt-plan", "modelId": state["modelId"],
+                    "connectionId": state["connectionId"]}
+        if include_registration and state.get("activeRegistrationId") and state.get("models"):
+            selected["registrationId"] = state["activeRegistrationId"]
+        return selected
 
     def _plan_token(self, principal_id: uuid.UUID | None, cfg: dict[str, Any]) -> str:
         active = self._plan(principal_id)
@@ -219,11 +224,18 @@ class ProviderResolver:
 
     def text_plan(self, session: Session, *, principal_id: uuid.UUID) -> dict[str, Any]:
         """只检查本机选择。不会登录、刷新令牌、请求模型或返回账号标识。"""
+        preview, _ = self._text_plan(session, principal_id)
+        return preview
+
+    def _text_plan(
+        self, session: Session, principal_id: uuid.UUID,
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """预览与派发配置取自同一次选择，避免跨两次读取拼接不同接收方。"""
         unavailable = {"provider": "unavailable"}
         try:
-            plan = self._plan(principal_id)
+            plan = self._plan(principal_id, include_registration=True)
         except ProviderUnavailable:
-            return {"actor": unavailable, "judge": unavailable}
+            return {"actor": unavailable, "judge": unavailable}, {}
         profile: dict[str, Any] = {}
         result: dict[str, Any] = {}
         for slot in ("actor", "judge"):
@@ -246,7 +258,21 @@ class ProviderResolver:
                 result[slot] = unavailable
         if len(profile) == 2:
             result["planId"] = self.text_plan_id(principal_id, profile)
-        return result
+        return result, profile
+
+    def text_plan_with_followup(
+        self, session: Session, principal_id: uuid.UUID,
+    ) -> tuple[dict[str, Any], dict[str, Any] | None]:
+        """同时返回公开预览与仅供内部使用的追问配置。无合格连接仍保留普通训练预览。"""
+        preview, profile = self._text_plan(session, principal_id)
+        actor = profile.get("actor", {})
+        if (self.settings.is_local and "planId" in preview and actor.get("connectionId")
+                and preview["actor"].get("modelId")):
+            if actor["provider"] == "chatgpt-plan" and actor.get("registrationId"):
+                return preview, actor
+            if actor["provider"] == "openai-compatible" and preview["actor"].get("deepseek"):
+                return preview, {**actor, "timeoutMs": 45000, "textFormat": DEEPSEEK_JSON}
+        return preview, None
 
     def text_providers(self, session: Session, *, principal_id: uuid.UUID) -> dict[str, str]:
         preview = self.text_plan(session, principal_id=principal_id)
@@ -456,21 +482,31 @@ class ProviderResolver:
             return provider_name, self._overrides["actor"], actor_cfg
         if provider_name == "mock":
             return "mock", self._mock_actor, actor_cfg
-        if provider_name == "chatgpt-plan":
-            return provider_name, ChatGPTActorProvider(
+        provider = self.connected_actor(
+            session, principal_id=principal_id, actor_cfg=actor_cfg, source=effective.get("source"),
+            strict_frozen=profile is not None,
+        )
+        return provider_name, provider, actor_cfg
+
+    def connected_actor(
+        self, session: Session | None, *, principal_id: uuid.UUID | None,
+        actor_cfg: dict[str, Any], source: str | None = None, strict_frozen: bool = True,
+    ) -> OpenAIActorProvider:
+        if actor_cfg["provider"] == "chatgpt-plan":
+            return ChatGPTActorProvider(
                 model_id=actor_cfg["modelId"],
                 token=self._plan_token(principal_id, actor_cfg),
                 timeout_ms=int(actor_cfg["timeoutMs"]),
-            ), actor_cfg
+            )
         base_url, model_id, api_key = self._slot_credentials(
             session,
             principal_id=principal_id,
             slot="actor",
             slot_cfg=actor_cfg,
-            source=effective.get("source"),
-            strict_frozen=profile is not None,
+            source=source,
+            strict_frozen=strict_frozen,
         )
-        provider = OpenAIActorProvider(
+        return OpenAIActorProvider(
             base_url=base_url,
             model_id=model_id,
             api_key=api_key,
@@ -478,7 +514,6 @@ class ProviderResolver:
             timeout_ms=int(actor_cfg.get("timeoutMs", 8000)),
             deepseek_json=actor_cfg.get("textFormat") == DEEPSEEK_JSON,
         )
-        return provider_name, provider, actor_cfg
 
     def rewrite_config(
         self, session: Session, *, principal_id: uuid.UUID, pack: ReleasePack,

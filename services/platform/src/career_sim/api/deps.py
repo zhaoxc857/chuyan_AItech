@@ -197,6 +197,10 @@ def current_principal(
         raise _unauthenticated()
     with factory() as session:
         context = lock_principal(session, token, touch=True)
+        # 同源窗口共享登录 cookie。旧页面不得读取另一账号的草稿或替它确认用量。
+        expected = request.headers.get("X-Expected-Principal")
+        if expected is not None and expected != str(context.principal_id):
+            raise _unauthenticated()
         session.commit()
         return context
 

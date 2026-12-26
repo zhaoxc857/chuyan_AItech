@@ -80,6 +80,15 @@ def require_dispatch_consent(
     """持主体锁时逐次核验当前告知版本和相应用途；离线 mock / 本地 local-sherpa 无外发。"""
     if provider in {"mock", "local-sherpa"}:
         return None
+    return account_dispatch_consent(
+        session, training.principal_id, provider, egress_purpose=egress_purpose
+    )
+
+
+def account_dispatch_consent(
+    session: Session, principal_id: UUID, provider: str, *, egress_purpose: str = "text_egress",
+) -> DispatchConsent:
+    """复用同一套外发授权事件检查，允许不创建训练会话的单次请求。"""
     from career_sim.usecases.identity import NOTICE_VERSION
 
     events = []
@@ -87,7 +96,7 @@ def require_dispatch_consent(
         latest = session.execute(
             select(ConsentEvent)
             .where(
-                ConsentEvent.principal_id == training.principal_id,
+                ConsentEvent.principal_id == principal_id,
                 ConsentEvent.purpose == purpose,
             )
             .order_by(ConsentEvent.event_seq.desc())
@@ -97,7 +106,7 @@ def require_dispatch_consent(
             raise LeaseLostError(WritebackRejection.CONSENT_REJECTED)
         events.append((purpose, latest.id, latest.event_seq))
     return DispatchConsent(
-        principal_id=training.principal_id,
+        principal_id=principal_id,
         provider=provider,
         egress_purpose=egress_purpose,
         notice_version=NOTICE_VERSION,

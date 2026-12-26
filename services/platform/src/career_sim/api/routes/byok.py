@@ -34,6 +34,7 @@ from career_sim.providers.openai_compatible import (
     ProviderTestError,
     normalize_base_url,
 )
+from career_sim.usecases import career_followup
 from career_sim.usecases.byok import (
     DEFAULT_PROTOCOL_BY_SLOT,
     INTERRUPTED_TEST_MESSAGE,
@@ -456,7 +457,12 @@ def get_model_connection_capabilities(
     resolver=Depends(get_provider_resolver),
 ) -> JSONResponse:
     with factory() as session:
-        text_plan = resolver.text_plan(session, principal_id=principal.principal_id)
+        if principal.kind == "account":
+            text_plan = career_followup.preview(
+                session, principal.principal_id, principal.login_session.id, resolver,
+            )
+        else:
+            text_plan = resolver.text_plan(session, principal_id=principal.principal_id)
         voice_caps = resolver.voice_capabilities(
             session, principal_id=principal.principal_id
         )
