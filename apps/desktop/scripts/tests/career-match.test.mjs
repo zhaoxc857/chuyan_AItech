@@ -239,9 +239,10 @@ test("生成真实非受控专项任务，覆盖专业项目、沟通、协商�
   for (const job of [
     "Python、团队协作、优先级管理、数据分析、任务交接、员工培训、A/B 测试、跨部门沟通",
     "需求变更、客户投诉处理、技术方案选型、验收标准",
+    "招聘宣讲、版本提测、用户访谈、门店培训",
   ]) {
     for (const row of matchCareer("", job)) {
-      assert.match(row.scenarioKey, /^[cip]0[3-6]$/);
+      assert.match(row.scenarioKey, /^(?:i0[3-9]|c0[3-7]|p0[3-6])$/);
       const entry = packs.find((p) => p.stableKey === row.scenarioKey);
       assert.equal(entry.status, "published");
       const release = JSON.parse(readFileSync(new URL(entry.path, root), "utf8"));
@@ -251,5 +252,16 @@ test("生成真实非受控专项任务，覆盖专业项目、沟通、协商�
       scenarios.add(row.scenarioKey);
     }
   }
-  assert.equal(scenarios.size, 12);
+  assert.equal(scenarios.size, 16);
+});
+
+test("按岗位的具体要求推荐换场、提测、访谈和培训情境，同时保留原有带教推荐", () => {
+  const job = "宣讲会组织、软件测试、可用性测试、客户培训、员工培训";
+  const rows = matchCareer("我负责软件测试。我负责客户培训。", job);
+  assert.deepEqual(rows.map((r) => r.scenarioKey), ["i07", "i08", "i09", "c07", "p04"]);
+  assert.equal(rows[0].evidence, null);
+  assert.match(rows[1].evidence, /软件测试/);
+  assert.match(rows[2].followUp, /用户/);
+  assert.match(rows[3].evidence, /客户培训/);
+  assert.equal(rows[4].evidence, null);
 });
