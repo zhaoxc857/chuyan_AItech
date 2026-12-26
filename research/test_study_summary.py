@@ -290,6 +290,25 @@ class StudySummaryTests(unittest.TestCase):
         self.assertFalse(dims["D2"]["rejected_holm"])
         self.assertNotIn("p_adjusted_holm", dims["D6"])
 
+    def test_undefined_draws_at_exact_tail_probability(self):
+        from metrics import participant_bootstrap
+
+        # The default seed draws only constant groups exactly 24, 25 or 26 times.
+        for missing, people, constant in (
+            (24, 7, {1, 2, 4, 5}), (25, 6, {0, 1, 5}), (26, 7, {1, 3, 4, 5})
+        ):
+            groups = [
+                [[0, 0], [0, 0]] if i in constant else [[0, 0], [1, 1]]
+                for i in range(people)
+            ]
+            with self.subTest(missing=missing):
+                result = participant_bootstrap(groups, confidence=0.95, is_icc=True)
+                self.assertEqual(result["undefinedDraws"], missing)
+                self.assertEqual(result["icc_a1"], 1.0)
+                self.assertEqual(result["status"], "ok" if missing < 25 else "undefined")
+                self.assertEqual("ci_low" in result, missing < 25)
+                self.assertEqual("ci_high" in result, missing < 25)
+
     def test_intervals_resample_whole_people_and_do_not_depend_on_blind_order(self):
         from metrics import icc_a1
 

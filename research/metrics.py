@@ -27,6 +27,7 @@ import json
 import math
 import random
 import re
+from decimal import Decimal
 import sys
 from numbers import Integral, Real
 from pathlib import Path
@@ -737,9 +738,12 @@ def participant_bootstrap(
             # 常数样本可能无法计算。计入无定义次数，不补抽，不按零值处理。
             continue
     result["undefinedDraws"] = draws - len(estimates)
-    tail = (1.0 - confidence) / 2
-    if tail * draws < 1 or result["undefinedDraws"] / draws >= tail:
+    # 比较抽样次数，避免 95% 的单侧阈值在浮点运算中略大于 25/1000。
+    tail_probability = (Decimal(1) - Decimal(str(confidence))) / 2
+    tail_draws = tail_probability * draws
+    if tail_draws < 1 or result["undefinedDraws"] >= tail_draws:
         return {**result, "reason": "重抽样无法支撑所选区间，已保留点估计和无定义次数"}
+    tail = float(tail_probability)
     estimates.sort()
 
     def quantile(p: float) -> float:
