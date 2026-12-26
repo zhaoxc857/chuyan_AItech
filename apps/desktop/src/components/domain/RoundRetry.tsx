@@ -27,15 +27,28 @@ export interface RoundRetryProps {
   renderVoice?: (onBack: () => void) => ReactNode;
 }
 
-function RetryCheck({ coach }: { coach: RoundRetryCoach }): React.JSX.Element {
+type AttemptReview = {
+  answer: string;
+  checked: readonly boolean[];
+  focus: number;
+};
+
+function RetryCheck({ coach, checked, previous, next, onCheck }: {
+  coach: RoundRetryCoach;
+  checked: readonly boolean[];
+  previous: AttemptReview | null;
+  next: number;
+  onCheck: (index: number, value: boolean) => void;
+}): React.JSX.Element {
   const { listener, checks } = coach;
-  const [checked, setChecked] = useState<boolean[]>([]);
-  const next = checks.find((_, i) => !checked[i]);
 
   return (
     <fieldset className="min-w-0">
       <legend className="font-semibold text-ink">重答自检</legend>
       <p className="mt-1 mb-2">{listener}</p>
+      {previous && (
+        <p className="text-help">勾出这次能在回答中找到的要点。未勾选只表示尚未确认。</p>
+      )}
       {checks.map(({ label }, i) => (
         <label
           key={`${i}:${label}`}
@@ -45,18 +58,20 @@ function RetryCheck({ coach }: { coach: RoundRetryCoach }): React.JSX.Element {
             type="checkbox"
             className="size-4 shrink-0 accent-primary"
             checked={!!checked[i]}
-            onChange={(e) => {
-              const value = e.target.checked;
-              setChecked((previous) =>
-                checks.map((_, n) => (n === i ? value : !!previous[n])),
-              );
-            }}
+            onChange={(e) => onCheck(i, e.target.checked)}
           />
-          <span>{label}</span>
+          <span className="min-w-0">
+            {label}
+            {previous && (previous.checked[i] || checked[i]) && (
+              <span className="ml-2 inline-block rounded bg-sunken px-1.5 text-help text-ink-soft">
+                {previous.checked[i] ? (checked[i] ? "两次都勾选" : "上次勾选") : "这次新勾选"}
+              </span>
+            )}
+          </span>
         </label>
       ))}
       <p role="status" className="mt-2 rounded-md bg-primary-tint px-3 py-2 text-primary-on-tint">
-        {next?.prompt ?? "再看一遍问题，想想对方听完后还需要追问什么。"}
+        {checks[next]?.prompt ?? "再看一遍问题，想想对方听完后还需要追问什么。"}
       </p>
     </fieldset>
   );
@@ -93,6 +108,8 @@ function RoundRetryPanel({
   const [draft, setDraft] = useState("");
   const [hint, setHint] = useState(false);
   const [comparison, setComparison] = useState<ReturnType<typeof compareRewrite> | null>(null);
+  const [checked, setChecked] = useState<boolean[]>([]);
+  const [previous, setPrevious] = useState<AttemptReview | null>(null);
   const [voice, setVoice] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -108,6 +125,8 @@ function RoundRetryPanel({
   const content = visibleContent(draft);
   const hasAnswer = content.length > 0;
   const view = showVoice ? "voice" : comparison ? "compare" : "edit";
+  const focus = previous?.focus ?? -1;
+  const next = focus >= 0 && !checked[focus] ? focus : coach.checks.findIndex((_, i) => !checked[i]);
 
   const handleVoiceBack = useCallback(() => {
     setVoice(false);
@@ -126,6 +145,11 @@ function RoundRetryPanel({
 
   function resetAttempt(): void {
     composingRef.current = false;
+    // 只在有自检的相邻两次重答间对照。跳过时清掉先前记录，避免误认成上一遍。
+    setPrevious(comparison?.kind === "changed" && checked.some(Boolean)
+      ? { answer: draft, checked, focus: next }
+      : null);
+    setChecked([]);
     setDraft("");
     setHint(false);
     setComparison(null);
@@ -169,6 +193,12 @@ function RoundRetryPanel({
       <p id={`${id}-question`} className="whitespace-pre-wrap text-body leading-relaxed text-ink">
         {question}
       </p>
+      {!comparison && previous && (
+        <p id={`${id}-goal`} className="rounded-md bg-primary-tint px-3 py-2 text-help text-primary-on-tint">
+          <strong>这次先练 · </strong>
+          {coach.checks[focus]?.prompt ?? "保留上次勾选的要点，试着用更简短的话回应。"}
+        </p>
+      )}
       {showVoice ? (
         <div key={attempt} ref={voiceRegion} tabIndex={-1} className="min-w-0">
           {renderVoice(handleVoiceBack)}
@@ -208,7 +238,7 @@ function RoundRetryPanel({
               autoComplete="off"
               spellCheck={false}
               aria-invalid={over || undefined}
-              aria-describedby={`${id}-question ${id}-count ${id}-status`}
+              aria-describedby={`${id}-question ${previous ? id + "-goal " : ""}${id}-count ${id}-status`}
               onChange={(e) => setDraft(e.target.value)}
               onCompositionStart={() => {
                 composingRef.current = true;
@@ -321,11 +351,36 @@ function RoundRetryPanel({
             {comparison.kind === "unchanged" && "两次回答相同。试着补充一个具体细节。"}
             {comparison.kind === "format" && "只改了空格、标点等格式。试着换个说法。"}
             {comparison.kind === "long" && "原回答较长，请直接对照两份文字。"}
-            {comparison.kind === "changed" && "下划线标出新增的文字。"}
+            {comparison.kind === "changed" && "下划线标出相对原回答新增的文字。"}
           </p>
-          {comparison.kind === "changed" && <RetryCheck coach={coach} />}
+          {comparison.kind === "changed" && (
+            <>
+              {previous && (
+                <details className="text-help">
+                  <summary className="cursor-pointer font-medium text-primary">
+                    查看上次重答
+                    {visibleContent(previous.answer) === content && " · 忽略空格和标点后，两版文字相同"}
+                  </summary>
+                  <blockquote className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md bg-sunken px-3 py-2 text-body text-ink">
+                    {previous.answer}
+                  </blockquote>
+                </details>
+              )}
+              <RetryCheck
+                coach={coach}
+                checked={checked}
+                previous={previous}
+                next={next}
+                onCheck={(index, value) => setChecked(current =>
+                  coach.checks.map((_, n) => n === index ? value : !!current[n]))}
+              />
+              {checked.some(Boolean) && (
+                <p className="text-help">选“再答一次”后，写完才能对照这版回答和勾选项。</p>
+              )}
+            </>
+          )}
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => setComparison(null)}>继续编辑</Button>
+            <Button onClick={() => { setChecked([]); setComparison(null); }}>继续编辑</Button>
             <Button variant="ghost" onClick={resetAttempt}>
               再答一次
             </Button>
@@ -347,7 +402,7 @@ export function RoundRetry({
   renderVoice,
 }: RoundRetryProps): React.JSX.Element {
   const dialogMountedRef = useRef(false);
-  const targetKey = JSON.stringify([ordinal, criterionCode, question, original]);
+  const targetKey = JSON.stringify([ordinal, criterionCode, question, original, coach.checks]);
 
   // 这里关闭即卸载，Dialog 没有 open=false 的一帧来恢复焦点。
   useEffect(() => {

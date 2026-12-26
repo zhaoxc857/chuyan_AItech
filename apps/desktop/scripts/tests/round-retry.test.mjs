@@ -188,6 +188,90 @@ test("盲答初态不泄露原答或自检，按需提示仅展示听者问题�
   assert.doesNotMatch(page.text(), /尽快反馈|谁会在什么时间|我说清了负责人|重答自检/);
 });
 
+test("带着一项具体目标重答，写完再核对上一版与这次亲自勾选的要点", () => {
+  const page = createRetryHarness({
+    renderVoice: onBack => React.createElement("button", { type: "button", onClick: onBack }, "返回文字"),
+  });
+  const first = "处理结果我来发。";
+  page.type(first);
+  page.click("对照原回答");
+  page.check(0);
+  page.check(2);
+  page.click("再答一次");
+  const editor = page.nodes("textarea")[0];
+  assert.equal(editor.props.value, "");
+  assert.equal(page.nodes("input").length, 0);
+  assert.doesNotMatch(page.text(), /尽快反馈|处理结果我来发|重答自检|负责这件事的人|对方会收到什么/);
+  const target = findNodes(page.tree, n => n.props?.id && textContent(n).includes("约定一个明确的截止时间"));
+  assert.ok(target.some(n => editor.props["aria-describedby"].split(" ").includes(n.props.id)));
+  page.type(revised);
+  page.click("口述练习");
+  assert.match(page.text(), /约定一个明确的截止时间/);
+  assert.doesNotMatch(page.text(), /尽快反馈|处理结果我来发/);
+  page.click("返回文字");
+  page.click("对照原回答");
+  assert.ok(page.nodes("input").every(node => !node.props.checked));
+  assert.match(textContent(page.nodes("details")[0]), /上次重答.*处理结果我来发/);
+  const checks = () => page.nodes("label").map(textContent);
+  assert.match(checks()[0], /负责人.*上次勾选/);
+  assert.doesNotMatch(checks()[1], /勾选/);
+  assert.match(page.text(), /约定一个明确的截止时间/);
+  page.check(1);
+  assert.match(checks()[1], /时间.*这次新勾选/);
+  assert.match(page.text(), /负责这件事的人/);
+  page.check(0);
+  assert.match(checks()[0], /负责人.*两次都勾选/);
+  assert.match(page.text(), /对方会收到什么/);
+  assert.doesNotMatch(page.text(), /进步|退步|未做到|已达标|已提升|得分/);
+  page.check(1, false);
+  assert.doesNotMatch(checks()[1], /新勾选/);
+  page.click("继续编辑");
+  assert.doesNotMatch(page.text(), /尽快反馈|处理结果我来发/);
+  page.click("对照原回答");
+  assert.ok(page.nodes("input").every(node => !node.props.checked));
+  assert.match(textContent(page.nodes("details")[0]), /处理结果我来发/);
+  page.check(1);
+  page.click("再答一次");
+  assert.match(page.text(), /负责这件事的人/);
+  page.type("我会发清单。");
+  page.click("对照原回答");
+  assert.match(textContent(page.nodes("details")[0]), /今天 16 点/);
+  assert.doesNotMatch(page.text(), /处理结果我来发/);
+});
+
+test("跳过勾选、切换指标或关闭时不借用早先的重答记录，相同内容不推断提升", () => {
+  const page = createRetryHarness();
+  function practice() {
+    page.type(revised);
+    page.click("对照原回答");
+    for (const i of [0, 1, 2]) page.check(i);
+    page.click("再答一次");
+    assert.match(page.text(), /更简短/);
+    assert.doesNotMatch(page.text(), /今天 16 点|尽快反馈|重答自检/);
+  }
+  practice();
+  page.type("我在今天16点前，发处理结果！");
+  page.click("对照原回答");
+  assert.match(page.text(), /上次重答.*忽略空格和标点.*文字相同/);
+  assert.doesNotMatch(page.text(), /进步|已提升/);
+  page.click("再答一次");
+  assert.doesNotMatch(page.text(), /更简短/);
+  page.type("我会及时回复。");
+  page.click("对照原回答");
+  assert.equal(page.nodes("details").length, 0);
+  page.click("再答一次");
+  practice();
+  page.render({ criterionCode: "D1.1" });
+  assert.doesNotMatch(page.text(), /更简短/);
+  practice();
+  page.unmount();
+  page.render();
+  assert.doesNotMatch(page.text(), /更简短/);
+  page.type("我来完成。");
+  page.click("对照原回答");
+  assert.equal(page.nodes("details").length, 0);
+});
+
 test("未知指标码或 __proto__ 不会读取原型属性，标签原文按纯文本展示", () => {
   const page = createRetryHarness({ criterionCode: "__proto__" });
   page.click("给我提示");
@@ -629,7 +713,11 @@ test("重答全流程不调用网络请求，也不读写本机存储", (t) => {
   page.check(0, true);
   page.click("继续编辑");
   page.click("对照原回答");
+  page.check(0);
   page.click("再答一次");
+  page.type("我会在周一发出清单。");
+  page.click("对照原回答");
+  page.check(1);
   page.click("关闭对话框");
   page.unmount();
 
