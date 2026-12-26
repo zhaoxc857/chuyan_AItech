@@ -261,6 +261,7 @@ export interface MatchedPracticeGoal {
   comparisonScenarioKey: string;
   dayLabel: string;
   createdAt: string;
+  updatedAt: string;
   expiresAt: string;
 }
 
@@ -289,6 +290,7 @@ export function matchReportPracticeGoals(
       comparisonScenarioKey: note.comparisonScenarioKey.trim(),
       dayLabel: practiceDay(note, today),
       createdAt: note.createdAt,
+      updatedAt: note.updatedAt,
       expiresAt: note.expiresAt,
     }));
 }

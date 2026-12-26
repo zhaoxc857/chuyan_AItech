@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { api, canManageModelConnection } from "@/api/client";
 import { useLocalOwner } from "@/components/domain/PracticeNotes";
+import { BehaviorComparison } from "@/components/domain/BehaviorComparison";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ErrorAlert } from "@/components/ui/ErrorAlert";
@@ -101,7 +102,7 @@ function ReportPracticeGoalPanel({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape" && state.status !== "idle" && !event.nativeEvent?.isComposing) {
+    if (!event.defaultPrevented && event.key === "Escape" && state.status !== "idle" && !event.nativeEvent?.isComposing) {
       event.preventDefault();
       close(true);
     }
@@ -145,7 +146,7 @@ function ReportPracticeGoalPanel({
           state.goals.length > 0 ? (
             <div className="space-y-3">
               <p role="status" className="text-help text-ink-soft">
-                本次练习命中以下本机复练目标。核对不会自动将计划标为已完成，请到训练中心按需展开原话对照。
+                找到了对应的复练目标。展开对照后才会读取两场的相关问答，核对不会自动将计划标为已完成。
               </p>
               <ul className="space-y-2">
                 {state.goals.map(goal => {
@@ -155,7 +156,8 @@ function ReportPracticeGoalPanel({
                   const roundNo = Number(goal.utteranceId.slice(-2));
                   const key = `${goal.sessionId}:${goal.utteranceId}:${goal.criterionCode}`;
                   return (
-                    <li key={key} className="space-y-1.5 rounded-md border border-line bg-sunken p-3">
+                    <li key={key} aria-label={`原题 ${goal.scenarioStableKey.toUpperCase()} · ${goal.criterionCode} ${name ?? ""}`}
+                      className="space-y-1.5 rounded-md border border-line bg-sunken p-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant={goal.dayLabel === "今天复练" ? "primary" : "info"}>{goal.dayLabel}</Badge>
                         <span className="text-body font-semibold text-ink">
@@ -167,6 +169,7 @@ function ReportPracticeGoalPanel({
                         原题 {goal.scenarioStableKey.toUpperCase()}
                         {Number.isFinite(roundNo) && roundNo > 0 ? ` 第 ${roundNo} 轮` : ""} · 本次换题 {goal.comparisonScenarioKey.toUpperCase()}
                       </p>
+                      <BehaviorComparison owner={owner} note={{ ...goal, planned: true, draft: null }} />
                     </li>
                   );
                 })}

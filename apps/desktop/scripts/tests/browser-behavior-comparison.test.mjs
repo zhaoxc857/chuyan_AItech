@@ -119,6 +119,7 @@ test("稳定首屏只读 1 次本机计划、展开前跨场原话 0 次；取�
   await press(open);
   await wait(textExpression("暂时无法核对两次作答"), "原话错引");
   assert.doesNotMatch(await run("document.body.textContent"), /我稍后跟进|核对验收单|错引内容/);
+  assert.equal(await run(textExpression("我的自评")), false);
   assert.equal(reads.length - readsBeforeInvalid, 6);
 
   invalid = false;
@@ -155,6 +156,23 @@ test("稳定首屏只读 1 次本机计划、展开前跨场原话 0 次；取�
   await wait(textExpression("💬我稍后跟进。"), "展开整轮作答");
   await wait("document.documentElement.scrollWidth <= 360", "窄屏不溢出");
 
+  // 选一项即可自评，结果不重新请求两场数据，也不保存至浏览器存储。
+  const selfCheck = panel + ".querySelectorAll('select')[1]";
+  const readsBeforeCheck = reads.length;
+  assert.ok(await run(selfCheck + ".labels[0].innerText.includes('下一次同步进度的时间')"));
+  await run(`(() => {
+    const field = ${selfCheck};
+    field.focus();
+    field.selectedIndex = [...field.options].findIndex(o => o.text === "仅换题找到");
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  await wait(panel + ".querySelector('[role=status]')?.innerText.includes('给出明确的下次同步时间点')", "反馈指向用户选中的同步时间");
+  assert.ok(await run("document.activeElement === " + selfCheck));
+  assert.equal(await run("document.documentElement.scrollWidth <= 360"), true);
+  assert.equal(reads.length, readsBeforeCheck);
+  assert.equal(noteListRequests, 1);
+  assert.equal(await run("[localStorage, sessionStorage].some(s => /我约定了下一次同步进度的时间|仅换题找到/.test(JSON.stringify(s)))"), false);
+
   // 键盘 Escape 收起对照，焦点回到触发按钮
   await run(panel + ".querySelector('a').focus()");
   await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
@@ -169,6 +187,8 @@ test("稳定首屏只读 1 次本机计划、展开前跨场原话 0 次；取�
   await run(trigger + ".scrollIntoView({ block: 'end' })");
   await press(open);
   await wait(textExpression("查看换题报告"), "窄屏再次核验完成");
+  assert.deepEqual(await run("Array.from(" + panel + ".querySelectorAll('select'), field => field.value)"), ["", "", ""]);
+  assert.equal(await run(panel + ".querySelector('[role=status]').textContent"), "");
   await sleep(100);
   assert.equal(await run("document.activeElement?.textContent?.trim()"), "收起换题对照");
   assert.ok(await run("document.activeElement.getBoundingClientRect().top >= 0"));

@@ -213,6 +213,44 @@ test("含空格的保留卷和同题配对不能绕过报告核对", () => {
   }
 });
 
+test("换题报告可直接对照原话，核对目标不自动读取任何一场原文，内层 Escape 只收起对照", async () => {
+  const fixture = behaviorFixture();
+  const principal = { id: "owner", kind: "account" };
+  const driver = createPageDriver();
+  const reads = [];
+  const load = createSourceLoader({ mocks: {
+    react: { ...React, ...driver.hooks },
+    "@/stores/auth": { useAuth: () => ({ principal }), auth: { getPrincipal: () => principal } },
+    "@/lib/settings": { useSettings: () => ({ mode: "live" }) },
+    "@/api/client": { canManageModelConnection: () => true, api: {
+      listPracticeNotes: async () => ({ items: [fixture.note] }),
+      session: async (key, access) => { reads.push([key, access.expectedPrincipal]); return fixture[key].session; },
+      report: async key => fixture[key].report,
+      turn: async (key, id) => fixture[key].details.find(turn => turn.turnId === id),
+    } },
+    "next/link": ({ children, ...rest }) => React.createElement("a", rest, children),
+  } });
+  const { ReportPracticeGoal } = load("components/domain/ReportPracticeGoal.tsx");
+  const render = () => driver.render(() => React.createElement(ReportPracticeGoal, { sessionId: "later", scenarioStableKey: "p04" }));
+  const button = label => findNodes(render(), n => n.type === "button" && textContent(n) === label)[0];
+  button("核对本次复练目标").props.onClick({});
+  await nextTurn();
+  assert.deepEqual(reads, []);
+  const compare = button("对照换题原话 · P04");
+  assert.ok(compare, "留在报告就能展开两场原话");
+  compare.props.onClick({});
+  await nextTurn();
+  assert.deepEqual(reads, [["original", "owner"], ["later", "owner"]]);
+  assert.match(textContent(render()), /我稍后跟进.*我会核对验收单，明早同步/s);
+  assert.doesNotMatch(JSON.stringify(render()), /private-local-draft|未选中的第一轮/);
+  const [outer, inner] = findNodes(render(), n => n.type === "div" && n.props.onKeyDown);
+  const event = { key: "Escape", nativeEvent: {}, preventDefault() { this.defaultPrevented = true; } };
+  inner.props.onKeyDown(event);
+  outer.props.onKeyDown(event);
+  assert.ok(button("对照换题原话 · P04"));
+  assert.doesNotMatch(textContent(render()), /稍后跟进/);
+});
+
 test("报告核对持续展开时跨日更新，到 30 天有效期自动隐藏，期间不额外读取", async t => {
   const start = new Date(2026, 11, 31, 23, 59);
   const end = new Date(2027, 0, 30, 23, 59);
@@ -234,7 +272,8 @@ test("报告核对持续展开时跨日更新，到 30 天有效期自动隐藏�
     "@/api/client": { canManageModelConnection: () => true, api: {
       listPracticeNotes: async () => { reads++; return { items: [note] }; },
     } },
-    "@/stores/auth": { auth: { getPrincipal: () => ({ id: "owner", kind: "account" }) } },
+    "@/stores/auth": { useAuth: () => ({ principal: { id: "owner", kind: "account" } }), auth: { getPrincipal: () => ({ id: "owner", kind: "account" }) } },
+    "@/lib/settings": { useSettings: () => ({ mode: "live" }) },
     "@/components/domain/PracticeNotes": { useLocalOwner: () => "owner" },
     "next/link": ({ children, ...rest }) => React.createElement("a", rest, children),
   } });

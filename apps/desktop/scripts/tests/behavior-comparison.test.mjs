@@ -167,6 +167,79 @@ test("同题成长对照仍须使用同一评审配置，两个复评版本不�
   assert.equal(pairReportRows(run, "previous", original, later), null);
 });
 
+test("换题自评按本人标出的原话给出具体练习，不推断未核对的做法，收起即清空", async () => {
+  const state = prepare();
+  const driver = createPageDriver();
+  const load = createSourceLoader({ mocks: {
+    react: { ...React, ...driver.hooks },
+    "@/api/client": { canManageModelConnection: () => true },
+    "@/lib/settings": { useSettings: () => ({ mode: "live" }) },
+    "@/stores/auth": { useAuth: () => ({ principal: state.principal }) },
+    "@/lib/behavior-comparison": { hasBehaviorMatch: () => true, readBehaviorComparison: state.read },
+    "next/link": ({ children, ...rest }) => React.createElement("a", rest, children),
+  } });
+  const { BehaviorComparison } = load("components/domain/BehaviorComparison.tsx");
+  const render = () => driver.render(() =>
+    React.createElement(BehaviorComparison, { note: state.note, owner: "owner" }));
+  const toggle = async () => {
+    findNodes(render(), n => n.type === "button" && n.props["aria-expanded"] !== undefined)[0].props.onClick();
+    await nextTurn();
+  };
+  const choices = () => findNodes(render(), n => n.type === "select");
+  const feedback = () => textContent(findNodes(render(), n => n.props.role === "status"));
+  const choose = (i, label) => {
+    const choice = choices()[i];
+    const option = findNodes([choice], n => n.type === "option" && textContent(n) === label)[0];
+    assert.ok(option, label);
+    choice.props.onChange({ target: { value: option.props.value } });
+  };
+  await toggle();
+  assert.equal(choices().length, 3);
+  assert.ok(choices().every(field => field.props.value === ""));
+  assert.match(textContent(render()), /我的自评/);
+  assert.equal(feedback(), "");
+  choose(1, "仅换题找到");
+  assert.match(feedback(), /仅换题找到.*我约定了下一次同步进度的时间.*原题 C01 第 2 轮.*给出明确的下次同步时间点/);
+  assert.doesNotMatch(feedback(), /升级|没有做到|退步|提升/);
+  choose(0, "两题都找到");
+  assert.match(feedback(), /两题都找到.*如何验证.*可核对的结果/);
+  choose(2, "仅原题找到");
+  assert.match(feedback(), /仅原题找到.*换题 P04 第 1 轮.*何时向哪位负责人升级/);
+  choose(2, "两题都没找到");
+  assert.match(feedback(), /两题都没找到.*何时向哪位负责人升级/);
+  choose(2, "未核对");
+  assert.equal(choices()[2].props.value, "");
+  assert.doesNotMatch(feedback(), /升级/);
+  assert.ok(choices()[1].props.value);
+  assert.equal(state.reads.length, 6);
+  await toggle();
+  assert.equal(choices().length, 0);
+  // 同一项有两轮引文时，不能把个人自评擅自归到第一轮。
+  const { session, report, details } = state.later;
+  const turn = structuredClone(session.recentTurns[0]);
+  const detail = structuredClone(details[0]);
+  turn.ordinal = detail.ordinal = 2;
+  turn.turnId = detail.turnId = "later-turn-2";
+  turn.studentAnswer.utteranceId = detail.utterances[0].utteranceId = "answer-02";
+  session.recentTurns.push(turn);
+  details.push(detail);
+  const refs = report.criteria[0].evidence;
+  refs.push({ ...refs[0], utteranceId: "answer-02" });
+  await toggle();
+  assert.equal(choices().length, 3);
+  assert.ok(choices().every(field => field.props.value === ""));
+  assert.equal(feedback(), "");
+  choose(1, "仅原题找到");
+  assert.match(feedback(), /换题 P04/);
+  assert.doesNotMatch(feedback(), /第 .+ 轮/);
+  state.principal.id = "other";
+  assert.deepEqual(render(), []);
+  state.principal.id = "owner";
+  await toggle();
+  assert.ok(choices().every(field => field.props.value === ""));
+  assert.equal(feedback(), "");
+});
+
 test("BehaviorComparison 组件默认收起、展开显示同一项自检、失败/取消/过期/换账号均隐藏双侧", async () => {
   const fixture = behaviorFixture();
   let principal = { id: "owner", kind: "account" };
@@ -266,6 +339,7 @@ test("BehaviorComparison 组件默认收起、展开显示同一项自检、失�
   await nextTurn();
   render();
   assert.match(textContent(tree), /暂时无法核对两次作答/);
+  assert.equal(findNodes(tree, n => n.type === "select").length, 0);
   assert.doesNotMatch(textContent(tree), /我稍后跟进|核对验收单/);
   nextResult = {
     original: { scenario: "C01", title: "客户催进度", generatedAt: "2026-01-01T12:15:00Z", source: "本地模拟评审",

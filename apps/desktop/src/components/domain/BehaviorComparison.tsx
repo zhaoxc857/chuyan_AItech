@@ -8,7 +8,8 @@ import { LinkButton } from "@/components/ui/LinkButton";
 import { hasBehaviorMatch, readBehaviorComparison, type BehaviorEvidence } from "@/lib/behavior-comparison";
 import { hasValidBehaviorMatch, watchPracticeDeadline } from "@/lib/training-home";
 import type { PracticeNote } from "@/lib/practice-notes";
-import { CRITERION_NAMES, PRACTICE_TIPS } from "@/lib/practice-tips";
+import { CRITERION_NAMES } from "@/lib/practice-tips";
+import { coachFor, type TrainingCoachCheck } from "@/lib/training-coach";
 import { useSettings } from "@/lib/settings";
 import { useAuth } from "@/stores/auth";
 import { formatDateTime } from "@/utils/time";
@@ -44,7 +45,66 @@ function EvidenceColumn({ label, item }: { label: string; item: BehaviorEvidence
   );
 }
 
-type State = "closed" | "loading" | "error" | { original: BehaviorEvidence; later: BehaviorEvidence };
+type Comparison = { original: BehaviorEvidence; later: BehaviorEvidence };
+type State = "closed" | "loading" | "error" | Comparison;
+
+const observations = [
+  { value: "later", label: "仅换题找到" },
+  { value: "both", label: "两题都找到" },
+  { value: "original", label: "仅原题找到" },
+  { value: "neither", label: "两题都没找到" },
+] as const;
+
+function evidenceLocation(item: BehaviorEvidence) {
+  return item.scenario + (item.rounds.length === 1 ? ` 第 ${item.rounds[0].ordinal} 轮` : "");
+}
+
+// 仅跟随已核验的双侧原话挂载。收起、过期、换人或换计划时，选择随组件一起销毁。
+function SelfComparison({ checks, original, later }: Comparison & { checks: readonly TrainingCoachCheck[] }) {
+  const [marks, setMarks] = useState<{ index: number; choice: typeof observations[number] }[]>([]);
+  const latest = marks[0];
+  const practice = {
+    later: `把这个做法带回原题 ${evidenceLocation(original)}，再说一次。`,
+    both: "试着不看原话，换种说法再做一次。",
+    original: `回到换题 ${evidenceLocation(later)}，看看能否用上原题的做法。`,
+    neither: `从换题 ${evidenceLocation(later)} 开始，试着只改一处。`,
+  };
+  function mark(index: number, value: string) {
+    const choice = observations.find(item => item.value === value);
+    setMarks(previous => {
+      const rest = previous.filter(item => item.index !== index);
+      return choice ? [{ index, choice }, ...rest] : rest;
+    });
+  }
+
+  return (
+    <fieldset className="min-w-0 space-y-2 text-help [overflow-wrap:anywhere]">
+      <legend className="font-semibold text-ink">我的自评 · 在哪段原话里能找到这个做法？</legend>
+      <p className="text-ink-soft">选一项就有练习建议。未核对不代表没做到，收起后会清空选择。</p>
+      {checks.map(({ label }, index) => (
+        <label key={label} className="flex flex-wrap items-center justify-between gap-1 text-ink">
+          {label}
+          <select
+            className="max-w-full rounded-md border border-line-strong bg-surface p-2"
+            value={marks.find(item => item.index === index)?.choice.value ?? ""}
+            onChange={event => mark(index, event.target.value)}
+          >
+            <option value="">未核对</option>
+            {observations.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+          </select>
+        </label>
+      ))}
+      <div role="status" aria-atomic="true">
+        {latest && (
+          <div className="space-y-1 rounded-md bg-primary-tint px-3 py-2 text-primary-on-tint">
+            <p className="font-semibold">{latest.choice.label} · {checks[latest.index].label}</p>
+            <p>{practice[latest.choice.value]}{checks[latest.index].prompt}</p>
+          </div>
+        )}
+      </div>
+    </fieldset>
+  );
+}
 
 export interface BehaviorComparisonProps {
   note: PracticeNote;
@@ -136,7 +196,7 @@ function BehaviorComparisonPanel({
   }
 
   const criterionName = CRITERION_NAMES[note.criterionCode];
-  const tip = PRACTICE_TIPS[note.criterionCode];
+  const coach = coachFor(note.criterionCode);
   const openLabel = "对照换题原话 · " + note.comparisonScenarioKey.trim().toUpperCase();
 
   return (
@@ -164,17 +224,13 @@ function BehaviorComparisonPanel({
               <p className="font-semibold">
                 同一项自检 · {note.criterionCode}{criterionName ? " " + criterionName : ""}
               </p>
-              <p className="mt-1">
-                对照两段原话：在两次作答里，你是否具体做到了「{tip}」？
-              </p>
+              <p className="mt-1">{coach.listener}</p>
             </div>
-            <p className="text-help text-ink-soft">
-              对照 {note.criterionCode} 的练习目标，看看换题后你具体说出了哪些做法。两题情境不同，仅凭措辞变化无法判断进步。
-            </p>
             <div className="grid min-w-0 gap-3 lg:grid-cols-2">
               <EvidenceColumn label="原题" item={state.original} />
               <EvidenceColumn label="换题" item={state.later} />
             </div>
+            <SelfComparison checks={coach.checks} original={state.original} later={state.later} />
           </>
         )}
       </div>
