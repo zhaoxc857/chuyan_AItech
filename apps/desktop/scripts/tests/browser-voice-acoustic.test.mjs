@@ -520,10 +520,10 @@ test("真实 Chrome / React：语音入口、ConsentGate 恢复、ASR 确认/补
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: true });
     const narrowOverflow = await evaluate(cdp, `(() => {
       const sec = document.querySelector('section[aria-labelledby="report-acoustic"]');
-      if (!sec) return -1;
+      if (!sec?.clientWidth) return -1;
       return sec.scrollWidth - sec.clientWidth;
     })()`);
-    assert.ok(narrowOverflow <= 1, `360px 下声学卡片不应横向溢出（overflow=${narrowOverflow}）`);
+    assert.ok(narrowOverflow >= 0 && narrowOverflow <= 1, `360px 下声学卡片应显示且不横向溢出（overflow=${narrowOverflow}）`);
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 
     // 无有效语音样本时不编造指标，也不生成练习动作，保留口径与不计分说明

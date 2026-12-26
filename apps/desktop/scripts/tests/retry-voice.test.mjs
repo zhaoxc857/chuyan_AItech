@@ -230,6 +230,7 @@ function mountRetryVoice(t, options = {}) {
     },
     URL: {
       createObjectURL: (blob) => {
+        if (options.urlError) throw new Error("URL creation failed");
         const url = `blob:retry-voice/${++urlSeq}`;
         createdUrls.push(url);
         urlBlobs.set(url, blob);
@@ -325,16 +326,27 @@ function mountRetryVoice(t, options = {}) {
     return syncDomRefs(raw);
   }
 
-  driver.mount(() => {
+  const section = driver.mount(() => {
     const el = RetryVoice({ onBack });
     syncDomRefs(el);
     return el;
   });
-  t.after(() => {
-    driver.unmount();
-    Date.now = origDateNow;
-    restoreGlobals();
-  });
+  section.props.ref?.({ tag: "section" });
+  let mounted = true;
+  function unmount() {
+    if (!mounted) return;
+    mounted = false;
+    try {
+      // React 先解绑外层 section 和子节点的 ref，再清理被动 effect。
+      section.props.ref?.(null);
+      for (const ref of trackedRefs) ref.current = null;
+      driver.unmount();
+    } finally {
+      Date.now = origDateNow;
+      restoreGlobals();
+    }
+  }
+  t.after(unmount);
 
   function buttons() {
     return findNodes(getTree(), (n) => n.type === "button");
@@ -396,13 +408,9 @@ function mountRetryVoice(t, options = {}) {
     },
     async settle() {
       await flushMicrotasks();
-      if (driver.current !== undefined) {
-        try { getTree(); } catch { /* unmounted */ }
-      }
+      if (mounted) getTree();
     },
-    unmount() {
-      driver.unmount();
-    },
+    unmount,
   };
 }
 
@@ -745,6 +753,85 @@ test("RetryVoice：异常停止、快速连点防并行录制、重录先停播�
   });
 });
 
+test("RetryVoice：试听中直接卸载时，解绑 DOM ref 前就要停播、解除音源并释放 URL", async (t) => {
+  const view = mountRetryVoice(t);
+  view.click("开始录音");
+  await view.settle();
+  view.feedSamples();
+  view.click("停止录音");
+  await view.settle();
+  view.click("试听");
+  await view.settle();
+  const audio = view.audioTracker.elements[0];
+  assert.equal(audio.paused, false);
+  view.unmount();
+  assert.equal(audio.paused, true);
+  assert.equal(audio.src, "");
+  assert.ok(audio.loadCalls > 0);
+  assert.deepEqual(view.revokedUrls, view.createdUrls);
+});
+
+test("RetryVoice：授权、停止和重试切换时焦点跟随可用操作，保留用户主动移走的焦点", async (t) => {
+  const view = mountRetryVoice(t, { deferGetUserMedia: true });
+  view.click("开始录音");
+  view.pendingMedia[0].resolveStream();
+  await view.settle();
+  assert.equal(view.focusedLabels.at(-1), "停止录音");
+  view.click("停止录音"); // 空音频，允许重新开始
+  await view.settle();
+  assert.equal(view.focusedLabels.at(-1), "开始录音");
+  view.click("开始录音");
+  view.pendingMedia[1].resolveStream();
+  await view.settle();
+  view.feedSamples();
+  view.click("停止录音");
+  await view.settle();
+  assert.equal(view.focusedLabels.at(-1), "试听");
+  view.click("重录");
+  const before = view.focusedLabels.length;
+  view.docTarget.activeElement = { textContent: "返回文字" };
+  view.pendingMedia[2].resolveStream();
+  await view.settle();
+  assert.equal(view.focusedLabels.length, before, "异步授权后不要抢走返回文字焦点");
+});
+
+for (const mode of ["手动停止", "自动停止"]) {
+  test(`RetryVoice：${mode}后创建本机试听地址失败时允许重试，不停留在整理中`, async (t) => {
+    const view = mountRetryVoice(t, { urlError: true });
+    view.click("开始录音");
+    await view.settle();
+    view.feedSamples();
+    if (mode === "手动停止") view.click("停止录音");
+    else view.advanceTime(120_000);
+    await view.settle();
+    assert.ok(view.button("开始录音"));
+    assert.match(view.text(), /无法.*试听/);
+    assert.doesNotMatch(view.text(), /整理中|可试听/);
+    assert.equal(view.activeTracks(), 0);
+    assert.equal(view.intervals.size, 0);
+    assert.equal(view.createdUrls.length, 0);
+  });
+}
+
+test("RetryVoice：原生停止播放先于 play() 返回时，迟到的结果不能复活已结束的播放", async (t) => {
+  const view = mountRetryVoice(t);
+  view.click("开始录音");
+  await view.settle();
+  view.feedSamples();
+  view.click("停止录音");
+  await view.settle();
+  view.audioTracker.deferPlay = true;
+  for (const event of ["onpause", "onended", "onerror"]) {
+    view.click("试听");
+    const pending = view.audioTracker.pendingPlays.at(-1);
+    pending.el[event]();
+    pending.resolve();
+    await view.settle();
+    assert.ok(view.button("试听"), event);
+    assert.equal(view.button("暂停试听"), undefined);
+  }
+});
+
 test("RetryVoice：连续 3 轮录制→试听→删除后，活动音轨为 0、对象 URL 100% 释放且零网络与持久化写入", async (t) => {
   const view = mountRetryVoice(t);
 
@@ -825,6 +912,7 @@ test("RetryVoice：并发到时停止、录音/试听中 Escape 与返回、异�
     assert.equal(recEsc.intervals.size, 0, "录音中按 Escape 必须同步清除计时器");
     assert.equal(recEsc.createdUrls.length, 0);
     recEsc.networkAndPersistenceZero();
+    recEsc.unmount();
 
     const playBack = mountRetryVoice(st);
     playBack.click("开始录音");
@@ -842,6 +930,7 @@ test("RetryVoice：并发到时停止、录音/试听中 Escape 与返回、异�
     assert.ok(audioEl.removedAttrs.includes("src"), "返回文字前必须解除音源");
     assert.deepEqual(playBack.revokedUrls, playBack.createdUrls, "返回文字前必须释放对象 URL");
     playBack.networkAndPersistenceZero();
+    playBack.unmount();
 
     const playEsc = mountRetryVoice(st);
     playEsc.click("开始录音");

@@ -177,11 +177,37 @@ test("AcousticMetricsCard：停顿检测降级时保留原 notice 与不计分�
   });
 
   assert.match(rendered.text, /未执行本地 PCM 停顿检测/);
+  const pauseMetrics = findNodes(rendered.tree, (n) => n.type === "dd").slice(2, 5);
+  assert.deepEqual(pauseMetrics.map(textContent), ["—", "—", "—"], "未检测的停顿不能显示为零");
   assert.match(rendered.text, /不参与能力维度打分|不计入六维主分/);
   assert.equal(rendered.actionNodes.length, 1);
   const actionText = textContent(rendered.actionNodes[0]);
   assert.doesNotMatch(actionText, /拆成/, "停顿未检测时不应触发无停顿长句提示");
   assert.doesNotMatch(actionText, FORBIDDEN_JUDGMENT_RE);
+});
+
+test("AcousticMetricsCard：混合来源仍展示实际测得的非零停顿数据，并保留降级说明", () => {
+  const rendered = renderAcousticCard({
+    speechRateCharsPerMin: 200, effectiveSpeechSec: 18, sampleCount: 2,
+    pauseCount: 1, totalPauseSec: 1.25, meanPauseSec: 1.25,
+    notice: "当前音频未执行本地 PCM 停顿检测，语速基于录音时长估算。",
+  });
+  assert.match(rendered.text, /停顿次数1 次/);
+  assert.match(rendered.text, /平均停顿1\.25 秒/);
+  assert.match(rendered.text, /未执行本地 PCM 停顿检测/);
+});
+
+test("AcousticMetricsCard：非整数的次数与轮次不得四舍五入编造可用样本", () => {
+  const sample = {
+    speechRateCharsPerMin: 200, effectiveSpeechSec: 18, sampleCount: 2,
+    pauseCount: 0.4, totalPauseSec: 1.25, meanPauseSec: 1.25, fillerWordCount: 2.5,
+  };
+  const rendered = renderAcousticCard(sample);
+  assert.match(rendered.text, /停顿次数—/);
+  assert.match(rendered.text, /填充词次数—/);
+  const invalid = renderAcousticCard({ ...sample, sampleCount: 1.5 });
+  assert.equal(invalid.actionNodes.length, 0);
+  assert.equal(invalid.dlNodes.length, 0);
 });
 
 test("AcousticMetricsCard：无有效样本或损坏数值时不编造指标、不生成练习动作，并保留口径与不计分说明", () => {

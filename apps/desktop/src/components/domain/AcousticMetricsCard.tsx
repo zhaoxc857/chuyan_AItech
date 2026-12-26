@@ -16,11 +16,15 @@ function isFinitePos(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
+function isCount(value: unknown): value is number {
+  return isFiniteNonNeg(value) && Number.isSafeInteger(value);
+}
+
 function hasValidAcousticSample(acoustic: AcousticMetrics | null | undefined): boolean {
   if (!acoustic) return false;
   if (
     acoustic.sampleCount !== undefined &&
-    (!isFinitePos(acoustic.sampleCount) || acoustic.sampleCount < 1)
+    (!isCount(acoustic.sampleCount) || acoustic.sampleCount < 1)
   ) {
     return false;
   }
@@ -40,8 +44,8 @@ function selectAcousticPracticeAction(acoustic: AcousticMetrics): string | null 
   const effectiveSec = acoustic.effectiveSpeechSec;
   const fillerRate =
     isFiniteNonNeg(acoustic.fillerRate) && acoustic.fillerRate <= 1 ? acoustic.fillerRate : null;
-  const fillerCount = isFiniteNonNeg(acoustic.fillerWordCount) ? acoustic.fillerWordCount : null;
-  const pauseCount = isFiniteNonNeg(acoustic.pauseCount) ? acoustic.pauseCount : null;
+  const fillerCount = isCount(acoustic.fillerWordCount) ? acoustic.fillerWordCount : null;
+  const pauseCount = isCount(acoustic.pauseCount) ? acoustic.pauseCount : null;
   const meanPause = isFiniteNonNeg(acoustic.meanPauseSec) ? acoustic.meanPauseSec : null;
 
   if (rate >= 260) {
@@ -83,6 +87,9 @@ export function AcousticMetricsCard({ acoustic, className }: AcousticMetricsCard
   const validSample = hasValidAcousticSample(acoustic);
   const practiceAction = validSample ? selectAcousticPracticeAction(acoustic) : null;
   const noticeText = buildAcousticNotice(acoustic?.notice);
+  // 压缩音频未做停顿检测时服务端以零占位。混合来源汇总中的实测次数仍要保留。
+  const showPauses = !isPauseDetectionUnavailable(acoustic?.notice) ||
+    (isCount(acoustic?.pauseCount) && acoustic.pauseCount > 0);
 
   return (
     <section aria-labelledby="report-acoustic" className={className}>
@@ -113,25 +120,25 @@ export function AcousticMetricsCard({ acoustic, className }: AcousticMetricsCard
               <div className="rounded-md bg-sunken p-3">
                 <dt className="text-help text-ink-soft">停顿次数</dt>
                 <dd className="cs-numeric mt-1 m-0 text-h3 font-semibold text-ink">
-                  {isFiniteNonNeg(acoustic.pauseCount) ? `${Math.round(acoustic.pauseCount)} 次` : "—"}
+                  {showPauses && isCount(acoustic.pauseCount) ? `${acoustic.pauseCount} 次` : "—"}
                 </dd>
               </div>
               <div className="rounded-md bg-sunken p-3">
                 <dt className="text-help text-ink-soft">累计停顿</dt>
                 <dd className="cs-numeric mt-1 m-0 text-h3 font-semibold text-ink">
-                  {isFiniteNonNeg(acoustic.totalPauseSec) ? `${acoustic.totalPauseSec.toFixed(1)} 秒` : "—"}
+                  {showPauses && isFiniteNonNeg(acoustic.totalPauseSec) ? `${acoustic.totalPauseSec.toFixed(1)} 秒` : "—"}
                 </dd>
               </div>
               <div className="rounded-md bg-sunken p-3">
                 <dt className="text-help text-ink-soft">平均停顿</dt>
                 <dd className="cs-numeric mt-1 m-0 text-h3 font-semibold text-ink">
-                  {isFiniteNonNeg(acoustic.meanPauseSec) ? `${acoustic.meanPauseSec.toFixed(2)} 秒` : "—"}
+                  {showPauses && isFiniteNonNeg(acoustic.meanPauseSec) ? `${acoustic.meanPauseSec.toFixed(2)} 秒` : "—"}
                 </dd>
               </div>
               <div className="rounded-md bg-sunken p-3">
                 <dt className="text-help text-ink-soft">填充词次数</dt>
                 <dd className="cs-numeric mt-1 m-0 text-h3 font-semibold text-ink">
-                  {isFiniteNonNeg(acoustic.fillerWordCount) ? `${Math.round(acoustic.fillerWordCount)} 次` : "—"}
+                  {isCount(acoustic.fillerWordCount) ? `${acoustic.fillerWordCount} 次` : "—"}
                 </dd>
               </div>
               <div className="rounded-md bg-sunken p-3">
@@ -146,7 +153,7 @@ export function AcousticMetricsCard({ acoustic, className }: AcousticMetricsCard
                 <div className="rounded-md bg-sunken p-3">
                   <dt className="text-help text-ink-soft">统计轮次</dt>
                   <dd className="cs-numeric mt-1 m-0 text-h3 font-semibold text-ink">
-                    {isFinitePos(acoustic.sampleCount) ? `${Math.round(acoustic.sampleCount)} 轮` : "—"}
+                    {acoustic.sampleCount} 轮
                   </dd>
                 </div>
               ) : null}

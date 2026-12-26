@@ -20,8 +20,7 @@ export interface RetryVoiceProps {
 type VoicePhase = "idle" | "requesting" | "recording" | "stopping" | "ready";
 
 interface LocalVoiceClip {
-  blob: Blob;
-  url: string | null;
+  url: string;
   durationMs: number;
 }
 
@@ -100,15 +99,14 @@ function formatRetryVoiceError(cause: unknown): string {
 export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement | null>(null);
-  const startButtonRef = useRef<HTMLButtonElement | null>(null);
+  const primaryButtonRef = useRef<HTMLButtonElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const fallbackAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const mountedRef = useRef(true);
   const opGenRef = useRef(0);
   const playGenRef = useRef(0);
   const playPendingRef = useRef(false);
-  const pendingFocusStartRef = useRef(false);
+  const previousPhase = useRef<VoicePhase>("idle");
   const startingRef = useRef(false);
   const activeAttemptRef = useRef<RecorderAttempt | null>(null);
   const clipUrlRef = useRef<string | null>(null);
@@ -123,29 +121,18 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
   const stopAndDetachAudio = useCallback(() => {
     playGenRef.current += 1;
     playPendingRef.current = false;
-    const elements = [audioRef.current, fallbackAudioRef.current];
-    fallbackAudioRef.current = null;
-    for (const el of elements) {
-      if (!el) continue;
-      el.onplay = null;
-      el.onpause = null;
-      el.onended = null;
-      el.onerror = null;
-      try {
-        el.pause();
-      } catch {
-        /* ignore */
-      }
-      try {
-        if (typeof el.removeAttribute === "function") {
-          el.removeAttribute("src");
-        }
-        if (typeof el.load === "function") {
-          el.load();
-        }
-      } catch {
-        /* ignore */
-      }
+    const el = audioRef.current;
+    if (!el) return;
+    try {
+      el.pause();
+    } catch {
+      /* 即使暂停失败，也要解除音源。 */
+    }
+    try {
+      el.removeAttribute("src");
+      el.load();
+    } catch {
+      /* 继续释放对象 URL。 */
     }
   }, []);
 
@@ -173,7 +160,6 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
     (updateState: boolean) => {
       opGenRef.current += 1;
       startingRef.current = false;
-      pendingFocusStartRef.current = false;
       const attempt = activeAttemptRef.current;
       activeAttemptRef.current = null;
       if (attempt) {
@@ -191,22 +177,24 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
     [clearClip],
   );
 
-  // 挂载时将焦点移入口述区标题；卸载时同步释放录音器、播放器与对象 URL。
-  useEffect(() => {
-    mountedRef.current = true;
-    headingRef.current?.focus();
-    return () => {
-      mountedRef.current = false;
-      teardownAll(false);
-    };
+  // React 在被动 effect 清理前解绑 DOM ref。在外层 section 解绑时立即清理，
+  // 此时仍能取得子节点的播放器，关闭按钮、遮罩和换轮都走同一路径。
+  const bindSection = useCallback((node: HTMLElement | null) => {
+    mountedRef.current = node !== null;
+    if (!node) teardownAll(false);
   }, [teardownAll]);
 
-  // 删除录音回到空闲态后，待「开始录音」按钮完成挂载再将键盘焦点移回该按钮。
   useEffect(() => {
-    if (phase === "idle" && pendingFocusStartRef.current) {
-      pendingFocusStartRef.current = false;
-      startButtonRef.current?.focus();
-    }
+    headingRef.current?.focus();
+  }, []);
+
+  // 当前按钮被替换后让焦点跟随下一步。等待中主动移到返回或关闭按钮时保留选择。
+  useEffect(() => {
+    if (previousPhase.current === phase) return;
+    previousPhase.current = phase;
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== headingRef.current) return;
+    (primaryButtonRef.current ?? headingRef.current)?.focus();
   }, [phase]);
 
   // Escape 时同步取消当前录音或试听并释放资源，不拦截外层 Dialog 的关闭与焦点归还。
@@ -220,9 +208,9 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
         teardownAll(true);
       }
     };
-    doc.addEventListener("keydown", onKeyDown, true);
+    doc.addEventListener("keydown", onKeyDown, { capture: true });
     return () => {
-      doc.removeEventListener("keydown", onKeyDown, true);
+      doc.removeEventListener("keydown", onKeyDown, { capture: true });
     };
   }, [teardownAll]);
 
@@ -235,16 +223,21 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
         activeAttemptRef.current = null;
       }
       clearClip(false);
-      const url =
-        typeof URL !== "undefined" && typeof URL.createObjectURL === "function"
-          ? URL.createObjectURL(recorded.blob)
-          : null;
+      let url: string;
+      try {
+        url = URL.createObjectURL(recorded.blob);
+      } catch {
+        setPhase("idle");
+        setElapsedMs(0);
+        setError("当前无法生成本机试听音频，请重试或返回文字回答。");
+        return;
+      }
       clipUrlRef.current = url;
       setElapsedMs(Math.min(recorded.durationMs, AUDIO_MAX_SECONDS * 1000));
       setStopNotice(notice);
       setError(null);
       setPlaying(false);
-      setClip({ blob: recorded.blob, url, durationMs: recorded.durationMs });
+      setClip({ url, durationMs: recorded.durationMs });
       setPhase("ready");
     },
     [clearClip],
@@ -264,7 +257,6 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
 
   const beginRecording = useCallback(async () => {
     if (startingRef.current || activeAttemptRef.current) return;
-    pendingFocusStartRef.current = false;
     clearClip(true);
     const myGen = ++opGenRef.current;
     startingRef.current = true;
@@ -334,7 +326,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
 
   const handleTogglePlay = useCallback(() => {
     if (!clip?.url || startingRef.current || activeAttemptRef.current) return;
-    let target = audioRef.current ?? fallbackAudioRef.current;
+    const target = audioRef.current;
 
     if (playing) {
       playGenRef.current += 1;
@@ -349,30 +341,6 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
     }
 
     if (playPendingRef.current) return;
-
-    if (!target && typeof Audio === "function") {
-      const created = new Audio(clip.url);
-      created.onplay = () => {
-        if (mountedRef.current && clipUrlRef.current === clip.url) {
-          setPlaying(true);
-        }
-      };
-      created.onpause = () => {
-        if (mountedRef.current) setPlaying(false);
-      };
-      created.onended = () => {
-        if (mountedRef.current) setPlaying(false);
-      };
-      created.onerror = () => {
-        if (mountedRef.current && clipUrlRef.current === clip.url) {
-          playPendingRef.current = false;
-          setPlaying(false);
-          setError("当前无法播放这段录音，可尝试重录或返回文字回答。");
-        }
-      };
-      fallbackAudioRef.current = created;
-      target = created;
-    }
 
     if (!target) {
       setError("当前环境暂不支持音频回放，可返回文字回答。");
@@ -390,15 +358,15 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
             if (myPlayGen === playGenRef.current) {
               playPendingRef.current = false;
             }
-            if (myPlayGen !== playGenRef.current || !mountedRef.current || clipUrlRef.current !== clip.url) {
+            if (!mountedRef.current || clipUrlRef.current !== clip.url) {
               try {
-                target?.pause();
+                target.pause();
               } catch {
                 /* ignore */
               }
               return;
             }
-            setPlaying(true);
+            if (myPlayGen === playGenRef.current) setPlaying(true);
           },
           () => {
             if (myPlayGen === playGenRef.current) {
@@ -425,10 +393,16 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
     }
   }, [clip, playing]);
 
+  function finishPlayback(): void {
+    if (!mountedRef.current || !clip || clipUrlRef.current !== clip.url) return;
+    playGenRef.current += 1;
+    playPendingRef.current = false;
+    setPlaying(false);
+  }
+
   const handleDelete = useCallback(() => {
     if (startingRef.current || activeAttemptRef.current) return;
     opGenRef.current += 1;
-    pendingFocusStartRef.current = true;
     clearClip(true);
     setElapsedMs(0);
     setStopNotice("已删除本机临时录音。");
@@ -462,6 +436,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
 
   return (
     <section
+      ref={bindSection}
       aria-labelledby={headingId}
       className="min-w-0 space-y-3 rounded-md border border-line bg-sunken p-4 [overflow-wrap:anywhere]"
     >
@@ -470,7 +445,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
           id={headingId}
           ref={headingRef}
           tabIndex={-1}
-          className="text-body font-semibold text-ink focus:outline-none"
+          className="text-body font-semibold text-ink"
         >
           本机口述练习
         </h3>
@@ -512,41 +487,29 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
       ) : null}
 
       {phase === "ready" && clip ? (
-        <div className="space-y-2">
-          {clip.url ? (
-            <audio
-              ref={audioRef}
-              controls
-              controlsList="nodownload"
-              preload="metadata"
-              src={clip.url}
-              aria-label="口述录音试听"
-              className="w-full"
-              onPlay={() => {
-                if (mountedRef.current && clipUrlRef.current === clip.url) {
-                  setPlaying(true);
-                }
-              }}
-              onPause={() => {
-                if (mountedRef.current) setPlaying(false);
-              }}
-              onEnded={() => {
-                if (mountedRef.current) setPlaying(false);
-              }}
-              onError={() => {
-                if (mountedRef.current && clipUrlRef.current === clip.url) {
-                  playPendingRef.current = false;
-                  setPlaying(false);
-                  setError("当前无法播放这段录音，可尝试重录或返回文字回答。");
-                }
-              }}
-            />
-          ) : (
-            <p role="status" className="text-help text-ink-soft">
-              当前环境暂不支持音频回放，可重录或返回文字回答。
-            </p>
-          )}
-        </div>
+        <audio
+          ref={audioRef}
+          controls
+          controlsList="nodownload"
+          preload="metadata"
+          src={clip.url}
+          aria-label="口述录音试听"
+          className="w-full"
+          onPlay={() => {
+            if (mountedRef.current && clipUrlRef.current === clip.url) {
+              setError(null);
+              setPlaying(true);
+            }
+          }}
+          onPause={finishPlayback}
+          onEnded={finishPlayback}
+          onError={() => {
+            if (mountedRef.current && clipUrlRef.current === clip.url) {
+              finishPlayback();
+              setError("当前无法播放这段录音，可尝试重录或返回文字回答。");
+            }
+          }}
+        />
       ) : null}
 
       {error ? (
@@ -558,7 +521,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
       <div className="flex flex-wrap items-center gap-2">
         {phase === "idle" ? (
           <Button
-            ref={startButtonRef}
+            ref={primaryButtonRef}
             variant="primary"
             icon={<IconMic size={16} />}
             onClick={() => void beginRecording()}
@@ -574,7 +537,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
         ) : null}
 
         {phase === "recording" ? (
-          <Button variant="danger" onClick={() => void handleStopRecording()}>
+          <Button ref={primaryButtonRef} variant="danger" onClick={() => void handleStopRecording()}>
             停止录音
           </Button>
         ) : null}
@@ -588,9 +551,9 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
         {phase === "ready" && clip ? (
           <>
             <Button
+              ref={primaryButtonRef}
               variant="primary"
               icon={<IconSound size={16} />}
-              disabled={!clip.url}
               onClick={handleTogglePlay}
             >
               {playing ? "暂停试听" : "试听"}
