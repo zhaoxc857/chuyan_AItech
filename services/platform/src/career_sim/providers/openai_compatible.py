@@ -458,9 +458,9 @@ def _send(
             connection.sock.settimeout(_remaining(deadline))
         response = connection.getresponse()
         if response.status != 200:
-            # 只有这两种状态需要凭套餐错误码区分权限/路由、用量/服务故障。
+            # 按套餐错误码区分权限、路由、限流、用量耗尽与服务故障。
             # 其余服务及跳转均不读取错误正文，任何错误正文都不返回给调用方。
-            if response.status in (403, 503) and plan:
+            if response.status in (403, 429, 503) and plan:
                 try:
                     limit = min(max_response_bytes, _PLAN_HTTP_ERROR_LIMIT)
                     detail = _read_http_body(connection, response, deadline, limit)
@@ -1045,7 +1045,9 @@ class _TextCompletion:
                 }.get(exc.code)
                 if reason:
                     raise ProviderError(
-                        reason, kind=ProviderErrorKind.UNAVAILABLE, retryable=False, detail=exc.code
+                        reason, kind=ProviderErrorKind.UNAVAILABLE,
+                        retryable=exc.code == "rate_limited" and exc.retryable and isinstance(self, OpenAIJudgeProvider),
+                        detail=exc.code,
                     ) from None
                 raise
         status, response_body, latency_ms = _dispatch_request(
@@ -1098,6 +1100,14 @@ def _plan_error_code(code: object, status: int | None = None) -> str | None:
     return None
 
 
+def _plan_failure(reason: str, code: object) -> ProviderTestError:
+    error = ProviderTestError(reason)
+    # 区分临时 429 与明确的套餐额度耗尽。对话、连接测试和单次复评均不在这里重发。
+    if code in ("subscription_sharing_usage_limit_exceeded", "insufficient_quota"):
+        error.retryable = False
+    return error
+
+
 def _check_plan_status(status: int, body: bytes) -> None:
     if status in (400, 401, 403, 429, 503) and len(body) <= _PLAN_HTTP_ERROR_LIMIT:
         try:
@@ -1106,7 +1116,7 @@ def _check_plan_status(status: int, body: bytes) -> None:
             obj = None
         error = obj.get("error") if isinstance(obj, dict) else None
         if isinstance(error, dict) and (reason := _plan_error_code(error.get("code"), status)):
-            raise ProviderTestError(reason)
+            raise _plan_failure(reason, error.get("code"))
     _check_status(status)
 
 
@@ -1138,7 +1148,7 @@ def _parse_plan_stream(raw: bytes) -> tuple[str, int | None, int | None]:
                 error = response.get("error") if isinstance(response, dict) else event.get("error")
                 code = error.get("code") if isinstance(error, dict) else event.get("code")
                 if reason := _plan_error_code(code):
-                    raise ProviderTestError(reason)
+                    raise _plan_failure(reason, code)
                 if kind == "response.incomplete":
                     details = response.get("incomplete_details") if isinstance(response, dict) else None
                     if isinstance(details, dict) and details.get("reason") == "content_filter":

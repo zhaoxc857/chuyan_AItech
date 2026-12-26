@@ -264,3 +264,19 @@ def test_plan_disabled_outside_local_auto_or_byok(
     resolver = ProviderResolver(Settings(environment=environment, provider_mode=mode))
     profile = resolver.resolve_runtime_profile(sqlite_session, principal_id=uuid.uuid4(), pack=pack)
     assert profile["actor"]["provider"] == profile["judge"]["provider"] == "mock"
+
+@pytest.mark.parametrize("status,code,retry", [
+    (429, "rate_limit_exceeded", True),
+    (429, "", True),
+    (200, "rate_limit_exceeded", True),
+    (429, "subscription_sharing_usage_limit_exceeded", False),
+    (200, "insufficient_quota", False),
+])
+def test_plan_judge_backs_off_only_on_transient_throttle(monkeypatch, status, code, retry):
+    raw = _frame("error", code=code) if status == 200 else json.dumps({"error": {"code": code}}).encode()
+    calls = install_http_peer(monkeypatch, lambda *args: http_response(status, raw))
+    judge = transport.ChatGPTJudgeProvider(model_id="test", token="opaque", timeout_ms=900)
+    with pytest.raises(ProviderError) as error:
+        judge._complete(b'{"model":"test","messages":[{"content":"task"},{"content":"hi"}]}', 900)
+    assert error.value.detail == "rate_limited" and error.value.retryable is retry
+    assert len(calls) == 1
