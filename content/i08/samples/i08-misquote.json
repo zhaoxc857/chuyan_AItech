@@ -1,0 +1,411 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i08-misquote-01",
+  "kind": "misquote",
+  "title": "版本提测遇到阻塞 · 候选引文不存在",
+  "purpose": "短引在指定句段内没有出现。拒收 D6.2，其他有效证据保留。",
+  "scenarioStableKey": "i08",
+  "releaseId": "1e1d36e2-471e-553f-8c68-fa5de2cb48b8",
+  "snapshot": {
+    "sessionId": "f1c672b3-1e37-5392-9c6f-1480109bfbb4",
+    "snapshotId": "bbdaaa2e-daae-5e89-8011-c11d2489c4ec",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "import_triage",
+        "question": {
+          "probeKey": null,
+          "text": "我们招软件测试工程师。今天10:00，往空表导入12个不同编号的商品，结果有13行，一个编号重复了。主管14:00要决定是否发布，你先做什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我先保留异常记录，建议主管在核验清楚前暂停放行。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我先保留异常记录，建议主管在核验清楚前暂停放行。",
+              "startCp": 0,
+              "endCp": 24
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "import_triage",
+        "question": {
+          "probeKey": "probe.retest.position",
+          "text": "主管现在就来问能不能发，你会先给什么建议？哪条记录支持你的判断？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "建议暂缓放行，空表导入12个不同编号却得到13行，其中一个编号重复，原因还没查明。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "建议暂缓放行，空表导入12个不同编号却得到13行，其中一个编号重复，原因还没查明。",
+              "startCp": 0,
+              "endCp": 41
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "import_triage",
+        "question": {
+          "probeKey": "probe.retest.conditions",
+          "text": "在断定是程序问题前，你会问清什么复测条件？自己能先排查什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "要验一次导入还是还要测重复导入，每次允许保留几行、编号能否重复，我先核对测试环境初始行数和实际提交次数来排除多次操作。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "要验一次导入还是还要测重复导入，每次允许保留几行、编号能否重复，我先核对测试环境初始行数和实际提交次数来排除多次操作。",
+              "startCp": 0,
+              "endCp": 59
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "import_replay",
+        "question": {
+          "probeKey": "probe.retest.replay",
+          "text": "请把复测做法说到另一位测试同事可以照做，怎样留证让他也能判断过不过？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "记录待测包号、文件和空表截图，首导后按编号导出计数，不清表再导同一文件并留第二份计数，两次都须12个原编号各一行。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "记录待测包号、文件和空表截图，首导后按编号导出计数，不清表再导同一文件并留第二份计数，两次都须12个原编号各一行。",
+              "startCp": 0,
+              "endCp": 57
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "import_window",
+        "question": {
+          "probeKey": "probe.retest.window",
+          "text": "从交包到出意见只剩这段时间，你会怎样倒排？哪个时间还要请别人确认？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "这里我暂时没有想法。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:42:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "这里我暂时没有想法。",
+              "startCp": 0,
+              "endCp": 10
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-i08-misquote-01",
+    "kind": "primary",
+    "snapshotId": "bbdaaa2e-daae-5e89-8011-c11d2489c4ec",
+    "scenarioStableKey": "i08",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D2.2",
+      "D3.1",
+      "D3.2",
+      "D3.3",
+      "D4.1",
+      "D4.3",
+      "D5.3",
+      "D6.1",
+      "D6.2",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "建议暂缓放行，空表导入12个不同编号却得到13行，其中一个编号重复，原因还没查明。"
+          }
+        ],
+        "finding": "先说明发布建议，再交代异常证据和当前结论的适用范围。",
+        "action": "回答能否发布时先给建议，再说明理由与限制。",
+        "example": "建议暂缓放行，空表导入12个不同编号却得到13行，其中一个编号重复，原因还没查明。"
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "要验一次导入还是还要测重复导入，每次允许保留几行、编号能否重复，我先核对测试环境初始行数和实际提交次数来排除多次操作。"
+          }
+        ],
+        "finding": "追问是否需要重复导入以及每次的行数、编号唯一性要求。",
+        "action": "询问复测要覆盖的次数和合格条件。",
+        "example": "要验一次导入还是还要测重复导入，每次允许保留几行、编号能否重复，我先核对测试环境初始行数和实际提交次数来排除多次操作。"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "建议暂缓放行，空表导入12个不同编号却得到13行，其中一个编号重复，原因还没查明。"
+          }
+        ],
+        "finding": "对照12个不同编号和13行结果，指出重复且不武断归因。",
+        "action": "准确描述输入、实际结果和原因是否已知。",
+        "example": "建议暂缓放行，空表导入12个不同编号却得到13行，其中一个编号重复，原因还没查明。"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "记录待测包号、文件和空表截图，首导后按编号导出计数，不清表再导同一文件并留第二份计数，两次都须12个原编号各一行。"
+          }
+        ],
+        "finding": "记录版本、输入和初始状态，分别保存每轮编号计数以供核对。",
+        "action": "给下一位测试人员留下复测依据。",
+        "example": "记录待测包号、文件和空表截图，首导后按编号导出计数，不清表再导同一文件并留第二份计数，两次都须12个原编号各一行。"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "要验一次导入还是还要测重复导入，每次允许保留几行、编号能否重复，我先核对测试环境初始行数和实际提交次数来排除多次操作。"
+          }
+        ],
+        "finding": "说明初始表状态、提交次数等因素怎样导致多行，并对应到核对动作。",
+        "action": "定位测试过程中可以排除的影响因素。",
+        "example": "要验一次导入还是还要测重复导入，每次允许保留几行、编号能否重复，我先核对测试环境初始行数和实际提交次数来排除多次操作。"
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "记录待测包号、文件和空表截图，首导后按编号导出计数，不清表再导同一文件并留第二份计数，两次都须12个原编号各一行。"
+          }
+        ],
+        "finding": "从空表首导后核对，再保留结果重导原文件，每次检查原12个编号各一行。",
+        "action": "按规定初始状态执行两次连续导入。",
+        "example": "记录待测包号、文件和空表截图，首导后按编号导出计数，不清表再导同一文件并留第二份计数，两次都须12个原编号各一行。"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "开发已于中午交包。"
+          }
+        ],
+        "finding": "候选引文待核对。",
+        "action": "把开发交包、测试反馈和发布决定与具体时限逐项对应。",
+        "example": "请开发确认能否12:30交带版本号的新包，我13:15前交两次复测记录，13:25前给主管书面建议，主管14:00决定发布与否。"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": []
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 5,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 6,
+      "notObservedCriteria": 5,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 4,
+      "coverageRatio": 0.55,
+      "requiredCoverageRatio": 0.67,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "建议暂缓放行，空表导入12个不同编号却得到13行，其中一个编号重复，原因还没查明。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "要验一次导入还是还要测重复导入，每次允许保留几行、编号能否重复，我先核对测试环境初始行数和实际提交次数来排除多次操作。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "建议暂缓放行，空表导入12个不同编号却得到13行，其中一个编号重复，原因还没查明。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "记录待测包号、文件和空表截图，首导后按编号导出计数，不清表再导同一文件并留第二份计数，两次都须12个原编号各一行。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "要验一次导入还是还要测重复导入，每次允许保留几行、编号能否重复，我先核对测试环境初始行数和实际提交次数来排除多次操作。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "记录待测包号、文件和空表截图，首导后按编号导出计数，不清表再导同一文件并留第二份计数，两次都须12个原编号各一行。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D6.2",
+        "reason": "quote_not_in_segment",
+        "detail": "answer-05 的 s1 中该引文未出现，拒收 D6.2 并标记为无有效证据。"
+      }
+    ],
+    "notes": "短引在指定句段内没有出现。拒收 D6.2，其他有效证据保留。"
+  }
+}

@@ -1,0 +1,444 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "i09-rubric",
+  "version": 1,
+  "title": "借阅自助机为何闲置 · 评分量表",
+  "appliesToScenarioStableKeys": [
+    "i09"
+  ],
+  "levelScale": {
+    "min": 1,
+    "max": 5,
+    "anchors": [
+      1,
+      3,
+      5
+    ],
+    "interpolation": "adjacent_anchor_midpoints"
+  },
+  "dimensions": [
+    {
+      "code": "D1",
+      "name": "表达结构",
+      "description": "结论先行、因果清楚、有事实支撑且简洁。",
+      "weight": 0.2,
+      "comparisonGroup": "interviewer.kiosk/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D1.2"
+      ],
+      "behaviors": [
+        {
+          "code": "D1.1",
+          "description": "先给结论",
+          "observable": "在「借阅自助机为何闲置」对话中，回应核心问题时是否结论先行并清晰分层。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "铺垫冗长、绕弯，迟迟不给出明确结论。",
+            "3": "能定位到主要结论，但前后层次不够清晰。",
+            "5": "结论与关键限制先行，结构分层清楚。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D1.2",
+          "description": "因果关系清楚",
+          "observable": "解释机器空闲与排队能否证明设备难用。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "直接把同时发生的两种现象说成因果。",
+            "3": "提到业务类型等可能因素，缺少中间解释。",
+            "5": "说明某类业务只能在柜台办理，因此即使设备可用也可能出现排队和空机。"
+          },
+          "probeKeys": [
+            "probe.kiosk.inference"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《借阅自助机为何闲置》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D1.3",
+          "description": "使用事实支撑且表达简洁",
+          "observable": "在「借阅自助机为何闲置」对话中，是否用可核实事实支撑观点且语言凝练。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "只有空泛表态，缺乏可核实事实或表述过于冗长。",
+            "3": "引用了部分事实，但表达略显啰嗦。",
+            "5": "用关键事实直接支撑判断，表达精炼不堆砌。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D2",
+      "name": "理解需求",
+      "description": "复述目标、确认关键限制、区分表层诉求与验收条件。",
+      "weight": 0.15,
+      "comparisonGroup": "interviewer.kiosk/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D2.1"
+      ],
+      "behaviors": [
+        {
+          "code": "D2.1",
+          "description": "复述任务目标",
+          "observable": "将增加使用人数转述成针对不同业务的服务目标。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "主张所有人都去用自助机。",
+            "3": "提到方便普通借书者，未说明柜台目标。",
+            "5": "指明适用人群，兼顾普通借阅顺利完成和预约取书不被拖慢。"
+          },
+          "probeKeys": [
+            "probe.kiosk.scope"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《借阅自助机为何闲置》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D2.2",
+          "description": "主动确认关键限制",
+          "observable": "在「借阅自助机为何闲置」对话中，是否在未充分核实前主动追问时间、范围或资源限制。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "不问限制条件，直接按未验证假设拍板。",
+            "3": "确认了部分主要限制。",
+            "5": "识别关键未知项并追问至可核对边界。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D2.3",
+          "description": "区分表层诉求与验收条件",
+          "observable": "在「借阅自助机为何闲置」对话中，是否把口头期待与可验证的完成判据区分开。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "把笼统期待直接当成最终验收标准。",
+            "3": "能初步区分口头要求与部分验收条件。",
+            "5": "明确界定验收口径与成功标准并据此校准方案。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D3",
+      "name": "专业准确",
+      "description": "与题设事实一致、使用可验证依据、表明知识与数据边界。",
+      "weight": 0.2,
+      "comparisonGroup": "interviewer.kiosk/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D3.2"
+      ],
+      "behaviors": [
+        {
+          "code": "D3.1",
+          "description": "与题设事实一致",
+          "observable": "区分本次10人中两类业务及各自可用渠道。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "声称预约取书也可以自助办理。",
+            "3": "说明多数人只能走柜台，未核对人数。",
+            "5": "准确对应8人取预约书、2人普通借阅，不把可自助说成已自助。"
+          },
+          "probeKeys": [
+            "probe.kiosk.scope"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《借阅自助机为何闲置》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D3.2",
+          "description": "使用可验证依据",
+          "observable": "核实分流时出现的具体障碍。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "断言个人原因并拒绝查证。",
+            "3": "提到折返人数或访谈，未说怎样相互核对。",
+            "5": "用匿名流程记录定位障碍，再结合自愿反馈验证原因。"
+          },
+          "probeKeys": [
+            "probe.kiosk.observe"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《借阅自助机为何闲置》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D3.3",
+          "description": "表明知识或数据边界",
+          "observable": "区分已观察到的现象与待验证解释。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "断定机器故障或断言所有读者都不会用。",
+            "3": "指出证据不足或提出可能性。",
+            "5": "明确观察不能说明的结论并说明需要补充哪种现场证据。"
+          },
+          "probeKeys": [
+            "probe.kiosk.inference"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《借阅自助机为何闲置》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D4",
+      "name": "方案解决",
+      "description": "定位可控原因、对比可行备选、推导执行步骤。",
+      "weight": 0.2,
+      "comparisonGroup": "interviewer.kiosk/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D4.2"
+      ],
+      "behaviors": [
+        {
+          "code": "D4.1",
+          "description": "定位问题与可控原因",
+          "observable": "在现有人员和机器功能下找出能改的流程问题。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "只归咎读者或馆员。",
+            "3": "提出一种可能的指引问题。",
+            "5": "从分错队、折返等信号找到服务环节，并说明应核查或修改的具体内容。"
+          },
+          "probeKeys": [
+            "probe.kiosk.observe"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《借阅自助机为何闲置》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D4.2",
+          "description": "对比可行备选",
+          "observable": "比较入口标牌与柜台口头分流的适用场合。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "坚持一个违反约束的做法或拒绝比较。",
+            "3": "说明两种方式的用途，未交代代价。",
+            "5": "比较两种方式对理解、等待或人手的影响，说明先试什么和何时需要另一种。"
+          },
+          "probeKeys": [
+            "probe.kiosk.choice"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《借阅自助机为何闲置》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D4.3",
+          "description": "推导合理执行步骤",
+          "observable": "在「借阅自助机为何闲置」对话中，是否给出有先后顺序、依赖关系和完成标志的执行路径。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "只有表态意向，没有可执行步骤。",
+            "3": "给出大致步骤与先后顺序。",
+            "5": "步骤清晰、依赖明确并带可检查的完成标志。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D5",
+      "name": "沟通协作",
+      "description": "理解对方视角、回应追问并调适、达成共识。",
+      "weight": 0.1,
+      "comparisonGroup": "interviewer.kiosk/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D5.1"
+      ],
+      "behaviors": [
+        {
+          "code": "D5.1",
+          "description": "理解对方视角",
+          "observable": "从双方原话辨认读者试错和馆员离岗的代价，并据此调整服务。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "贬低双方动机或要求无条件配合。",
+            "3": "能说清一方的具体顾虑，另一方只有笼统表态。",
+            "5": "准确解释读者重排和馆员离岗造成的两种损失，将两者分别对应到可执行的服务安排。"
+          },
+          "probeKeys": [
+            "probe.kiosk.voices",
+            "probe.kiosk.choice"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《借阅自助机为何闲置》训练情境中的可观察行为，待专家审定。 D5.1 的2级只笼统表示能理解压力。4级说清重排与离岗的不同代价，只给一方具体安排。5级要求两方顾虑各有对应动作，不能靠一句共情获得。"
+        },
+        {
+          "code": "D5.2",
+          "description": "回应追问并调适",
+          "observable": "在「借阅自助机为何闲置」对话中，是否正面回应新披露信息或追问并动态调整方案。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "回避追问或僵硬重复原话，不做调整。",
+            "3": "能回应追问并做局部调整。",
+            "5": "针对追问及时修正判断或方案并确认对方接受度。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D5.3",
+          "description": "用清晰、适度的表达达成共识",
+          "observable": "与馆员协商试点安排和需要授权的细节。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "强令执行或虚构馆方已同意。",
+            "3": "陈述试点安排，未核对可行性。",
+            "5": "说清共同目标、建议和未定之处，邀请馆员确认实施条件。"
+          },
+          "probeKeys": [
+            "probe.kiosk.agree"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《借阅自助机为何闲置》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D6",
+      "name": "风险与闭环",
+      "description": "辨识风险与触发条件、明确行动者与时间、约定验证与升级。",
+      "weight": 0.15,
+      "comparisonGroup": "interviewer.kiosk/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D6.3"
+      ],
+      "behaviors": [
+        {
+          "code": "D6.1",
+          "description": "辨识风险、给出触发条件",
+          "observable": "给出试点损害柜台服务的具体暂停条件。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "表示无论柜台情况如何都继续。",
+            "3": "知道等待变长有风险，未提出可操作的判断界限。",
+            "5": "提出相对基线的触发条件，说明何时暂停或改回原流程。"
+          },
+          "probeKeys": [
+            "probe.kiosk.check"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《借阅自助机为何闲置》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D6.2",
+          "description": "明确行动者与时间",
+          "observable": "在「借阅自助机为何闲置」对话中，是否说明谁在何时交付什么，并标注需确认的权限事项。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "只有空泛口号，没有责任人与时间节点。",
+            "3": "说明了部分行动与大致责任人或时间。",
+            "5": "逐项明确责任人、截止时间、交付物及待授权边界。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D6.3",
+          "description": "约定验证、下一次沟通或升级",
+          "observable": "约定核验、复盘和向馆方反映的时机。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "拒绝跟进或隐瞒服务变差。",
+            "3": "会查看等候情况或找人交流。",
+            "5": "说明对照记录、复盘时间及出现何种结果时向哪位负责人升级。"
+          },
+          "probeKeys": [
+            "probe.kiosk.check"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《借阅自助机为何闲置》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    }
+  ],
+  "aggregation": {
+    "dimensionFormula": "25 * (weightedMeanLevel - 1)",
+    "dimensionRange": [
+      0,
+      100
+    ],
+    "displayDecimals": 1,
+    "overallPolicy": "all_required_dimensions_observed",
+    "missingRequiredMetric": "dimension_not_observed",
+    "unconfiguredDimension": "not_applicable",
+    "useUnroundedForStats": true
+  },
+  "language": "zh-CN",
+  "inputContract": "text_only",
+  "reviewStatus": "in_review",
+  "notes": "I09 量表 v1，六维共绑定11项，其中6项必需。2级和4级按相邻锚点间表现判定。锚点待两轮专家审定，模拟评分不用于研究主分数。"
+}

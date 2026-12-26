@@ -1,0 +1,144 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i08-empty-01",
+  "kind": "empty",
+  "title": "版本提测遇到阻塞 · 没有实质作答",
+  "purpose": "只确认听到问题，已问但无法观察与尚未提问的行为分别弃权。",
+  "scenarioStableKey": "i08",
+  "releaseId": "1e1d36e2-471e-553f-8c68-fa5de2cb48b8",
+  "snapshot": {
+    "sessionId": "61f9acec-f8a5-5127-b0c6-38432ced0d11",
+    "snapshotId": "66d408ef-1fb9-5bfd-9616-55ece2319b08",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "import_triage",
+        "question": {
+          "probeKey": null,
+          "text": "我们招软件测试工程师。今天10:00，往空表导入12个不同编号的商品，结果有13行，一个编号重复了。主管14:00要决定是否发布，你先做什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我听到了。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我听到了。",
+              "startCp": 0,
+              "endCp": 5
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "import_triage",
+        "question": {
+          "probeKey": "probe.retest.position",
+          "text": "主管现在就来问能不能发，你会先给什么建议？哪条记录支持你的判断？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "暂时还没想好。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "暂时还没想好。",
+              "startCp": 0,
+              "endCp": 7
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "insufficient",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": null,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 0,
+      "notObservedCriteria": 11,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 0,
+      "coverageRatio": 0.0,
+      "requiredCoverageRatio": 0.0,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "只确认听到问题，已问但无法观察与尚未提问的行为分别弃权。"
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c07-empty-01",
+  "kind": "empty",
+  "title": "门店培训临时改版 · 没有实质作答",
+  "purpose": "只确认听到问题，已问但无法观察与尚未提问的行为分别弃权。",
+  "scenarioStableKey": "c07",
+  "releaseId": "60c8df40-34b5-537a-8b6e-6be2ca7bdb10",
+  "snapshot": {
+    "sessionId": "eca02894-312e-5b12-a327-ad1c38787355",
+    "snapshotId": "3ca2490e-ca9a-58e7-b290-c3d28fd1908a",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "store_target",
+        "question": {
+          "probeKey": null,
+          "text": "我是门店培训对接人。这次有四位新人要学收货，原先留了20分钟。你作为实施顾问，打算怎么带他们练？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我听到了。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我听到了。",
+              "startCp": 0,
+              "endCp": 5
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "store_target",
+        "question": {
+          "probeKey": "probe.store.target",
+          "text": "店长说“给他们过一遍流程就好”。你先用一句话说，这次最重要的是让谁学会什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "暂时还没想好。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "暂时还没想好。",
+              "startCp": 0,
+              "endCp": 7
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "insufficient",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": null,
+      "D2": null,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 0,
+      "notObservedCriteria": 11,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 0,
+      "coverageRatio": 0.0,
+      "requiredCoverageRatio": 0.0,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "只确认听到问题，已问但无法观察与尚未提问的行为分别弃权。"
+  }
+}

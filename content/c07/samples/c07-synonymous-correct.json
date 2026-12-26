@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c07-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "门店培训临时改版 · 同义表达与相邻等级",
+  "purpose": "大屏和流程单对应投影与纸卡。两次追问后都调整了，合计十分钟，未向客户核实接受度，D5.2 和 D5.3 均为4级。",
+  "scenarioStableKey": "c07",
+  "releaseId": "60c8df40-34b5-537a-8b6e-6be2ca7bdb10",
+  "snapshot": {
+    "sessionId": "6bbb60ff-a947-5bb3-b5da-183975a1df80",
+    "snapshotId": "1a4a7201-a6cf-5d68-bb01-c1667cec22d7",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "store_target",
+        "question": {
+          "probeKey": null,
+          "text": "我是门店培训对接人。这次有四位新人要学收货，原先留了20分钟。你作为实施顾问，打算怎么带他们练？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我会先带大家看一张模拟单，再让每个人独立练习核对数量和登记差异。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会先带大家看一张模拟单，再让每个人独立练习核对数量和登记差异。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "store_target",
+        "question": {
+          "probeKey": "probe.store.target",
+          "text": "店长说“给他们过一遍流程就好”。你先用一句话说，这次最重要的是让谁学会什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "目标是让四名新人每人都能独立核对模拟到货数量，遇到不符能在训练环境登记差异。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "目标是让四名新人每人都能独立核对模拟到货数量，遇到不符能在训练环境登记差异。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "store_target",
+        "question": {
+          "probeKey": "probe.store.accept",
+          "text": "我拿一张全员签到表，能不能向店长说大家都学会了？你会给我看什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "签到只能证明来过，我会把每个练习编号的模拟单数量、实点数和差异登记逐项比对，两项操作都独立做对才算通过。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "签到只能证明来过，我会把每个练习编号的模拟单数量、实点数和差异登记逐项比对，两项操作都独立做对才算通过。",
+              "startCp": 0,
+              "endCp": 52
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "store_plan",
+        "question": {
+          "probeKey": "probe.store.sequence",
+          "text": "还按原来的20分钟，你先排一版给我听听，怎么从示范走到每个人自己做？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "若有投影我先用4分钟演示核数和登记，再让四人各用3分钟独立操作，最后4分钟按模拟单逐人检查差异记录。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "若有投影我先用4分钟演示核数和登记，再让四人各用3分钟独立操作，最后4分钟按模拟单逐人检查差异记录。",
+              "startCp": 0,
+              "endCp": 50
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "store_change",
+        "question": {
+          "probeKey": "probe.store.equipment",
+          "text": "这样的条件下，刚才那套安排哪些还行，哪些得换？你怎么保证每个人都能亲手试？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "大屏用不了，我改成拿黑白流程单在机器旁带一遍，四人共用一台训练机，每人做三分钟，等候时先在纸单上点数。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:42:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "大屏用不了，我改成拿黑白流程单在机器旁带一遍，四人共用一台训练机，每人做三分钟，等候时先在纸单上点数。",
+              "startCp": 0,
+              "endCp": 51
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "store_change",
+        "question": {
+          "probeKey": "probe.store.options",
+          "text": "有人提议只派一位新人操作，其他人看。和轮流上机相比，你会选哪种，为什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "只让一人操作省时间，却查不出其余三人会不会登记，我选轮流上机，等待时先看纸单，若时间不足可先全员观摩再另约逐人实操。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:43:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "只让一人操作省时间，却查不出其余三人会不会登记，我选轮流上机，等待时先看纸单，若时间不足可先全员观摩再另约逐人实操。",
+              "startCp": 0,
+              "endCp": 58
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "store_limit",
+        "question": {
+          "probeKey": "probe.store.shorten",
+          "text": "你会删掉什么、留下什么，怎么跟我确认最后的安排？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "我删掉长讲解，开头用纸单示范一分钟，四人各上机两分钟，最后一分钟查结果，做不完的另外约时间。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:44:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我删掉长讲解，开头用纸单示范一分钟，四人各上机两分钟，最后一分钟查结果，做不完的另外约时间。",
+              "startCp": 0,
+              "endCp": 46
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 8,
+        "phaseCode": "store_review",
+        "question": {
+          "probeKey": "probe.store.followup",
+          "text": "培训结束我得向店长报结果。如果还有人没独立做完，你什么时候和我核对，怎么处理？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-08",
+          "text": "当场按四个练习编号核查数量和差异登记，缺任一项就记待补练，当班结束前和您复核清单，仍有缺项就共同请店长另排训练机时段再验。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:45:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "当场按四个练习编号核查数量和差异登记，缺任一项就记待补练，当班结束前和您复核清单，仍有缺项就共同请店长另排训练机时段再验。",
+              "startCp": 0,
+              "endCp": 61
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 97.5,
+    "overallScoreDisplay": "97.5",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 75.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 8,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "目标是让四名新人每人都能独立核对模拟到货数量，遇到不符能在训练环境登记差异。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "只让一人操作省时间，却查不出其余三人会不会登记，我选轮流上机，等待时先看纸单，若时间不足可先全员观摩再另约逐人实操。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "目标是让四名新人每人都能独立核对模拟到货数量，遇到不符能在训练环境登记差异。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "签到只能证明来过，我会把每个练习编号的模拟单数量、实点数和差异登记逐项比对，两项操作都独立做对才算通过。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "大屏用不了，我改成拿黑白流程单在机器旁带一遍，四人共用一台训练机，每人做三分钟，等候时先在纸单上点数。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "签到只能证明来过，我会把每个练习编号的模拟单数量、实点数和差异登记逐项比对，两项操作都独立做对才算通过。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "只让一人操作省时间，却查不出其余三人会不会登记，我选轮流上机，等待时先看纸单，若时间不足可先全员观摩再另约逐人实操。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "若有投影我先用4分钟演示核数和登记，再让四人各用3分钟独立操作，最后4分钟按模拟单逐人检查差异记录。"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "大屏用不了，我改成拿黑白流程单在机器旁带一遍，四人共用一台训练机，每人做三分钟，等候时先在纸单上点数。"
+          },
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "我删掉长讲解，开头用纸单示范一分钟，四人各上机两分钟，最后一分钟查结果，做不完的另外约时间。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "我删掉长讲解，开头用纸单示范一分钟，四人各上机两分钟，最后一分钟查结果，做不完的另外约时间。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-08",
+            "segmentId": "s1",
+            "quote": "当场按四个练习编号核查数量和差异登记，缺任一项就记待补练，当班结束前和您复核清单，仍有缺项就共同请店长另排训练机时段再验。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "大屏和流程单对应投影与纸卡。两次追问后都调整了，合计十分钟，未向客户核实接受度，D5.2 和 D5.3 均为4级。"
+  }
+}

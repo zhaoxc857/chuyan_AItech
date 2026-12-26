@@ -1,0 +1,355 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i09-duplicate-quote-01",
+  "kind": "duplicate_quote",
+  "title": "借阅自助机为何闲置 · 候选引文不唯一",
+  "purpose": "同一句段内存在两处相同短引。拒收 D5.1，其他有效证据保留。",
+  "scenarioStableKey": "i09",
+  "releaseId": "5fd41fb6-c826-5deb-bf1e-2d7913d80cb8",
+  "snapshot": {
+    "sessionId": "cacd4404-fb73-54db-878f-4b46f3999e02",
+    "snapshotId": "e7979875-0619-597d-b678-d7df55be953d",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "queue_view",
+        "question": {
+          "probeKey": null,
+          "text": "我们在招图书馆产品助理。午间柜台前排着队，旁边的自助机空着。看到这一幕，你第一步会怎么了解情况？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我会先观察排队的人来办什么，再请愿意聊的读者说说为什么选择柜台。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会先观察排队的人来办什么，再请愿意聊的读者说说为什么选择柜台。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "queue_view",
+        "question": {
+          "probeKey": "probe.kiosk.inference",
+          "text": "有人据此断定机器难用。你觉得这个判断站得住吗，为什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "暂时不能确定，因为取预约书的人必须排柜台，即使机器好用也会空着，我想先按办理业务核对队伍构成。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "暂时不能确定，因为取预约书的人必须排柜台，即使机器好用也会空着，我想先按办理业务核对队伍构成。",
+              "startCp": 0,
+              "endCp": 47
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "queue_users",
+        "question": {
+          "probeKey": "probe.kiosk.scope",
+          "text": "馆长希望“让机器忙起来”。根据这次观察，你会把试点目标怎么转述给他？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "这10人里8人只能到柜台，另外2人才可能用自助机，我们要让愿意自助的普通借书人顺利借到书，同时不拖慢预约取书。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "这10人里8人只能到柜台，另外2人才可能用自助机，我们要让愿意自助的普通借书人顺利借到书，同时不拖慢预约取书。",
+              "startCp": 0,
+              "endCp": 55
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "queue_concerns",
+        "question": {
+          "probeKey": "probe.kiosk.voices",
+          "text": "请替他们各说说，最不愿承担什么代价？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "我能理解，我能理解，具体还不清楚。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我能理解，我能理解，具体还不清楚。",
+              "startCp": 0,
+              "endCp": 17
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-i09-duplicate-quote-01",
+    "kind": "primary",
+    "snapshotId": "e7979875-0619-597d-b678-d7df55be953d",
+    "scenarioStableKey": "i09",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.2",
+      "D2.1",
+      "D3.1",
+      "D3.2",
+      "D3.3",
+      "D4.1",
+      "D4.2",
+      "D5.1",
+      "D5.3",
+      "D6.1",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "暂时不能确定，因为取预约书的人必须排柜台，即使机器好用也会空着，我想先按办理业务核对队伍构成。"
+          }
+        ],
+        "finding": "说明某类业务只能在柜台办理，因此即使设备可用也可能出现排队和空机。",
+        "action": "解释机器空闲与排队能否证明设备难用。",
+        "example": "暂时不能确定，因为取预约书的人必须排柜台，即使机器好用也会空着，我想先按办理业务核对队伍构成。"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "这10人里8人只能到柜台，另外2人才可能用自助机，我们要让愿意自助的普通借书人顺利借到书，同时不拖慢预约取书。"
+          }
+        ],
+        "finding": "指明适用人群，兼顾普通借阅顺利完成和预约取书不被拖慢。",
+        "action": "将增加使用人数转述成针对不同业务的服务目标。",
+        "example": "这10人里8人只能到柜台，另外2人才可能用自助机，我们要让愿意自助的普通借书人顺利借到书，同时不拖慢预约取书。"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "这10人里8人只能到柜台，另外2人才可能用自助机，我们要让愿意自助的普通借书人顺利借到书，同时不拖慢预约取书。"
+          }
+        ],
+        "finding": "准确对应8人取预约书、2人普通借阅，不把可自助说成已自助。",
+        "action": "区分本次10人中两类业务及各自可用渠道。",
+        "example": "这10人里8人只能到柜台，另外2人才可能用自助机，我们要让愿意自助的普通借书人顺利借到书，同时不拖慢预约取书。"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "暂时不能确定，因为取预约书的人必须排柜台，即使机器好用也会空着，我想先按办理业务核对队伍构成。"
+          }
+        ],
+        "finding": "明确观察不能说明的结论并说明需要补充哪种现场证据。",
+        "action": "区分已观察到的现象与待验证解释。",
+        "example": "暂时不能确定，因为取预约书的人必须排柜台，即使机器好用也会空着，我想先按办理业务核对队伍构成。"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "我能理解"
+          }
+        ],
+        "finding": "候选引文待核对。",
+        "action": "从双方原话辨认读者试错和馆员离岗的代价，并据此调整服务。",
+        "example": "读者怕试错丢掉排队位置，馆员怕离岗让取书的人久等，试点要让借书失败的人能在柜台接着办，也让馆员不必离岗。"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": []
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 4,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 4,
+      "notObservedCriteria": 7,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 2,
+      "coverageRatio": 0.36,
+      "requiredCoverageRatio": 0.33,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "暂时不能确定，因为取预约书的人必须排柜台，即使机器好用也会空着，我想先按办理业务核对队伍构成。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "这10人里8人只能到柜台，另外2人才可能用自助机，我们要让愿意自助的普通借书人顺利借到书，同时不拖慢预约取书。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "这10人里8人只能到柜台，另外2人才可能用自助机，我们要让愿意自助的普通借书人顺利借到书，同时不拖慢预约取书。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "暂时不能确定，因为取预约书的人必须排柜台，即使机器好用也会空着，我想先按办理业务核对队伍构成。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D5.1",
+        "reason": "quote_not_unique",
+        "detail": "answer-04 的 s1 中该引文出现两次，拒收 D5.1 并标记为无有效证据。"
+      }
+    ],
+    "notes": "同一句段内存在两处相同短引。拒收 D5.1，其他有效证据保留。"
+  }
+}

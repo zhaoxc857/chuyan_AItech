@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i07-good-01",
+  "kind": "good",
+  "title": "宣讲会临时换场 · 完整作答",
+  "purpose": "拟稿、校方群发、东楼接岗均有经办人、可执行的截止时间和交付结果，明确群发安排尚待校方确认。所有绑定行为均有可定位的原话。",
+  "scenarioStableKey": "i07",
+  "releaseId": "7f0846af-45b7-5d7d-a280-acbc8a4226a7",
+  "snapshot": {
+    "sessionId": "8975ff0f-57fa-5663-8163-35dc8e240769",
+    "snapshotId": "84519745-a125-5540-838e-bf4f6798d903",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "venue_goal",
+        "question": {
+          "probeKey": null,
+          "text": "你好，今天面试招聘运营助理。假设现在是14:00，16:00的宣讲会刚从东楼换到西楼。你负责现场，首先要解决什么问题？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先让报名者知道西楼才是新会场，再照顾已经按旧地址出发的人。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先让报名者知道西楼才是新会场，再照顾已经按旧地址出发的人。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "venue_goal",
+        "question": {
+          "probeKey": "probe.venue.outcome",
+          "text": "如果校方说“通知发了”，你认为换场工作就算完成了吗？先说结论，再说怎么验收。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "还不能算完成，要核对未确认换场的人是否有补救安排，并从东楼试走到西楼确认能在开场前抵达。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "还不能算完成，要核对未确认换场的人是否有补救安排，并从东楼试走到西楼确认能在开场前抵达。",
+              "startCp": 0,
+              "endCp": 44
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "venue_route",
+        "question": {
+          "probeKey": "probe.venue.coverage",
+          "text": "那有多少人可能漏看？你会查哪几列，能据此判断谁已经读过吗？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "有18人没开提醒，我会按报名号核对提醒开关和换场确认记录，开了提醒也不能当作已读。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "有18人没开提醒，我会按报名号核对提醒开关和换场确认记录，开了提醒也不能当作已读。",
+              "startCp": 0,
+              "endCp": 41
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "venue_route",
+        "question": {
+          "probeKey": "probe.venue.route",
+          "text": "你会让志愿者在旧门口指路，还是只放指路牌？为什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "只放牌省人手却容易被人流挡住，若东楼人多就让志愿者在门口拦住走错的人，免得他们临近开场再折返十分钟。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "只放牌省人手却容易被人流挡住，若东楼人多就让志愿者在门口拦住走错的人，免得他们临近开场再折返十分钟。",
+              "startCp": 0,
+              "endCp": 50
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "venue_route",
+        "question": {
+          "probeKey": "probe.venue.request",
+          "text": "假设我现在是校方联络员，你会怎么请我协助？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "会场已改到西楼，我来提供带路线的文案，您能否代发给全体报名者并回复发送记录，暂时发不了也请告诉我？",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:42:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "会场已改到西楼，我来提供带路线的文案，您能否代发给全体报名者并回复发送记录，暂时发不了也请告诉我？",
+              "startCp": 0,
+              "endCp": 49
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "venue_handoff",
+        "question": {
+          "probeKey": "probe.venue.schedule",
+          "text": "按这个排班，从交文案到旧址有人引路，各由谁在几点前办妥什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "今天14:20前我把路线文案交给校方联络员，请他确认能否15:00前群发并反馈发送记录，我负责15:25前挂好路牌，志愿者15:30到东楼接岗并报到。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:43:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "今天14:20前我把路线文案交给校方联络员，请他确认能否15:00前群发并反馈发送记录，我负责15:25前挂好路牌，志愿者15:30到东楼接岗并报到。",
+              "startCp": 0,
+              "endCp": 75
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "venue_handoff",
+        "question": {
+          "probeKey": "probe.venue.contingency",
+          "text": "要是校方一直没回消息，等到什么时候就不能再等了？你找谁、怎么核实补救有没有用？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "15:00还没发送记录就可能错过群发窗口，我立刻请校招主管协调校方值班人，15:10回报发送记录和未确认人数，仍无记录就加强东楼现场引导。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:44:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "15:00还没发送记录就可能错过群发窗口，我立刻请校招主管协调校方值班人，15:10回报发送记录和未确认人数，仍无记录就加强东楼现场引导。",
+              "startCp": 0,
+              "endCp": 69
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 8,
+        "phaseCode": "venue_brief",
+        "question": {
+          "probeKey": "probe.venue.brief",
+          "text": "现在请给接班同事留段语音，把校方和现场两条线各自的负责人、交付时间、交接物和待确认的事说清楚。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-08",
+          "text": "我14:20前交稿给校方联络员，待对方确认15:00前群发并回传记录，我15:25前设好东楼路牌，志愿者15:30接岗并发到岗消息。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:45:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我14:20前交稿给校方联络员，待对方确认15:00前群发并回传记录，我15:25前设好东楼路牌，志愿者15:30接岗并发到岗消息。",
+              "startCp": 0,
+              "endCp": 66
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 8,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "还不能算完成，要核对未确认换场的人是否有补救安排，并从东楼试走到西楼确认能在开场前抵达。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "只放牌省人手却容易被人流挡住，若东楼人多就让志愿者在门口拦住走错的人，免得他们临近开场再折返十分钟。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "还不能算完成，要核对未确认换场的人是否有补救安排，并从东楼试走到西楼确认能在开场前抵达。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "有18人没开提醒，我会按报名号核对提醒开关和换场确认记录，开了提醒也不能当作已读。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "有18人没开提醒，我会按报名号核对提醒开关和换场确认记录，开了提醒也不能当作已读。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "只放牌省人手却容易被人流挡住，若东楼人多就让志愿者在门口拦住走错的人，免得他们临近开场再折返十分钟。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "今天14:20前我把路线文案交给校方联络员，请他确认能否15:00前群发并反馈发送记录，我负责15:25前挂好路牌，志愿者15:30到东楼接岗并报到。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "会场已改到西楼，我来提供带路线的文案，您能否代发给全体报名者并回复发送记录，暂时发不了也请告诉我？"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "15:00还没发送记录就可能错过群发窗口，我立刻请校招主管协调校方值班人，15:10回报发送记录和未确认人数，仍无记录就加强东楼现场引导。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "今天14:20前我把路线文案交给校方联络员，请他确认能否15:00前群发并反馈发送记录，我负责15:25前挂好路牌，志愿者15:30到东楼接岗并报到。"
+          },
+          {
+            "utteranceId": "answer-08",
+            "segmentId": "s1",
+            "quote": "我14:20前交稿给校方联络员，待对方确认15:00前群发并回传记录，我15:25前设好东楼路牌，志愿者15:30接岗并发到岗消息。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "15:00还没发送记录就可能错过群发窗口，我立刻请校招主管协调校方值班人，15:10回报发送记录和未确认人数，仍无记录就加强东楼现场引导。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "拟稿、校方群发、东楼接岗均有经办人、可执行的截止时间和交付结果，明确群发安排尚待校方确认。所有绑定行为均有可定位的原话。"
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c07-unobserved-01",
+  "kind": "unobserved",
+  "title": "门店培训临时改版 · 提前结束",
+  "purpose": "仅前两轮有作答，未进入后续追问，不能据开场推定后续行为。",
+  "scenarioStableKey": "c07",
+  "releaseId": "60c8df40-34b5-537a-8b6e-6be2ca7bdb10",
+  "snapshot": {
+    "sessionId": "07f8f22d-6f1a-5127-99ef-acb4a9260440",
+    "snapshotId": "413812cf-e785-5f95-8693-841d7cec2b9e",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "store_target",
+        "question": {
+          "probeKey": null,
+          "text": "我是门店培训对接人。这次有四位新人要学收货，原先留了20分钟。你作为实施顾问，打算怎么带他们练？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我会先带大家看一张模拟单，再让每个人独立练习核对数量和登记差异。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会先带大家看一张模拟单，再让每个人独立练习核对数量和登记差异。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "store_target",
+        "question": {
+          "probeKey": "probe.store.target",
+          "text": "店长说“给他们过一遍流程就好”。你先用一句话说，这次最重要的是让谁学会什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "要让四位新人都能独立核对模拟到货数量，在训练环境登记数量差异。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "要让四位新人都能独立核对模拟到货数量，在训练环境登记数量差异。",
+              "startCp": 0,
+              "endCp": 31
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": null,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 2,
+      "notObservedCriteria": 9,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 1,
+      "coverageRatio": 0.18,
+      "requiredCoverageRatio": 0.17,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "要让四位新人都能独立核对模拟到货数量，在训练环境登记数量差异。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "要让四位新人都能独立核对模拟到货数量，在训练环境登记数量差异。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "仅前两轮有作答，未进入后续追问，不能据开场推定后续行为。"
+  }
+}

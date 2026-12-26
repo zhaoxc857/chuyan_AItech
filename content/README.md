@@ -1,4 +1,4 @@
-# content/ — C01 纵切内容包与内容校验器
+# content/ — 正式题库与内容校验器
 
 本目录是**内容侧的事实来源**：任务、角色、量规、提示与评分策略按稳定业务键分文件存放，
 由 `tools/validate_content.py` 组装并校验。接口契约在 [contracts/](../contracts/)，两侧通过
@@ -7,16 +7,34 @@
 设计依据：[docs/ai-and-scoring.md](../docs/ai-and-scoring.md) §1（内容建模与发布、C01 纵切样板）、
 §2（首版量表骨架）、§3（生成/评审/融合）；接口与状态见 [docs/domain-and-api.md](../docs/domain-and-api.md)。
 
+## 日常训练与保留卷
+
+[发布目录](catalog.json) 共 22 题，面试官 9 题、客户方对接人 7 题、项目经理 6 题。
+Form A 保留 I01 和 C01-v4，Form B 保留 I02 和 P01，两卷各覆盖 6 维 18 项指标。
+全库共 248 个题目与指标的绑定，排除保留卷后，18 道日常题有 201 个主路径可达的绑定。
+
+| 新题 | 学生岗位 | 重点练习 | 对应追问轮次 | 同角色复练题 |
+| --- | --- | --- | --- | --- |
+| [I07 宣讲会临时换场](i07/scenario.i07.v1.json) | 招聘运营助理 | D6.2 明确行动者与时间 | 6、8 | I08 |
+| [I08 版本提测遇到阻塞](i08/scenario.i08.v1.json) | 软件测试工程师 | D6.2 明确行动者与时间 | 5、8 | I07 |
+| [I09 借阅自助机为何闲置](i09/scenario.i09.v1.json) | 产品助理 | D5.1 理解对方视角 | 4、6 | I04 |
+| [C07 门店培训临时改版](c07/scenario.c07.v1.json) | 实施顾问 | D5.2 回应追问并调适 | 5、7 | C04 |
+
+轮次从开场算起。四道新题各有 11 项绑定行为，其中 6 项必需。绑定只说明有提问机会，
+实际判级还要核对学生原话。量规按契约列出 1、3、5 级锚点，重点指标的 `sourceNote`
+补充 2、4 级边界。`samples/` 中的 `good` 和 `synonymous-correct` 分别演示重点指标的 5、4 级。
+复练题尚未做难度等值验证，样例为合成数据，量规锚点待专家审定。
+
 ## 文件地图
 
 ```text
 content/
 ├── README.md                     本文件
-├── catalog.json                  任务清单与「角色→任务数」预期（初版仅 C01，兼容 18 题）
-├── c01/
+├── catalog.json                  正式发布清单与各角色题数
+├── c01/                          以 Form A 保留题 C01-v4 为例
 │   ├── role.customer-liaison.v2.json      角色卡（身份/立场/知识边界/情绪基调/追问策略）
-│   ├── scenario.c01.v3.json               任务脚本（四阶段图、probeKey、披露规则、≤8 轮、故障固定追问）
-│   ├── rubric.c01-rubric.v3.json          评分量表（6 维 × 3 行为，1/3/5 锚点、权重、必需指标、最低覆盖、可比组）
+│   ├── scenario.c01.v4.json               任务脚本（四阶段图、probeKey、披露规则、≤8 轮、故障固定追问）
+│   ├── rubric.c01-rubric.v4.json          评分量表（6 维 × 3 行为，1/3/5 锚点、权重、必需指标、最低覆盖、可比组）
 │   ├── prompt.c01-prompts.v1.0.0.json     actor/judge 双提示包 + 分离约束
 │   ├── scorer-policy.v1.0.0.json          复采样、证据校验、聚合与技术重试口径
 │   ├── release.c01.json                   发布清单（版本字段、providerProfile=mock、digest、审核记录）
@@ -55,20 +73,23 @@ python content/tools/validate_content.py --negative   # 只跑负例自测
 digest 实算比对、引用存在、阶段图无死分支、推进条件的本阶段追问与事实披露时序、
 ≤8 轮上限、必需指标的静态提问机会、隐藏判据隔离、按角色计数、样例结构与评分可复算性。
 
-**改动内容后必须重跑**；`release.c01.json` 的 digest 要用
-`python contracts/tools/pack_digest.py content/c01/release.c01.json --write` 重算
-（当前实算值 `sha256:c95aeddb…`）。
+题包清单用 `parts` 引用部件。改动部件后，先组装再实算 digest，更新新版本清单并重跑校验。
+以下命令从仓库根目录读取 I07，输出摘要，保留原文件。
 
-## 稳定键与版本
+```bash
+python -B -c "from content.tools.validate_content import load_bundle, assemble, pd; print(pd.digest_of(assemble(load_bundle(dict(path='i07/release.i07.json')))))"
+```
+
+## 稳定键与版本（以 C01-v4 为例）
 
 | 对象 | 稳定键 | 版本 | 说明 |
 | --- | --- | --- | --- |
 | 角色卡 | `customer-liaison` | 2 | 客户方对接人；三个首发角色之一由数据配置，不在 API 里散落 `if` |
-| 任务脚本 | `c01` | 3 | 「向客户解释项目延期」 |
-| 评分量表 | `c01-rubric` | 3 | 仅适用于 `c01` |
+| 任务脚本 | `c01` | 4 | 「向客户解释项目延期」 |
+| 评分量表 | `c01-rubric` | 4 | 仅适用于 `c01` |
 | 提示包 | `c01-prompts` | 1.0.0 | actor/judge 独立 |
 | 评分策略 | `c01-scorer-policy` | 1.0.0 | 进入快照与比较键 |
-| 发布包 | `c01` | — | `releaseId=0f1e2d3c-…`，锁定上述全部版本 |
+| 发布包 | `c01` | — | `releaseId=4a2e8c1d-…`，锁定上述全部版本 |
 
 版本只增不改；改内容必须升版本并重算 digest，历史会话仍用旧快照（docs/domain-and-api.md §1）。
 
@@ -689,7 +710,7 @@ observed 证据可选坐标类型／下界非法（null、布尔、1.0、小数�
    不继承其他包的行为指标；评分策略引用键遵循 `<发布包 stableKey>-scorer-policy`。
    `--check-fixture` 按 `releaseId` 找到 C01 golden 对应包，负例按
    `negative/cases.json` 的 `packStableKey` 选择目标，均不依赖目录顺序；缺失或重复目标会失败。
-   当前仍只有一题正式内容；多包回归使用临时合成包，不代表新增题目或通过专家审定。
+   正式题数按发布目录统计。多包回归中的临时合成包不计入正式题数。
 
 ## 内容校验回归门
 

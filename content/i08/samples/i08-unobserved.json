@@ -1,0 +1,158 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i08-unobserved-01",
+  "kind": "unobserved",
+  "title": "版本提测遇到阻塞 · 提前结束",
+  "purpose": "仅前两轮有作答，未进入后续追问，不能据开场推定后续行为。",
+  "scenarioStableKey": "i08",
+  "releaseId": "1e1d36e2-471e-553f-8c68-fa5de2cb48b8",
+  "snapshot": {
+    "sessionId": "cd69246f-6c5a-5e9f-8f30-2d2c786fb6fc",
+    "snapshotId": "ecd52daa-774f-5304-a67c-428e868a0b93",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "import_triage",
+        "question": {
+          "probeKey": null,
+          "text": "我们招软件测试工程师。今天10:00，往空表导入12个不同编号的商品，结果有13行，一个编号重复了。主管14:00要决定是否发布，你先做什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我先保留异常记录，建议主管在核验清楚前暂停放行。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我先保留异常记录，建议主管在核验清楚前暂停放行。",
+              "startCp": 0,
+              "endCp": 24
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "import_triage",
+        "question": {
+          "probeKey": "probe.retest.position",
+          "text": "主管现在就来问能不能发，你会先给什么建议？哪条记录支持你的判断？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "建议先暂停发布，12个不同编号导入空表出现13行，有重复编号，原因要核查。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "建议先暂停发布，12个不同编号导入空表出现13行，有重复编号，原因要核查。",
+              "startCp": 0,
+              "endCp": 37
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": null,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 2,
+      "notObservedCriteria": 9,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 1,
+      "coverageRatio": 0.18,
+      "requiredCoverageRatio": 0.17,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "建议先暂停发布，12个不同编号导入空表出现13行，有重复编号，原因要核查。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "建议先暂停发布，12个不同编号导入空表出现13行，有重复编号，原因要核查。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "仅前两轮有作答，未进入后续追问，不能据开场推定后续行为。"
+  }
+}

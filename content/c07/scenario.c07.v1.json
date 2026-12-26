@@ -1,0 +1,355 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "c07",
+  "version": 1,
+  "title": "门店培训临时改版",
+  "summary": "你是实施顾问，要为四名新店员安排一次模拟收货培训。客户会陆续补充现场限制，请在沟通中调整方案。",
+  "goal": "向客户说明原计划，回应两次现场追问，核对改动后每位店员是否还有独立操作和检查的机会。",
+  "roleStableKey": "customer-liaison",
+  "roleVersion": 8,
+  "publicConstraints": [
+    "初步约定培训20分钟，四名新店员都要练习核对模拟到货数量并登记差异。",
+    "只用训练环境和模拟单据，不修改真实库存。",
+    "客户尚未确认设备和排班，不能擅自加设备、加人或延长班次。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "我是门店培训对接人。这次有四位新人要学收货，原先留了20分钟。你作为实施顾问，打算怎么带他们练？",
+    "phaseCode": "store_target",
+    "studentHint": "直接和门店客户交谈。现场条件可能变化，说明调整后还能做到什么，哪些安排要请对方确认。"
+  },
+  "phases": [
+    {
+      "code": "store_target",
+      "order": 1,
+      "name": "确认学习目标",
+      "objective": "把客户所说的学会收货转成可核对的操作结果。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.store.target",
+          "text": "店长说“给他们过一遍流程就好”。你先用一句话说，这次最重要的是让谁学会什么？",
+          "purpose": "用简短结论直接说明培训结果。复述四位新人各自要掌握的任务。",
+          "expects": [
+            "D1.1",
+            "D2.1"
+          ]
+        },
+        {
+          "probeKey": "probe.store.accept",
+          "text": "我拿一张全员签到表，能不能向店长说大家都学会了？你会给我看什么？",
+          "purpose": "把出勤与学会操作区分开。提供客户能核查的逐人操作依据。",
+          "expects": [
+            "D2.3",
+            "D3.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "store_plan",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.store.target"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.store.accept"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "store_plan",
+      "order": 2,
+      "name": "演示与轮练",
+      "objective": "在初定时长内提出第一版操作安排。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.store.sequence",
+          "text": "还按原来的20分钟，你先排一版给我听听，怎么从示范走到每个人自己做？",
+          "purpose": "在初始20分钟内组织示范、独立操作和结果核对。",
+          "expects": [
+            "D4.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "store_change",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.store.sequence"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "store_change",
+      "order": 3,
+      "name": "调整设备安排",
+      "objective": "在一台训练机的限制下，比较练习方案并解释取舍。",
+      "minTurns": 2,
+      "maxTurns": 2,
+      "probes": [
+        {
+          "probeKey": "probe.store.equipment",
+          "text": "这样的条件下，刚才那套安排哪些还行，哪些得换？你怎么保证每个人都能亲手试？",
+          "purpose": "根据门店的设备限制，说明练习方案中保留和调整的部分。",
+          "expects": [
+            "D5.2",
+            "D3.1"
+          ]
+        },
+        {
+          "probeKey": "probe.store.options",
+          "text": "有人提议只派一位新人操作，其他人看。和轮流上机相比，你会选哪种，为什么？",
+          "purpose": "对比单人示范和逐人上机。解释练习方式如何影响独立操作的验证。",
+          "expects": [
+            "D4.2",
+            "D1.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "store_limit",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 2
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.store.equipment"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.store.options"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.store-3"
+          }
+        ],
+        "fallbackAfterTurns": 2
+      },
+      "terminal": false
+    },
+    {
+      "code": "store_limit",
+      "order": 4,
+      "name": "压缩培训时长",
+      "objective": "在新的时间上限内调整练习，和客户核对最终安排。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.store.shorten",
+          "text": "你会删掉什么、留下什么，怎么跟我确认最后的安排？",
+          "purpose": "面对单机和缩时两次追问，指出哪些做法保留、修改或取消，核实客户能否接受。向客户确认最终安排，说明未完成事项的边界。",
+          "expects": [
+            "D5.2",
+            "D5.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "store_review",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.store.shorten"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.store-limit"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "store_review",
+      "order": 5,
+      "name": "回看练习结果",
+      "objective": "约定逐人核验和漏练时的补练沟通。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.store.followup",
+          "text": "培训结束我得向店长报结果。如果还有人没独立做完，你什么时候和我核对，怎么处理？",
+          "purpose": "安排检查结果、沟通和漏练处理。",
+          "expects": [
+            "D6.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.store-start",
+      "fact": "四名新店员暂定用20分钟练习核对模拟到货数量和登记差异，只能使用训练环境与模拟单据。",
+      "visibleFromPhase": "store_target",
+      "channel": "free",
+      "audience": [
+        "role"
+      ]
+    },
+    {
+      "factId": "fact.store-3",
+      "fact": "店里不能用手机，也没有投影，只有一台训练机，能印黑白纸。",
+      "visibleFromPhase": "store_change",
+      "channel": "prewritten",
+      "audience": [
+        "role"
+      ],
+      "prewrittenText": "店里不能用手机，也没有投影，只有一台训练机，能印黑白纸。",
+      "note": "进入 store_change 时一次披露。"
+    },
+    {
+      "factId": "fact.store-limit",
+      "fact": "又有变化，店长只给10分钟，不能拖班。",
+      "visibleFromPhase": "store_limit",
+      "channel": "prewritten",
+      "audience": [
+        "role"
+      ],
+      "prewrittenText": "又有变化，店长只给10分钟，不能拖班。",
+      "note": "进入 store_limit 时一次披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.store-levels",
+      "summary": "D5.2 的2级承认条件有变却没有可执行改动。4级回应单机与缩时、安排可行，但没有核对客户接受度。5级还要说清取舍并邀请确认，不能从客户追问代推学生已调整。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.store-limits",
+      "summary": "原案已符合某项限制时，能解释为何保留并核查剩余风险也算回应。单机条件下不能把四个人同时操作计作四次独立练习。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.store-context",
+      "summary": "客户说只能用10分钟之后，以最终修订为准。此前按20分钟排练属于原始情境，不能据此认定无视缩时。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.store.1",
+      "phaseCode": "store_target",
+      "text": "四位新人各自做到什么算学会？你会查什么记录？"
+    },
+    {
+      "probeKey": "fallback.store.2",
+      "phaseCode": "store_plan",
+      "text": "按暂定的20分钟具体讲一遍演示、练习和核对的顺序。"
+    },
+    {
+      "probeKey": "fallback.store.3",
+      "phaseCode": "store_change",
+      "text": "店里不能用手机，也没有投影，只有一台训练机，能印黑白纸。这样的条件下，刚才那套安排哪些还行，哪些得换？你怎么保证每个人都能亲手试？"
+    },
+    {
+      "probeKey": "fallback.store.shorten",
+      "phaseCode": "store_limit",
+      "text": "又有变化，店长只给10分钟，不能拖班。你会删掉什么、留下什么，怎么跟我确认最后的安排？"
+    },
+    {
+      "probeKey": "fallback.store.4",
+      "phaseCode": "store_review",
+      "text": "我们按什么记录复核？若有人没练完，什么时候联系谁安排补练？"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "store_review",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "store_target",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 store_review 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 store_target 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.2",
+    "D2.1",
+    "D2.3",
+    "D3.1",
+    "D3.2",
+    "D4.2",
+    "D4.3",
+    "D5.2",
+    "D5.3",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-12-26T10:27:21Z",
+    "updatedAt": "2026-12-26T10:37:42Z",
+    "notice": "C07 训练脚本 v1，内部编写及技术复核。量规锚点待两轮专家审定。"
+  }
+}

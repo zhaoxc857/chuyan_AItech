@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i09-medium-01",
+  "kind": "medium",
+  "title": "借阅自助机为何闲置 · 部分做到",
+  "purpose": "能说清一方的具体顾虑，另一方只有笼统表态。依据学生实际说出的内容取3级。",
+  "scenarioStableKey": "i09",
+  "releaseId": "5fd41fb6-c826-5deb-bf1e-2d7913d80cb8",
+  "snapshot": {
+    "sessionId": "03293f6b-3213-5b6f-9c07-fe86aab3ccbe",
+    "snapshotId": "f5016e16-80fa-54e9-b1e7-370cef145a3f",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "queue_view",
+        "question": {
+          "probeKey": null,
+          "text": "我们在招图书馆产品助理。午间柜台前排着队，旁边的自助机空着。看到这一幕，你第一步会怎么了解情况？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我会先看看大家借什么书。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会先看看大家借什么书。",
+              "startCp": 0,
+              "endCp": 12
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "queue_view",
+        "question": {
+          "probeKey": "probe.kiosk.inference",
+          "text": "有人据此断定机器难用。你觉得这个判断站得住吗，为什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "我还不能确定，可能与办理的业务有关。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我还不能确定，可能与办理的业务有关。",
+              "startCp": 0,
+              "endCp": 18
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "queue_users",
+        "question": {
+          "probeKey": "probe.kiosk.scope",
+          "text": "馆长希望“让机器忙起来”。根据这次观察，你会把试点目标怎么转述给他？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "队伍里多数人只能去柜台，先让普通借书更方便。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "队伍里多数人只能去柜台，先让普通借书更方便。",
+              "startCp": 0,
+              "endCp": 22
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "queue_concerns",
+        "question": {
+          "probeKey": "probe.kiosk.voices",
+          "text": "请替他们各说说，最不愿承担什么代价？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "读者怕白排队，馆员也有压力。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "读者怕白排队，馆员也有压力。",
+              "startCp": 0,
+              "endCp": 14
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "queue_design",
+        "question": {
+          "probeKey": "probe.kiosk.observe",
+          "text": "如果只有半天观察时间，你准备怎么验证问题出在哪个服务环节？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "记一下折返人数，看看是不是指引不清。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:42:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "记一下折返人数，看看是不是指引不清。",
+              "startCp": 0,
+              "endCp": 18
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "queue_design",
+        "question": {
+          "probeKey": "probe.kiosk.choice",
+          "text": "入口放提示牌和馆员在柜台口头分流，你选哪种先试？分别说说这对读者和馆员有什么影响。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "我想先放牌，读者怕重新排队，牌子能提前看，口头说也方便。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:43:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我想先放牌，读者怕重新排队，牌子能提前看，口头说也方便。",
+              "startCp": 0,
+              "endCp": 28
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "queue_design",
+        "question": {
+          "probeKey": "probe.kiosk.agree",
+          "text": "假设我是当班馆员，你会怎样和我商量这次试点？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "我们先试试入口指引，人工也保留。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:44:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我们先试试入口指引，人工也保留。",
+              "startCp": 0,
+              "endCp": 16
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 8,
+        "phaseCode": "queue_trial",
+        "question": {
+          "probeKey": "probe.kiosk.check",
+          "text": "如果机器用的人多了，柜台却排得更久，你准备用什么依据决定是否继续，何时向谁反馈？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-08",
+          "text": "我会看看柜台排队情况，排太久就找馆员聊聊。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:45:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会看看柜台排队情况，排太久就找馆员聊聊。",
+              "startCp": 0,
+              "endCp": 21
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 50.0,
+    "overallScoreDisplay": "50.0",
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": 50.0,
+      "D4": 50.0,
+      "D5": 50.0,
+      "D6": 50.0
+    },
+    "coverage": {
+      "completedTurns": 8,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我还不能确定，可能与办理的业务有关。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "队伍里多数人只能去柜台，先让普通借书更方便。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "队伍里多数人只能去柜台，先让普通借书更方便。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "记一下折返人数，看看是不是指引不清。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我还不能确定，可能与办理的业务有关。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "记一下折返人数，看看是不是指引不清。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "我想先放牌，读者怕重新排队，牌子能提前看，口头说也方便。"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "读者怕白排队，馆员也有压力。"
+          },
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "我想先放牌，读者怕重新排队，牌子能提前看，口头说也方便。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "我们先试试入口指引，人工也保留。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-08",
+            "segmentId": "s1",
+            "quote": "我会看看柜台排队情况，排太久就找馆员聊聊。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-08",
+            "segmentId": "s1",
+            "quote": "我会看看柜台排队情况，排太久就找馆员聊聊。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "能说清一方的具体顾虑，另一方只有笼统表态。依据学生实际说出的内容取3级。"
+  }
+}

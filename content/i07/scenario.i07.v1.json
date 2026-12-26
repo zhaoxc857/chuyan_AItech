@@ -1,0 +1,328 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "i07",
+  "version": 1,
+  "title": "宣讲会临时换场",
+  "summary": "你应聘招聘运营助理。宣讲会开场前两小时临时换楼，你要协调校方通知和现场引导，让报名者找到新会场。",
+  "goal": "向面试官说明通知与引路如何衔接，分别约定经办人、交接时间和需要确认的结果。",
+  "roleStableKey": "interviewer",
+  "roleVersion": 7,
+  "publicConstraints": [
+    "现在是今天14:00，宣讲会16:00准时开始，地点从东楼改到西楼。",
+    "只有校方联络员能向报名者群发。你能拟稿、布置指路牌并协调一名志愿者。",
+    "只使用匿名报名号，不在工作群中转发个人联系方式。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "你好，今天面试招聘运营助理。假设现在是14:00，16:00的宣讲会刚从东楼换到西楼。你负责现场，首先要解决什么问题？",
+    "phaseCode": "venue_goal",
+    "studentHint": "把面试官当作需要听你交接的同事。说明哪些事自己能办，哪些还要等对方确认。"
+  },
+  "phases": [
+    {
+      "code": "venue_goal",
+      "order": 1,
+      "name": "界定换场目标",
+      "objective": "判断怎样才算把换场消息送到。",
+      "minTurns": 2,
+      "maxTurns": 2,
+      "probes": [
+        {
+          "probeKey": "probe.venue.outcome",
+          "text": "如果校方说“通知发了”，你认为换场工作就算完成了吗？先说结论，再说怎么验收。",
+          "purpose": "面对“已经发送”先表明换场是否完成。将校方发送动作与实际到场目标分开。",
+          "expects": [
+            "D1.1",
+            "D2.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "venue_route",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 2
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.venue.outcome"
+          }
+        ],
+        "fallbackAfterTurns": 2
+      },
+      "terminal": false
+    },
+    {
+      "code": "venue_route",
+      "order": 2,
+      "name": "安排通知与引路",
+      "objective": "核对提醒范围，选择现场引路方式并向校方提出请求。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.venue.coverage",
+          "text": "那有多少人可能漏看？你会查哪几列，能据此判断谁已经读过吗？",
+          "purpose": "区分报名、启用提醒和已读三种状态。说清用于核对提醒覆盖的记录和关联字段。",
+          "expects": [
+            "D3.1",
+            "D3.2"
+          ]
+        },
+        {
+          "probeKey": "probe.venue.route",
+          "text": "你会让志愿者在旧门口指路，还是只放指路牌？为什么？",
+          "purpose": "说明东楼指引怎样影响按时到场。比较旧楼指路牌与志愿者引导。",
+          "expects": [
+            "D1.2",
+            "D4.2"
+          ]
+        },
+        {
+          "probeKey": "probe.venue.request",
+          "text": "假设我现在是校方联络员，你会怎么请我协助？",
+          "purpose": "以校方联络员能明确答复的方式提出协助请求。",
+          "expects": [
+            "D5.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "venue_handoff",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.venue.coverage"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.venue.route"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.venue.request"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.venue-2"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "venue_handoff",
+      "order": 3,
+      "name": "交接与补救",
+      "objective": "在最新值班安排下落实交接，约定回执迟到时的措施。",
+      "minTurns": 2,
+      "maxTurns": 2,
+      "probes": [
+        {
+          "probeKey": "probe.venue.schedule",
+          "text": "按这个排班，从交文案到旧址有人引路，各由谁在几点前办妥什么？",
+          "purpose": "交代拟稿、校方群发和旧楼接岗的先后关系。核对通知与现场引路中谁在何时交付什么，是否把校方意向误作承诺。",
+          "expects": [
+            "D4.3",
+            "D6.2"
+          ]
+        },
+        {
+          "probeKey": "probe.venue.contingency",
+          "text": "要是校方一直没回消息，等到什么时候就不能再等了？你找谁、怎么核实补救有没有用？",
+          "purpose": "给出错过群发窗口的预警信号。核实群发记录，约定阻塞时的沟通与升级。",
+          "expects": [
+            "D6.1",
+            "D6.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "venue_brief",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 2
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.venue.schedule"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.venue.contingency"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.venue-3"
+          }
+        ],
+        "fallbackAfterTurns": 2
+      },
+      "terminal": false
+    },
+    {
+      "code": "venue_brief",
+      "order": 4,
+      "name": "口头交班",
+      "objective": "交代各自的时限、交付物与待确认事项。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.venue.brief",
+          "text": "现在请给接班同事留段语音，把校方和现场两条线各自的负责人、交付时间、交接物和待确认的事说清楚。",
+          "purpose": "核对通知与现场引路中谁在何时交付什么，是否把校方意向误作承诺。",
+          "expects": [
+            "D6.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.venue-start",
+      "fact": "今天14:00确认宣讲会由东楼改至西楼，16:00开场。只有校方联络员可群发，候选人可拟稿、设指路牌并协调一名志愿者。",
+      "visibleFromPhase": "venue_goal",
+      "channel": "free",
+      "audience": [
+        "role"
+      ]
+    },
+    {
+      "factId": "fact.venue-2",
+      "fact": "报名表有80个不同的报名号，其中62个开启了站内提醒。从东楼走到西楼要十分钟。",
+      "visibleFromPhase": "venue_route",
+      "channel": "prewritten",
+      "audience": [
+        "role"
+      ],
+      "prewrittenText": "报名表有80个不同的报名号，其中62个开启了站内提醒。从东楼走到西楼要十分钟。",
+      "note": "进入 venue_route 时一次披露。"
+    },
+    {
+      "factId": "fact.venue-3",
+      "fact": "校方联络员今天只在15:20前办理群发，志愿者15:30才能到场。",
+      "visibleFromPhase": "venue_handoff",
+      "channel": "prewritten",
+      "audience": [
+        "role"
+      ],
+      "prewrittenText": "校方联络员今天只在15:20前办理群发，志愿者15:30才能到场。",
+      "note": "进入 venue_handoff 时一次披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.venue-levels",
+      "summary": "D6.2 的2级只把拟稿或引路分给具体岗位，没有可核对的时间。4级把拟稿、群发、接岗的经办人和时限逐一对应，缺一项交付凭据或待确认标记。5级还要说清交接结果及校方确认边界。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.venue-limits",
+      "summary": "站内提醒开关和换场已读是两种记录。18人未开提醒，不推断恰有18人未读。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.venue-context",
+      "summary": "15:20前要能办理群发，15:30前不能给志愿者安排现场值守。允许不同可行时刻，不能照抄角色提供的两个时间就算落实分工。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.venue.1",
+      "phaseCode": "venue_goal",
+      "text": "除了发出通知，你会用什么结果判断换场安排有效？"
+    },
+    {
+      "probeKey": "fallback.venue.2",
+      "phaseCode": "venue_route",
+      "text": "报名表有80个不同的报名号，其中62个开启了站内提醒。从东楼走到西楼要十分钟。那有多少人可能漏看？你会查哪几列，能据此判断谁已经读过吗？"
+    },
+    {
+      "probeKey": "fallback.venue.3",
+      "phaseCode": "venue_handoff",
+      "text": "校方联络员今天只在15:20前办理群发，志愿者15:30才能到场。按这个排班，从交文案到旧址有人引路，各由谁在几点前办妥什么？"
+    },
+    {
+      "probeKey": "fallback.venue.4",
+      "phaseCode": "venue_brief",
+      "text": "请给接班人留一段话，明确通知和引路由谁在几点前办到哪一步，还有什么要确认。"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "venue_brief",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "venue_goal",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 venue_brief 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 venue_goal 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D1.2",
+    "D2.3",
+    "D3.1",
+    "D3.2",
+    "D4.2",
+    "D4.3",
+    "D5.3",
+    "D6.1",
+    "D6.2",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-12-26T10:27:21Z",
+    "updatedAt": "2026-12-26T10:37:42Z",
+    "notice": "I07 训练脚本 v1，内部编写及技术复核。量规锚点待两轮专家审定。"
+  }
+}

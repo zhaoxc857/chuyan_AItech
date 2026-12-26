@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i08-good-01",
+  "kind": "good",
+  "title": "版本提测遇到阻塞 · 完整作答",
+  "purpose": "开发交包时点标明待确认，测试人员给出复测记录和书面建议的时限，主管14:00决策，先后可行。所有绑定行为均有可定位的原话。",
+  "scenarioStableKey": "i08",
+  "releaseId": "1e1d36e2-471e-553f-8c68-fa5de2cb48b8",
+  "snapshot": {
+    "sessionId": "81054d5f-5316-58f3-bdfa-a08797fa69cb",
+    "snapshotId": "04722f7b-7a66-5bc8-8fd5-cebdaee40732",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "import_triage",
+        "question": {
+          "probeKey": null,
+          "text": "我们招软件测试工程师。今天10:00，往空表导入12个不同编号的商品，结果有13行，一个编号重复了。主管14:00要决定是否发布，你先做什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我先保留异常记录，建议主管在核验清楚前暂停放行。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我先保留异常记录，建议主管在核验清楚前暂停放行。",
+              "startCp": 0,
+              "endCp": 24
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "import_triage",
+        "question": {
+          "probeKey": "probe.retest.position",
+          "text": "主管现在就来问能不能发，你会先给什么建议？哪条记录支持你的判断？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "建议暂缓放行，空表导入12个不同编号却得到13行，其中一个编号重复，原因还没查明。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "建议暂缓放行，空表导入12个不同编号却得到13行，其中一个编号重复，原因还没查明。",
+              "startCp": 0,
+              "endCp": 41
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "import_triage",
+        "question": {
+          "probeKey": "probe.retest.conditions",
+          "text": "在断定是程序问题前，你会问清什么复测条件？自己能先排查什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "要验一次导入还是还要测重复导入，每次允许保留几行、编号能否重复，我先核对测试环境初始行数和实际提交次数来排除多次操作。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "要验一次导入还是还要测重复导入，每次允许保留几行、编号能否重复，我先核对测试环境初始行数和实际提交次数来排除多次操作。",
+              "startCp": 0,
+              "endCp": 59
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "import_replay",
+        "question": {
+          "probeKey": "probe.retest.replay",
+          "text": "请把复测做法说到另一位测试同事可以照做，怎样留证让他也能判断过不过？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "记录待测包号、文件和空表截图，首导后按编号导出计数，不清表再导同一文件并留第二份计数，两次都须12个原编号各一行。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "记录待测包号、文件和空表截图，首导后按编号导出计数，不清表再导同一文件并留第二份计数，两次都须12个原编号各一行。",
+              "startCp": 0,
+              "endCp": 57
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "import_window",
+        "question": {
+          "probeKey": "probe.retest.window",
+          "text": "从交包到出意见只剩这段时间，你会怎样倒排？哪个时间还要请别人确认？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "请开发确认能否12:30交带版本号的新包，我13:15前交两次复测记录，13:25前给主管书面建议，主管14:00决定发布与否。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:42:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "请开发确认能否12:30交带版本号的新包，我13:15前交两次复测记录，13:25前给主管书面建议，主管14:00决定发布与否。",
+              "startCp": 0,
+              "endCp": 64
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "import_window",
+        "question": {
+          "probeKey": "probe.retest.reply",
+          "text": "如果开发问“我一交包，你能直接在群里说通过吗”，你怎么答？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "交包只能说明有新版本，我得先按两次计数核验再报结果，能否请你交包时附上版本号，由主管根据书面意见决定发布？",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:43:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "交包只能说明有新版本，我得先按两次计数核验再报结果，能否请你交包时附上版本号，由主管根据书面意见决定发布？",
+              "startCp": 0,
+              "endCp": 53
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "import_window",
+        "question": {
+          "probeKey": "probe.retest.late",
+          "text": "假如交包晚了，最迟什么时候要让主管知道？你会怎样汇报仍未验证的部分？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "12:40未收到可测包就可能来不及复测，我马上向主管报阻塞，13:25前书面列出两次编号核对中缺的记录，有一轮未验证就建议暂缓。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:44:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "12:40未收到可测包就可能来不及复测，我马上向主管报阻塞，13:25前书面列出两次编号核对中缺的记录，有一轮未验证就建议暂缓。",
+              "startCp": 0,
+              "endCp": 64
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 8,
+        "phaseCode": "import_handover",
+        "question": {
+          "probeKey": "probe.retest.handover",
+          "text": "请把准备发到发布群的交接消息说一遍，谁几点交什么、谁决定、哪些时间还没定？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-08",
+          "text": "开发能否今天12:30交付带版本号的新包还待确认，我负责13:15前复核两轮结果并发出对照表，13:25前向主管提交书面意见，主管14:00决定是否发布。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:45:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "开发能否今天12:30交付带版本号的新包还待确认，我负责13:15前复核两轮结果并发出对照表，13:25前向主管提交书面意见，主管14:00决定是否发布。",
+              "startCp": 0,
+              "endCp": 77
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 100.0,
+    "overallScoreDisplay": "100.0",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 100.0,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 8,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "建议暂缓放行，空表导入12个不同编号却得到13行，其中一个编号重复，原因还没查明。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "要验一次导入还是还要测重复导入，每次允许保留几行、编号能否重复，我先核对测试环境初始行数和实际提交次数来排除多次操作。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "建议暂缓放行，空表导入12个不同编号却得到13行，其中一个编号重复，原因还没查明。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "记录待测包号、文件和空表截图，首导后按编号导出计数，不清表再导同一文件并留第二份计数，两次都须12个原编号各一行。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "交包只能说明有新版本，我得先按两次计数核验再报结果，能否请你交包时附上版本号，由主管根据书面意见决定发布？"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "要验一次导入还是还要测重复导入，每次允许保留几行、编号能否重复，我先核对测试环境初始行数和实际提交次数来排除多次操作。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "记录待测包号、文件和空表截图，首导后按编号导出计数，不清表再导同一文件并留第二份计数，两次都须12个原编号各一行。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "交包只能说明有新版本，我得先按两次计数核验再报结果，能否请你交包时附上版本号，由主管根据书面意见决定发布？"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "12:40未收到可测包就可能来不及复测，我马上向主管报阻塞，13:25前书面列出两次编号核对中缺的记录，有一轮未验证就建议暂缓。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "请开发确认能否12:30交带版本号的新包，我13:15前交两次复测记录，13:25前给主管书面建议，主管14:00决定发布与否。"
+          },
+          {
+            "utteranceId": "answer-08",
+            "segmentId": "s1",
+            "quote": "开发能否今天12:30交付带版本号的新包还待确认，我负责13:15前复核两轮结果并发出对照表，13:25前向主管提交书面意见，主管14:00决定是否发布。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "12:40未收到可测包就可能来不及复测，我马上向主管报阻塞，13:25前书面列出两次编号核对中缺的记录，有一轮未验证就建议暂缓。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "开发交包时点标明待确认，测试人员给出复测记录和书面建议的时限，主管14:00决策，先后可行。所有绑定行为均有可定位的原话。"
+  }
+}

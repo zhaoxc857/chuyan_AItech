@@ -1,0 +1,450 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i07-duplicate-quote-01",
+  "kind": "duplicate_quote",
+  "title": "宣讲会临时换场 · 候选引文不唯一",
+  "purpose": "同一句段内存在两处相同短引。拒收 D6.2，其他有效证据保留。",
+  "scenarioStableKey": "i07",
+  "releaseId": "7f0846af-45b7-5d7d-a280-acbc8a4226a7",
+  "snapshot": {
+    "sessionId": "a86c26d0-2945-5f09-9dfa-01c12903d168",
+    "snapshotId": "c7759c85-6324-52db-8f01-002acfbfd297",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "venue_goal",
+        "question": {
+          "probeKey": null,
+          "text": "你好，今天面试招聘运营助理。假设现在是14:00，16:00的宣讲会刚从东楼换到西楼。你负责现场，首先要解决什么问题？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先让报名者知道西楼才是新会场，再照顾已经按旧地址出发的人。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先让报名者知道西楼才是新会场，再照顾已经按旧地址出发的人。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "venue_goal",
+        "question": {
+          "probeKey": "probe.venue.outcome",
+          "text": "如果校方说“通知发了”，你认为换场工作就算完成了吗？先说结论，再说怎么验收。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "还不能算完成，要核对未确认换场的人是否有补救安排，并从东楼试走到西楼确认能在开场前抵达。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "还不能算完成，要核对未确认换场的人是否有补救安排，并从东楼试走到西楼确认能在开场前抵达。",
+              "startCp": 0,
+              "endCp": 44
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "venue_route",
+        "question": {
+          "probeKey": "probe.venue.coverage",
+          "text": "那有多少人可能漏看？你会查哪几列，能据此判断谁已经读过吗？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "有18人没开提醒，我会按报名号核对提醒开关和换场确认记录，开了提醒也不能当作已读。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "有18人没开提醒，我会按报名号核对提醒开关和换场确认记录，开了提醒也不能当作已读。",
+              "startCp": 0,
+              "endCp": 41
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "venue_route",
+        "question": {
+          "probeKey": "probe.venue.route",
+          "text": "你会让志愿者在旧门口指路，还是只放指路牌？为什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "只放牌省人手却容易被人流挡住，若东楼人多就让志愿者在门口拦住走错的人，免得他们临近开场再折返十分钟。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "只放牌省人手却容易被人流挡住，若东楼人多就让志愿者在门口拦住走错的人，免得他们临近开场再折返十分钟。",
+              "startCp": 0,
+              "endCp": 50
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "venue_route",
+        "question": {
+          "probeKey": "probe.venue.request",
+          "text": "假设我现在是校方联络员，你会怎么请我协助？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "会场已改到西楼，我来提供带路线的文案，您能否代发给全体报名者并回复发送记录，暂时发不了也请告诉我？",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:42:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "会场已改到西楼，我来提供带路线的文案，您能否代发给全体报名者并回复发送记录，暂时发不了也请告诉我？",
+              "startCp": 0,
+              "endCp": 49
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "venue_handoff",
+        "question": {
+          "probeKey": "probe.venue.schedule",
+          "text": "按这个排班，从交文案到旧址有人引路，各由谁在几点前办妥什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "我来交稿，我来交稿，其他事再说。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:43:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我来交稿，我来交稿，其他事再说。",
+              "startCp": 0,
+              "endCp": 16
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-i07-duplicate-quote-01",
+    "kind": "primary",
+    "snapshotId": "c7759c85-6324-52db-8f01-002acfbfd297",
+    "scenarioStableKey": "i07",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.2",
+      "D2.3",
+      "D3.1",
+      "D3.2",
+      "D4.2",
+      "D4.3",
+      "D5.3",
+      "D6.1",
+      "D6.2",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "还不能算完成，要核对未确认换场的人是否有补救安排，并从东楼试走到西楼确认能在开场前抵达。"
+          }
+        ],
+        "finding": "开头就说明判断，再分通知覆盖和现场到达两方面说明。",
+        "action": "面对“已经发送”先表明换场是否完成。",
+        "example": "还不能算完成，要核对未确认换场的人是否有补救安排，并从东楼试走到西楼确认能在开场前抵达。"
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "只放牌省人手却容易被人流挡住，若东楼人多就让志愿者在门口拦住走错的人，免得他们临近开场再折返十分钟。"
+          }
+        ],
+        "finding": "把客流、引导能见度或纠错时机与跨楼耗时、入场风险联系起来。",
+        "action": "说明东楼指引怎样影响按时到场。",
+        "example": "只放牌省人手却容易被人流挡住，若东楼人多就让志愿者在门口拦住走错的人，免得他们临近开场再折返十分钟。"
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "还不能算完成，要核对未确认换场的人是否有补救安排，并从东楼试走到西楼确认能在开场前抵达。"
+          }
+        ],
+        "finding": "用确认情况和从旧楼到新楼的实际通行检查两条线验证换场结果。",
+        "action": "将校方发送动作与实际到场目标分开。",
+        "example": "还不能算完成，要核对未确认换场的人是否有补救安排，并从东楼试走到西楼确认能在开场前抵达。"
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "有18人没开提醒，我会按报名号核对提醒开关和换场确认记录，开了提醒也不能当作已读。"
+          }
+        ],
+        "finding": "正确指出18人未开启提醒，并说明其余62人也未必已读。",
+        "action": "区分报名、启用提醒和已读三种状态。",
+        "example": "有18人没开提醒，我会按报名号核对提醒开关和换场确认记录，开了提醒也不能当作已读。"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "有18人没开提醒，我会按报名号核对提醒开关和换场确认记录，开了提醒也不能当作已读。"
+          }
+        ],
+        "finding": "按匿名报名号对照提醒设置与换场确认记录，能查出需要补救的对象。",
+        "action": "说清用于核对提醒覆盖的记录和关联字段。",
+        "example": "有18人没开提醒，我会按报名号核对提醒开关和换场确认记录，开了提醒也不能当作已读。"
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "只放牌省人手却容易被人流挡住，若东楼人多就让志愿者在门口拦住走错的人，免得他们临近开场再折返十分钟。"
+          }
+        ],
+        "finding": "比较人力和误走风险，依据现场情况选用其中一种或组合使用。",
+        "action": "比较旧楼指路牌与志愿者引导。",
+        "example": "只放牌省人手却容易被人流挡住，若东楼人多就让志愿者在门口拦住走错的人，免得他们临近开场再折返十分钟。"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "会场已改到西楼，我来提供带路线的文案，您能否代发给全体报名者并回复发送记录，暂时发不了也请告诉我？"
+          }
+        ],
+        "finding": "说明换场和双方分工，询问能否办理并约定回报或告知困难。",
+        "action": "以校方联络员能明确答复的方式提出协助请求。",
+        "example": "会场已改到西楼，我来提供带路线的文案，您能否代发给全体报名者并回复发送记录，暂时发不了也请告诉我？"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "我来交稿"
+          }
+        ],
+        "finding": "候选引文待核对。",
+        "action": "核对通知与现场引路中谁在何时交付什么，是否把校方意向误作承诺。",
+        "example": "我14:20前把路线文案交给校方联络员，请对方确认能否15:00前群发并回传记录，我15:25前挂好旧址路牌，约志愿者15:30到东楼接岗并回报。"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": []
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": null,
+      "D5": 100.0,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 6,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 7,
+      "notObservedCriteria": 4,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 4,
+      "coverageRatio": 0.64,
+      "requiredCoverageRatio": 0.67,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "还不能算完成，要核对未确认换场的人是否有补救安排，并从东楼试走到西楼确认能在开场前抵达。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "只放牌省人手却容易被人流挡住，若东楼人多就让志愿者在门口拦住走错的人，免得他们临近开场再折返十分钟。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "还不能算完成，要核对未确认换场的人是否有补救安排，并从东楼试走到西楼确认能在开场前抵达。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "有18人没开提醒，我会按报名号核对提醒开关和换场确认记录，开了提醒也不能当作已读。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "有18人没开提醒，我会按报名号核对提醒开关和换场确认记录，开了提醒也不能当作已读。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "只放牌省人手却容易被人流挡住，若东楼人多就让志愿者在门口拦住走错的人，免得他们临近开场再折返十分钟。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "会场已改到西楼，我来提供带路线的文案，您能否代发给全体报名者并回复发送记录，暂时发不了也请告诉我？"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D6.2",
+        "reason": "quote_not_unique",
+        "detail": "answer-06 的 s1 中该引文出现两次，拒收 D6.2 并标记为无有效证据。"
+      }
+    ],
+    "notes": "同一句段内存在两处相同短引。拒收 D6.2，其他有效证据保留。"
+  }
+}

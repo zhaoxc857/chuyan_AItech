@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
-  "title": "AI 职业情景模拟 18 题正式发布目录（4 保留等值卷 + 14 专项训练题）",
-  "description": "content/ 下的 18 题发布任务清单。校验器按本文件发现全部发布包做 Schema、摘要、指标可达性、样例与 Form A/B 18 指标覆盖校验，并按角色计数（3 类角色×6 题）。",
+  "title": "AI 职业情景模拟 22 题正式发布目录（4 道保留题和 18 道日常训练题）",
+  "description": "目录含面试官 9 题、客户方对接人 7 题、项目经理 6 题。按清单检查各包结构、摘要、提问机会、评分样例和两套保留卷的指标覆盖。",
   "packs": [
     {
       "stableKey": "c01",
@@ -128,13 +128,41 @@
       "path": "p06/release.p06.json",
       "status": "published",
       "note": "日常与专项训练题；项目经理 v6（跨团队争论交付标准），mock 供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "i07",
+      "roleStableKey": "interviewer",
+      "path": "i07/release.i07.json",
+      "status": "published",
+      "note": "日常与专项训练题，面试官 v7（宣讲会临时换场），重点练习 D6.2。使用模拟供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "i08",
+      "roleStableKey": "interviewer",
+      "path": "i08/release.i08.json",
+      "status": "published",
+      "note": "日常与专项训练题，面试官 v8（版本提测遇到阻塞），重点练习 D6.2。使用模拟供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "i09",
+      "roleStableKey": "interviewer",
+      "path": "i09/release.i09.json",
+      "status": "published",
+      "note": "日常与专项训练题，面试官 v9（借阅自助机为何闲置），重点练习 D5.1。使用模拟供应商，量规锚点待专家审定。"
+    },
+    {
+      "stableKey": "c07",
+      "roleStableKey": "customer-liaison",
+      "path": "c07/release.c07.json",
+      "status": "published",
+      "note": "日常与专项训练题，客户方对接人 v8（门店培训临时改版），重点练习 D5.2。使用模拟供应商，量规锚点待专家审定。"
     }
   ],
   "expectedRoleCounts": {
-    "interviewer": 6,
-    "customer-liaison": 6,
+    "interviewer": 9,
+    "customer-liaison": 7,
     "project-manager": 6
   },
-  "expectedTotalTasks": 18,
-  "notes": "已完成 18 题（interviewer/customer-liaison/project-manager 各 6 题）发布落地；其中 Form A（I01+C01-v4）与 Form B（I02+P01）各自完整覆盖全部 6 维 18 项指标。量规锚点仍待两轮专家审定。"
+  "expectedTotalTasks": 22,
+  "notes": "Form A（I01 与 C01-v4）和 Form B（I02 与 P01）各覆盖 6 维 18 项指标。新增 I07、I08、I09 和 C07 仅用于日常与专项训练。绑定表示可评机会，量规锚点待两轮专家审定。"
 }

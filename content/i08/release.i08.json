@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "i08",
+  "parts": {
+    "role": "role.interviewer.v8.json",
+    "scenario": "scenario.i08.v1.json",
+    "rubric": "rubric.i08-rubric.v1.json",
+    "prompt": "prompt.i08-prompts.v1.0.0.json",
+    "scorerPolicy": "scorer-policy.v1.0.0.json"
+  },
+  "releaseId": "1e1d36e2-471e-553f-8c68-fa5de2cb48b8",
+  "scenarioStableKey": "i08",
+  "roleVersion": 8,
+  "scenarioVersion": 1,
+  "rubricVersion": 1,
+  "promptVersion": "1.0.0",
+  "scorerPolicyVersion": "1.0.0",
+  "providerProfile": {
+    "profileId": "mock-poc-01",
+    "status": "simulated",
+    "actor": {
+      "provider": "mock",
+      "modelId": "mock-actor-i08-v1",
+      "temperature": 0.4,
+      "maxOutputTokens": 400,
+      "timeoutMs": 8000,
+      "params": {
+        "seed": 20261226
+      }
+    },
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2,
+      "maxOutputTokens": 2048,
+      "timeoutMs": 20000
+    },
+    "asr": {
+      "provider": "mock",
+      "modelId": "mock-asr-v1",
+      "temperature": 0,
+      "maxOutputTokens": 1024,
+      "timeoutMs": 15000
+    },
+    "notes": "PoC 模拟适配器；actor 与 judge 为不同模型标识。上线前替换为已批准供应商并重新计算 digest；simulated 状态不得用于结题研究主分数。"
+  },
+  "digest": "sha256:43da8787a3fac1e481f5da6c40b16ca2ff44893a8e6877b496d2f1aed72c6826",
+  "contentRefs": [
+    {
+      "kind": "role",
+      "stableKey": "interviewer",
+      "version": 8
+    },
+    {
+      "kind": "scenario",
+      "stableKey": "i08",
+      "version": 1
+    },
+    {
+      "kind": "rubric",
+      "stableKey": "i08-rubric",
+      "version": 1
+    },
+    {
+      "kind": "prompt",
+      "stableKey": "i08-prompts",
+      "version": "1.0.0"
+    },
+    {
+      "kind": "scorerPolicy",
+      "stableKey": "i08-scorer-policy",
+      "version": "1.0.0"
+    }
+  ],
+  "releaseStatus": "published",
+  "publishedAt": "2026-12-26T10:37:42Z",
+  "review": {
+    "reviewerRoles": [
+      "author",
+      "reviewer"
+    ],
+    "reviewedAt": "2026-12-26T10:37:42Z",
+    "checklist": [
+      {
+        "item": "no_pii",
+        "passed": true,
+        "note": "使用虚构岗位和模拟记录，不含真实身份信息。"
+      },
+      {
+        "item": "probe_reachability",
+        "passed": true,
+        "note": "开场与7次追问覆盖11项绑定行为，各行为与提问双向对应。"
+      },
+      {
+        "item": "exit_condition",
+        "passed": true,
+        "note": "四个阶段均有故障追问，8轮内进入终态，允许提前提交。"
+      },
+      {
+        "item": "evidence_coverage",
+        "passed": true,
+        "note": "六个维度各有一项必需行为，样例含缺失证据与拒收情况。"
+      },
+      {
+        "item": "hidden_answer_not_visible",
+        "passed": true,
+        "note": "隐藏参考仅供评审，未进入公开任务字段及扮演提示。"
+      },
+      {
+        "item": "scoring_observability",
+        "passed": true,
+        "note": "D6.2 依据可定位作答区分相邻等级。技术复核不替代专家审定。"
+      }
+    ]
+  },
+  "notice": "I08《版本提测遇到阻塞》日常训练发布包。内部编写和技术复核仅覆盖内容与脚本，模拟供应商和量规锚点未经专家审定，不作为研究主分数。"
+}

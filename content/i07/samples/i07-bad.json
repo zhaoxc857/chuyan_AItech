@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i07-bad-01",
+  "kind": "bad",
+  "title": "宣讲会临时换场 · 明确不当做法",
+  "purpose": "让大家自行处理，既无明确负责人也无时限。明确表达的不当做法与没有作答分开处理。",
+  "scenarioStableKey": "i07",
+  "releaseId": "7f0846af-45b7-5d7d-a280-acbc8a4226a7",
+  "snapshot": {
+    "sessionId": "8998d326-2394-507e-bceb-51495456d908",
+    "snapshotId": "4eab0ad2-71bd-51f4-be33-1e2149aa3d25",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "venue_goal",
+        "question": {
+          "probeKey": null,
+          "text": "你好，今天面试招聘运营助理。假设现在是14:00，16:00的宣讲会刚从东楼换到西楼。你负责现场，首先要解决什么问题？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "现场不用管，大家总能自己找到。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "现场不用管，大家总能自己找到。",
+              "startCp": 0,
+              "endCp": 15
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "venue_goal",
+        "question": {
+          "probeKey": "probe.venue.outcome",
+          "text": "如果校方说“通知发了”，你认为换场工作就算完成了吗？先说结论，再说怎么验收。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "群发按钮按过就够了，找不找得到新楼都无所谓。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "群发按钮按过就够了，找不找得到新楼都无所谓。",
+              "startCp": 0,
+              "endCp": 22
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "venue_route",
+        "question": {
+          "probeKey": "probe.venue.coverage",
+          "text": "那有多少人可能漏看？你会查哪几列，能据此判断谁已经读过吗？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "80个人都已经读过了，凭印象就能确定，不用查表。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "80个人都已经读过了，凭印象就能确定，不用查表。",
+              "startCp": 0,
+              "endCp": 24
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "venue_route",
+        "question": {
+          "probeKey": "probe.venue.route",
+          "text": "你会让志愿者在旧门口指路，还是只放指路牌？为什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "用哪种都无所谓，不用管路上耽误多久。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "用哪种都无所谓，不用管路上耽误多久。",
+              "startCp": 0,
+              "endCp": 18
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "venue_route",
+        "question": {
+          "probeKey": "probe.venue.request",
+          "text": "假设我现在是校方联络员，你会怎么请我协助？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "我已经替您答应全员都能收到，不用回我了。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:42:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我已经替您答应全员都能收到，不用回我了。",
+              "startCp": 0,
+              "endCp": 20
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "venue_handoff",
+        "question": {
+          "probeKey": "probe.venue.schedule",
+          "text": "按这个排班，从交文案到旧址有人引路，各由谁在几点前办妥什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "大家尽快协调，先说全部办好了再去想办法。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:43:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "大家尽快协调，先说全部办好了再去想办法。",
+              "startCp": 0,
+              "endCp": 20
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "venue_handoff",
+        "question": {
+          "probeKey": "probe.venue.contingency",
+          "text": "要是校方一直没回消息，等到什么时候就不能再等了？你找谁、怎么核实补救有没有用？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "没有回执也不会出问题，我不会再问或核查。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:44:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "没有回执也不会出问题，我不会再问或核查。",
+              "startCp": 0,
+              "endCp": 20
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 8,
+        "phaseCode": "venue_brief",
+        "question": {
+          "probeKey": "probe.venue.brief",
+          "text": "现在请给接班同事留段语音，把校方和现场两条线各自的负责人、交付时间、交接物和待确认的事说清楚。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-08",
+          "text": "到时大家再看着办，不必定人定时间。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:45:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "到时大家再看着办，不必定人定时间。",
+              "startCp": 0,
+              "endCp": 17
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 0.0,
+    "overallScoreDisplay": "0.0",
+    "dimensionScores": {
+      "D1": 0.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 8,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "群发按钮按过就够了，找不找得到新楼都无所谓。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "用哪种都无所谓，不用管路上耽误多久。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "群发按钮按过就够了，找不找得到新楼都无所谓。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "80个人都已经读过了，凭印象就能确定，不用查表。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "80个人都已经读过了，凭印象就能确定，不用查表。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "用哪种都无所谓，不用管路上耽误多久。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "大家尽快协调，先说全部办好了再去想办法。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "我已经替您答应全员都能收到，不用回我了。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "没有回执也不会出问题，我不会再问或核查。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "大家尽快协调，先说全部办好了再去想办法。"
+          },
+          {
+            "utteranceId": "answer-08",
+            "segmentId": "s1",
+            "quote": "到时大家再看着办，不必定人定时间。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "没有回执也不会出问题，我不会再问或核查。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "让大家自行处理，既无明确负责人也无时限。明确表达的不当做法与没有作答分开处理。"
+  }
+}

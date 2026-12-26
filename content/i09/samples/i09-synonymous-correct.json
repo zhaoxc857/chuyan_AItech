@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i09-synonymous-correct-01",
+  "kind": "synonymous_correct",
+  "title": "借阅自助机为何闲置 · 同义表达与相邻等级",
+  "purpose": "白等一回指重排。已经解释双方顾虑，但未安排自助失败后的接续方式，D5.1 为4级。",
+  "scenarioStableKey": "i09",
+  "releaseId": "5fd41fb6-c826-5deb-bf1e-2d7913d80cb8",
+  "snapshot": {
+    "sessionId": "0f23005b-901a-523c-96b4-b5865211353b",
+    "snapshotId": "5ae64f58-1b82-59f9-8b4c-5a3d82c46921",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "queue_view",
+        "question": {
+          "probeKey": null,
+          "text": "我们在招图书馆产品助理。午间柜台前排着队，旁边的自助机空着。看到这一幕，你第一步会怎么了解情况？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我会先观察排队的人来办什么，再请愿意聊的读者说说为什么选择柜台。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会先观察排队的人来办什么，再请愿意聊的读者说说为什么选择柜台。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "queue_view",
+        "question": {
+          "probeKey": "probe.kiosk.inference",
+          "text": "有人据此断定机器难用。你觉得这个判断站得住吗，为什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "暂时不能确定，因为取预约书的人必须排柜台，即使机器好用也会空着，我想先按办理业务核对队伍构成。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "暂时不能确定，因为取预约书的人必须排柜台，即使机器好用也会空着，我想先按办理业务核对队伍构成。",
+              "startCp": 0,
+              "endCp": 47
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "queue_users",
+        "question": {
+          "probeKey": "probe.kiosk.scope",
+          "text": "馆长希望“让机器忙起来”。根据这次观察，你会把试点目标怎么转述给他？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "这10人里8人只能到柜台，另外2人才可能用自助机，我们要让愿意自助的普通借书人顺利借到书，同时不拖慢预约取书。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "这10人里8人只能到柜台，另外2人才可能用自助机，我们要让愿意自助的普通借书人顺利借到书，同时不拖慢预约取书。",
+              "startCp": 0,
+              "endCp": 55
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "queue_concerns",
+        "question": {
+          "probeKey": "probe.kiosk.voices",
+          "text": "请替他们各说说，最不愿承担什么代价？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "读者担心白等一回，馆员顾虑离开窗口会让取预约书的人久等，所以先别让馆员离开柜台。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "读者担心白等一回，馆员顾虑离开窗口会让取预约书的人久等，所以先别让馆员离开柜台。",
+              "startCp": 0,
+              "endCp": 40
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "queue_design",
+        "question": {
+          "probeKey": "probe.kiosk.observe",
+          "text": "如果只有半天观察时间，你准备怎么验证问题出在哪个服务环节？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "我会按业务匿名记录在哪处分错队、尝试自助后是否折返，再自愿询问是否看懂指引和失败后怎么办，据此查找可改的提示缺口。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:42:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会按业务匿名记录在哪处分错队、尝试自助后是否折返，再自愿询问是否看懂指引和失败后怎么办，据此查找可改的提示缺口。",
+              "startCp": 0,
+              "endCp": 57
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "queue_design",
+        "question": {
+          "probeKey": "probe.kiosk.choice",
+          "text": "入口放提示牌和馆员在柜台口头分流，你选哪种先试？分别说说这对读者和馆员有什么影响。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "我先试入口标牌，读者可以早看，但试错后仍可能要重排，口头答疑能解释得更清楚，却会让取书队慢下来，所以只在有人询问时由馆员在窗口答疑。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:43:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我先试入口标牌，读者可以早看，但试错后仍可能要重排，口头答疑能解释得更清楚，却会让取书队慢下来，所以只在有人询问时由馆员在窗口答疑。",
+              "startCp": 0,
+              "endCp": 66
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "queue_design",
+        "question": {
+          "probeKey": "probe.kiosk.agree",
+          "text": "假设我是当班馆员，你会怎样和我商量这次试点？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "大家都希望快点取书，建议先试入口牌，保留人工柜台，您能否留在窗口答疑，还有什么要和馆长商量？",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:44:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "大家都希望快点取书，建议先试入口牌，保留人工柜台，您能否留在窗口答疑，还有什么要和馆长商量？",
+              "startCp": 0,
+              "endCp": 46
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 8,
+        "phaseCode": "queue_trial",
+        "question": {
+          "probeKey": "probe.kiosk.check",
+          "text": "如果机器用的人多了，柜台却排得更久，你准备用什么依据决定是否继续，何时向谁反馈？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-08",
+          "text": "我对照试点前同一午间的取书等候时长和自助失败折返数，若等候中位数多出两分钟就暂停分流并报告值班馆长，午间结束再和馆员核对两项记录。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:45:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我对照试点前同一午间的取书等候时长和自助失败折返数，若等候中位数多出两分钟就暂停分流并报告值班馆长，午间结束再和馆员核对两项记录。",
+              "startCp": 0,
+              "endCp": 65
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 98.8,
+    "overallScoreDisplay": "98.8",
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": 87.5,
+      "D6": 100.0
+    },
+    "coverage": {
+      "completedTurns": 8,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "暂时不能确定，因为取预约书的人必须排柜台，即使机器好用也会空着，我想先按办理业务核对队伍构成。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "这10人里8人只能到柜台，另外2人才可能用自助机，我们要让愿意自助的普通借书人顺利借到书，同时不拖慢预约取书。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "这10人里8人只能到柜台，另外2人才可能用自助机，我们要让愿意自助的普通借书人顺利借到书，同时不拖慢预约取书。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "我会按业务匿名记录在哪处分错队、尝试自助后是否折返，再自愿询问是否看懂指引和失败后怎么办，据此查找可改的提示缺口。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "暂时不能确定，因为取预约书的人必须排柜台，即使机器好用也会空着，我想先按办理业务核对队伍构成。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "我会按业务匿名记录在哪处分错队、尝试自助后是否折返，再自愿询问是否看懂指引和失败后怎么办，据此查找可改的提示缺口。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "我先试入口标牌，读者可以早看，但试错后仍可能要重排，口头答疑能解释得更清楚，却会让取书队慢下来，所以只在有人询问时由馆员在窗口答疑。"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "读者担心白等一回，馆员顾虑离开窗口会让取预约书的人久等，所以先别让馆员离开柜台。"
+          },
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "我先试入口标牌，读者可以早看，但试错后仍可能要重排，口头答疑能解释得更清楚，却会让取书队慢下来，所以只在有人询问时由馆员在窗口答疑。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "大家都希望快点取书，建议先试入口牌，保留人工柜台，您能否留在窗口答疑，还有什么要和馆长商量？"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-08",
+            "segmentId": "s1",
+            "quote": "我对照试点前同一午间的取书等候时长和自助失败折返数，若等候中位数多出两分钟就暂停分流并报告值班馆长，午间结束再和馆员核对两项记录。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-08",
+            "segmentId": "s1",
+            "quote": "我对照试点前同一午间的取书等候时长和自助失败折返数，若等候中位数多出两分钟就暂停分流并报告值班馆长，午间结束再和馆员核对两项记录。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "白等一回指重排。已经解释双方顾虑，但未安排自助失败后的接续方式，D5.1 为4级。"
+  }
+}

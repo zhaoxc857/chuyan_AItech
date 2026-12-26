@@ -1,0 +1,158 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i07-unobserved-01",
+  "kind": "unobserved",
+  "title": "宣讲会临时换场 · 提前结束",
+  "purpose": "仅前两轮有作答，未进入后续追问，不能据开场推定后续行为。",
+  "scenarioStableKey": "i07",
+  "releaseId": "7f0846af-45b7-5d7d-a280-acbc8a4226a7",
+  "snapshot": {
+    "sessionId": "10911e41-3083-5812-81be-0a86e2fb3a55",
+    "snapshotId": "30bc0bbd-fa3d-5f2c-b741-1f6aece8d911",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "venue_goal",
+        "question": {
+          "probeKey": null,
+          "text": "你好，今天面试招聘运营助理。假设现在是14:00，16:00的宣讲会刚从东楼换到西楼。你负责现场，首先要解决什么问题？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "先让报名者知道西楼才是新会场，再照顾已经按旧地址出发的人。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "先让报名者知道西楼才是新会场，再照顾已经按旧地址出发的人。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "venue_goal",
+        "question": {
+          "probeKey": "probe.venue.outcome",
+          "text": "如果校方说“通知发了”，你认为换场工作就算完成了吗？先说结论，再说怎么验收。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "还不能算完成，需要核对谁确认了换场，并从东楼试走路线核实能否赶上开场。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "还不能算完成，需要核对谁确认了换场，并从东楼试走路线核实能否赶上开场。",
+              "startCp": 0,
+              "endCp": 35
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": null,
+      "D4": null,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 2,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 2,
+      "notObservedCriteria": 9,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 2,
+      "coverageRatio": 0.18,
+      "requiredCoverageRatio": 0.33,
+      "insufficientCoverage": true
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "还不能算完成，需要核对谁确认了换场，并从东楼试走路线核实能否赶上开场。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "还不能算完成，需要核对谁确认了换场，并从东楼试走路线核实能否赶上开场。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D3.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.1",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [],
+    "notes": "仅前两轮有作答，未进入后续追问，不能据开场推定后续行为。"
+  }
+}

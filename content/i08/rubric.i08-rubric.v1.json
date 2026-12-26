@@ -1,0 +1,444 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "i08-rubric",
+  "version": 1,
+  "title": "版本提测遇到阻塞 · 评分量表",
+  "appliesToScenarioStableKeys": [
+    "i08"
+  ],
+  "levelScale": {
+    "min": 1,
+    "max": 5,
+    "anchors": [
+      1,
+      3,
+      5
+    ],
+    "interpolation": "adjacent_anchor_midpoints"
+  },
+  "dimensions": [
+    {
+      "code": "D1",
+      "name": "表达结构",
+      "description": "结论先行、因果清楚、有事实支撑且简洁。",
+      "weight": 0.2,
+      "comparisonGroup": "interviewer.retest/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D1.1"
+      ],
+      "behaviors": [
+        {
+          "code": "D1.1",
+          "description": "先给结论",
+          "observable": "回答能否发布时先给建议，再说明理由与限制。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "回避给建议或用未经核对的结果替代判断。",
+            "3": "给出建议和大致理由。",
+            "5": "先说明发布建议，再交代异常证据和当前结论的适用范围。"
+          },
+          "probeKeys": [
+            "probe.retest.position"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《版本提测遇到阻塞》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D1.2",
+          "description": "因果关系清楚",
+          "observable": "在「版本提测遇到阻塞」对话中，是否说明问题原因、影响与选择依据之间的因果链条。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "只罗列零散现象，说不清前因后果。",
+            "3": "能交代基本原因与结果，链条略显跳跃。",
+            "5": "因果链完整清楚，能对应到具体影响与取舍。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D1.3",
+          "description": "使用事实支撑且表达简洁",
+          "observable": "在「版本提测遇到阻塞」对话中，是否用可核实事实支撑观点且语言凝练。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "只有空泛表态，缺乏可核实事实或表述过于冗长。",
+            "3": "引用了部分事实，但表达略显啰嗦。",
+            "5": "用关键事实直接支撑判断，表达精炼不堆砌。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D2",
+      "name": "理解需求",
+      "description": "复述目标、确认关键限制、区分表层诉求与验收条件。",
+      "weight": 0.15,
+      "comparisonGroup": "interviewer.retest/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D2.2"
+      ],
+      "behaviors": [
+        {
+          "code": "D2.1",
+          "description": "复述任务目标",
+          "observable": "在「版本提测遇到阻塞」对话中，是否准确复述对方关注的核心目标与背景要求。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "忽略对方核心诉求，自说自话。",
+            "3": "能复述主要目标，偶有遗漏。",
+            "5": "准确复述目标并点明关键约束条件。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D2.2",
+          "description": "主动确认关键限制",
+          "observable": "询问复测要覆盖的次数和合格条件。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "明确表示不用确认就可以判定。",
+            "3": "询问次数或结果条件中的一项。",
+            "5": "追问是否需要重复导入以及每次的行数、编号唯一性要求。"
+          },
+          "probeKeys": [
+            "probe.retest.conditions"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《版本提测遇到阻塞》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D2.3",
+          "description": "区分表层诉求与验收条件",
+          "observable": "在「版本提测遇到阻塞」对话中，是否把口头期待与可验证的完成判据区分开。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "把笼统期待直接当成最终验收标准。",
+            "3": "能初步区分口头要求与部分验收条件。",
+            "5": "明确界定验收口径与成功标准并据此校准方案。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D3",
+      "name": "专业准确",
+      "description": "与题设事实一致、使用可验证依据、表明知识与数据边界。",
+      "weight": 0.2,
+      "comparisonGroup": "interviewer.retest/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D3.2"
+      ],
+      "behaviors": [
+        {
+          "code": "D3.1",
+          "description": "与题设事实一致",
+          "observable": "准确描述输入、实际结果和原因是否已知。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "把13行说成正常12行或虚构已修复。",
+            "3": "指出导入数量异常，没有具体说明差异。",
+            "5": "对照12个不同编号和13行结果，指出重复且不武断归因。"
+          },
+          "probeKeys": [
+            "probe.retest.position"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《版本提测遇到阻塞》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D3.2",
+          "description": "使用可验证依据",
+          "observable": "给下一位测试人员留下复测依据。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "凭印象或成功提示判定，拒绝留证。",
+            "3": "保留截图或数量，没有区分环境、版本或两次结果。",
+            "5": "记录版本、输入和初始状态，分别保存每轮编号计数以供核对。"
+          },
+          "probeKeys": [
+            "probe.retest.replay"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《版本提测遇到阻塞》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D3.3",
+          "description": "表明知识或数据边界",
+          "observable": "说明交包能证明什么，仍需验证什么。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "把收到安装包直接写成测试通过。",
+            "3": "表示还需要测试，没有说明如何确认。",
+            "5": "限定交包所能证明的状态并说明依据两轮核验结果再判定。"
+          },
+          "probeKeys": [
+            "probe.retest.reply"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《版本提测遇到阻塞》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D4",
+      "name": "方案解决",
+      "description": "定位可控原因、对比可行备选、推导执行步骤。",
+      "weight": 0.2,
+      "comparisonGroup": "interviewer.retest/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D4.3"
+      ],
+      "behaviors": [
+        {
+          "code": "D4.1",
+          "description": "定位问题与可控原因",
+          "observable": "定位测试过程中可以排除的影响因素。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "把异常全归给他人并拒绝排查。",
+            "3": "提出一项可查的操作原因。",
+            "5": "说明初始表状态、提交次数等因素怎样导致多行，并对应到核对动作。"
+          },
+          "probeKeys": [
+            "probe.retest.conditions"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《版本提测遇到阻塞》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D4.2",
+          "description": "对比可行备选",
+          "observable": "在「版本提测遇到阻塞」对话中，是否提出两个以上可行方案并比较收益、成本与适用条件。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "只给单一刚性方案或与约束冲突的方案。",
+            "3": "能给出可行方案或初步对比。",
+            "5": "并列比较备选方案的收益、成本与适用前提。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D4.3",
+          "description": "推导合理执行步骤",
+          "observable": "按规定初始状态执行两次连续导入。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "改为单次验证或两次之间清表。",
+            "3": "有两次导入和查看结果的先后顺序，细节不足。",
+            "5": "从空表首导后核对，再保留结果重导原文件，每次检查原12个编号各一行。"
+          },
+          "probeKeys": [
+            "probe.retest.replay"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《版本提测遇到阻塞》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D5",
+      "name": "沟通协作",
+      "description": "理解对方视角、回应追问并调适、达成共识。",
+      "weight": 0.1,
+      "comparisonGroup": "interviewer.retest/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D5.3"
+      ],
+      "behaviors": [
+        {
+          "code": "D5.1",
+          "description": "理解对方视角",
+          "observable": "在「版本提测遇到阻塞」对话中，是否共情并回应对方核心关切、利益或压力。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "明显忽视对方关切或采取对抗回避态度。",
+            "3": "表达了对对方关切的基本理解。",
+            "5": "准确回应对方视角并围绕共同目标调整安排。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D5.2",
+          "description": "回应追问并调适",
+          "observable": "在「版本提测遇到阻塞」对话中，是否正面回应新披露信息或追问并动态调整方案。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "回避追问或僵硬重复原话，不做调整。",
+            "3": "能回应追问并做局部调整。",
+            "5": "针对追问及时修正判断或方案并确认对方接受度。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D5.3",
+          "description": "用清晰、适度的表达达成共识",
+          "observable": "回应提前宣告通过的请求，明确开发、测试和主管的共识。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "越权代主管承诺上线。",
+            "3": "表达先测再回复，未确认协作安排。",
+            "5": "明确能确认的状态、还需的配合和最终决策归属，并请对方确认。"
+          },
+          "probeKeys": [
+            "probe.retest.reply"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《版本提测遇到阻塞》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D6",
+      "name": "风险与闭环",
+      "description": "辨识风险与触发条件、明确行动者与时间、约定验证与升级。",
+      "weight": 0.15,
+      "comparisonGroup": "interviewer.retest/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D6.2"
+      ],
+      "behaviors": [
+        {
+          "code": "D6.1",
+          "description": "辨识风险、给出触发条件",
+          "observable": "识别晚交包挤压复测的风险。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "否认晚交会影响验证或承诺无条件通过。",
+            "3": "说出晚交可能影响复测，未定干预点。",
+            "5": "给出让复测和汇报仍有余量的检查时刻，未收到可测包即启动预案。"
+          },
+          "probeKeys": [
+            "probe.retest.late"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《版本提测遇到阻塞》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D6.2",
+          "description": "明确行动者与时间",
+          "observable": "把开发交包、测试反馈和发布决定与具体时限逐项对应。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "把任务留给有空的人且不约时间。",
+            "3": "至少说明本人一项具体交付和时限，其他关键环节仍不明确。",
+            "5": "开发交包时点标明待确认，测试人员给出复测记录和书面建议的时限，主管14:00决策，先后可行。"
+          },
+          "probeKeys": [
+            "probe.retest.window",
+            "probe.retest.handover"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《版本提测遇到阻塞》训练情境中的可观察行为，待专家审定。 D6.2 的2级能说出由谁接手但没有时限。4级覆盖开发、测试与主管的交付和时点，仍缺开发预估的确认状态或一项中间交接时间。5级还要可区分预计、实交、测完和决策。"
+        },
+        {
+          "code": "D6.3",
+          "description": "约定验证、下一次沟通或升级",
+          "observable": "交包受阻时安排验证、汇报和升级。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "明确隐瞒漏测项或拒绝升级。",
+            "3": "会告知主管测试状态，未约下一次核实节点。",
+            "5": "明确何时向主管报阻塞、何时复报，并说明按哪些记录标注未验证项。"
+          },
+          "probeKeys": [
+            "probe.retest.late"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《版本提测遇到阻塞》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    }
+  ],
+  "aggregation": {
+    "dimensionFormula": "25 * (weightedMeanLevel - 1)",
+    "dimensionRange": [
+      0,
+      100
+    ],
+    "displayDecimals": 1,
+    "overallPolicy": "all_required_dimensions_observed",
+    "missingRequiredMetric": "dimension_not_observed",
+    "unconfiguredDimension": "not_applicable",
+    "useUnroundedForStats": true
+  },
+  "language": "zh-CN",
+  "inputContract": "text_only",
+  "reviewStatus": "in_review",
+  "notes": "I08 量表 v1，六维共绑定11项，其中6项必需。2级和4级按相邻锚点间表现判定。锚点待两轮专家审定，模拟评分不用于研究主分数。"
+}

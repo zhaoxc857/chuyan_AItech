@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i07-medium-01",
+  "kind": "medium",
+  "title": "宣讲会临时换场 · 部分做到",
+  "purpose": "有至少一项具体任务同时说清经办人和时限，其余关键交接仍笼统。依据学生实际说出的内容取3级。",
+  "scenarioStableKey": "i07",
+  "releaseId": "7f0846af-45b7-5d7d-a280-acbc8a4226a7",
+  "snapshot": {
+    "sessionId": "90858f17-9687-5300-890e-e7bd16d4ff62",
+    "snapshotId": "91412015-fd91-5667-b199-bf998beb5eaf",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "venue_goal",
+        "question": {
+          "probeKey": null,
+          "text": "你好，今天面试招聘运营助理。假设现在是14:00，16:00的宣讲会刚从东楼换到西楼。你负责现场，首先要解决什么问题？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我会尽快把换场消息传出去。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会尽快把换场消息传出去。",
+              "startCp": 0,
+              "endCp": 13
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "venue_goal",
+        "question": {
+          "probeKey": "probe.venue.outcome",
+          "text": "如果校方说“通知发了”，你认为换场工作就算完成了吗？先说结论，再说怎么验收。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "还得看看大家有没有收到通知。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "还得看看大家有没有收到通知。",
+              "startCp": 0,
+              "endCp": 14
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "venue_route",
+        "question": {
+          "probeKey": "probe.venue.coverage",
+          "text": "那有多少人可能漏看？你会查哪几列，能据此判断谁已经读过吗？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "有些人没开提醒，我会再看一下报名表。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "有些人没开提醒，我会再看一下报名表。",
+              "startCp": 0,
+              "endCp": 18
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "venue_route",
+        "question": {
+          "probeKey": "probe.venue.route",
+          "text": "你会让志愿者在旧门口指路，还是只放指路牌？为什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "人多时志愿者可以答疑，放牌也能指路。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "人多时志愿者可以答疑，放牌也能指路。",
+              "startCp": 0,
+              "endCp": 18
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "venue_route",
+        "question": {
+          "probeKey": "probe.venue.request",
+          "text": "假设我现在是校方联络员，你会怎么请我协助？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "会场改到西楼了，请帮忙转发通知。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:42:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "会场改到西楼了，请帮忙转发通知。",
+              "startCp": 0,
+              "endCp": 16
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "venue_handoff",
+        "question": {
+          "probeKey": "probe.venue.schedule",
+          "text": "按这个排班，从交文案到旧址有人引路，各由谁在几点前办妥什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "我14:30前交文案，再请校方发，之后安排志愿者指路。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:43:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我14:30前交文案，再请校方发，之后安排志愿者指路。",
+              "startCp": 0,
+              "endCp": 27
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "venue_handoff",
+        "question": {
+          "probeKey": "probe.venue.contingency",
+          "text": "要是校方一直没回消息，等到什么时候就不能再等了？你找谁、怎么核实补救有没有用？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "快到截止时间没收到回复会耽误通知，我会问一下主管再查进度。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:44:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "快到截止时间没收到回复会耽误通知，我会问一下主管再查进度。",
+              "startCp": 0,
+              "endCp": 29
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 8,
+        "phaseCode": "venue_brief",
+        "question": {
+          "probeKey": "probe.venue.brief",
+          "text": "现在请给接班同事留段语音，把校方和现场两条线各自的负责人、交付时间、交接物和待确认的事说清楚。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-08",
+          "text": "我14:30前交稿，其他人到时候接着处理。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:45:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我14:30前交稿，其他人到时候接着处理。",
+              "startCp": 0,
+              "endCp": 21
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 50.0,
+    "overallScoreDisplay": "50.0",
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": 50.0,
+      "D4": 50.0,
+      "D5": 50.0,
+      "D6": 50.0
+    },
+    "coverage": {
+      "completedTurns": 8,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "还得看看大家有没有收到通知。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "人多时志愿者可以答疑，放牌也能指路。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "还得看看大家有没有收到通知。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "有些人没开提醒，我会再看一下报名表。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "有些人没开提醒，我会再看一下报名表。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "人多时志愿者可以答疑，放牌也能指路。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "我14:30前交文案，再请校方发，之后安排志愿者指路。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "会场改到西楼了，请帮忙转发通知。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "快到截止时间没收到回复会耽误通知，我会问一下主管再查进度。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "我14:30前交文案，再请校方发，之后安排志愿者指路。"
+          },
+          {
+            "utteranceId": "answer-08",
+            "segmentId": "s1",
+            "quote": "我14:30前交稿，其他人到时候接着处理。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "快到截止时间没收到回复会耽误通知，我会问一下主管再查进度。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "有至少一项具体任务同时说清经办人和时限，其余关键交接仍笼统。依据学生实际说出的内容取3级。"
+  }
+}

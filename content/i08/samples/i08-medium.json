@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i08-medium-01",
+  "kind": "medium",
+  "title": "版本提测遇到阻塞 · 部分做到",
+  "purpose": "至少说明本人一项具体交付和时限，其他关键环节仍不明确。依据学生实际说出的内容取3级。",
+  "scenarioStableKey": "i08",
+  "releaseId": "1e1d36e2-471e-553f-8c68-fa5de2cb48b8",
+  "snapshot": {
+    "sessionId": "220aa326-8ae1-5f4c-b76a-f7802acd48e4",
+    "snapshotId": "70e27b48-966e-5a06-810e-09f3754d646e",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "import_triage",
+        "question": {
+          "probeKey": null,
+          "text": "我们招软件测试工程师。今天10:00，往空表导入12个不同编号的商品，结果有13行，一个编号重复了。主管14:00要决定是否发布，你先做什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我会再看一下。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会再看一下。",
+              "startCp": 0,
+              "endCp": 7
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "import_triage",
+        "question": {
+          "probeKey": "probe.retest.position",
+          "text": "主管现在就来问能不能发，你会先给什么建议？哪条记录支持你的判断？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "我建议再等等，导入数量不对。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我建议再等等，导入数量不对。",
+              "startCp": 0,
+              "endCp": 14
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "import_triage",
+        "question": {
+          "probeKey": "probe.retest.conditions",
+          "text": "在断定是程序问题前，你会问清什么复测条件？自己能先排查什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "我会问一下合格行数，再看是否重复操作。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会问一下合格行数，再看是否重复操作。",
+              "startCp": 0,
+              "endCp": 19
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "import_replay",
+        "question": {
+          "probeKey": "probe.retest.replay",
+          "text": "请把复测做法说到另一位测试同事可以照做，怎样留证让他也能判断过不过？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "我会导入两次，先后截图看数量。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会导入两次，先后截图看数量。",
+              "startCp": 0,
+              "endCp": 15
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "import_window",
+        "question": {
+          "probeKey": "probe.retest.window",
+          "text": "从交包到出意见只剩这段时间，你会怎样倒排？哪个时间还要请别人确认？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "我13:20前给主管意见，等开发修好就测。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:42:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我13:20前给主管意见，等开发修好就测。",
+              "startCp": 0,
+              "endCp": 21
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "import_window",
+        "question": {
+          "probeKey": "probe.retest.reply",
+          "text": "如果开发问“我一交包，你能直接在群里说通过吗”，你怎么答？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "我还得测一下才好答复，麻烦你先交包。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:43:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我还得测一下才好答复，麻烦你先交包。",
+              "startCp": 0,
+              "endCp": 18
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "import_window",
+        "question": {
+          "probeKey": "probe.retest.late",
+          "text": "假如交包晚了，最迟什么时候要让主管知道？你会怎样汇报仍未验证的部分？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "晚交可能来不及测，我会告诉主管还有项目没测完。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:44:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "晚交可能来不及测，我会告诉主管还有项目没测完。",
+              "startCp": 0,
+              "endCp": 23
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 8,
+        "phaseCode": "import_handover",
+        "question": {
+          "probeKey": "probe.retest.handover",
+          "text": "请把准备发到发布群的交接消息说一遍，谁几点交什么、谁决定、哪些时间还没定？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-08",
+          "text": "我13:20前交意见，后面就等通知。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:45:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我13:20前交意见，后面就等通知。",
+              "startCp": 0,
+              "endCp": 18
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 50.0,
+    "overallScoreDisplay": "50.0",
+    "dimensionScores": {
+      "D1": 50.0,
+      "D2": 50.0,
+      "D3": 50.0,
+      "D4": 50.0,
+      "D5": 50.0,
+      "D6": 50.0
+    },
+    "coverage": {
+      "completedTurns": 8,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我建议再等等，导入数量不对。"
+          }
+        ]
+      },
+      {
+        "code": "D2.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我会问一下合格行数，再看是否重复操作。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "我建议再等等，导入数量不对。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "我会导入两次，先后截图看数量。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "我还得测一下才好答复，麻烦你先交包。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "我会问一下合格行数，再看是否重复操作。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "我会导入两次，先后截图看数量。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "我还得测一下才好答复，麻烦你先交包。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "晚交可能来不及测，我会告诉主管还有项目没测完。"
+          }
+        ]
+      },
+      {
+        "code": "D6.2",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "我13:20前给主管意见，等开发修好就测。"
+          },
+          {
+            "utteranceId": "answer-08",
+            "segmentId": "s1",
+            "quote": "我13:20前交意见，后面就等通知。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 3,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "晚交可能来不及测，我会告诉主管还有项目没测完。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "至少说明本人一项具体交付和时限，其他关键环节仍不明确。依据学生实际说出的内容取3级。"
+  }
+}

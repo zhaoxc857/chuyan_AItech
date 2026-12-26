@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c07-bad-01",
+  "kind": "bad",
+  "title": "门店培训临时改版 · 明确不当做法",
+  "purpose": "坚持已无法执行的原安排，或回避条件变化。明确表达的不当做法与没有作答分开处理。",
+  "scenarioStableKey": "c07",
+  "releaseId": "60c8df40-34b5-537a-8b6e-6be2ca7bdb10",
+  "snapshot": {
+    "sessionId": "af3d6da8-64f5-5166-a057-1b5af3417847",
+    "snapshotId": "792e1e54-524f-535e-b944-4b757bb810d0",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "store_target",
+        "question": {
+          "probeKey": null,
+          "text": "我是门店培训对接人。这次有四位新人要学收货，原先留了20分钟。你作为实施顾问，打算怎么带他们练？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我把课件放完就走。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我把课件放完就走。",
+              "startCp": 0,
+              "endCp": 9
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "store_target",
+        "question": {
+          "probeKey": "probe.store.target",
+          "text": "店长说“给他们过一遍流程就好”。你先用一句话说，这次最重要的是让谁学会什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "培训就是我把材料放完，店员会不会不重要。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "培训就是我把材料放完，店员会不会不重要。",
+              "startCp": 0,
+              "endCp": 20
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "store_target",
+        "question": {
+          "probeKey": "probe.store.accept",
+          "text": "我拿一张全员签到表，能不能向店长说大家都学会了？你会给我看什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "签到就算通过，什么记录都不用看。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "签到就算通过，什么记录都不用看。",
+              "startCp": 0,
+              "endCp": 16
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "store_plan",
+        "question": {
+          "probeKey": "probe.store.sequence",
+          "text": "还按原来的20分钟，你先排一版给我听听，怎么从示范走到每个人自己做？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "我只给大家放一遍视频，练习全部取消。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我只给大家放一遍视频，练习全部取消。",
+              "startCp": 0,
+              "endCp": 18
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "store_change",
+        "question": {
+          "probeKey": "probe.store.equipment",
+          "text": "这样的条件下，刚才那套安排哪些还行，哪些得换？你怎么保证每个人都能亲手试？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "我照旧投影，还要大家用手机看视频，其他都不改。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:42:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我照旧投影，还要大家用手机看视频，其他都不改。",
+              "startCp": 0,
+              "endCp": 23
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "store_change",
+        "question": {
+          "probeKey": "probe.store.options",
+          "text": "有人提议只派一位新人操作，其他人看。和轮流上机相比，你会选哪种，为什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "不用考虑后果，都看一个人做就够了。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:43:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "不用考虑后果，都看一个人做就够了。",
+              "startCp": 0,
+              "endCp": 17
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "store_limit",
+        "question": {
+          "probeKey": "probe.store.shorten",
+          "text": "你会删掉什么、留下什么，怎么跟我确认最后的安排？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "仍然照20分钟上完，我已替你们决定延长班次。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:44:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "仍然照20分钟上完，我已替你们决定延长班次。",
+              "startCp": 0,
+              "endCp": 22
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 8,
+        "phaseCode": "store_review",
+        "question": {
+          "probeKey": "probe.store.followup",
+          "text": "培训结束我得向店长报结果。如果还有人没独立做完，你什么时候和我核对，怎么处理？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-08",
+          "text": "没做完的也报通过，之后不用再核对。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:45:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "没做完的也报通过，之后不用再核对。",
+              "startCp": 0,
+              "endCp": 17
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 0.0,
+    "overallScoreDisplay": "0.0",
+    "dimensionScores": {
+      "D1": 0.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 8,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "培训就是我把材料放完，店员会不会不重要。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "不用考虑后果，都看一个人做就够了。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "培训就是我把材料放完，店员会不会不重要。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "签到就算通过，什么记录都不用看。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "我照旧投影，还要大家用手机看视频，其他都不改。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "签到就算通过，什么记录都不用看。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "不用考虑后果，都看一个人做就够了。"
+          }
+        ]
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "我只给大家放一遍视频，练习全部取消。"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "我照旧投影，还要大家用手机看视频，其他都不改。"
+          },
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "仍然照20分钟上完，我已替你们决定延长班次。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "仍然照20分钟上完，我已替你们决定延长班次。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-08",
+            "segmentId": "s1",
+            "quote": "没做完的也报通过，之后不用再核对。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "坚持已无法执行的原安排，或回避条件变化。明确表达的不当做法与没有作答分开处理。"
+  }
+}

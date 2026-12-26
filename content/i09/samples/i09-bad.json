@@ -1,0 +1,358 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "i09-bad-01",
+  "kind": "bad",
+  "title": "借阅自助机为何闲置 · 明确不当做法",
+  "purpose": "贬低双方动机或要求无条件配合。明确表达的不当做法与没有作答分开处理。",
+  "scenarioStableKey": "i09",
+  "releaseId": "5fd41fb6-c826-5deb-bf1e-2d7913d80cb8",
+  "snapshot": {
+    "sessionId": "e7a1e7a7-0d78-500f-9796-c03c6d19f962",
+    "snapshotId": "1f427f83-fb40-53d8-9477-4b8b453cdc97",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "queue_view",
+        "question": {
+          "probeKey": null,
+          "text": "我们在招图书馆产品助理。午间柜台前排着队，旁边的自助机空着。看到这一幕，你第一步会怎么了解情况？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "让所有人用自助机就好了。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "让所有人用自助机就好了。",
+              "startCp": 0,
+              "endCp": 12
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "queue_view",
+        "question": {
+          "probeKey": "probe.kiosk.inference",
+          "text": "有人据此断定机器难用。你觉得这个判断站得住吗，为什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "只要有人排队就能证明机器难用，没必要再查。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "只要有人排队就能证明机器难用，没必要再查。",
+              "startCp": 0,
+              "endCp": 21
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "queue_users",
+        "question": {
+          "probeKey": "probe.kiosk.scope",
+          "text": "馆长希望“让机器忙起来”。根据这次观察，你会把试点目标怎么转述给他？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "这10人都能用机器，目标就是把所有人赶离柜台。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "这10人都能用机器，目标就是把所有人赶离柜台。",
+              "startCp": 0,
+              "endCp": 23
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "queue_concerns",
+        "question": {
+          "probeKey": "probe.kiosk.voices",
+          "text": "请替他们各说说，最不愿承担什么代价？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "两边都嫌麻烦，强制他们照做就行。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "两边都嫌麻烦，强制他们照做就行。",
+              "startCp": 0,
+              "endCp": 16
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "queue_design",
+        "question": {
+          "probeKey": "probe.kiosk.observe",
+          "text": "如果只有半天观察时间，你准备怎么验证问题出在哪个服务环节？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "原因就是读者太懒，我不用去看记录。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:42:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "原因就是读者太懒，我不用去看记录。",
+              "startCp": 0,
+              "endCp": 17
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 6,
+        "phaseCode": "queue_design",
+        "question": {
+          "probeKey": "probe.kiosk.choice",
+          "text": "入口放提示牌和馆员在柜台口头分流，你选哪种先试？分别说说这对读者和馆员有什么影响。"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-06",
+          "text": "我只会让馆员全程站在机器旁，读者丢了位置也得忍着。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:43:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我只会让馆员全程站在机器旁，读者丢了位置也得忍着。",
+              "startCp": 0,
+              "endCp": 25
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 7,
+        "phaseCode": "queue_design",
+        "question": {
+          "probeKey": "probe.kiosk.agree",
+          "text": "假设我是当班馆员，你会怎样和我商量这次试点？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-07",
+          "text": "您必须照我的安排做，我已经替馆长批准了。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:44:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "您必须照我的安排做，我已经替馆长批准了。",
+              "startCp": 0,
+              "endCp": 20
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 8,
+        "phaseCode": "queue_trial",
+        "question": {
+          "probeKey": "probe.kiosk.check",
+          "text": "如果机器用的人多了，柜台却排得更久，你准备用什么依据决定是否继续，何时向谁反馈？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-08",
+          "text": "只要机器有人用，排队再长也不必停，更不用跟馆方说。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:45:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "只要机器有人用，排队再长也不必停，更不用跟馆方说。",
+              "startCp": 0,
+              "endCp": 25
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "quality": "complete",
+    "overallScore": 0.0,
+    "overallScoreDisplay": "0.0",
+    "dimensionScores": {
+      "D1": 0.0,
+      "D2": 0.0,
+      "D3": 0.0,
+      "D4": 0.0,
+      "D5": 0.0,
+      "D6": 0.0
+    },
+    "coverage": {
+      "completedTurns": 8,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 11,
+      "notObservedCriteria": 0,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 6,
+      "coverageRatio": 1.0,
+      "requiredCoverageRatio": 1.0,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "只要有人排队就能证明机器难用，没必要再查。"
+          }
+        ]
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "这10人都能用机器，目标就是把所有人赶离柜台。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "这10人都能用机器，目标就是把所有人赶离柜台。"
+          }
+        ]
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "原因就是读者太懒，我不用去看记录。"
+          }
+        ]
+      },
+      {
+        "code": "D3.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "只要有人排队就能证明机器难用，没必要再查。"
+          }
+        ]
+      },
+      {
+        "code": "D4.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "原因就是读者太懒，我不用去看记录。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "我只会让馆员全程站在机器旁，读者丢了位置也得忍着。"
+          }
+        ]
+      },
+      {
+        "code": "D5.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "两边都嫌麻烦，强制他们照做就行。"
+          },
+          {
+            "utteranceId": "answer-06",
+            "segmentId": "s1",
+            "quote": "我只会让馆员全程站在机器旁，读者丢了位置也得忍着。"
+          }
+        ]
+      },
+      {
+        "code": "D5.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-07",
+            "segmentId": "s1",
+            "quote": "您必须照我的安排做，我已经替馆长批准了。"
+          }
+        ]
+      },
+      {
+        "code": "D6.1",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-08",
+            "segmentId": "s1",
+            "quote": "只要机器有人用，排队再长也不必停，更不用跟馆方说。"
+          }
+        ]
+      },
+      {
+        "code": "D6.3",
+        "status": "observed",
+        "level": 1,
+        "evidence": [
+          {
+            "utteranceId": "answer-08",
+            "segmentId": "s1",
+            "quote": "只要机器有人用，排队再长也不必停，更不用跟馆方说。"
+          }
+        ]
+      }
+    ],
+    "rejections": [],
+    "notes": "贬低双方动机或要求无条件配合。明确表达的不当做法与没有作答分开处理。"
+  }
+}

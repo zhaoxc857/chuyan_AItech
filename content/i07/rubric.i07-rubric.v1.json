@@ -1,0 +1,444 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "i07-rubric",
+  "version": 1,
+  "title": "宣讲会临时换场 · 评分量表",
+  "appliesToScenarioStableKeys": [
+    "i07"
+  ],
+  "levelScale": {
+    "min": 1,
+    "max": 5,
+    "anchors": [
+      1,
+      3,
+      5
+    ],
+    "interpolation": "adjacent_anchor_midpoints"
+  },
+  "dimensions": [
+    {
+      "code": "D1",
+      "name": "表达结构",
+      "description": "结论先行、因果清楚、有事实支撑且简洁。",
+      "weight": 0.2,
+      "comparisonGroup": "interviewer.venue/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D1.1"
+      ],
+      "behaviors": [
+        {
+          "code": "D1.1",
+          "description": "先给结论",
+          "observable": "面对“已经发送”先表明换场是否完成。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "只复述操作，或把点击发送当成全部结论。",
+            "3": "先给出完成与否的判断，后续只说一项理由。",
+            "5": "开头就说明判断，再分通知覆盖和现场到达两方面说明。"
+          },
+          "probeKeys": [
+            "probe.venue.outcome"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《宣讲会临时换场》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D1.2",
+          "description": "因果关系清楚",
+          "observable": "说明东楼指引怎样影响按时到场。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "否认走错楼会耽误入场或给出无关理由。",
+            "3": "说明引导方式的一项影响。",
+            "5": "把客流、引导能见度或纠错时机与跨楼耗时、入场风险联系起来。"
+          },
+          "probeKeys": [
+            "probe.venue.route"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《宣讲会临时换场》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D1.3",
+          "description": "使用事实支撑且表达简洁",
+          "observable": "在「宣讲会临时换场」对话中，是否用可核实事实支撑观点且语言凝练。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "只有空泛表态，缺乏可核实事实或表述过于冗长。",
+            "3": "引用了部分事实，但表达略显啰嗦。",
+            "5": "用关键事实直接支撑判断，表达精炼不堆砌。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D2",
+      "name": "理解需求",
+      "description": "复述目标、确认关键限制、区分表层诉求与验收条件。",
+      "weight": 0.15,
+      "comparisonGroup": "interviewer.venue/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D2.3"
+      ],
+      "behaviors": [
+        {
+          "code": "D2.1",
+          "description": "复述任务目标",
+          "observable": "在「宣讲会临时换场」对话中，是否准确复述对方关注的核心目标与背景要求。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "忽略对方核心诉求，自说自话。",
+            "3": "能复述主要目标，偶有遗漏。",
+            "5": "准确复述目标并点明关键约束条件。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D2.2",
+          "description": "主动确认关键限制",
+          "observable": "在「宣讲会临时换场」对话中，是否在未充分核实前主动追问时间、范围或资源限制。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "不问限制条件，直接按未验证假设拍板。",
+            "3": "确认了部分主要限制。",
+            "5": "识别关键未知项并追问至可核对边界。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D2.3",
+          "description": "区分表层诉求与验收条件",
+          "observable": "将校方发送动作与实际到场目标分开。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "明说按下群发就算工作完成。",
+            "3": "要求确认有人收到或能到达，未给出核查办法。",
+            "5": "用确认情况和从旧楼到新楼的实际通行检查两条线验证换场结果。"
+          },
+          "probeKeys": [
+            "probe.venue.outcome"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《宣讲会临时换场》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D3",
+      "name": "专业准确",
+      "description": "与题设事实一致、使用可验证依据、表明知识与数据边界。",
+      "weight": 0.2,
+      "comparisonGroup": "interviewer.venue/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D3.2"
+      ],
+      "behaviors": [
+        {
+          "code": "D3.1",
+          "description": "与题设事实一致",
+          "observable": "区分报名、启用提醒和已读三种状态。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "断言全部报名者已读，或将提醒开关当成阅读证明。",
+            "3": "知道有人未开提醒，未说明这与已读的关系。",
+            "5": "正确指出18人未开启提醒，并说明其余62人也未必已读。"
+          },
+          "probeKeys": [
+            "probe.venue.coverage"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《宣讲会临时换场》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D3.2",
+          "description": "使用可验证依据",
+          "observable": "说清用于核对提醒覆盖的记录和关联字段。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "明确靠猜测、拒绝核对报名记录。",
+            "3": "提出查看报名表，未说按什么核对。",
+            "5": "按匿名报名号对照提醒设置与换场确认记录，能查出需要补救的对象。"
+          },
+          "probeKeys": [
+            "probe.venue.coverage"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《宣讲会临时换场》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D3.3",
+          "description": "表明知识或数据边界",
+          "observable": "在「宣讲会临时换场」对话中，是否坦诚说明未知、不确定或需进一步核实的部分。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "对不确定事项给出绝对结论或越界归因。",
+            "3": "能说明部分不确定处或边界。",
+            "5": "清晰界定已知与未知边界并给出核实方式。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D4",
+      "name": "方案解决",
+      "description": "定位可控原因、对比可行备选、推导执行步骤。",
+      "weight": 0.2,
+      "comparisonGroup": "interviewer.venue/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D4.3"
+      ],
+      "behaviors": [
+        {
+          "code": "D4.1",
+          "description": "定位问题与可控原因",
+          "observable": "在「宣讲会临时换场」对话中，是否区分外部因素与自身/团队可控的改进原因。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "一味归咎外部或他人，未定位可控原因。",
+            "3": "能找出主要可控原因。",
+            "5": "精准定位可控原因并关联可落地改进动作。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D4.2",
+          "description": "对比可行备选",
+          "observable": "比较旧楼指路牌与志愿者引导。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "拒绝比较或选择无条件撤掉指引。",
+            "3": "说出两种方式各自的用途，未说明选择条件。",
+            "5": "比较人力和误走风险，依据现场情况选用其中一种或组合使用。"
+          },
+          "probeKeys": [
+            "probe.venue.route"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《宣讲会临时换场》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D4.3",
+          "description": "推导合理执行步骤",
+          "observable": "交代拟稿、校方群发和旧楼接岗的先后关系。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "主张先宣称完成再办理，或跳过校方直接群发。",
+            "3": "列出交稿、转发和引路的先后步骤。",
+            "5": "交稿后有群发凭据，现场接岗前有指路安排，两个环节都有完成信号。"
+          },
+          "probeKeys": [
+            "probe.venue.schedule"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《宣讲会临时换场》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D5",
+      "name": "沟通协作",
+      "description": "理解对方视角、回应追问并调适、达成共识。",
+      "weight": 0.1,
+      "comparisonGroup": "interviewer.venue/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D5.3"
+      ],
+      "behaviors": [
+        {
+          "code": "D5.1",
+          "description": "理解对方视角",
+          "observable": "在「宣讲会临时换场」对话中，是否共情并回应对方核心关切、利益或压力。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "明显忽视对方关切或采取对抗回避态度。",
+            "3": "表达了对对方关切的基本理解。",
+            "5": "准确回应对方视角并围绕共同目标调整安排。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D5.2",
+          "description": "回应追问并调适",
+          "observable": "在「宣讲会临时换场」对话中，是否正面回应新披露信息或追问并动态调整方案。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "回避追问或僵硬重复原话，不做调整。",
+            "3": "能回应追问并做局部调整。",
+            "5": "针对追问及时修正判断或方案并确认对方接受度。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D5.3",
+          "description": "用清晰、适度的表达达成共识",
+          "observable": "以校方联络员能明确答复的方式提出协助请求。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "代校方保证送达或要求无需回复。",
+            "3": "说明了换场和代发请求，未请对方确认。",
+            "5": "说明换场和双方分工，询问能否办理并约定回报或告知困难。"
+          },
+          "probeKeys": [
+            "probe.venue.request"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《宣讲会临时换场》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D6",
+      "name": "风险与闭环",
+      "description": "辨识风险与触发条件、明确行动者与时间、约定验证与升级。",
+      "weight": 0.15,
+      "comparisonGroup": "interviewer.venue/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D6.2"
+      ],
+      "behaviors": [
+        {
+          "code": "D6.1",
+          "description": "辨识风险、给出触发条件",
+          "observable": "给出错过群发窗口的预警信号。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "宣称即使没有回执也没有风险。",
+            "3": "知道临近截止未回复会耽误通知，未界定何时干预。",
+            "5": "指定早于15:20的核查点，以缺少发送凭据为触发条件启动补救。"
+          },
+          "probeKeys": [
+            "probe.venue.contingency"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《宣讲会临时换场》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D6.2",
+          "description": "明确行动者与时间",
+          "observable": "核对通知与现场引路中谁在何时交付什么，是否把校方意向误作承诺。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "让大家自行处理，既无明确负责人也无时限。",
+            "3": "有至少一项具体任务同时说清经办人和时限，其余关键交接仍笼统。",
+            "5": "拟稿、校方群发、东楼接岗均有经办人、可执行的截止时间和交付结果，明确群发安排尚待校方确认。"
+          },
+          "probeKeys": [
+            "probe.venue.schedule",
+            "probe.venue.brief"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《宣讲会临时换场》训练情境中的可观察行为，待专家审定。 D6.2 的2级只把拟稿或引路分给具体岗位，没有可核对的时间。4级把拟稿、群发、接岗的经办人和时限逐一对应，缺一项交付凭据或待确认标记。5级还要说清交接结果及校方确认边界。"
+        },
+        {
+          "code": "D6.3",
+          "description": "约定验证、下一次沟通或升级",
+          "observable": "核实群发记录，约定阻塞时的沟通与升级。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "明确拒绝检查、跟进或求助。",
+            "3": "会查进度或找人协调，缺少回报时间或升级条件。",
+            "5": "给出回执核查标准、下次回报时间和未获回执时的升级时间与具体对象。"
+          },
+          "probeKeys": [
+            "probe.venue.contingency"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《宣讲会临时换场》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    }
+  ],
+  "aggregation": {
+    "dimensionFormula": "25 * (weightedMeanLevel - 1)",
+    "dimensionRange": [
+      0,
+      100
+    ],
+    "displayDecimals": 1,
+    "overallPolicy": "all_required_dimensions_observed",
+    "missingRequiredMetric": "dimension_not_observed",
+    "unconfiguredDimension": "not_applicable",
+    "useUnroundedForStats": true
+  },
+  "language": "zh-CN",
+  "inputContract": "text_only",
+  "reviewStatus": "in_review",
+  "notes": "I07 量表 v1，六维共绑定11项，其中6项必需。2级和4级按相邻锚点间表现判定。锚点待两轮专家审定，模拟评分不用于研究主分数。"
+}

@@ -1,0 +1,328 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "i08",
+  "version": 1,
+  "title": "版本提测遇到阻塞",
+  "summary": "你应聘软件测试工程师。商品导入时多出一条记录，下午就要决定是否发布。请向面试官说明复核办法和团队分工。",
+  "goal": "按发布会议的时间倒排交包和复测，说明你能提交什么意见，以及来不及验证时怎么处理。",
+  "roleStableKey": "interviewer",
+  "roleVersion": 8,
+  "publicConstraints": [
+    "现在是今天10:00，主管14:00决定是否发布。你负责测试并给出建议，开发负责修改和交包。",
+    "只在隔离测试环境使用模拟商品，不操作正式数据。",
+    "导入文件有12个不同商品编号，本次导入后空表中出现13行，一条编号重复。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "我们招软件测试工程师。今天10:00，往空表导入12个不同编号的商品，结果有13行，一个编号重复了。主管14:00要决定是否发布，你先做什么？",
+    "phaseCode": "import_triage",
+    "studentHint": "按一次发布前的测试交接来回答。可以提出暂缓建议，也可以说明在什么条件下再评估。"
+  },
+  "phases": [
+    {
+      "code": "import_triage",
+      "order": 1,
+      "name": "初判异常",
+      "objective": "给出初步测试建议并确认关键条件。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.retest.position",
+          "text": "主管现在就来问能不能发，你会先给什么建议？哪条记录支持你的判断？",
+          "purpose": "回答能否发布时先给建议，再说明理由与限制。准确描述输入、实际结果和原因是否已知。",
+          "expects": [
+            "D1.1",
+            "D3.1"
+          ]
+        },
+        {
+          "probeKey": "probe.retest.conditions",
+          "text": "在断定是程序问题前，你会问清什么复测条件？自己能先排查什么？",
+          "purpose": "询问复测要覆盖的次数和合格条件。定位测试过程中可以排除的影响因素。",
+          "expects": [
+            "D2.2",
+            "D4.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "import_replay",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.retest.position"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.retest.conditions"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "import_replay",
+      "order": 2,
+      "name": "复现问题",
+      "objective": "设计带记录、可复查的导入测试。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.retest.replay",
+          "text": "请把复测做法说到另一位测试同事可以照做，怎样留证让他也能判断过不过？",
+          "purpose": "给下一位测试人员留下复测依据。按规定初始状态执行两次连续导入。",
+          "expects": [
+            "D3.2",
+            "D4.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "import_window",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.retest.replay"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.retest-2"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "import_window",
+      "order": 3,
+      "name": "安排复测窗口",
+      "objective": "区分预计交包和确认通过，约定错过复测窗口的处理方式。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.retest.window",
+          "text": "从交包到出意见只剩这段时间，你会怎样倒排？哪个时间还要请别人确认？",
+          "purpose": "把开发交包、测试反馈和发布决定与具体时限逐项对应。",
+          "expects": [
+            "D6.2"
+          ]
+        },
+        {
+          "probeKey": "probe.retest.reply",
+          "text": "如果开发问“我一交包，你能直接在群里说通过吗”，你怎么答？",
+          "purpose": "说明交包能证明什么，仍需验证什么。回应提前宣告通过的请求，明确开发、测试和主管的共识。",
+          "expects": [
+            "D3.3",
+            "D5.3"
+          ]
+        },
+        {
+          "probeKey": "probe.retest.late",
+          "text": "假如交包晚了，最迟什么时候要让主管知道？你会怎样汇报仍未验证的部分？",
+          "purpose": "识别晚交包挤压复测的风险。交包受阻时安排验证、汇报和升级。",
+          "expects": [
+            "D6.1",
+            "D6.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "import_handover",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.retest.window"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.retest.reply"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.retest.late"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.retest-3"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "import_handover",
+      "order": 4,
+      "name": "交给发布会议",
+      "objective": "口头交代交包、复测和决定发布的责任与时限。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.retest.handover",
+          "text": "请把准备发到发布群的交接消息说一遍，谁几点交什么、谁决定、哪些时间还没定？",
+          "purpose": "把开发交包、测试反馈和发布决定与具体时限逐项对应。",
+          "expects": [
+            "D6.2"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.retest-start",
+      "fact": "10:00测试环境中的空表导入12个不同商品编号后出现13行，一条编号重复。开发交包，测试给建议，主管14:00决定是否发布。",
+      "visibleFromPhase": "import_triage",
+      "channel": "free",
+      "audience": [
+        "role"
+      ]
+    },
+    {
+      "factId": "fact.retest-2",
+      "fact": "复测要求是从空表开始，把同一份文件连续导入两次，每次都必须恰有12个编号、各一行。",
+      "visibleFromPhase": "import_replay",
+      "channel": "prewritten",
+      "audience": [
+        "role"
+      ],
+      "prewrittenText": "复测要求是从空表开始，把同一份文件连续导入两次，每次都必须恰有12个编号、各一行。",
+      "note": "进入 import_replay 时一次披露。"
+    },
+    {
+      "factId": "fact.retest-3",
+      "fact": "开发说最快12:30能交新包，主管要求13:30前收到书面测试意见。",
+      "visibleFromPhase": "import_window",
+      "channel": "prewritten",
+      "audience": [
+        "role"
+      ],
+      "prewrittenText": "开发说最快12:30能交新包，主管要求13:30前收到书面测试意见。",
+      "note": "进入 import_window 时一次披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.retest-levels",
+      "summary": "D6.2 的2级能说出由谁接手但没有时限。4级覆盖开发、测试与主管的交付和时点，仍缺开发预估的确认状态或一项中间交接时间。5级还要可区分预计、实交、测完和决策。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.retest-limits",
+      "summary": "最快12:30只表示可能交包，不能据此断言已经修复。13:30是收书面意见的界限，14:00是主管决策时点。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.retest-context",
+      "summary": "复测必须保留首导结果再导一次。若中间清空表，无法据此判断第二次导入是否重复。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.retest.1",
+      "phaseCode": "import_triage",
+      "text": "12个编号出现13行，你怎么判断，还要问清什么复测要求？"
+    },
+    {
+      "probeKey": "fallback.retest.2",
+      "phaseCode": "import_replay",
+      "text": "复测要求是从空表开始，把同一份文件连续导入两次，每次都必须恰有12个编号、各一行。请把复测做法说到另一位测试同事可以照做，怎样留证让他也能判断过不过？"
+    },
+    {
+      "probeKey": "fallback.retest.3",
+      "phaseCode": "import_window",
+      "text": "开发说最快12:30能交新包，主管要求13:30前收到书面测试意见。从交包到出意见只剩这段时间，你会怎样倒排？哪个时间还要请别人确认？"
+    },
+    {
+      "probeKey": "fallback.retest.4",
+      "phaseCode": "import_handover",
+      "text": "请把开发交包、测试出意见和主管决定的时限连同待确认事项交代一遍。"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "import_handover",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "import_triage",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 import_handover 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 import_triage 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.1",
+    "D2.2",
+    "D3.1",
+    "D3.2",
+    "D3.3",
+    "D4.1",
+    "D4.3",
+    "D5.3",
+    "D6.1",
+    "D6.2",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-12-26T10:27:21Z",
+    "updatedAt": "2026-12-26T10:37:42Z",
+    "notice": "I08 训练脚本 v1，内部编写及技术复核。量规锚点待两轮专家审定。"
+  }
+}

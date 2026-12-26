@@ -1,0 +1,394 @@
+{
+  "schemaVersion": "1.0.0",
+  "sampleId": "c07-duplicate-quote-01",
+  "kind": "duplicate_quote",
+  "title": "门店培训临时改版 · 候选引文不唯一",
+  "purpose": "同一句段内存在两处相同短引。拒收 D5.2，其他有效证据保留。",
+  "scenarioStableKey": "c07",
+  "releaseId": "60c8df40-34b5-537a-8b6e-6be2ca7bdb10",
+  "snapshot": {
+    "sessionId": "e4f80703-508a-545b-b7fc-edac39c4998f",
+    "snapshotId": "a8914639-5ed8-5d57-9f06-c6ead8a533a3",
+    "modality": "text",
+    "turns": [
+      {
+        "ordinal": 1,
+        "phaseCode": "store_target",
+        "question": {
+          "probeKey": null,
+          "text": "我是门店培训对接人。这次有四位新人要学收货，原先留了20分钟。你作为实施顾问，打算怎么带他们练？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-01",
+          "text": "我会先带大家看一张模拟单，再让每个人独立练习核对数量和登记差异。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:38:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "我会先带大家看一张模拟单，再让每个人独立练习核对数量和登记差异。",
+              "startCp": 0,
+              "endCp": 32
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 2,
+        "phaseCode": "store_target",
+        "question": {
+          "probeKey": "probe.store.target",
+          "text": "店长说“给他们过一遍流程就好”。你先用一句话说，这次最重要的是让谁学会什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-02",
+          "text": "目标是让四名新人每人都能独立核对模拟到货数量，遇到不符能在训练环境登记差异。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:39:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "目标是让四名新人每人都能独立核对模拟到货数量，遇到不符能在训练环境登记差异。",
+              "startCp": 0,
+              "endCp": 38
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 3,
+        "phaseCode": "store_target",
+        "question": {
+          "probeKey": "probe.store.accept",
+          "text": "我拿一张全员签到表，能不能向店长说大家都学会了？你会给我看什么？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-03",
+          "text": "签到只能证明来过，我会把每个练习编号的模拟单数量、实点数和差异登记逐项比对，两项操作都独立做对才算通过。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:40:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "签到只能证明来过，我会把每个练习编号的模拟单数量、实点数和差异登记逐项比对，两项操作都独立做对才算通过。",
+              "startCp": 0,
+              "endCp": 52
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 4,
+        "phaseCode": "store_plan",
+        "question": {
+          "probeKey": "probe.store.sequence",
+          "text": "还按原来的20分钟，你先排一版给我听听，怎么从示范走到每个人自己做？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-04",
+          "text": "若有投影我先用4分钟演示核数和登记，再让四人各用3分钟独立操作，最后4分钟按模拟单逐人检查差异记录。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:41:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "若有投影我先用4分钟演示核数和登记，再让四人各用3分钟独立操作，最后4分钟按模拟单逐人检查差异记录。",
+              "startCp": 0,
+              "endCp": 50
+            }
+          ]
+        }
+      },
+      {
+        "ordinal": 5,
+        "phaseCode": "store_change",
+        "question": {
+          "probeKey": "probe.store.equipment",
+          "text": "这样的条件下，刚才那套安排哪些还行，哪些得换？你怎么保证每个人都能亲手试？"
+        },
+        "studentAnswer": {
+          "utteranceId": "answer-05",
+          "text": "方案会调整，方案会调整，细节还没想好。",
+          "source": "typed",
+          "confirmedAt": "2026-12-26T10:42:42Z",
+          "segments": [
+            {
+              "segmentId": "s1",
+              "text": "方案会调整，方案会调整，细节还没想好。",
+              "startCp": 0,
+              "endCp": 19
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "judgeCandidate": {
+    "schemaVersion": "1.0.0",
+    "sampleId": "sample-c07-duplicate-quote-01",
+    "kind": "primary",
+    "snapshotId": "a8914639-5ed8-5d57-9f06-c6ead8a533a3",
+    "scenarioStableKey": "c07",
+    "judge": {
+      "provider": "mock",
+      "modelId": "mock-judge-a-v1",
+      "temperature": 0.2
+    },
+    "issuedCriteria": [
+      "D1.1",
+      "D1.2",
+      "D2.1",
+      "D2.3",
+      "D3.1",
+      "D3.2",
+      "D4.2",
+      "D4.3",
+      "D5.2",
+      "D5.3",
+      "D6.3"
+    ],
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "目标是让四名新人每人都能独立核对模拟到货数量，遇到不符能在训练环境登记差异。"
+          }
+        ],
+        "finding": "先点明每名学员的独立操作结果，清楚概括核数和差异登记两项。",
+        "action": "用简短结论直接说明培训结果。",
+        "example": "目标是让四名新人每人都能独立核对模拟到货数量，遇到不符能在训练环境登记差异。"
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "目标是让四名新人每人都能独立核对模拟到货数量，遇到不符能在训练环境登记差异。"
+          }
+        ],
+        "finding": "准确复述四人分别在训练环境核数和登记差异的目标。",
+        "action": "复述四位新人各自要掌握的任务。",
+        "example": "目标是让四名新人每人都能独立核对模拟到货数量，遇到不符能在训练环境登记差异。"
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "签到只能证明来过，我会把每个练习编号的模拟单数量、实点数和差异登记逐项比对，两项操作都独立做对才算通过。"
+          }
+        ],
+        "finding": "界定签到的作用，并提出逐人独立完成两项操作的通过条件。",
+        "action": "把出勤与学会操作区分开。",
+        "example": "签到只能证明来过，我会把每个练习编号的模拟单数量、实点数和差异登记逐项比对，两项操作都独立做对才算通过。"
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "签到只能证明来过，我会把每个练习编号的模拟单数量、实点数和差异登记逐项比对，两项操作都独立做对才算通过。"
+          }
+        ],
+        "finding": "用匿名练习编号关联单据数量、实点数和差异结果，可逐项核验。",
+        "action": "提供客户能核查的逐人操作依据。",
+        "example": "签到只能证明来过，我会把每个练习编号的模拟单数量、实点数和差异登记逐项比对，两项操作都独立做对才算通过。"
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "若有投影我先用4分钟演示核数和登记，再让四人各用3分钟独立操作，最后4分钟按模拟单逐人检查差异记录。"
+          }
+        ],
+        "finding": "分配可加总的时间，四人各有独立操作机会并留下核对环节。",
+        "action": "在初始20分钟内组织示范、独立操作和结果核对。",
+        "example": "若有投影我先用4分钟演示核数和登记，再让四人各用3分钟独立操作，最后4分钟按模拟单逐人检查差异记录。"
+      },
+      {
+        "code": "D5.2",
+        "status": "observed",
+        "level": 4,
+        "evidence": [
+          {
+            "utteranceId": "answer-05",
+            "segmentId": "s1",
+            "quote": "方案会调整"
+          }
+        ],
+        "finding": "候选引文待核对。",
+        "action": "面对单机和缩时两次追问，指出哪些做法保留、修改或取消，核实客户能否接受。",
+        "example": "我把投影示范换成黑白步骤卡配合现场演示，保留每人3分钟独立上机，等候者先在纸上核数，四人共用一台训练机轮换，您看可以吗？"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejected": []
+  },
+  "expected": {
+    "quality": "partial",
+    "overallScore": null,
+    "overallScoreDisplay": null,
+    "dimensionScores": {
+      "D1": 100.0,
+      "D2": 100.0,
+      "D3": 100.0,
+      "D4": 100.0,
+      "D5": null,
+      "D6": null
+    },
+    "coverage": {
+      "completedTurns": 5,
+      "maxCompletedTurns": 8,
+      "boundCriteria": 11,
+      "observedCriteria": 5,
+      "notObservedCriteria": 6,
+      "requiredCriteria": 6,
+      "requiredObservedCriteria": 4,
+      "coverageRatio": 0.45,
+      "requiredCoverageRatio": 0.67,
+      "insufficientCoverage": false
+    },
+    "criteria": [
+      {
+        "code": "D1.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "目标是让四名新人每人都能独立核对模拟到货数量，遇到不符能在训练环境登记差异。"
+          }
+        ]
+      },
+      {
+        "code": "D1.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D2.1",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-02",
+            "segmentId": "s1",
+            "quote": "目标是让四名新人每人都能独立核对模拟到货数量，遇到不符能在训练环境登记差异。"
+          }
+        ]
+      },
+      {
+        "code": "D2.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "签到只能证明来过，我会把每个练习编号的模拟单数量、实点数和差异登记逐项比对，两项操作都独立做对才算通过。"
+          }
+        ]
+      },
+      {
+        "code": "D3.1",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D3.2",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-03",
+            "segmentId": "s1",
+            "quote": "签到只能证明来过，我会把每个练习编号的模拟单数量、实点数和差异登记逐项比对，两项操作都独立做对才算通过。"
+          }
+        ]
+      },
+      {
+        "code": "D4.2",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D4.3",
+        "status": "observed",
+        "level": 5,
+        "evidence": [
+          {
+            "utteranceId": "answer-04",
+            "segmentId": "s1",
+            "quote": "若有投影我先用4分钟演示核数和登记，再让四人各用3分钟独立操作，最后4分钟按模拟单逐人检查差异记录。"
+          }
+        ]
+      },
+      {
+        "code": "D5.2",
+        "status": "not_observed",
+        "notObservedReason": "no_valid_evidence"
+      },
+      {
+        "code": "D5.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      },
+      {
+        "code": "D6.3",
+        "status": "not_observed",
+        "notObservedReason": "no_opportunity"
+      }
+    ],
+    "rejections": [
+      {
+        "code": "D5.2",
+        "reason": "quote_not_unique",
+        "detail": "answer-05 的 s1 中该引文出现两次，拒收 D5.2 并标记为无有效证据。"
+      }
+    ],
+    "notes": "同一句段内存在两处相同短引。拒收 D5.2，其他有效证据保留。"
+  }
+}

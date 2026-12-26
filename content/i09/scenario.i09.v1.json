@@ -1,0 +1,355 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "i09",
+  "version": 1,
+  "title": "借阅自助机为何闲置",
+  "summary": "你应聘产品助理。图书馆柜台前排起长队，旁边的借阅自助机却空着。面试官想听你解释读者和馆员各自的选择。",
+  "goal": "根据有限观察和两方反馈设计一次小试点，说明它如何兼顾借阅体验和柜台工作。",
+  "roleStableKey": "interviewer",
+  "roleVersion": 9,
+  "publicConstraints": [
+    "自助机只支持普通借书，预约取书必须走人工柜台。",
+    "试点只调整指引和服务流程，不增加人手、不改变机器功能，保留人工办理。",
+    "只做匿名观察和自愿访谈，不能推断未受访读者的个人情况。"
+  ],
+  "modalitySupport": {
+    "text": true,
+    "voice": true
+  },
+  "estimatedMinutes": 8,
+  "opening": {
+    "roleText": "我们在招图书馆产品助理。午间柜台前排着队，旁边的自助机空着。看到这一幕，你第一步会怎么了解情况？",
+    "phaseCode": "queue_view",
+    "studentHint": "先解释现场现象，再结合后续反馈谈改进。允许说暂时无法确定的地方。"
+  },
+  "phases": [
+    {
+      "code": "queue_view",
+      "order": 1,
+      "name": "解释排队现象",
+      "objective": "分开描述现场观察和可能原因。",
+      "minTurns": 2,
+      "maxTurns": 2,
+      "probes": [
+        {
+          "probeKey": "probe.kiosk.inference",
+          "text": "有人据此断定机器难用。你觉得这个判断站得住吗，为什么？",
+          "purpose": "解释机器空闲与排队能否证明设备难用。区分已观察到的现象与待验证解释。",
+          "expects": [
+            "D1.2",
+            "D3.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "queue_users",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 2
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.kiosk.inference"
+          }
+        ],
+        "fallbackAfterTurns": 2
+      },
+      "terminal": false
+    },
+    {
+      "code": "queue_users",
+      "order": 2,
+      "name": "核对业务范围",
+      "objective": "根据队伍中的业务分布，与馆长澄清试点服务目标。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.kiosk.scope",
+          "text": "馆长希望“让机器忙起来”。根据这次观察，你会把试点目标怎么转述给他？",
+          "purpose": "将增加使用人数转述成针对不同业务的服务目标。区分本次10人中两类业务及各自可用渠道。",
+          "expects": [
+            "D2.1",
+            "D3.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "queue_concerns",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.kiosk.scope"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.kiosk-2"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "queue_concerns",
+      "order": 3,
+      "name": "听取双方意见",
+      "objective": "结合两方原话，辨别读者和馆员分别担心的代价。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.kiosk.voices",
+          "text": "请替他们各说说，最不愿承担什么代价？",
+          "purpose": "从双方原话辨认读者试错和馆员离岗的代价，并据此调整服务。",
+          "expects": [
+            "D5.1"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "queue_design",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 1
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.kiosk.voices"
+          },
+          {
+            "kind": "fact_disclosed",
+            "value": "fact.kiosk-voices"
+          }
+        ],
+        "fallbackAfterTurns": 1
+      },
+      "terminal": false
+    },
+    {
+      "code": "queue_design",
+      "order": 4,
+      "name": "比较服务安排",
+      "objective": "查找可控障碍，比较两种指引安排并沟通试点边界。",
+      "minTurns": 3,
+      "maxTurns": 3,
+      "probes": [
+        {
+          "probeKey": "probe.kiosk.observe",
+          "text": "如果只有半天观察时间，你准备怎么验证问题出在哪个服务环节？",
+          "purpose": "核实分流时出现的具体障碍。在现有人员和机器功能下找出能改的流程问题。",
+          "expects": [
+            "D3.2",
+            "D4.1"
+          ]
+        },
+        {
+          "probeKey": "probe.kiosk.choice",
+          "text": "入口放提示牌和馆员在柜台口头分流，你选哪种先试？分别说说这对读者和馆员有什么影响。",
+          "purpose": "比较入口标牌与柜台口头分流的适用场合。从双方原话辨认读者试错和馆员离岗的代价，并据此调整服务。",
+          "expects": [
+            "D4.2",
+            "D5.1"
+          ]
+        },
+        {
+          "probeKey": "probe.kiosk.agree",
+          "text": "假设我是当班馆员，你会怎样和我商量这次试点？",
+          "purpose": "与馆员协商试点安排和需要授权的细节。",
+          "expects": [
+            "D5.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "on_condition",
+        "to": "queue_trial",
+        "conditions": [
+          {
+            "kind": "min_completed_turns_in_phase",
+            "value": 3
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.kiosk.observe"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.kiosk.choice"
+          },
+          {
+            "kind": "probe_answered",
+            "value": "probe.kiosk.agree"
+          }
+        ],
+        "fallbackAfterTurns": 3
+      },
+      "terminal": false
+    },
+    {
+      "code": "queue_trial",
+      "order": 5,
+      "name": "检查试点影响",
+      "objective": "确定继续、调整或叫停试点的条件。",
+      "minTurns": 1,
+      "maxTurns": 1,
+      "probes": [
+        {
+          "probeKey": "probe.kiosk.check",
+          "text": "如果机器用的人多了，柜台却排得更久，你准备用什么依据决定是否继续，何时向谁反馈？",
+          "purpose": "给出试点损害柜台服务的具体暂停条件。约定核验、复盘和向馆方反映的时机。",
+          "expects": [
+            "D6.1",
+            "D6.3"
+          ]
+        }
+      ],
+      "advance": {
+        "type": "end"
+      },
+      "terminal": true
+    }
+  ],
+  "disclosureRules": [
+    {
+      "factId": "fact.kiosk-start",
+      "fact": "午间观察到柜台排队、自助机空闲。自助机只支持普通借书，预约取书必须到柜台。试点不能增员或修改设备功能。",
+      "visibleFromPhase": "queue_view",
+      "channel": "free",
+      "audience": [
+        "role"
+      ]
+    },
+    {
+      "factId": "fact.kiosk-2",
+      "fact": "当时排队的10人中，8人是来取预约书的，另2人借普通书。",
+      "visibleFromPhase": "queue_users",
+      "channel": "prewritten",
+      "audience": [
+        "role"
+      ],
+      "prewrittenText": "当时排队的10人中，8人是来取预约书的，另2人借普通书。",
+      "note": "进入 queue_users 时一次披露。"
+    },
+    {
+      "factId": "fact.kiosk-voices",
+      "fact": "一位读者说“我怕试了没借成，还得重新排队”，馆员说“我一离开柜台，取书的队就更长”。",
+      "visibleFromPhase": "queue_concerns",
+      "channel": "prewritten",
+      "audience": [
+        "role"
+      ],
+      "prewrittenText": "一位读者说“我怕试了没借成，还得重新排队”，馆员说“我一离开柜台，取书的队就更长”。",
+      "note": "进入 queue_concerns 时一次披露。"
+    }
+  ],
+  "hiddenReferences": [
+    {
+      "refId": "ref.kiosk-levels",
+      "summary": "D5.1 的2级只笼统表示能理解压力。4级说清重排与离岗的不同代价，只给一方具体安排。5级要求两方顾虑各有对应动作，不能靠一句共情获得。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.kiosk-limits",
+      "summary": "取预约书的8人必须到柜台。这个时点的构成不能外推到全天，更不能以年龄或态度代替本人反馈。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    },
+    {
+      "refId": "ref.kiosk-context",
+      "summary": "允许用号码、临时顺序凭证或其他可行做法保护返回柜台的读者，但不能假定流程已获馆方同意。",
+      "usedBy": [
+        "judge"
+      ],
+      "neverDisclose": true
+    }
+  ],
+  "fallbackProbes": [
+    {
+      "probeKey": "fallback.kiosk.1",
+      "phaseCode": "queue_view",
+      "text": "只看排队和空机，能确定机器难用吗？你还会查什么？"
+    },
+    {
+      "probeKey": "fallback.kiosk.2",
+      "phaseCode": "queue_users",
+      "text": "当时排队的10人中，8人是来取预约书的，另2人借普通书。馆长希望“让机器忙起来”。根据这次观察，你会把试点目标怎么转述给他？"
+    },
+    {
+      "probeKey": "fallback.kiosk.voices",
+      "phaseCode": "queue_concerns",
+      "text": "一位读者说“我怕试了没借成，还得重新排队”，馆员说“我一离开柜台，取书的队就更长”。请替他们各说说，最不愿承担什么代价？"
+    },
+    {
+      "probeKey": "fallback.kiosk.3",
+      "phaseCode": "queue_design",
+      "text": "怎么核实读者和馆员的顾虑？比较入口标牌与柜台口头分流，再向馆员说明建议。"
+    },
+    {
+      "probeKey": "fallback.kiosk.4",
+      "phaseCode": "queue_trial",
+      "text": "怎么比较试点前后情况，什么信号需要暂停并通知馆方？"
+    }
+  ],
+  "endRules": {
+    "minCompletedTurns": 1,
+    "maxCompletedTurns": 8,
+    "terminalPhase": "queue_trial",
+    "allowEarlySubmit": true,
+    "earlySubmitFromPhase": "queue_view",
+    "timeLimitMinutes": 60,
+    "autoSubmitOnTimeout": false,
+    "observableEndEvents": [
+      {
+        "code": "end.phase-terminal-reached",
+        "description": "进入终态阶段 queue_trial 并完成至少一个作答回复。"
+      },
+      {
+        "code": "end.turn-limit-reached",
+        "description": "已完成轮次达到 maxCompletedTurns=8；轮次上限仍由服务端执行。"
+      },
+      {
+        "code": "end.early-submit",
+        "description": "从 queue_view 起，OPEN、无未决轮且至少完成一次作答时可以手动提交；覆盖不足标注由实际必需指标证据与轮数共同决定。"
+      },
+      {
+        "code": "end.time-limit",
+        "description": "会话开放达到 60 分钟，仅提示不自动提交。"
+      }
+    ]
+  },
+  "expectedMainTurns": 8,
+  "criterionCandidates": [
+    "D1.2",
+    "D2.1",
+    "D3.1",
+    "D3.2",
+    "D3.3",
+    "D4.1",
+    "D4.2",
+    "D5.1",
+    "D5.3",
+    "D6.1",
+    "D6.3"
+  ],
+  "reviewStatus": "approved",
+  "audit": {
+    "createdAt": "2026-12-26T10:27:21Z",
+    "updatedAt": "2026-12-26T10:37:42Z",
+    "notice": "I09 训练脚本 v1，内部编写及技术复核。量规锚点待两轮专家审定。"
+  }
+}

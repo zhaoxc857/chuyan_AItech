@@ -1,0 +1,444 @@
+{
+  "schemaVersion": "1.0.0",
+  "stableKey": "c07-rubric",
+  "version": 1,
+  "title": "门店培训临时改版 · 评分量表",
+  "appliesToScenarioStableKeys": [
+    "c07"
+  ],
+  "levelScale": {
+    "min": 1,
+    "max": 5,
+    "anchors": [
+      1,
+      3,
+      5
+    ],
+    "interpolation": "adjacent_anchor_midpoints"
+  },
+  "dimensions": [
+    {
+      "code": "D1",
+      "name": "表达结构",
+      "description": "结论先行、因果清楚、有事实支撑且简洁。",
+      "weight": 0.2,
+      "comparisonGroup": "customer-liaison.store/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D1.1"
+      ],
+      "behaviors": [
+        {
+          "code": "D1.1",
+          "description": "先给结论",
+          "observable": "用简短结论直接说明培训结果。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "只谈播放材料或执行形式，没有学员要达成的结果。",
+            "3": "提出一项操作目标。",
+            "5": "先点明每名学员的独立操作结果，清楚概括核数和差异登记两项。"
+          },
+          "probeKeys": [
+            "probe.store.target"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《门店培训临时改版》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D1.2",
+          "description": "因果关系清楚",
+          "observable": "解释练习方式如何影响独立操作的验证。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "否认观摩与独立操作之间存在差异。",
+            "3": "说明轮换能多练或演示省时。",
+            "5": "说明旁观导致哪些能力无法核实，再据此选择练习方式。"
+          },
+          "probeKeys": [
+            "probe.store.options"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《门店培训临时改版》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D1.3",
+          "description": "使用事实支撑且表达简洁",
+          "observable": "在「门店培训临时改版」对话中，是否用可核实事实支撑观点且语言凝练。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "只有空泛表态，缺乏可核实事实或表述过于冗长。",
+            "3": "引用了部分事实，但表达略显啰嗦。",
+            "5": "用关键事实直接支撑判断，表达精炼不堆砌。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D2",
+      "name": "理解需求",
+      "description": "复述目标、确认关键限制、区分表层诉求与验收条件。",
+      "weight": 0.15,
+      "comparisonGroup": "customer-liaison.store/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D2.3"
+      ],
+      "behaviors": [
+        {
+          "code": "D2.1",
+          "description": "复述任务目标",
+          "observable": "复述四位新人各自要掌握的任务。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "把任务说成只需讲师放完材料。",
+            "3": "提到核对数量或登记差异中的一项。",
+            "5": "准确复述四人分别在训练环境核数和登记差异的目标。"
+          },
+          "probeKeys": [
+            "probe.store.target"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《门店培训临时改版》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D2.2",
+          "description": "主动确认关键限制",
+          "observable": "在「门店培训临时改版」对话中，是否在未充分核实前主动追问时间、范围或资源限制。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "不问限制条件，直接按未验证假设拍板。",
+            "3": "确认了部分主要限制。",
+            "5": "识别关键未知项并追问至可核对边界。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D2.3",
+          "description": "区分表层诉求与验收条件",
+          "observable": "把出勤与学会操作区分开。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "把签到直接当作学会的证明。",
+            "3": "要求查看学员操作，未说明怎样才算通过。",
+            "5": "界定签到的作用，并提出逐人独立完成两项操作的通过条件。"
+          },
+          "probeKeys": [
+            "probe.store.accept"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《门店培训临时改版》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D3",
+      "name": "专业准确",
+      "description": "与题设事实一致、使用可验证依据、表明知识与数据边界。",
+      "weight": 0.2,
+      "comparisonGroup": "customer-liaison.store/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D3.2"
+      ],
+      "behaviors": [
+        {
+          "code": "D3.1",
+          "description": "与题设事实一致",
+          "observable": "按已经确认的门店资源安排练习。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "继续要求已明确不可用的手机、投影或多台机器。",
+            "3": "换用纸张或轮流操作，资源细节有限。",
+            "5": "方案符合单台训练机、黑白打印和无手机投影的全部限制。"
+          },
+          "probeKeys": [
+            "probe.store.equipment"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《门店培训临时改版》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D3.2",
+          "description": "使用可验证依据",
+          "observable": "提供客户能核查的逐人操作依据。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "表示不必留下操作记录。",
+            "3": "提出练习记录但没有说明核对项。",
+            "5": "用匿名练习编号关联单据数量、实点数和差异结果，可逐项核验。"
+          },
+          "probeKeys": [
+            "probe.store.accept"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《门店培训临时改版》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D3.3",
+          "description": "表明知识或数据边界",
+          "observable": "在「门店培训临时改版」对话中，是否坦诚说明未知、不确定或需进一步核实的部分。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "对不确定事项给出绝对结论或越界归因。",
+            "3": "能说明部分不确定处或边界。",
+            "5": "清晰界定已知与未知边界并给出核实方式。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D4",
+      "name": "方案解决",
+      "description": "定位可控原因、对比可行备选、推导执行步骤。",
+      "weight": 0.2,
+      "comparisonGroup": "customer-liaison.store/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D4.3"
+      ],
+      "behaviors": [
+        {
+          "code": "D4.1",
+          "description": "定位问题与可控原因",
+          "observable": "在「门店培训临时改版」对话中，是否区分外部因素与自身/团队可控的改进原因。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "一味归咎外部或他人，未定位可控原因。",
+            "3": "能找出主要可控原因。",
+            "5": "精准定位可控原因并关联可落地改进动作。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D4.2",
+          "description": "对比可行备选",
+          "observable": "对比单人示范和逐人上机。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "不比较，或用旁观替代全员实操验收。",
+            "3": "说出两种方式各自的好处。",
+            "5": "比较时间成本和逐人验证能力，明确何时示范、何时仍须实操。"
+          },
+          "probeKeys": [
+            "probe.store.options"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《门店培训临时改版》训练情境中的可观察行为，待专家审定。"
+        },
+        {
+          "code": "D4.3",
+          "description": "推导合理执行步骤",
+          "observable": "在初始20分钟内组织示范、独立操作和结果核对。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "主动取消上手机会。",
+            "3": "说出演示、练习、检查的顺序，缺少逐人安排。",
+            "5": "分配可加总的时间，四人各有独立操作机会并留下核对环节。"
+          },
+          "probeKeys": [
+            "probe.store.sequence"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《门店培训临时改版》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D5",
+      "name": "沟通协作",
+      "description": "理解对方视角、回应追问并调适、达成共识。",
+      "weight": 0.1,
+      "comparisonGroup": "customer-liaison.store/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D5.2"
+      ],
+      "behaviors": [
+        {
+          "code": "D5.1",
+          "description": "理解对方视角",
+          "observable": "在「门店培训临时改版」对话中，是否共情并回应对方核心关切、利益或压力。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "明显忽视对方关切或采取对抗回避态度。",
+            "3": "表达了对对方关切的基本理解。",
+            "5": "准确回应对方视角并围绕共同目标调整安排。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D5.2",
+          "description": "回应追问并调适",
+          "observable": "面对单机和缩时两次追问，指出哪些做法保留、修改或取消，核实客户能否接受。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "坚持已无法执行的原安排，或回避条件变化。",
+            "3": "回应至少一次变化并作局部调整，仍未解决逐人上机或总时长。",
+            "5": "两次都结合原安排回应限制，改后四人轮练及检查能在10分钟内完成或明确标记待补项，并向客户核实接受度。"
+          },
+          "probeKeys": [
+            "probe.store.equipment",
+            "probe.store.shorten"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《门店培训临时改版》训练情境中的可观察行为，待专家审定。 D5.2 的2级承认条件有变却没有可执行改动。4级回应单机与缩时、安排可行，但没有核对客户接受度。5级还要说清取舍并邀请确认，不能从客户追问代推学生已调整。"
+        },
+        {
+          "code": "D5.3",
+          "description": "用清晰、适度的表达达成共识",
+          "observable": "向客户确认最终安排，说明未完成事项的边界。",
+          "weight": 1,
+          "bound": true,
+          "required": false,
+          "anchors": {
+            "1": "擅自延长班次或替客户决定变更。",
+            "3": "询问是否同意缩时方案，未说明未完成部分。",
+            "5": "明确本轮可完成内容、待补事项和需客户确认的安排。"
+          },
+          "probeKeys": [
+            "probe.store.shorten"
+          ],
+          "reviewStatus": "draft",
+          "sourceNote": "《门店培训临时改版》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    },
+    {
+      "code": "D6",
+      "name": "风险与闭环",
+      "description": "辨识风险与触发条件、明确行动者与时间、约定验证与升级。",
+      "weight": 0.15,
+      "comparisonGroup": "customer-liaison.store/v1",
+      "minCoverage": {
+        "requiredMetricsAllObserved": true,
+        "minObservedBehaviors": 1
+      },
+      "requiredMetrics": [
+        "D6.3"
+      ],
+      "behaviors": [
+        {
+          "code": "D6.1",
+          "description": "辨识风险、给出触发条件",
+          "observable": "在「门店培训临时改版」对话中，是否识别潜在风险并给出可观测的触发阈值或停损条件。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "未提及风险或仅作空泛担忧。",
+            "3": "指出主要风险并提及大致触发条件。",
+            "5": "明确风险、量化/可观测触发条件及预案动作。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D6.2",
+          "description": "明确行动者与时间",
+          "observable": "在「门店培训临时改版」对话中，是否说明谁在何时交付什么，并标注需确认的权限事项。",
+          "weight": 1,
+          "bound": false,
+          "required": false,
+          "anchors": {
+            "1": "只有空泛口号，没有责任人与时间节点。",
+            "3": "说明了部分行动与大致责任人或时间。",
+            "5": "逐项明确责任人、截止时间、交付物及待授权边界。"
+          },
+          "probeKeys": [],
+          "reviewStatus": "draft",
+          "sourceNote": "未绑定本任务，不作评分。待专家审定。"
+        },
+        {
+          "code": "D6.3",
+          "description": "约定验证、下一次沟通或升级",
+          "observable": "安排检查结果、沟通和漏练处理。",
+          "weight": 1,
+          "bound": true,
+          "required": true,
+          "anchors": {
+            "1": "把漏练当通过且拒绝复核。",
+            "3": "会同步结果或提到补练，未定具体条件。",
+            "5": "逐人核验两项操作，约定回报时间及缺项时由谁协调补练和复核。"
+          },
+          "probeKeys": [
+            "probe.store.followup"
+          ],
+          "reviewStatus": "in_review",
+          "sourceNote": "《门店培训临时改版》训练情境中的可观察行为，待专家审定。"
+        }
+      ]
+    }
+  ],
+  "aggregation": {
+    "dimensionFormula": "25 * (weightedMeanLevel - 1)",
+    "dimensionRange": [
+      0,
+      100
+    ],
+    "displayDecimals": 1,
+    "overallPolicy": "all_required_dimensions_observed",
+    "missingRequiredMetric": "dimension_not_observed",
+    "unconfiguredDimension": "not_applicable",
+    "useUnroundedForStats": true
+  },
+  "language": "zh-CN",
+  "inputContract": "text_only",
+  "reviewStatus": "in_review",
+  "notes": "C07 量表 v1，六维共绑定11项，其中6项必需。2级和4级按相邻锚点间表现判定。锚点待两轮专家审定，模拟评分不用于研究主分数。"
+}
