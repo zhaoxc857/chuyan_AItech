@@ -2,9 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { behaviorFixture } from "./behavior-fixture.mjs";
 import { createSourceLoader } from "./load-source.mjs";
 
-const { loadTrainingSessions, trainingActivity, nextFocus } = createSourceLoader()("lib/training-home.ts");
+const {
+  loadTrainingSessions,
+  trainingActivity,
+  nextFocus,
+  sortPracticePlans,
+  selectHomeAction,
+  validNextScenarioKey,
+} = createSourceLoader()("lib/training-home.ts");
+
 const now = new Date(2026, 0, 3, 13, 0);
 const when = (day, hour = 12, minute = 0) => new Date(2026, 0, 3 + day, hour, minute).toISOString();
 const session = (sessionId, state, day, hasReport = state === "REPORT_READY") => ({
@@ -98,7 +107,7 @@ test("不可比、来源不明、质量不全或损坏的记录不计数，真�
 const rec = { status: "available", dimensionCode: "D2", criterionCode: "D2.1", scenarioStableKeys: ["c03"], reason: "历次平均维度分 78.4/100" };
 const past = { measuredAt: "2001-01-01T10:30:00Z" };
 const demo = group("demo", "simulated", point("mock", -9, past));
-test("专项只采用服务端已有建议，明确模拟来源，未观察到和无薄弱项均不虚构短板", () => {
+test("专项只采用服务端已有建议，明确模拟来源，未观察到和无薄弱项均不虚构短板，且排除保留卷推荐", () => {
   const missing = { ...rec, status: "need_measurement" };
   assert.equal(nextFocus(progress([demo], [missing])), null);
   assert.equal(nextFocus(progress([demo])), null);
@@ -108,6 +117,9 @@ test("专项只采用服务端已有建议，明确模拟来源，未观察到�
   assert.equal(focus.href, "/catalog?dimension=D2");
   assert.match(focus.label, /理解需求/);
   assert.match(focus.action, /复述/);
+  const reservedOnly = nextFocus(progress([demo], [{ ...rec, scenarioStableKeys: ["i01", "C01", "i02", "p01"] }]));
+  assert.equal(reservedOnly.scenarioHref, null);
+  assert.equal(reservedOnly.href, "/catalog?dimension=D2");
 });
 
 test("有历次外部评审时只标注外部建议，个人基线缺失的旧数据也不会被伪装成外部评审", () => {
@@ -118,22 +130,304 @@ test("有历次外部评审时只标注外部建议，个人基线缺失的旧�
   assert.equal(nextFocus(inconsistent), null);
 });
 
-function renderHome(sessions, growth, principal = { id: "user" }) {
-  const load = createSourceLoader({ mocks: {
-    "@/components/shell/AppShell": { AppShell: ({ header, children }) => createElement("main", null, header, children) },
-    "@/components/shell/PageHeader": { PageHeader: ({ title }) => createElement("h1", null, title) },
-    "@/stores/auth": { useAuth: () => ({ principal }) },
-    "@/api/client": { api: {} },
-    "@/hooks/useAsyncResource": { useAsyncResource: () => resources.shift() },
-    "next/link": ({ children, ...rest }) => createElement("a", rest, children),
-  } });
-  const resources = [sessions, growth];
-  return renderToStaticMarkup(createElement(load("app/home/page.tsx").default));
-}
 const ready = data => ({ data, loading: false, error: null, reload() {} });
 const failed = { ...ready(null), error: new Error("private details") };
 const loading = { ...ready(null), loading: true };
 const recent = { active: session("x&y", "OPEN", -1), report: session("mock", "REPORT_READY", -1), partial: false };
+const localAccount = { id: "owner", kind: "account" };
+const { note } = behaviorFixture();
+const { comparisonScenarioKey: _cs, comparisonSessionId: _ci, ...planBase } = note;
+const plan = { ...planBase };
+const notes = (...items) => ready({ items, today: now });
+const externalProgress = progress([group("v1", "external", point("external", -1, past))], [rec]);
+const recommended = ready(externalProgress);
+
+function makePlan(overrides = {}) {
+  return {
+    planned: true,
+    sessionId: "s-1",
+    scenarioStableKey: "c01",
+    utteranceId: "answer-01",
+    criterionCode: "D6.3",
+    draft: "private-local-draft",
+    createdAt: when(-1, 10),
+    updatedAt: when(-1, 10),
+    expiresAt: when(20, 10),
+    nextScenarioKey: "p04",
+    ...overrides,
+  };
+}
+
+test("多计划无副作用稳定排序：今日优先于明日、组内配对优先、创建时间升序、场次/发言/指标兜底", () => {
+  const todayMatchedOld = makePlan({
+    sessionId: "s-b", utteranceId: "answer-02", criterionCode: "D6.3",
+    createdAt: when(-2, 9), comparisonSessionId: "cmp-1", comparisonScenarioKey: "p04",
+  });
+  const todayMatchedNew = makePlan({
+    sessionId: "s-a", utteranceId: "answer-01", criterionCode: "D1.1",
+    createdAt: when(-1, 8), comparisonSessionId: "cmp-2", comparisonScenarioKey: "p04",
+  });
+  const todayUnmatchedA = makePlan({
+    sessionId: "s-a", utteranceId: "answer-01", criterionCode: "D1.1",
+    createdAt: when(-1, 9), updatedAt: when(0, 12), // 隔日编辑草稿不重置计划日
+  });
+  const todayUnmatchedB = makePlan({
+    sessionId: "s-a", utteranceId: "answer-01", criterionCode: "D2.1",
+    createdAt: when(-1, 9),
+  });
+  const todayUnmatchedC = makePlan({
+    sessionId: "s-a", utteranceId: "answer-02", criterionCode: "D1.1",
+    createdAt: when(-1, 9),
+  });
+  const todayUnmatchedD = makePlan({
+    sessionId: "s-b", utteranceId: "answer-01", criterionCode: "D1.1",
+    createdAt: when(-1, 9),
+  });
+  const tomorrowMatched = makePlan({
+    sessionId: "s-0", utteranceId: "answer-01", criterionCode: "D1.1",
+    createdAt: when(0, 8), comparisonSessionId: "cmp-3", comparisonScenarioKey: "p04",
+  });
+  const tomorrowUnmatched = makePlan({
+    sessionId: "s-0", utteranceId: "answer-02", criterionCode: "D1.1",
+    createdAt: when(0, 9),
+  });
+  const invalidItems = [
+    makePlan({ sessionId: "draft-only", planned: false }),
+    makePlan({ sessionId: "expired", expiresAt: when(-1, 0) }),
+    makePlan({ sessionId: "bad-code", criterionCode: "D9.9" }),
+    makePlan({ sessionId: "bad-utt", utteranceId: "turn-1" }),
+  ];
+
+  const input = [
+    tomorrowUnmatched, todayUnmatchedD, tomorrowMatched, todayUnmatchedC,
+    ...invalidItems, todayUnmatchedB, todayMatchedNew, todayUnmatchedA, todayMatchedOld,
+  ];
+  const snapshot = [...input];
+  const sorted = sortPracticePlans(input, now);
+  assert.deepEqual(input, snapshot, "排序不得修改原数组");
+  assert.deepEqual(
+    sorted.map(item => `${item.sessionId}/${item.utteranceId}/${item.criterionCode}`),
+    [
+      "s-b/answer-02/D6.3",
+      "s-a/answer-01/D1.1",
+      "s-a/answer-01/D1.1",
+      "s-a/answer-01/D2.1",
+      "s-a/answer-02/D1.1",
+      "s-b/answer-01/D1.1",
+      "s-0/answer-01/D1.1",
+      "s-0/answer-02/D1.1",
+    ],
+  );
+  // 即使明日计划已有配对，今日未配对计划也优先于明日计划
+  const todayVsTomorrow = sortPracticePlans([tomorrowMatched, todayUnmatchedA], now);
+  assert.equal(todayVsTomorrow[0].sessionId, todayUnmatchedA.sessionId);
+});
+
+test("五级主操作选择覆盖加载、部分失败、保留卷排除、省略推荐题与首次使用", () => {
+  const nb = (resource, enabled = true) => ({ ...resource, enabled });
+
+  // 1. OPEN 优先
+  const p1 = selectHomeAction({
+    sessions: ready({ ...recent, pending: session("sub", "SUBMITTED", -1) }),
+    progress: recommended,
+    notebook: nb(notes(note)),
+    today: now,
+  });
+  assert.equal(p1.kind, "resume");
+  assert.equal(p1.priority, 1);
+  assert.equal(p1.href, "/practice?session=x%26y");
+
+  // 2. PENDING 次之
+  const p2 = selectHomeAction({
+    sessions: ready({ pending: session("sub/1", "SCORE_FAILED", -1), partial: false }),
+    progress: recommended,
+    notebook: nb(notes(note)),
+    today: now,
+  });
+  assert.equal(p2.kind, "pending");
+  assert.equal(p2.priority, 2);
+  assert.equal(p2.href, "/practice?session=sub%2F1");
+
+  // 3a. 计划已配对（即使省略 nextScenarioKey）
+  const { nextScenarioKey: _omit, ...matchedWithoutNext } = note;
+  const p3a = selectHomeAction({
+    sessions: ready({ partial: false }),
+    progress: recommended,
+    notebook: nb(notes(matchedWithoutNext)),
+    today: now,
+  });
+  assert.equal(p3a.kind, "plan");
+  assert.equal(p3a.mode, "compare");
+  assert.equal(p3a.dayLabel, "今天复练");
+
+  // 3b. 计划未配对，保留卷或同题推荐无效时回退 noteLink
+  for (const badNext of [undefined, "", "i01", "C01", "i02", "p01"]) {
+    const item = makePlan({ scenarioStableKey: "c01", nextScenarioKey: badNext });
+    assert.equal(validNextScenarioKey(item), null);
+    const act = selectHomeAction({
+      sessions: ready({ partial: false }),
+      progress: recommended,
+      notebook: nb(notes(item)),
+      today: now,
+    });
+    assert.equal(act.kind, "plan");
+    assert.equal(act.mode, "review");
+    assert.equal(act.href, "/report?session=s-1&utterance=answer-01&criterion=D6.3#report-rounds");
+  }
+  assert.equal(validNextScenarioKey(makePlan({ scenarioStableKey: "p04", nextScenarioKey: "P04" })), null);
+
+  // 3c. 明日计划标明明日，不显示逾期
+  const tomorrowAction = selectHomeAction({
+    sessions: ready({ partial: false }),
+    progress: recommended,
+    notebook: nb(notes(makePlan({ createdAt: when(0, 9), nextScenarioKey: "p04" }))),
+    today: now,
+  });
+  assert.equal(tomorrowAction.kind, "plan");
+  assert.equal(tomorrowAction.dayLabel, "明日复练");
+  assert.equal(tomorrowAction.mode, "swap");
+
+  // 4. 外部评审专项推荐
+  const p4 = selectHomeAction({
+    sessions: ready({ partial: false }),
+    progress: recommended,
+    notebook: nb(notes(makePlan({ planned: false }))),
+    today: now,
+  });
+  assert.equal(p4.kind, "focus");
+  assert.equal(p4.priority, 4);
+  assert.equal(p4.href, "/scenario?id=c03");
+
+  // 5. 首次使用 vs 模拟建议 vs 仅草稿 vs 部分失败 vs 加载中
+  assert.equal(
+    selectHomeAction({ sessions: ready({ partial: false }), progress: ready(progress()), notebook: nb(ready(null), false), today: now }).reason,
+    "first",
+  );
+  assert.equal(
+    selectHomeAction({ sessions: ready({ partial: false }), progress: ready(progress([demo], [rec])), notebook: nb(ready(null), false), today: now }).reason,
+    "demo",
+  );
+  assert.equal(
+    selectHomeAction({ sessions: ready({ partial: false }), progress: ready(progress()), notebook: nb(notes(makePlan({ planned: false }))), today: now }).reason,
+    "draft",
+  );
+  assert.equal(
+    selectHomeAction({ sessions: ready({ partial: true }), progress: ready(progress()), notebook: nb(ready(null), false), today: now }).reason,
+    "partial",
+  );
+  assert.equal(
+    selectHomeAction({ sessions: failed, progress: ready(progress()), notebook: nb(ready(null), false), today: now }).reason,
+    "partial",
+  );
+  assert.equal(
+    selectHomeAction({ sessions: ready({ partial: false }), progress: ready(progress()), notebook: nb(failed), today: now }).reason,
+    "partial",
+  );
+  assert.equal(
+    selectHomeAction({ sessions: loading, progress: ready(progress()), notebook: nb(notes(note)), today: now }).kind,
+    "loading",
+  );
+  assert.equal(
+    selectHomeAction({ sessions: ready({ partial: false }), progress: ready(progress()), notebook: nb(loading), today: now }).kind,
+    "loading",
+  );
+  assert.equal(
+    selectHomeAction({ sessions: ready({ partial: false }), progress: loading, notebook: nb(ready({ items: [], today: now })), today: now }).kind,
+    "loading",
+  );
+});
+
+function renderHome(sessions, growth, principal = { id: "user" }, notebook) {
+  const load = createSourceLoader({ mocks: {
+    "@/components/shell/AppShell": { AppShell: ({ header, children }) => createElement("main", null, header, children) },
+    "@/components/shell/PageHeader": { PageHeader: ({ title }) => createElement("h1", null, title) },
+    "@/stores/auth": { useAuth: () => ({ principal }), auth: { getPrincipal: () => principal } },
+    "@/api/client": { api: {}, canManageModelConnection: () => true },
+    "@/lib/settings": { useSettings: () => ({ mode: "live" }) },
+    "@/hooks/useAsyncResource": { useAsyncResource: () => resources.shift() },
+    "next/link": ({ children, ...rest }) => createElement("a", rest, children),
+  } });
+  const resources = [sessions, growth, ...(notebook ? [notebook] : [])];
+  const html = renderToStaticMarkup(createElement(load("app/home/page.tsx").default));
+  if (principal) assert.equal(resources.length, 0, "每个数据源只读取一次，符合条件的本机账号共用一次计划读取");
+  else assert.equal(resources.length, 2, "未登录时不发起任何数据读取");
+  return html;
+}
+
+function primaryAction(html) {
+  const buttons = html.match(/<(?:a|button)\b[^>]*class="[^"]*\bbg-primary text-on-primary\b[^"]*"[^>]*>.*?<\/(?:a|button)>/g) ?? [];
+  assert.equal(buttons.length, 1, "只突出当前最优先的操作");
+  return buttons[0];
+}
+
+test("优先续练、再处理评分，保存的目标与专项仍可从统计前进入", () => {
+  const pending = session("submitted", "SUBMITTED", -1);
+  for (const [data, target] of [
+    [{ ...recent, pending }, "/practice?session=x%26y"],
+    [{ pending }, "/practice?session=submitted"],
+    [{}, "/scenario?id=p04"],
+  ]) {
+    const html = renderHome(ready(data), recommended, localAccount, notes(plan));
+    assert.ok(primaryAction(html).includes('href="' + target + '"'), target);
+    assert.ok(html.includes('href="/scenario?id=c03"'));
+    assert.ok(html.includes('href="/scenario?id=p04"'));
+    if (data.pending) assert.ok(html.includes('href="/practice?session=submitted"'));
+    assert.match(html.split("近 7 天")[0], /约定验证、下一次沟通或升级/);
+    assert.doesNotMatch(html, /private-local-draft|我稍后跟进|核对验收单/);
+  }
+});
+
+test("同目标已换题时优先核对原话，无配对和省略推荐题时仍能回到自己的原话，明日计划不显示逾期", () => {
+  const matched = renderHome(ready({}), recommended, localAccount, notes(note));
+  assert.match(primaryAction(matched), /对照换题原话/);
+  assert.equal(matched.match(/对照换题原话/g)?.length, 1);
+  assert.match(matched, /aria-expanded="false"/);
+  assert.doesNotMatch(matched, /private-local-draft|我稍后跟进|核对验收单/);
+
+  const { nextScenarioKey: _omit, ...noNext } = plan;
+  const noTarget = renderHome(ready({}), recommended, localAccount, notes(noNext));
+  assert.match(primaryAction(noTarget), /session=original&amp;utterance=answer-02&amp;criterion=D6\.3#report-rounds/);
+
+  const tomorrowPlan = makePlan({ createdAt: when(0, 9), nextScenarioKey: "p04" });
+  const tomorrowHtml = renderHome(ready({}), recommended, localAccount, notes(tomorrowPlan));
+  assert.match(primaryAction(tomorrowHtml), /href="\/scenario\?id=p04"/);
+  assert.match(tomorrowHtml.split("近 7 天")[0], /明日复练/);
+  assert.doesNotMatch(tomorrowHtml, /逾期|private-local-draft/);
+});
+
+test("未加入计划的草稿不抢占专项，模拟建议只作为次选，首次练习有具体起点", () => {
+  const draft = notes({ ...plan, planned: false });
+  const focused = renderHome(ready({}), recommended, localAccount, draft);
+  assert.match(primaryAction(focused), /scenario\?id=c03/);
+  assert.match(focused.split("近 7 天")[0], /复述对方的目标/);
+  assert.match(focused, /本机草稿/);
+  assert.doesNotMatch(focused, /private-local-draft/);
+
+  const demoOnly = renderHome(ready(recent.report ? { report: recent.report } : {}), ready(progress([demo], [rec])));
+  assert.match(primaryAction(demoOnly), /href="\/catalog"/);
+  assert.match(demoOnly, /模拟建议/);
+
+  const first = renderHome(ready({ partial: false }), ready(progress()));
+  assert.match(primaryAction(first), /href="\/catalog"/);
+  assert.match(first.split("近 7 天")[0], /先讲清你做了什么/);
+  assert.doesNotMatch(first, /暂无报告|薄弱项|建议暂不可用/);
+});
+
+test("本机计划和会话可单独读取，任一侧出错仍能使用另一侧，部分失败不误判首次使用", () => {
+  const recordsFailed = renderHome(failed, failed, localAccount, notes(plan));
+  assert.match(primaryAction(recordsFailed), /scenario\?id=p04/);
+  assert.match(recordsFailed, /重试/);
+  assert.doesNotMatch(recordsFailed, /private details|private-local-draft|先讲清你做了什么/);
+
+  const notebookFailed = renderHome(ready(recent), recommended, localAccount, failed);
+  assert.match(primaryAction(notebookFailed), /继续练习/);
+  assert.match(notebookFailed, /重新读取/);
+  assert.doesNotMatch(notebookFailed, /private details/);
+
+  const notebookFailedEmpty = renderHome(ready({ partial: false }), ready(progress()), localAccount, failed);
+  assert.match(notebookFailedEmpty, /重新读取/);
+  assert.doesNotMatch(notebookFailedEmpty, /先讲清你做了什么|private details/);
+});
 
 test("最近报告只有评分状态时不推断未计分原因，允许进入原报告核对", () => {
   const report = { ...session("recent", "REPORT_READY", 0), quality: "insufficient" };
@@ -162,7 +456,7 @@ test("一侧故障或仍在加载，另一侧入口可用；不显示伪造的�
   const failedSessions = renderHome(failed, ready(progress([demo], [rec])));
   assert.match(failedSessions, /理解需求/);
   assert.match(failedSessions, /重试/);
-  assert.doesNotMatch(failedSessions, /private details|第一项练习/);
+  assert.doesNotMatch(failedSessions, /private details|第一项练习|先讲清你做了什么/);
   const pending = renderHome(loading, ready(progress()));
   assert.match(pending, /正在读取练习/);
   assert.match(pending, /近 7 天/);

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
+import * as React from "react";
 import { behaviorFixture } from "./behavior-fixture.mjs";
 import { createSourceLoader } from "./load-source.mjs";
+import { createPageDriver, findNodes, textContent } from "./page-driver.mjs";
 
 function prepare() {
   const state = { ...behaviorFixture(), local: true, principal: { id: "owner", kind: "account" },
@@ -162,4 +165,137 @@ test("同题成长对照仍须使用同一评审配置，两个复评版本不�
   assert.deepEqual(pairReportRows(run, "previous", original, later).rows.map(r => r.code), ["D6.3"]);
   later.report.comparisonKey.providerProfileId = later.report.generatedBy.providerProfileId = "byok-deepseek-json-v1-claims-v1-rev-v2";
   assert.equal(pairReportRows(run, "previous", original, later), null);
+});
+
+test("BehaviorComparison 组件默认收起、展开显示同一项自检、失败/取消/过期/换账号均隐藏双侧", async () => {
+  const fixture = behaviorFixture();
+  let principal = { id: "owner", kind: "account" };
+  let mode = "live";
+  let local = true;
+  let reads = 0;
+  let nextResult = {
+    original: {
+      scenario: "C01", title: "客户催进度", generatedAt: "2026-01-01T12:15:00Z", source: "本地模拟评审",
+      rounds: [{ ordinal: 2, question: "客户催进度，你会怎么做？", answer: "💬我稍后跟进。",
+        quotes: [{ quote: "我稍后跟进", startCp: 1, endCp: 6 }],
+        href: "/report?session=original&utterance=answer-02&criterion=D6.3#report-rounds" }],
+    },
+    later: {
+      scenario: "P04", title: "新人进度出现风险", generatedAt: "2026-01-03T12:15:00Z", source: "ChatGPT 订阅评审",
+      rounds: [{ ordinal: 1, question: "新人进度出现风险，你会怎么做？", answer: "💬我会核对验收单，明早同步。",
+        quotes: [{ quote: "我会核对验收单，明早同步", startCp: 1, endCp: 13 }],
+        href: "/report?session=later&utterance=answer-01&criterion=D6.3#report-rounds" }],
+    },
+  };
+  let deferred = null;
+
+  const driver = createPageDriver();
+  const load = createSourceLoader({ mocks: {
+    react: { ...React, ...driver.hooks },
+    "@/api/client": { canManageModelConnection: () => local },
+    "@/lib/settings": { useSettings: () => ({ mode }) },
+    "@/stores/auth": { useAuth: () => ({ principal }), auth: { getPrincipal: () => principal } },
+    "@/lib/behavior-comparison": {
+      hasBehaviorMatch: createSourceLoader({ mocks: {
+        "@/api/client": { api: {}, canManageModelConnection: () => true },
+        "@/stores/auth": { auth: { getPrincipal: () => null } },
+      } })("lib/behavior-comparison").hasBehaviorMatch,
+      readBehaviorComparison: (_note, _owner, signal) => {
+        reads++;
+        if (deferred === "defer") {
+          return new Promise(resolve => { deferred = { resolve, signal }; });
+        }
+        return Promise.resolve(nextResult);
+      },
+    },
+    "next/link": ({ children, ...rest }) => React.createElement("a", rest, children),
+  } });
+
+  const { BehaviorComparison } = load("components/domain/BehaviorComparison.tsx");
+  let currentNote = { ...fixture.note };
+  let tree;
+  const render = () => {
+    tree = driver.render(() => React.createElement(BehaviorComparison, { note: currentNote, owner: "owner", variant: "primary" }));
+  };
+  const btn = label => findNodes(tree, n => n.type === "button" && textContent(n) === label)[0];
+
+  // 1. 默认收起，0 读取，无双侧原话
+  render();
+  assert.equal(reads, 0);
+  assert.equal(btn("对照换题原话 · P04").props["aria-expanded"], false);
+  assert.doesNotMatch(textContent(tree), /我稍后跟进|核对验收单|同一项自检/);
+
+  // 2. 展开后核验通过，展示双侧原话与同一项自检问题，不出现分数或已提升
+  btn("对照换题原话 · P04").props.onClick({});
+  await nextTurn();
+  render();
+  assert.equal(reads, 1);
+  assert.match(textContent(tree), /同一项自检 · D6\.3 约定验证、下一次沟通或升级/);
+  assert.match(textContent(tree), /我稍后跟进/);
+  assert.match(textContent(tree), /我会核对验收单，明早同步/);
+  assert.doesNotMatch(textContent(tree), /分数|已提升|提升了/);
+
+  // 3. Escape 键盘收起，隐藏双侧
+  const container = findNodes(tree, n => n.type === "div" && typeof n.props.onKeyDown === "function")[0];
+  let prevented = false;
+  container.props.onKeyDown({ key: "Escape", preventDefault() { prevented = true; } });
+  render();
+  assert.equal(prevented, true);
+  assert.equal(btn("对照换题原话 · P04").props["aria-expanded"], false);
+  assert.doesNotMatch(textContent(tree), /我稍后跟进|核对验收单/);
+
+  // 4. 取消在途请求后，迟到回复不会显示
+  deferred = "defer";
+  btn("对照换题原话 · P04").props.onClick({});
+  render();
+  assert.equal(reads, 2);
+  const inflight = deferred;
+  btn("收起换题对照").props.onClick({});
+  render();
+  assert.equal(inflight.signal.aborted, true);
+  inflight.resolve(nextResult);
+  await nextTurn();
+  render();
+  assert.equal(btn("对照换题原话 · P04").props["aria-expanded"], false);
+  assert.doesNotMatch(textContent(tree), /我稍后跟进|核对验收单/);
+
+  // 5. 失败/错引时隐藏两侧并支持重试
+  deferred = null;
+  nextResult = null;
+  btn("对照换题原话 · P04").props.onClick({});
+  await nextTurn();
+  render();
+  assert.match(textContent(tree), /暂时无法核对两次作答/);
+  assert.doesNotMatch(textContent(tree), /我稍后跟进|核对验收单/);
+  nextResult = {
+    original: { scenario: "C01", title: "客户催进度", generatedAt: "2026-01-01T12:15:00Z", source: "本地模拟评审",
+      rounds: [{ ordinal: 2, question: "问1", answer: "答1", quotes: [{ quote: "答1", startCp: 0, endCp: 2 }], href: "/report?a=1" }] },
+    later: { scenario: "P04", title: "新人进度出现风险", generatedAt: "2026-01-03T12:15:00Z", source: "ChatGPT 订阅评审",
+      rounds: [{ ordinal: 1, question: "问2", answer: "答2", quotes: [{ quote: "答2", startCp: 0, endCp: 2 }], href: "/report?a=2" }] },
+  };
+  btn("重试").props.onClick({});
+  await nextTurn();
+  render();
+  assert.match(textContent(tree), /答1.*答2/);
+
+  // 6. 切换账号或退出本机模式后立即隐藏两侧
+  principal = { id: "other", kind: "account" };
+  render();
+  assert.deepEqual(tree, []);
+  principal = { id: "owner", kind: "account" };
+  mode = "mock";
+  render();
+  assert.deepEqual(tree, []);
+
+  // 7. 过期计划点击展开不发读取请求，直接显示错误并隐藏两侧
+  mode = "live";
+  const readsBeforeExpired = reads;
+  currentNote = { ...fixture.note, expiresAt: new Date(0).toISOString() };
+  render();
+  btn("对照换题原话 · P04").props.onClick({});
+  await nextTurn();
+  render();
+  assert.equal(reads, readsBeforeExpired);
+  assert.match(textContent(tree), /暂时无法核对两次作答/);
+  assert.doesNotMatch(textContent(tree), /答1|答2/);
 });
