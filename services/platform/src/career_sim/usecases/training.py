@@ -291,7 +291,9 @@ def review_protocol_changed(session: Session, training: TrainingSession) -> bool
     profile = session.scalar(select(AssessmentSnapshot.provider_profile).where(
         AssessmentSnapshot.session_id == training.id,
     ))
-    return bool(profile) and not review_protocol_supported(profile)
+    if not profile:
+        return False
+    return not review_protocol_supported(profile)
 
 
 def _score_issue(session: Session, training: TrainingSession) -> str | None:

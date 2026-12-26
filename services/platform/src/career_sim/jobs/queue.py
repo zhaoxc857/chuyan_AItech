@@ -243,7 +243,7 @@ class JobQueue:
                 # 重试均单独执行。复用 stmt 的到期条件和 SKIP LOCKED，不提前占用租约。
                 first = jobs[0]
                 snapshot_id = first.payload.get("snapshotId")
-                slot = first.payload.get("slot")
+                slot = str(first.payload.get("slot") or "")
                 other = {"primary": "resample", "resample": "primary"}.get(slot)
                 if (
                     first.job_type == "assessment.judge_score"
