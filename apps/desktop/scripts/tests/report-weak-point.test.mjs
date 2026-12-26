@@ -35,7 +35,7 @@ function makeBaseReport(overrides = {}) {
   };
 }
 
-function setupReportPage({ report, progressResource, session, api, sources, sourceState, renderCards = false, authState, reportState }) {
+function setupReportPage({ report, progressResource, session, api, sources, sourceState, renderCards = false, authState, reportState, settingsMode = "mock" }) {
   const driver = createPageDriver();
   let loadEvidence;
   let idCounter = 0;
@@ -47,8 +47,8 @@ function setupReportPage({ report, progressResource, session, api, sources, sour
   };
   const loadSource = createSourceLoader({
     mocks: {
-      ...(api ? { "@/api/client": { api, ApiError: class extends Error {} } } : {}),
-      ...(authState ? { "@/stores/auth": { useAuth: () => ({ principal: authState.principal }) } } : {}),
+      ...(api ? { "@/api/client": { api, ApiError: class extends Error {}, canManageModelConnection: () => settingsMode === "live" } } : {}),
+      ...(authState ? { "@/stores/auth": { useAuth: () => ({ principal: authState.principal }), auth: { getPrincipal: () => authState.principal } } } : {}),
       react: { ...React, ...driver.hooks, useMemo: (fn) => fn(), useId: () => `select-id-${++idCounter}` },
       "next/navigation": { useSearchParams: () => new URLSearchParams({ session: current.sessionId }) },
       "@/components/shell/AppShell": {
@@ -83,7 +83,7 @@ function setupReportPage({ report, progressResource, session, api, sources, sour
         },
       },
       "@/lib/announcer": { announce: () => {} },
-      "@/lib/settings": { apiMode: () => "mock", getApiBaseUrl: () => "/api/v1" },
+      "@/lib/settings": { apiMode: () => settingsMode, getApiBaseUrl: () => "/api/v1", useSettings: () => ({ mode: settingsMode }) },
       "@/lib/mock/db": { getToken: () => "synthetic-token", setToken: () => {} },
       "@/lib/mock": { mockRequest: () => ({ status: 200, ok: true, json: async () => ({}), header: () => null }) },
     },
@@ -246,7 +246,7 @@ test("M1 整页点击重答与脱稿重答挂载真实 RoundRetry，关闭、切
   const dialogOf = (tree) => nodesOf(tree, (n) => n.props.role === "dialog")[0];
   const buttonOf = (tree, label) => nodesOf(tree, (n) => n.type === "button" && textContent(n) === label)[0];
 
-  // M1 不接入 renderGoal 与 renderVoice
+  // M2 仍不接入 renderVoice；mock 模式下 ReportPracticeGoal 也不显示
   assert.doesNotMatch(textContent(renderTree()), /核对本次复练目标|口述练习/);
 
   // 1. 首屏点击「重答第 2 轮」：盲答初态不渲染原答、按需提示、实质改写后开放 D4.2 自检
@@ -316,6 +316,108 @@ test("M1 整页点击重答与脱稿重答挂载真实 RoundRetry，关闭、切
   assert.match(textContent(tree), /68\.0/);
   const rounds = findNodes(tree, (n) => n.props.id === "report-rounds");
   assert.equal(findNodes(rounds, (n) => n.props["data-original"] != null)[0]?.props["data-original"], first.turns[0].studentAnswer.text);
+});
+
+test("M2 报告页接入 ReportPracticeGoal：默认零请求、主动核对剥离草稿、账号/场次切换卸载且受控隐藏", async () => {
+  const first = await roundReviewFixture(({ report, session }) => {
+    report.sessionId = "s-p04-1";
+    report.reportId = "r-p04-1";
+    report.scenarioStableKey = "p04";
+    report.dimensions[1].score = 88.0;
+    report.criteria[1].level = 4; // 全强项无弱项：普通有效报告仍可核对复练目标
+    session.sessionId = "s-p04-1";
+    session.scenarioStableKey = "p04";
+    session.report.reportId = "r-p04-1";
+  });
+  const second = await roundReviewFixture(({ report, session, details }) => {
+    report.sessionId = "s-p04-2";
+    report.reportId = "r-p04-2";
+    report.scenarioStableKey = "p05";
+    session.sessionId = "s-p04-2";
+    session.scenarioStableKey = "p05";
+    session.report.reportId = "r-p04-2";
+    for (const detail of details) detail.sessionId = "s-p04-2";
+  });
+
+  const listCalls = [];
+  const api = {
+    listPracticeNotes: async (owner) => {
+      listCalls.push(owner);
+      return {
+        items: [
+          {
+            sessionId: "origin-c01",
+            utteranceId: "answer-05",
+            criterionCode: "D6.3",
+            scenarioStableKey: "c01",
+            planned: true,
+            draft: "UNIT-SECRET-DRAFT-MUST-NOT-RENDER",
+            comparisonSessionId: "s-p04-1",
+            comparisonScenarioKey: "p04",
+            createdAt: "2026-12-01T08:00:00Z",
+            updatedAt: "2026-12-01T08:00:00Z",
+            expiresAt: "2099-01-01T00:00:00Z",
+          },
+        ],
+      };
+    },
+  };
+  const authState = { principal: { id: "local-acc-1", kind: "account", handle: "user-1", consents: [] } };
+  const reportState = { sessionId: first.report.sessionId, report: first.report, sources: first.sources, sourceState: undefined };
+  const view = setupReportPage({
+    report: first.report,
+    progressResource: { data: null },
+    api,
+    authState,
+    reportState,
+    settingsMode: "live",
+  });
+  const nodesOf = (root, predicate) => findNodes(Array.isArray(root) ? root : [root], predicate);
+  const buttonOf = (tree, label) => nodesOf(tree, (n) => n.type === "button" && textContent(n) === label)[0];
+
+  // 默认加载普通有效报告：显示入口但 0 请求，且不泄露草稿、不挂载口述入口
+  let tree = view.render();
+  assert.ok(buttonOf(tree, "核对本次复练目标"), "无弱项普通报告也应提供复练目标核对入口");
+  assert.equal(listCalls.length, 0, "默认加载报告不得主动拉取本机计划");
+  assert.doesNotMatch(textContent(tree), /UNIT-SECRET-DRAFT-MUST-NOT-RENDER|口述练习/);
+
+  // 主动点击后才拉取一次，匹配目标并剥离草稿正文
+  buttonOf(tree, "核对本次复练目标").props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  tree = view.render();
+  assert.deepEqual(listCalls, ["local-acc-1"]);
+  assert.match(textContent(tree), /D6\.3.*原题 C01 第 5 轮 · 本次换题 P04.*去训练中心对照换题原话/s);
+  assert.doesNotMatch(textContent(tree), /UNIT-SECRET-DRAFT-MUST-NOT-RENDER/);
+
+  // 切换账号：旧目标面板立即卸载并复位；切回原账号不自动重查
+  authState.principal = { id: "local-acc-2", kind: "account", handle: "user-2", consents: [] };
+  tree = view.render();
+  assert.ok(buttonOf(tree, "核对本次复练目标"), "新账号应复位为未展开初始态");
+  assert.equal(buttonOf(tree, "收起复练目标"), undefined);
+  assert.equal(listCalls.length, 1);
+
+  authState.principal = { id: "local-acc-1", kind: "account", handle: "user-1", consents: [] };
+  tree = view.render();
+  assert.ok(buttonOf(tree, "核对本次复练目标"));
+  assert.equal(listCalls.length, 1);
+
+  // 再次展开后切换场次：旧场次目标立即卸载复位
+  buttonOf(tree, "核对本次复练目标").props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  tree = view.render();
+  assert.ok(buttonOf(tree, "收起复练目标"));
+  reportState.sessionId = second.report.sessionId;
+  reportState.report = second.report;
+  reportState.sources = second.sources;
+  tree = view.render();
+  assert.ok(buttonOf(tree, "核对本次复练目标"), "切换场次后旧目标面板必须卸载复位");
+  assert.equal(buttonOf(tree, "收起复练目标"), undefined);
+
+  // 受控记录隐藏目标核对入口
+  second.sources.session.controlledMode = true;
+  tree = view.render();
+  assert.equal(buttonOf(tree, "核对本次复练目标"), undefined, "受控记录不得渲染目标核对入口");
+  assert.equal(listCalls.length, 2);
 });
 
 test("RoundReview 仅在提供 onRetry 且存在已核验目标时展示脱稿重答并回传准确目标", async () => {

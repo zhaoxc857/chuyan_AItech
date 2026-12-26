@@ -1145,8 +1145,8 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
     assert.match(conclusion, /值得保留.*先给结论.*第 1 轮.*周四交付/s);
     assert.match(conclusion, /重答第 2 轮/);
     assert.doesNotMatch(conclusion, /重答第 1 轮/);
-    assert.equal(await visible("核对本次复练目标"), false, "M1 不挂载 renderGoal");
-    assert.equal(await visible("口述练习"), false, "M1 不挂载 renderVoice");
+    assert.equal(await visible("核对本次复练目标"), true, "M2 已挂载 renderGoal 且默认不拉取计划");
+    assert.equal(await visible("口述练习"), false, "M2 仍不挂载 renderVoice");
 
     // 先在逐轮复盘录入一段本地改写草稿，验证重答流程不会破坏既有改写草稿
     await evaluate(cdp, "[...document.querySelectorAll('#report-rounds button')].find(b => b.textContent.trim() === '动手改写').click()");
@@ -1342,6 +1342,252 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
     assert.equal(await evaluate(cdp, "document.querySelector('[role=dialog] textarea').value"), "", "账号 B 打开后草稿为空");
     await key("Escape", "Escape", 27);
     await wait(() => evaluate(cdp, "!document.querySelector('[role=dialog]')"), "关闭弹窗");
+  });
+
+  assert.deepEqual(errors.map(String), []);
+});
+
+test("真实 Chrome / React：M2 报告页换题复练目标核对、精准放行、失败隔离与账号场次切换", { timeout: 90000 }, async (t) => {
+  const { cdp, origin, errors } = await openStaticBrowser(t, "report");
+  const wait = (predicate, label) => waitFor(predicate, label, errors);
+  const visible = (text) => evaluate(cdp, textExpression(text));
+  await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+
+  const notesPath = "/api/v1/me/practice-notes";
+  const secretDraft = "M2-PRIVATE-DRAFT-MUST-NOT-LEAK";
+  const principalA = {
+    id: "cccc1111-1111-4111-8111-111111111111", kind: "account", handle: "synthetic-m2-a",
+    state: "active", statusUrl: "/api/v1/me", consents: [],
+    retention: { profileDays: 180, guestHours: 24, noticeVersion: "1.0.0" },
+    deletion: { requested: false, state: null, requestedAt: null },
+  };
+  const principalB = { ...principalA, id: "dddd2222-2222-4222-8222-222222222222", handle: "synthetic-m2-b" };
+  const guestPrincipal = { ...principalA, id: "eeee3333-3333-4333-8333-333333333333", kind: "guest", handle: "synthetic-m2-guest" };
+
+  function makeGoalReport(sid, scenarioStableKey, mutate = () => {}) {
+    const rid = `rid-${sid}`;
+    const rel = `rel-${scenarioStableKey}`;
+    const confirmedAt = "2026-12-12T10:00:00Z";
+    const t1Text = "我会在周四前发验证清单，卡住两小时后向项目经理升级。";
+    const turn = {
+      turnId: `turn-${sid}-1`, ordinal: 1, state: "COMPLETE", modality: "text", roleMode: "model", phaseCode: "next_update",
+      question: { text: "如何确保后续推进闭环？" },
+      actorSource: "mock",
+      roleReply: { text: "好的，请按约同步。", source: "role_model" },
+      studentAnswer: { utteranceId: `utt-${sid}-1`, confirmedAt, text: t1Text, source: "typed", segments: [{ segmentId: "s1", text: t1Text }] },
+      createdAt: "2026-12-12T09:58:00Z",
+    };
+    const session = {
+      schemaVersion: "1.0.0", sessionId: sid, principalKind: "account", scenarioStableKey,
+      scenarioTitle: `换题复练任务 ${scenarioStableKey.toUpperCase()}`, releaseId: rel,
+      state: "REPORT_READY", revision: 5, modality: "text", phaseCode: "next_update", quality: "complete",
+      controlledMode: false, studyArm: null, timepoint: null, formId: null,
+      allowedActions: ["view_report", "export_report"], recentTurns: [turn],
+      report: { available: true, quality: "complete", reportId: rid },
+      createdAt: "2026-12-12T09:55:00Z", updatedAt: confirmedAt,
+    };
+    const detail = {
+      turnId: turn.turnId, sessionId: sid, ordinal: 1, state: "COMPLETE", modality: "text", roleMode: "model", phaseCode: "next_update",
+      question: { text: turn.question.text, source: "model" },
+      utterances: [{
+        ...turn.studentAnswer, role: "student", confirmed: true, createdAt: confirmedAt,
+        segments: [{ segmentId: "s1", text: t1Text, startCp: 0, endCp: [...t1Text].length }],
+      }],
+      asrDraft: null, failure: null, allowedActions: [], revision: 5,
+      statusUrl: `/api/v1/sessions/${sid}/turns/${turn.turnId}`, createdAt: turn.createdAt, updatedAt: confirmedAt,
+    };
+    // 全 4 级无弱项报告：验证 renderGoal 与是否有可练弱项无关
+    const report = {
+      schemaVersion: "1.0.0", reportId: rid, sessionId: sid, scenarioStableKey,
+      scenarioTitle: session.scenarioTitle, releaseId: rel, state: "REPORT_READY", quality: "complete",
+      overallScore: 86.0, overallScoreDisplay: "86.0", summary: `M2 合成报告 ${sid}`,
+      notice: "本报告仅描述本次任务中的可观察行为，不推断人格、潜力、健康状态或岗位录用概率。",
+      dimensions: [
+        { code: "D6", name: "风险与闭环", status: "observed", score: 86.0, weight: 1, criteria: ["D6.3"], observedCriteria: 1 },
+      ],
+      criteria: [
+        {
+          code: "D6.3", status: "observed", level: 4,
+          evidence: [{ utteranceId: turn.studentAnswer.utteranceId, segmentId: "s1", quote: "周四前发验证清单", startCp: 3, endCp: 11 }],
+          finding: "约定了验证方式与升级路径。", action: "继续保持闭环意识。", example: "周四 16 点前同步验收结果。",
+        },
+      ],
+      coverage: { completedTurns: 1, maxCompletedTurns: 8, boundCriteria: 1, observedCriteria: 1, notObservedCriteria: 0, notApplicableCriteria: 0 },
+      comparisonKey: { providerProfileId: "plan", scorerPolicyVersion: "1.0.0", scriptFallbackUsed: false },
+      generatedBy: { judgeProvider: "chatgpt-plan", judgeModelId: "m2-review-demo", providerProfileId: "plan" },
+      generatedAt: confirmedAt,
+    };
+    mutate({ session, report, detail });
+    return { session, report, detail };
+  }
+
+  let state;
+  const fulfill = (requestId, body, code = 200) => cdp.send("Fetch.fulfillRequest", {
+    requestId, responseCode: code,
+    responseHeaders: [{ name: "Content-Type", value: "application/json; charset=utf-8" }],
+    body: Buffer.from(JSON.stringify(body)).toString("base64"),
+  });
+
+  cdp.on("Fetch.requestPaused", async ({ requestId, request }) => {
+    const url = new URL(request.url);
+    if (url.origin !== origin) {
+      errors.push(`拒绝外部请求：${url.origin}`);
+      return cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
+    }
+    if (!url.pathname.startsWith("/api/")) {
+      assert.ok(["GET", "HEAD"].includes(request.method));
+      return cdp.send("Fetch.continueRequest", { requestId });
+    }
+    assert.equal(request.method, "GET", `目标核对严禁任何写请求或自动完成计划，收到：${request.method} ${url.pathname}`);
+    assert.equal(request.postData, undefined, "目标核对不得发送正文");
+    state.requests.push(url.pathname);
+    if (url.pathname === "/api/v1/me") return fulfill(requestId, state.principal);
+    if (url.pathname === progressPath) {
+      return fulfill(requestId, { baseline: null, series: [], incomparable: [], recommendations: [], notice: "" });
+    }
+    if (url.pathname === notesPath) {
+      assert.equal(state.allowNotes, true, "未主动点击核对前禁止读取 /me/practice-notes");
+      const headers = new Headers(request.headers);
+      assert.equal(headers.get("X-Expected-Principal"), state.principal.id, "只允许携带当前合成账号标识读取计划列表");
+      if (state.failNotesOnce) {
+        state.failNotesOnce = false;
+        return fulfill(requestId, { code: "SERVICE_UNAVAILABLE", message: "合成计划服务暂不可用。", requestId: "m2-notes-503", retryable: true }, 503);
+      }
+      return fulfill(requestId, { items: state.notes });
+    }
+    if (url.pathname === `/api/v1/sessions/${state.data.session.sessionId}/report`) return fulfill(requestId, state.data.report);
+    if (url.pathname === `/api/v1/sessions/${state.data.session.sessionId}`) return fulfill(requestId, state.data.session);
+    if (url.pathname === state.data.detail.statusUrl) return fulfill(requestId, state.data.detail);
+    assert.fail(`拒绝未知请求或跨场全文拉取：${url.pathname}`);
+  });
+  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+
+  async function clickLabel(label) {
+    const expr = buttonExpression(label);
+    await wait(() => evaluate(cdp, `Boolean((${expr}) && !(${expr}).disabled && (${expr}).getClientRects().length)`), label);
+    const point = await evaluate(cdp, `(() => {
+      const node = ${expr};
+      node.scrollIntoView({ block: 'center' });
+      const box = node.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    })()`);
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", button: "left", clickCount: 1, ...point });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", button: "left", clickCount: 1, ...point });
+  }
+
+  async function openReport(data, { principal = principalA, notes = [], failNotesOnce = false } = {}) {
+    state = { data, principal, notes, allowNotes: false, failNotesOnce, requests: [] };
+    await cdp.send("Page.navigate", { url: `${origin}/report/?session=${encodeURIComponent(data.session.sessionId)}` });
+    await wait(() => visible(data.report.summary), "加载 M2 报告页");
+    await wait(async () => !(await evaluate(cdp, "document.body.innerText.includes('正在加载作答原文…')")), "原文校验完成");
+    await sleep(300);
+  }
+
+  await t.test("默认零计划请求；主动点击精准放行，命中 C01→P04 D6.3 且排除同题/保留卷/他场，草稿零泄露，Escape 归还焦点", async () => {
+    const data = makeGoalReport("m2-p04-session", "p04");
+    const notes = [
+      {
+        sessionId: "m2-origin-c01", utteranceId: "answer-05", criterionCode: "D6.3", scenarioStableKey: "c01",
+        planned: true, draft: secretDraft,
+        comparisonSessionId: "m2-p04-session", comparisonScenarioKey: "p04",
+        createdAt: "2026-12-01T08:00:00Z", updatedAt: "2026-12-01T08:00:00Z", expiresAt: "2099-01-01T00:00:00Z",
+      },
+      // 对照：同题不配对、保留卷目标不配对、计划前/其他场次不配对
+      {
+        sessionId: "m2-same-p04", utteranceId: "answer-02", criterionCode: "D1.1", scenarioStableKey: "p04",
+        planned: true, draft: secretDraft,
+        comparisonSessionId: "m2-p04-session", comparisonScenarioKey: "p04",
+        createdAt: "2026-12-01T08:00:00Z", updatedAt: "2026-12-01T08:00:00Z", expiresAt: "2099-01-01T00:00:00Z",
+      },
+      {
+        sessionId: "m2-reserved-target", utteranceId: "answer-03", criterionCode: "D4.2", scenarioStableKey: "p02",
+        planned: true, draft: secretDraft,
+        comparisonSessionId: "m2-p04-session", comparisonScenarioKey: "c01",
+        createdAt: "2026-12-01T08:00:00Z", updatedAt: "2026-12-01T08:00:00Z", expiresAt: "2099-01-01T00:00:00Z",
+      },
+      {
+        sessionId: "m2-other-session", utteranceId: "answer-04", criterionCode: "D2.2", scenarioStableKey: "c02",
+        planned: true, draft: secretDraft,
+        comparisonSessionId: "earlier-session-before-plan", comparisonScenarioKey: "p04",
+        createdAt: "2026-12-01T08:00:00Z", updatedAt: "2026-12-01T08:00:00Z", expiresAt: "2099-01-01T00:00:00Z",
+      },
+    ];
+    await openReport(data, { notes });
+    assert.equal(await visible("核对本次复练目标"), true);
+    assert.equal(await visible("口述练习"), false, "M2 不挂载 renderVoice");
+    assert.equal(state.requests.filter((p) => p === notesPath).length, 0, "报告页默认不得新增计划请求");
+
+    state.allowNotes = true;
+    await clickLabel("核对本次复练目标");
+    await wait(() => visible("去训练中心对照换题原话"), "展示命中的 C01→P04 D6.3 复练目标");
+    assert.equal(state.requests.filter((p) => p === notesPath).length, 1);
+    assert.equal(await visible("原题 C01 第 5 轮 · 本次换题 P04"), true);
+    assert.equal(await visible("核对不会自动将计划标为已完成"), true);
+    assert.equal(await visible("D1.1"), false, "同题记录不得匹配");
+    assert.equal(await visible("D4.2"), false, "保留卷目标不得匹配");
+    assert.equal(await visible("D2.2"), false, "其他场次不得匹配");
+    const leak = await evaluate(cdp, `({
+      html: document.documentElement.innerHTML.includes(${JSON.stringify(secretDraft)}),
+      url: location.href.includes(${JSON.stringify(secretDraft)}),
+      local: JSON.stringify(localStorage).includes(${JSON.stringify(secretDraft)}),
+      session: JSON.stringify(sessionStorage).includes(${JSON.stringify(secretDraft)}),
+    })`);
+    assert.deepEqual(leak, { html: false, url: false, local: false, session: false }, "草稿正文严禁泄露");
+    await sleep(300);
+    assert.equal(state.requests.filter((p) => p === notesPath).length, 1, "不自动轮询或拉取另一场全文");
+
+    // Escape 收起并把焦点归还触发按钮
+    await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await wait(() => evaluate(cdp, "document.activeElement?.textContent?.trim() === '核对本次复练目标'"), "Escape 归还焦点");
+    assert.equal(await visible("去训练中心对照换题原话"), false);
+  });
+
+  await t.test("未匹配目标给出中性说明；读取失败仅影响本区且可手动重试恢复", async () => {
+    const data = makeGoalReport("m2-unmatched", "p04");
+    await openReport(data, { notes: [], failNotesOnce: true });
+    state.allowNotes = true;
+    await clickLabel("核对本次复练目标");
+    await wait(() => visible("暂时无法读取本机复练目标"), "失败提示仅影响本区");
+    assert.equal(await visible(data.report.summary), true, "读取失败不影响主报告");
+    assert.equal(await visible("86.0"), true);
+    await sleep(300);
+    assert.equal(state.requests.filter((p) => p === notesPath).length, 1, "失败后不自动重试");
+
+    await clickLabel("重试");
+    await wait(() => visible("本次练习暂无对应的有效复练目标"), "手动重试后展示未匹配说明");
+    assert.equal(state.requests.filter((p) => p === notesPath).length, 2);
+  });
+
+  await t.test("受控记录、T4 与访客账号隐藏目标核对，账号/场次切换卸载旧目标且零自动请求", async () => {
+    for (const [id, label, opts, mutate] of [
+      ["controlled", "受控记录", {}, ({ session }) => { session.controlledMode = true; }],
+      ["t4", "T4 后测", {}, ({ session }) => { session.timepoint = "T4"; }],
+      ["guest", "访客账号", { principal: guestPrincipal }, () => {}],
+    ]) {
+      const data = makeGoalReport(`m2-hide-${id}`, "p04", mutate);
+      await openReport(data, opts);
+      assert.equal(await visible("核对本次复练目标"), false, `${label}不得显示目标核对入口`);
+      assert.equal(state.requests.filter((p) => p === notesPath).length, 0);
+    }
+
+    // 账号与场次切换后旧目标立即卸载
+    const first = makeGoalReport("m2-switch-1", "p04");
+    const second = makeGoalReport("m2-switch-2", "p05");
+    const matching = [{
+      sessionId: "m2-origin-c01", utteranceId: "answer-05", criterionCode: "D6.3", scenarioStableKey: "c01",
+      planned: true, draft: secretDraft, comparisonSessionId: "m2-switch-1", comparisonScenarioKey: "p04",
+      createdAt: "2026-12-01T08:00:00Z", updatedAt: "2026-12-01T08:00:00Z", expiresAt: "2099-01-01T00:00:00Z",
+    }];
+    await openReport(first, { principal: principalA, notes: matching });
+    state.allowNotes = true;
+    await clickLabel("核对本次复练目标");
+    await wait(() => visible("去训练中心对照换题原话"), "账号 A 展开第 1 场目标");
+
+    await openReport(second, { principal: principalB, notes: matching });
+    assert.equal(await visible("去训练中心对照换题原话"), false, "切换账号与场次后旧目标必须卸载");
+    assert.equal(await visible("核对本次复练目标"), true);
+    assert.equal(state.requests.filter((p) => p === notesPath).length, 0, "切换后不得自动拉取计划");
   });
 
   assert.deepEqual(errors.map(String), []);

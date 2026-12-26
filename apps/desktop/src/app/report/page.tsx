@@ -22,6 +22,7 @@ import { useAuth } from "@/stores/auth";
 import { checkResearchConsent, hasResearchConsent, receiptErrorMessage } from "@/lib/research-consent";
 import { CriterionCard } from "@/components/domain/CriterionCard";
 import { plainFeedback, ReportFinding } from "@/components/domain/ReportFinding";
+import { ReportPracticeGoal } from "@/components/domain/ReportPracticeGoal";
 import { RoundReview } from "@/components/domain/RoundReview";
 import { RoundRetry } from "@/components/domain/RoundRetry";
 import { DimensionTable, dimensionScoreText } from "@/components/domain/DimensionTable";
@@ -985,6 +986,9 @@ function ReportContent(): React.JSX.Element {
           coach={coachFor(target.criterionCode)}
           onClose={onClose}
         />
+      )}
+      renderGoal={(sessionId, scenarioStableKey) => (
+        <ReportPracticeGoal sessionId={sessionId} scenarioStableKey={scenarioStableKey} />
       )}
     />
   );
