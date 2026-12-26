@@ -71,6 +71,11 @@ interface RoundRetryPanelProps {
   dialogMountedRef: RefObject<boolean>;
 }
 
+function visibleContent(value: string): string {
+  // 变体选择符、组合字素连接符等零宽字符不属于 Cf，不能单独构成一次回答。
+  return value.normalize().replace(/[\s\p{P}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "");
+}
+
 function RoundRetryPanel({
   question,
   original,
@@ -100,7 +105,8 @@ function RoundRetryPanel({
   const count = countCodePoints(draft);
   const over = count > ANSWER_CODE_POINT_LIMIT;
   const level = counterLevel(count, ANSWER_CODE_POINT_LIMIT);
-  const hasAnswer = draft.normalize().replace(/[\s\p{P}\p{Cf}]/gu, "").length > 0;
+  const content = visibleContent(draft);
+  const hasAnswer = content.length > 0;
   const view = showVoice ? "voice" : comparison ? "compare" : "edit";
 
   const handleVoiceBack = useCallback(() => {
@@ -111,7 +117,11 @@ function RoundRetryPanel({
     if (composingRef.current || over || !hasAnswer) return;
     const result = compareRewrite(original, draft);
     if (result.kind === "empty") return;
-    setComparison(result);
+    setComparison(
+      result.kind === "changed" && visibleContent(original) === content
+        ? { kind: "format" }
+        : result,
+    );
   }
 
   function resetAttempt(): void {
@@ -122,6 +132,21 @@ function RoundRetryPanel({
     setVoice(false);
     setAttempt((n) => n + 1);
   }
+
+  useEffect(() => {
+    // Dialog 在 document 捕获 Escape，先在 window 留给当前输入法取消组字。
+    // 不调用 preventDefault，保留系统输入法的默认行为。
+    function handleCompositionEscape(event: KeyboardEvent): void {
+      if (
+        event.key === "Escape" && event.target === editor.current &&
+        (composingRef.current || event.isComposing || event.keyCode === 229)
+      ) {
+        event.stopPropagation();
+      }
+    }
+    window.addEventListener("keydown", handleCompositionEscape, { capture: true });
+    return () => window.removeEventListener("keydown", handleCompositionEscape, { capture: true });
+  }, []);
 
   useEffect(() => {
     // 首次随 RoundRetry 一起挂载时，交由 Dialog 的 initialFocusSelector 接管初始焦点，

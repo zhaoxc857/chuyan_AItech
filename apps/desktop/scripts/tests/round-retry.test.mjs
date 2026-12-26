@@ -203,7 +203,7 @@ test("未知指标码或 __proto__ 不会读取原型属性，标签原文按纯
 
 test("空白、零宽字符、纯标点与 1501 个𠮷禁用且不截断，1500 个𠮷可对照，长原答不崩溃", () => {
   const page = createRetryHarness();
-  for (const draft of ["", " \t\n　", "\u200b", "\u200c\u200d\ufeff", " ，…。\u200b", "𠮷".repeat(1501)]) {
+  for (const draft of ["", " \t\n　", "\u200b", "\u200c\u200d\ufeff", " ，…。\u200b", "\ufe0f\u034f", "𠮷".repeat(1501)]) {
     page.type(draft);
     assert.equal(page.button("对照原回答").disabled, true, `非法草稿不应允许对照：${JSON.stringify(draft)}`);
     assert.equal(page.nodes("textarea")[0].props.value, draft, "输入不得截断");
@@ -236,6 +236,7 @@ test("照抄原答或仅改空格标点只提示差异，不开放自检或宣�
     [original, /相同/],
     ["尽快，反馈！", /标点/],
     [" 尽快 反馈 。 ", /标点/],
+    ["尽快\u034f反馈。\ufe0f", /标点/],
   ]) {
     page.type(draft);
     page.click("对照原回答");
@@ -245,6 +246,50 @@ test("照抄原答或仅改空格标点只提示差异，不开放自检或宣�
     page.click("继续编辑");
     assert.equal(page.nodes("textarea")[0].props.value, draft);
   }
+});
+
+test("中文输入法组字期间 Escape 先留给输入法，组字完成后仍允许关闭并清理监听", (t) => {
+  const previous = globalThis.window;
+  const events = new EventTarget();
+  globalThis.window = events;
+  t.after(() => {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  });
+  const driver = createHookDriver();
+  const load = createSourceLoader({
+    mocks: { react: { ...React, ...driver.hooks, useId: () => "ime-id" } },
+  });
+  const { RoundRetry } = load("components/domain/RoundRetry.tsx");
+  const tree = driver.mount(() => {
+    const dialog = RoundRetry({
+      ordinal: 2, question, original, criterionCode: "D6.2", coach: d62Coach, onClose() {},
+    }).props.children;
+    const panel = dialog.props.children;
+    return panel.type(panel.props);
+  });
+  function findEditor(node) {
+    if (!React.isValidElement(node)) return null;
+    if (node.type === "textarea") return node;
+    return React.Children.toArray(node.props.children).map(findEditor).find(Boolean);
+  }
+  const area = findEditor(tree);
+  area.props.ref.current = events;
+  function dispatchEscape() {
+    const event = new Event("keydown");
+    Object.defineProperty(event, "key", { value: "Escape" });
+    let stopped = false;
+    event.stopPropagation = () => { stopped = true; };
+    events.dispatchEvent(event);
+    return stopped;
+  }
+  area.props.onCompositionStart();
+  assert.equal(dispatchEscape(), true);
+  area.props.onCompositionEnd();
+  assert.equal(dispatchEscape(), false);
+  area.props.onCompositionStart();
+  driver.unmount();
+  assert.equal(dispatchEscape(), false);
 });
 
 test("中文输入法组合态、keyCode 229、长按与普通 Enter 均不提交，结束组合后 Ctrl/Meta+Enter 可对照", () => {
