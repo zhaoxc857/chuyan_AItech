@@ -9,6 +9,7 @@ import { actorIssueMessage, judgeSource, replySource } from "@/lib/actor-source"
 import { useAuth } from "@/stores/auth";
 import type { CriterionReceipt, EvidenceRef, Report, TurnDetail, TurnSummary } from "@/types/models";
 import { resolveSource } from "@/lib/answer-evidence";
+import type { RetryTarget } from "@/lib/retry-target";
 import { plainFeedback, ReportFinding } from "./ReportFinding";
 
 interface RoundReviewProps {
@@ -20,6 +21,8 @@ interface RoundReviewProps {
   resumeUtterance?: string | null;
   resumeCriterion?: string | null;
   simulated: boolean;
+  retryTargets?: readonly RetryTarget[];
+  onRetry?: (target: RetryTarget) => void;
 }
 
 /** 指标评语属于整次评审。只有引用命中本轮已确认原文时，才把该指标关联到本轮。 */
@@ -49,8 +52,8 @@ function feedbackFor(turn: TurnSummary, detail: TurnDetail | undefined, report: 
   return { items, unverified };
 }
 
-function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, resumeCriterion }: Pick<RoundReviewProps,
-  "report" | "turns" | "allowRewrite" | "simulated" | "resumeCriterion"> & { turn: TurnSummary; detail?: TurnDetail }) {
+function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, resumeCriterion, retryTargets, onRetry }: Pick<RoundReviewProps,
+  "report" | "turns" | "allowRewrite" | "simulated" | "resumeCriterion" | "retryTargets" | "onRetry"> & { turn: TurnSummary; detail?: TurnDetail }) {
   const { principal } = useAuth();
   const answer = turn.studentAnswer?.confirmedAt && turn.studentAnswer.text.trim() ? turn.studentAnswer : null;
   const issue = actorIssueMessage(turn);
@@ -63,6 +66,19 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
   const weak = available.find(({ criterion }) =>
     [1, 2, 3].includes(criterion.level ?? 0) && criterion.action?.trim());
   const focus = available.find(({ criterion }) => criterion.code === chosen) ?? weak;
+  const roundTargets = answer && retryTargets?.length
+    ? retryTargets.filter(
+      (target) =>
+        target.sessionId === report.sessionId &&
+        target.utteranceId === answer.utteranceId &&
+        target.ordinal === turn.ordinal,
+    )
+    : [];
+  const roundRetryTarget =
+    (focus ? roundTargets.find((target) => target.criterionCode === focus.criterion.code) : undefined) ??
+    items.map(({ criterion }) => roundTargets.find((target) => target.criterionCode === criterion.code)).find(Boolean) ??
+    roundTargets[0] ??
+    null;
   return (
     <div className="mt-5 grid min-w-0 gap-5 break-words lg:grid-cols-2">
       <div className="min-w-0 space-y-3">
@@ -147,6 +163,16 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
               </option>)}
             </select>
           </label>}
+          {onRetry && roundRetryTarget && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="secondary" onClick={() => onRetry(roundRetryTarget)}>
+                脱稿重答
+              </Button>
+              <span className="text-help text-ink-soft">
+                不看原答，针对 {roundRetryTarget.criterionCode} 重新回答第 {turn.ordinal} 轮
+              </span>
+            </div>
+          )}
           <RewritePractice key={[report.sessionId, answer.utteranceId, principal?.id].join(":")} original={answer.text}
             resume={!!resumeCriterion && focus?.criterion.code === resumeCriterion}
             source={{sessionId: report.sessionId, utteranceId: answer.utteranceId}}
@@ -164,7 +190,7 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
   );
 }
 
-export function RoundReview({ report, turns, details, loading, allowRewrite, simulated, resumeUtterance, resumeCriterion }: RoundReviewProps) {
+export function RoundReview({ report, turns, details, loading, allowRewrite, simulated, resumeUtterance, resumeCriterion, retryTargets, onRetry }: RoundReviewProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const active = turns.find((turn) => turn.turnId === selected)
     ?? (resumeUtterance ? turns.find(turn => turn.studentAnswer?.utteranceId === resumeUtterance) : undefined) ?? turns[0];
@@ -191,7 +217,8 @@ export function RoundReview({ report, turns, details, loading, allowRewrite, sim
             </div>
             <RoundContent key={active.turnId} turns={turns} turn={active} report={report} simulated={simulated}
               resumeCriterion={active.studentAnswer?.utteranceId === resumeUtterance ? resumeCriterion : null}
-              detail={details.find((turn) => turn.turnId === active.turnId)} allowRewrite={allowRewrite} />
+              detail={details.find((turn) => turn.turnId === active.turnId)} allowRewrite={allowRewrite}
+              retryTargets={retryTargets} onRetry={onRetry} />
           </>
         ) : (
           <p className="text-body text-ink-soft" aria-busy={loading}>{loading ? "正在读取本次问答…" : "暂时没有可复盘的已完成轮次。"}</p>
