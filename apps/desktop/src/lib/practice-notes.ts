@@ -16,8 +16,9 @@ export function noteLink(source: NoteSource): string {
 }
 
 // 明日按本地自然日计算。夏令时变化时不把 24 小时误当成一天。
-export function practiceDay(updatedAt: string, today: Date): string {
-  const target = new Date(updatedAt);
+export function practiceDay(note: Pick<PracticeNote, "createdAt">, today: Date): string {
+  // 编辑草稿只更新 updatedAt，移出再加入计划才会重设计时起点。
+  const target = new Date(note.createdAt);
   target.setDate(target.getDate() + 1);
   target.setHours(0, 0, 0, 0);
   const local = new Date(today);

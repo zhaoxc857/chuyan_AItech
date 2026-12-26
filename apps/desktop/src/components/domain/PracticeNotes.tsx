@@ -154,7 +154,7 @@ function PracticeList({ owner }: { owner: string }) {
       const href = noteLink(item);
       const target = item.nextScenarioKey;
       return <section key={href} className="space-y-2 border-t border-line pt-3 text-body text-ink">
-        <h3 className="font-semibold">{item.planned ? practiceDay(item.updatedAt, data.today) : "本机草稿"} · {item.criterionCode} {DIMENSIONS[item.criterionCode.slice(0, 2)]}</h3>
+        <h3 className="font-semibold">{item.planned ? practiceDay(item, data.today) : "本机草稿"} · {item.criterionCode} {DIMENSIONS[item.criterionCode.slice(0, 2)]}</h3>
         <p>{PRACTICE_TIPS[item.criterionCode]}</p>
         <p className="text-help text-ink-soft">{item.scenarioStableKey.toUpperCase()} 第 {Number(item.utteranceId.slice(-2))} 轮
           {item.draft && " · 已存草稿"} · {dateFormat.format(new Date(item.expiresAt))} 到期</p>

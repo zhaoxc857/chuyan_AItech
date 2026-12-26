@@ -22,8 +22,15 @@ test("不同场次、答句或指标的旧记录均不串入新稿，链接没�
   assert.equal(noteLink(note), "/report?session=a+%2Fb&utterance=answer-03&criterion=D6.3#report-rounds");
 });
 test("明日复练按自然日跨年，不要求等待完整二十四小时", () => {
-  const saved = new Date(2026, 11, 31, 23, 59).toISOString();
+  const saved = { createdAt: new Date(2026, 11, 31, 23, 59).toISOString() };
   assert.equal(practiceDay(saved, new Date(2026, 11, 31, 23, 59)), "明日复练");
   assert.equal(practiceDay(saved, new Date(2027, 0, 1)), "今天复练");
   assert.equal(practiceDay(saved, new Date(2027, 0, 7)), "今天复练");
+});
+
+test("隔日只编辑草稿不顺延复练，重新加入计划才重新计算", () => {
+  const today = new Date(2027, 0, 1, 9);
+  const edited = { ...note, createdAt: new Date(2026, 11, 31, 14).toISOString(), updatedAt: today.toISOString() };
+  assert.equal(practiceDay(edited, today), "今天复练");
+  assert.equal(practiceDay({ ...edited, createdAt: edited.updatedAt }, today), "明日复练");
 });
