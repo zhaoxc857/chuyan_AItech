@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { NoteEditor } from "./PracticeNotes";
 import { RewriteReview, type ReviewContext } from "./RewriteReview";
 import { IconCheck, IconDown } from "@/components/ui/icons";
 import { ANSWER_CODE_POINT_LIMIT, countCodePoints } from "@/lib/answer-counter";
@@ -42,12 +43,14 @@ interface RewritePracticeProps {
   original: string;
   target?: { code: string; action: string };
   review?: ReviewContext;
+  source?: { sessionId: string; utteranceId: string };
+  resume?: boolean;
 }
 
-export function RewritePractice({ original, target, review }: RewritePracticeProps): React.JSX.Element {
+export function RewritePractice({ original, target, review, source, resume }: RewritePracticeProps): React.JSX.Element {
   const id = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!resume);
   const [draft, setDraft] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const [comparison, setComparison] = useState<ReturnType<typeof compareRewrite> | null>(null);
@@ -78,12 +81,12 @@ export function RewritePractice({ original, target, review }: RewritePracticePro
         }}>
           动手改写
         </Button>
-        {!open && draft && <span className="text-help text-ink-soft">有新稿，仅在本轮保留</span>}
+        {!open && draft && <span className="text-help text-ink-soft">有新稿，离开前请确认是否已保存</span>}
       </div>
       <div id={id} hidden={!open}>
         {open && (
           <div className="mt-3 space-y-3 text-help text-ink-soft">
-            <p id={`${id}-hint`}>本地改写不上传、不保存，也不改变原报告和得分。{review && "仅单独确认 AI 复评后才发送新稿。"}离开前请自行复制。</p>
+            <p id={`${id}-hint`}>默认编辑不上传、不保存，也不改变原报告和得分。{review && "仅单独确认 AI 复评后才发送新稿。"}切换前请保存或复制新稿。</p>
             {target && (
               <div id={`${id}-target`} className="rounded-md bg-primary-tint px-3 py-2 text-primary-on-tint [overflow-wrap:anywhere]">
                 <h4 className="font-semibold">本轮改写目标 · {target.code}</h4>
@@ -129,11 +132,13 @@ export function RewritePractice({ original, target, review }: RewritePracticePro
               )}
               {confirmClear && (
                 <>
-                  <span role="status">清空后无法恢复这份新稿。</span>
+                  <span role="status">清空后无法恢复未保存的内容，已存本机草稿会保留。</span>
                   <Button size="sm" variant="danger" onClick={() => replaceDraft("")}>确认清空</Button>
                 </>
               )}
             </div>
+            {source && target && <NoteEditor source={{...source, criterionCode: target.code}} draft={draft}
+              over={over} onRestore={replaceDraft} />}
             <div id={`${id}-feedback`} role="status" aria-atomic="true">
               {over && <span className="text-danger">请精简 {count - ANSWER_CODE_POINT_LIMIT} 个字后再对照，新稿未被截断。</span>}
               {comparison?.kind === "long" && "原话超过对照长度上限，可以直接对照两份文字。"}

@@ -1,5 +1,6 @@
 "use client";
 
+import { PRACTICE_TIPS } from "@/lib/practice-tips";
 import { useState } from "react";
 import { RewritePractice } from "@/components/domain/RewritePractice";
 import { Button } from "@/components/ui/Button";
@@ -16,6 +17,8 @@ interface RoundReviewProps {
   details: TurnDetail[];
   loading: boolean;
   allowRewrite: boolean;
+  resumeUtterance?: string | null;
+  resumeCriterion?: string | null;
   simulated: boolean;
 }
 
@@ -46,16 +49,20 @@ function feedbackFor(turn: TurnSummary, detail: TurnDetail | undefined, report: 
   return { items, unverified };
 }
 
-function RoundContent({ report, turns, turn, detail, allowRewrite, simulated }: Pick<RoundReviewProps,
-  "report" | "turns" | "allowRewrite" | "simulated"> & { turn: TurnSummary; detail?: TurnDetail }) {
+function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, resumeCriterion }: Pick<RoundReviewProps,
+  "report" | "turns" | "allowRewrite" | "simulated" | "resumeCriterion"> & { turn: TurnSummary; detail?: TurnDetail }) {
   const { principal } = useAuth();
   const answer = turn.studentAnswer?.confirmedAt && turn.studentAnswer.text.trim() ? turn.studentAnswer : null;
   const issue = actorIssueMessage(turn);
   const judgeLabel = simulated ? "本地模拟评审" : judgeSource(report);
   const { items, unverified } = feedbackFor(turn, detail, report);
   // 跨轮指标仍可单轮复评，但只传入本轮核验过的短引，也不套用整场建议。
-  const focus = items.find(({ criterion }) =>
+  const [chosen, setChosen] = useState(resumeCriterion);
+  const available = items.filter(({ criterion }) => [1, 2, 3, 4, 5].includes(criterion.level ?? 0));
+  // 单项复评由服务端核对最低等级且有建议的弱项。其他指标仅本地自练。
+  const weak = available.find(({ criterion }) =>
     [1, 2, 3].includes(criterion.level ?? 0) && criterion.action?.trim());
+  const focus = available.find(({ criterion }) => criterion.code === chosen) ?? weak;
   return (
     <div className="mt-5 grid min-w-0 gap-5 break-words lg:grid-cols-2">
       <div className="min-w-0 space-y-3">
@@ -130,24 +137,37 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated }: 
       </div>
       {allowRewrite && answer && (
         <div className="min-w-0 lg:col-span-2 print:hidden">
+          {(available.length > 1 || (!weak && available.length > 0)) && <label className="mt-2 flex flex-wrap items-center gap-2 text-help text-ink">
+            改写指标
+            <select className="rounded-md border border-line bg-surface p-2" value={focus?.criterion.code ?? ""}
+              onChange={event => setChosen(event.target.value)}>
+              {!weak && <option value="">通用自检</option>}
+              {available.map(({ criterion }) => <option key={criterion.code} value={criterion.code}>
+                {criterion.code} · {PRACTICE_TIPS[criterion.code]}
+              </option>)}
+            </select>
+          </label>}
           <RewritePractice key={[report.sessionId, answer.utteranceId, principal?.id].join(":")} original={answer.text}
-            review={focus && principal?.kind === "account" && report.sessionId && turn.question?.text?.trim()
+            resume={!!resumeCriterion && focus?.criterion.code === resumeCriterion}
+            source={{sessionId: report.sessionId, utteranceId: answer.utteranceId}}
+            review={focus && focus === weak && principal?.kind === "account" && report.sessionId && turn.question?.text?.trim()
               ? { accountId: principal.id, sessionId: report.sessionId, utteranceId: answer.utteranceId, question: turn.question.text,
                 originalQuotes: focus.quotes.map(({ quote, startCp, endCp }) => ({ quote, startCp, endCp })) }
               : undefined}
-            target={focus?.criterion.action ? { code: focus.criterion.code, action: focus.multiTurn
+            target={focus ? { code: focus.criterion.code, action: focus.multiTurn
               ? "这项指标涉及多轮。只改写上方本轮原话，补充具体做法和理由。"
-              : plainFeedback(focus.criterion.action.trim()) } : undefined} />
-          <p className="mt-2 text-help text-ink-soft">改写草稿只在当前轮临时保留，切换轮次或离开即清空。</p>
+              : plainFeedback(focus.criterion.action?.trim() || PRACTICE_TIPS[focus.criterion.code] || "写出下一步行动。") } : undefined} />
+          <p className="mt-2 text-help text-ink-soft">未保存的改写草稿只在当前轮临时保留，切换轮次或离开即清空。</p>
         </div>
       )}
     </div>
   );
 }
 
-export function RoundReview({ report, turns, details, loading, allowRewrite, simulated }: RoundReviewProps) {
+export function RoundReview({ report, turns, details, loading, allowRewrite, simulated, resumeUtterance, resumeCriterion }: RoundReviewProps) {
   const [selected, setSelected] = useState<string | null>(null);
-  const active = turns.find((turn) => turn.turnId === selected) ?? turns[0];
+  const active = turns.find((turn) => turn.turnId === selected)
+    ?? (resumeUtterance ? turns.find(turn => turn.studentAnswer?.utteranceId === resumeUtterance) : undefined) ?? turns[0];
   const disputed = report.criteria.some(c => c.status === "not_observed" && c.notObservedReason === "rater_disagreement");
   return (
     <section id="report-rounds" aria-labelledby="rounds-title">
@@ -170,6 +190,7 @@ export function RoundReview({ report, turns, details, loading, allowRewrite, sim
               ))}
             </div>
             <RoundContent key={active.turnId} turns={turns} turn={active} report={report} simulated={simulated}
+              resumeCriterion={active.studentAnswer?.utteranceId === resumeUtterance ? resumeCriterion : null}
               detail={details.find((turn) => turn.turnId === active.turnId)} allowRewrite={allowRewrite} />
           </>
         ) : (

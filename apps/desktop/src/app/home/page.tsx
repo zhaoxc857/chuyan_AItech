@@ -1,5 +1,7 @@
 "use client";
 
+import { PracticeNotebook } from "@/components/domain/PracticeNotes";
+
 import { useMemo } from "react";
 import { api } from "@/api/client";
 import { AppShell } from "@/components/shell/AppShell";
@@ -214,6 +216,7 @@ function TrainingHome() {
             )}
           </Card>
         </div>
+        <PracticeNotebook />
         <section aria-labelledby="today-title">
           <h2 id="today-title" className="mb-3 text-h2 font-semibold text-ink">今天练什么</h2>
           <div className={grid}>

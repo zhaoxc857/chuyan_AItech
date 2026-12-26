@@ -827,3 +827,81 @@ test("真实 Chrome / React：AI 复评新稿经逐次确认，原报告和本�
   assert.deepEqual(operations, expected);
   assert.deepEqual(errors.map(String), []);
 });
+
+test("真实 Chrome / React：单独存目标、保存、换轮、预览恢复和清除均不发起复评", { timeout: 55000 }, async t => {
+  const { cdp, origin, errors } = await openStaticBrowser(t, "report");
+  const data = makeData();
+  data.session.controlledMode = false;
+  const path = "/api/v1/me/practice-notes";
+  const records = [];
+  const writes = [];
+  const csrf = "notes-test-csrf";
+  const replies = new Map([
+    ["/api/v1/me", { id: "notes-owner", kind: "account", handle: "synthetic", consents: [],
+      retention: { profileDays: 180, guestHours: 24, noticeVersion: "1.0.0" } }],
+    ["/api/v1/auth/csrf", { csrfToken: csrf, headerName: "X-CSRF-Token" }],
+    [sessionPath, data.session], [reportPath, data.report], [path, { items: records }],
+    [progressPath, { baseline: null, series: [], incomparable: [], recommendations: [], notice: "" }],
+    ...data.turns.map(turn => [turn.statusUrl, turn]),
+  ]);
+  cdp.on("Fetch.requestPaused", async ({ requestId, request }) => {
+    const url = new URL(request.url);
+    assert.equal(url.origin, origin);
+    if (!url.pathname.startsWith("/api/")) return cdp.send("Fetch.continueRequest", { requestId });
+    if (url.pathname === path) assert.equal(new Headers(request.headers).get("X-Expected-Principal"), "notes-owner");
+    if (request.method === "GET") {
+      assert.ok(replies.has(url.pathname), url.pathname);
+      return cdp.send("Fetch.fulfillRequest", {
+        requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+        body: Buffer.from(JSON.stringify(replies.get(url.pathname))).toString("base64"),
+      });
+    }
+    assert.equal(url.pathname, path);
+    assert.equal(request.method, "PUT");
+    const headers = new Headers(request.headers);
+    assert.equal(headers.get("X-CSRF-Token"), csrf);
+    assert.ok(headers.get("Idempotency-Key"));
+    const value = JSON.parse(request.postData);
+    assert.deepEqual(value, { sessionId: data.session.sessionId, utteranceId: "answer-03",
+      criterionCode: "D2.2", draft: value.draft, planned: value.planned, expectedUpdatedAt: records[0]?.updatedAt ?? null });
+    writes.push(value);
+    records.length = 0;
+    if (value.draft || value.planned) records.push({ ...value, createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(), expiresAt: "2099-01-01T00:00:00Z", scenarioStableKey: "c04" });
+    await cdp.send("Fetch.fulfillRequest", { requestId, responseCode: 204 });
+  });
+  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+  const wait = (predicate, label) => waitFor(predicate, label, errors);
+  async function press(label) {
+    const button = "(" + buttonExpression(label) + ")";
+    await wait(() => evaluate(cdp, "Boolean(" + button + "?.getClientRects().length && !" + button + ".disabled)"), label);
+    await evaluate(cdp, button + ".click()");
+  }
+  const area = "document.querySelector('#report-rounds textarea')";
+  const draft = "我先找客户确认最晚的交付时间。";
+  const url = origin + "/report/?session=" + data.session.sessionId + "&utterance=answer-03&criterion=D2.2#report-rounds";
+  await cdp.send("Page.navigate", { url });
+  await wait(() => evaluate(cdp, "!!" + area), "直达已核对的原话和指标");
+  await evaluate(cdp, area + ".focus()");
+  await cdp.send("Input.insertText", { text: draft });
+  await press("本机草稿与复练");
+  await press("加入明日复练");
+  await wait(() => evaluate(cdp, textExpression("移出复练计划")), "目标独立保存");
+  assert.deepEqual(writes.map(i => i.draft), [null]);
+  await press("保存到本机");
+  await wait(() => evaluate(cdp, textExpression("预览并恢复")), "已保存新稿");
+  await press("第 1 轮");
+  await press("第 3 轮");
+  await press("本机草稿与复练");
+  await press("预览并恢复");
+  assert.equal(await evaluate(cdp, area + ".value"), "");
+  await press("确认恢复");
+  assert.equal(await evaluate(cdp, area + ".value"), draft);
+  await press("删除本机草稿");
+  await press("确认删除草稿");
+  await wait(() => evaluate(cdp, textExpression("仅存目标")), "清除草稿保留复练");
+  await press("移出复练计划");
+  await wait(() => writes.length === 4, "清除目标");
+  assert.deepEqual(writes.map(i => [i.draft, i.planned]), [[null, true], [draft, true], [null, true], [null, false]]);
+  assert.deepEqual(errors.map(String), []);
+});

@@ -108,8 +108,11 @@ function ReviewEvidence({ before, latest, row, reference }: {
             options={recent.map(r => ({ value:r.turn.turnId, label:"第 " + r.turn.ordinal + " 轮" }))}
             onChange={event => setChosen(event.target.value)} />}
         </div>
-        <p className="mt-2 text-help text-ink-soft">改写只供自己练习。切换轮次、指标、比较对象或收起对照会清空新稿。</p>
-        <RewritePractice key={turn.turnId} original={turn.studentAnswer!.text} target={{code:row.code, action:tip}} />
+        <p className="mt-2 text-help text-ink-soft">改写只供自己练习。切换轮次、指标或比较对象前，请先保存或复制新稿。</p>
+        <RewritePractice key={JSON.stringify([latest.report.sessionId, turn.turnId, row.code])}
+          source={latest.session.controlledMode === false && turn.studentAnswer?.utteranceId
+            ? {sessionId: latest.report.sessionId, utteranceId: turn.studentAnswer.utteranceId} : undefined}
+          original={turn.studentAnswer!.text} target={{code:row.code, action:tip}} />
       </div>
     </>
   );

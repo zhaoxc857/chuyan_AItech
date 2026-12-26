@@ -52,6 +52,7 @@ export function ReportNotices() {
         <aside aria-label="后台评审提醒"
           className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-border bg-surface px-3 py-2 text-help text-ink">
           <span role="status">{notice.result.label} {notice.result.ready ? "练习报告已就绪" : "评审已停止，作答已保留"}</span>
+          {path === "/practice" && <span className="text-ink-soft">离开前请保留未发送的回答。</span>}
           <LinkButton href={notice.result.href} size="sm">{notice.result.ready ? "查看这份报告" : "查看原因"}</LinkButton>
           <Button size="sm" variant="secondary" onClick={() => dismissReport(notice)}>关闭提醒</Button>
         </aside>

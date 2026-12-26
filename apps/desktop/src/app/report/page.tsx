@@ -143,7 +143,7 @@ const CRITERION_COLUMNS: Array<Column<CriterionReceipt>> = [
   },
 ];
 
-function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Element {
+function ReportBody({ sessionId, utterance, criterion }: { sessionId: string | null; utterance?: string | null; criterion?: string | null }): React.JSX.Element {
   const { data, loading, error, reload } = useAsyncResource(
     () => (sessionId ? api.report(sessionId) : Promise.resolve(null)),
     [sessionId],
@@ -536,7 +536,8 @@ function ReportBody({ sessionId }: { sessionId: string | null }): React.JSX.Elem
       </section>
 
       <RoundReview
-        key={report.sessionId}
+        key={JSON.stringify([report.sessionId, utterance, criterion])}
+        resumeUtterance={utterance} resumeCriterion={criterion}
         report={report}
         turns={sourceData?.completed ?? []}
         details={sourceData?.details ?? []}
@@ -820,5 +821,5 @@ export default function ReportPage(): React.JSX.Element {
 
 function ReportContent(): React.JSX.Element {
   const params = useSearchParams();
-  return <ReportBody sessionId={params.get("session")} />;
+  return <ReportBody sessionId={params.get("session")} utterance={params.get("utterance")} criterion={params.get("criterion")} />;
 }
