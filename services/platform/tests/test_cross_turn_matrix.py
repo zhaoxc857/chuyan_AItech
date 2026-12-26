@@ -96,6 +96,44 @@ FOLLOWUP_CONTROLS = (
 )
 
 
+# 否定、更正和非陈述句的独立回归，沿用前两批各自的统计口径。
+DENIAL_CONFLICTS = (
+    Case("只引用被否定的事件", ("接口已上线。", "更正，接口尚未上线。"),
+         "你确认接口已上线。", (2,)),
+    Case("只引用含旧值的更正", ("错误率降低30%。", "更正，不是30%，是13%。"),
+         "你说明错误率降低30%。", (2,)),
+    Case("疑问不能撤销否定", ("接口已上线。", "纠正一下，接口尚未上线。", "接口已上线吗？"),
+         "你确认接口已上线。", (1, 3)),
+    Case("假设不能撤销否定", ("接口已上线。", "纠正一下，接口尚未上线。", "如果接口上线，我会同步进展。"),
+         "你确认接口已上线。", (1, 3)),
+    Case("条件结果不能撤销否定", ("接口已上线。", "接口还没上线。", "如果测试通过，接口就会上线。"),
+         "你确认接口已上线。", (1, 3)),
+    Case("更正方向写反", ("错误率降低30%。", "更正，错误率降低13%。"),
+         "你将错误率从降低13%更正为降低30%。", (1, 2)),
+    Case("条件未满足仍须待核", ("如果测试通过才能上线。", "测试还没通过。"),
+         "你确认已经上线。"),
+    Case("否定后没有引用新事实", ("接口还没上线。", "刚刚确认接口已上线。"),
+         "你确认接口已上线。"),
+)
+
+DENIAL_CONTROLS = (
+    Case("保留否定语气", ("接口已上线。", "更正，接口尚未上线。"), "你澄清接口尚未上线。", (2,)),
+    Case("只引用修正后的数据", ("错误率降低30%。", "更正，不是30%，是13%。"),
+         "你说明错误率降低13%。", (2,)),
+    Case("准确复述修正过程", ("错误率降低30%。", "更正，错误率降低13%。"),
+         "你将错误率从降低30%更正为降低13%。", (1, 2)),
+    Case("新事实取代旧否定", ("接口尚未上线。", "刚刚确认接口已上线。"),
+         "你确认接口已上线。", (1, 2)),
+    Case("新数字取代旧否定", ("不是30%，是13%。", "复核后确认错误率降低30%。"),
+         "你说明错误率降低30%。", (1, 2)),
+    Case("否定式提问", ("接口已上线。", "接口尚未上线吗？"), "你确认接口已上线。", (1, 2)),
+    Case("否定式假设", ("接口已上线。", "如果接口还没上线，我会汇报。"),
+         "你确认接口已上线。", (1, 2)),
+    Case("另一个交付人", ("我已交付报告。", "同事没有交付报告。"),
+         "你已交付报告。", (1, 2)),
+)
+
+
 @pytest.fixture(params=("ChatGPT", "DeepSeek"))
 def judge(request):
     if request.param == "ChatGPT":
@@ -153,6 +191,8 @@ def _review(judge, case: Case, item: dict):
     pytest.param(CONTROLS, False, "误拦", id="false-positives"),
     pytest.param(FOLLOWUP_CONFLICTS, True, "补充漏拦", id="followup-false-negatives"),
     pytest.param(FOLLOWUP_CONTROLS, False, "补充误拦", id="followup-false-positives"),
+    pytest.param(DENIAL_CONFLICTS, True, "否定与更正漏拦", id="denial-false-negatives"),
+    pytest.param(DENIAL_CONTROLS, False, "否定与更正误拦", id="denial-false-positives"),
 ])
 def test_cross_turn_matrix(judge, cases, block, metric):
     errors = []
@@ -217,3 +257,34 @@ def test_abstention_stays_unscored_even_if_another_turn_has_evidence(judge):
     assert row["status"] == "not_observed" and row["note"] is None
     assert row["evidence"] is None and row["level"] is None
     assert verified.accepted[0].status == "not_observed"
+
+
+@pytest.mark.parametrize("case,block", [
+    (Case("单引疑问", ("接口还没有上线。", "接口已上线吗？"), "你确认接口已上线。", (2,)), True),
+    (Case("单引假设", ("接口还没上线。", "如果接口上线，我会同步进展。"), "你确认接口已上线。", (2,)), True),
+    (Case("倒置条件", ("测试没通过。", "测试通过才能上线。"), "你确认接口已上线。", (2,)), True),
+    (Case("行为主体改口", ("我上线了接口。", "实际情况是同事上线了接口，我只负责核验。"),
+          "你亲自上线了接口。"), True),
+    (Case("同事交付不作本人支持", ("我尚未交付报告。", "同事交付了报告。"),
+          "你已交付报告。", (1, 2)), True),
+    (Case("另一个对象未交付", ("我已经交付报告。", "我还没有交付代码。"),
+          "你已完成交付。", (1, 2)), False),
+    (Case("保留核查建议", ("接口已上线。", "更正，接口尚未上线。"),
+          "你建议核查接口何时上线。", (1, 2)), False),
+    (Case("保留否定动作", ("我已修改了索引。", "更正，我没修改索引。"),
+          "你说明自己没修改索引。", (1, 2)), False),
+    (Case("保留条件陈述", ("测试没通过。", "测试通过才能上线。"),
+          "你说明了上线的前提是测试通过。", (2,)), False),
+    (Case("真实进展取代假设", ("如果接口上线，我会同步进展。", "现在确认接口已上线。"),
+          "你确认接口已上线。", (1, 2)), False),
+])
+def test_single_citation_and_actor_boundaries(judge, case, block):
+    item = _response(case)
+    row, verified = _review(judge, case, item)
+    assert verified.accepted_codes == ("D1.1",) and not verified.rejected, case.name
+    if block:
+        assert row["status"] == "not_observed" and row["notObservedReason"] == "no_valid_evidence", case.name
+        assert row["note"].startswith("评审与原话不符。"), case.name
+        assert row["level"] is None and row["evidence"] is None and row["finding"] is None, case.name
+    else:
+        assert {k: row[k] for k in item} == item, case.name

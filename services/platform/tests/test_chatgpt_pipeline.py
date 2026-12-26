@@ -170,7 +170,7 @@ def test_unusable_cloud_codes_stop_scoring(request, database, pack, contracts, m
 
 
 @pytest.mark.parametrize("deepseek", [False, True])
-@pytest.mark.parametrize("upgrade_at", ["one_sample", "published", "one_sample_rev1", "published_rev1"])
+@pytest.mark.parametrize("upgrade_at", ["one_sample", "published", "one_sample_rev1", "published_rev1", "one_sample_rev2", "published_rev2"])
 def test_cloud_protocol_upgrade(sqlite_session_factory, pack, contracts, monkeypatch, deepseek, upgrade_at):
     _run_cloud_case(sqlite_session_factory, pack, contracts, monkeypatch, 0, deepseek, False, False,
                     upgrade_at=upgrade_at)
@@ -201,8 +201,8 @@ def _assert_invalid_batch(client, url, factory, snapshot_id, slot, requests, cal
         assert session.scalar(select(Report.id)) is None
 
 
-def _legacy_fixture(factory, snapshot_id, comparison=None, *, rev1=False):
-    """只在内存测试库还原未标记或 rev-v1 的快照、采样指纹和旧报告比较键。"""
+def _legacy_fixture(factory, snapshot_id, comparison=None, *, protocol=None):
+    """只在内存测试库还原未标记、rev-v1 或 rev-v2 的快照、采样指纹和旧报告比较键。"""
     from career_sim.usecases.evaluation import _comparison_key_string
 
     with factory() as session:
@@ -211,10 +211,10 @@ def _legacy_fixture(factory, snapshot_id, comparison=None, *, rev1=False):
         original_digest = provider_profile_digest(profile)
         profile["judge"] = dict(profile["judge"])
         profile["judge"].pop("reviewProtocol")
-        profile["profileId"] = profile["profileId"].removesuffix("-rev-v2")
-        if rev1:
-            profile["judge"]["reviewProtocol"] = "rev-v1"
-            profile["profileId"] += "-rev-v1"
+        profile["profileId"] = profile["profileId"].removesuffix("-rev-v3")
+        if protocol:
+            profile["judge"]["reviewProtocol"] = protocol
+            profile["profileId"] += "-" + protocol
         snapshot.provider_profile = profile
         for sample in session.scalars(select(AssessmentSample).where(AssessmentSample.snapshot_id == snapshot_id)):
             assert sample.parsed["providerProfileDigest"] == original_digest
@@ -236,7 +236,7 @@ def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepse
     actor_model = "deepseek-flash" if deepseek else MODEL
     judge_model = "deepseek-v4-pro" if deepseek else MODEL
     provider = "openai-compatible" if deepseek else "chatgpt-plan"
-    profile_id = "byok-deepseek-json-v1-claims-v1-rev-v2" if deepseek else "chatgpt-plan-claims-v1-rev-v2"
+    profile_id = "byok-deepseek-json-v1-claims-v1-rev-v3" if deepseek else "chatgpt-plan-claims-v1-rev-v3"
     ds_key = "synthetic-no-billing-test-only"
     with factory() as session:
         seeded = seed_release_pack(session, pack, contracts)
@@ -522,7 +522,7 @@ def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepse
         profile = session.get(AssessmentSnapshot, snapshot_id).provider_profile
         assert profile["profileId"] == profile_id
         assert profile["judge"]["claimCheck"] == "claims-v1"
-        assert profile["judge"]["reviewProtocol"] == "rev-v2" and len(profile_id) <= 40
+        assert profile["judge"]["reviewProtocol"] == "rev-v3" and len(profile_id) <= 40
         assert profile["source"] == ("byok" if deepseek else "chatgpt-plan")
         for slot in ("actor", "judge"):
             assert profile[slot]["provider"] == provider
@@ -549,10 +549,11 @@ def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepse
         return
     if fault and fault[1] == "disconnect":
         authorized["enabled"] = False
-    if upgrade_at in ("one_sample", "one_sample_rev1"):
+    previous_protocol = {"rev1": "rev-v1", "rev2": "rev-v2"}.get((upgrade_at or "").split("_")[-1])
+    if upgrade_at in ("one_sample", "one_sample_rev1", "one_sample_rev2"):
         clock.advance(seconds=10)
         assert worker.run_once(batch=1) == 1 and len(judge_requests) == 1
-        _legacy_fixture(factory, snapshot_id, rev1=upgrade_at.endswith("_rev1"))
+        _legacy_fixture(factory, snapshot_id, protocol=previous_protocol)
         tokens = len(token_requests)
         clock.advance(seconds=10)
         assert worker.run_once(batch=1) == 1
@@ -674,8 +675,8 @@ def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepse
     assert TOKEN not in exported.text and EMAIL not in exported.text
 
     assert all(s not in exported.text for s in (ds_key, "勿展示内部推理"))
-    if upgrade_at in ("published", "published_rev1"):
-        previous = _legacy_fixture(factory, snapshot_id, report["comparisonKey"], rev1=upgrade_at.endswith("_rev1"))
+    if upgrade_at in ("published", "published_rev1", "published_rev2"):
+        previous = _legacy_fixture(factory, snapshot_id, report["comparisonKey"], protocol=previous_protocol)
         for suffix in ("/report", "/report/export"):
             old = client.get(url + suffix).json()
             assert old["generatedBy"]["providerProfileId"] == old["comparisonKey"]["providerProfileId"] == previous

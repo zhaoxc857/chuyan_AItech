@@ -365,10 +365,11 @@ def test_cloud_protocol_separates_series_and_cross_task_recommendations(measurem
     other_task = add(3, "p02", levels={"D5.1": 1}, **base)
     assert [item["criterionCode"] for item in read()["recommendations"]] == ["D5.1"]
     rev1 = [add(day, review_protocol="rev-v1", levels={"D1.1": 1}, **base) for day in (4, 5)]
-    current = [add(day, review_protocol="rev-v2", **base) for day in (6, 7)]
+    rev2 = [add(day, review_protocol="rev-v2", levels={"D2.2": 1}, **base) for day in (6, 7)]
+    current = [add(day, review_protocol="rev-v3", **base) for day in (8, 9)]
     history = read()
     groups = [[p["sessionId"] for p in group["points"]] for group in history["series"]]
-    assert sorted(groups) == sorted([[old], [later], [other_task], rev1, current])
+    assert sorted(groups) == sorted([[old], [later], [other_task], rev1, rev2, current])
     assert history["recommendations"] == []
     assert read(other_task)["recommendations"][0]["criterionCode"] == "D5.1"
 

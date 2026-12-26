@@ -258,7 +258,7 @@ def test_byok_3slot_full_pipeline_adjudication_and_report_pg(pg_engine, pg_url, 
         with factory() as s:
             snap = s.get(AssessmentSnapshot, snapshot_id)
             assert snap is not None
-            assert snap.provider_profile["profileId"] == "byok-openai-compatible-rev-v2"
+            assert snap.provider_profile["profileId"] == "byok-openai-compatible-rev-v3"
             assert snap.provider_profile["source"] == "byok"
             assert snap.provider_profile["judge"]["modelId"] == "stub-judge-model"
 
@@ -295,8 +295,8 @@ def test_byok_3slot_full_pipeline_adjudication_and_report_pg(pg_engine, pg_url, 
         rep_res = client.get(f"/api/v1/sessions/{session_id}/report")
         assert rep_res.status_code == 200, rep_res.text
         report = rep_res.json()
-        assert report["comparisonKey"]["providerProfileId"] == "byok-openai-compatible-rev-v2"
-        assert report["generatedBy"]["providerProfileId"] == "byok-openai-compatible-rev-v2"
+        assert report["comparisonKey"]["providerProfileId"] == "byok-openai-compatible-rev-v3"
+        assert report["generatedBy"]["providerProfileId"] == "byok-openai-compatible-rev-v3"
         # 真正使用过的型号仍见于本轮记录与冻结配置。第二轮的模型输出被舍弃，
         # 学生实际看到的是预设话术，不能把整场标为同一外部模型。
         assert snap.provider_profile["actor"]["modelId"] == "stub-actor-model"
