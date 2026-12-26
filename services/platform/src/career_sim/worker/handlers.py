@@ -68,8 +68,8 @@ from career_sim.providers.base import (
     AsrProvider,
     JudgeProvider,
     ProviderError,
-    text_model_issue,
     ProviderInvalidOutput,
+    text_model_issue,
 )
 from career_sim.providers.faults import FaultSpec
 from career_sim.providers.mock import MockActorProvider
@@ -856,8 +856,11 @@ class JudgeScoreHandler:
             if snapshot is None:
                 return JobResult.failure("snapshot_missing", "快照不存在", retryable=False)
             training = lock_job_training(
-                session, ctx, snapshot.session_id, states=(SessionState.SUBMITTED.value,)
+                session, ctx, snapshot.session_id,
+                states=(SessionState.SUBMITTED.value, SessionState.REPORT_READY.value),
             )
+            if training.state == SessionState.REPORT_READY:
+                return JobResult.success({"skipped": "report_already_published"})
             pack = release_pack_from_db(session, snapshot.release_id)
             # 提交后的配置不能随发布记录漂移，更不能从真实供应商漂成 mock 绕过同意。
             if not review_protocol_supported(snapshot.provider_profile):
@@ -868,13 +871,20 @@ class JudgeScoreHandler:
                     "供应商配置与提交快照不一致，已停止评分；不会自动切换模型。",
                     retryable=False,
                 )
+            samples = load_samples(session, snapshot.id)
             try:
                 release_content_digest = require_evaluation_content(
-                    pack, load_samples(session, snapshot.id),
+                    pack, samples,
                     frozen_digest=snapshot.release_content_digest,
                 )
             except EvaluationError as exc:
                 return JobResult.failure("release_content_mismatch", str(exc), retryable=False)
+            # 采样与报告入队同事务，但作业确认在另一个事务。若其间退出，
+            # 过期作业只补确认，不能重新派发已经落库的模型请求。
+            if slot in samples and samples[slot].status == SampleStatus.SUCCEEDED:
+                maybe_enqueue_report(session, ctx.queue, snapshot=snapshot, training=training)
+                session.commit()
+                return JobResult.success({"skipped": "sample_already_saved", "slot": slot})
             provider_profile = deepcopy(snapshot.provider_profile)
             if self._resolver is not None:
                 try:

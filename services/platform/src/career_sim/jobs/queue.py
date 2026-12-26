@@ -217,9 +217,10 @@ class JobQueue:
         *,
         lease_seconds: int = 30,
         batch: int = 1,
+        pair_judges: bool = False,
     ) -> list[LeasedJob]:
         """``FOR UPDATE SKIP LOCKED`` 小事务认领；提交后才执行 I/O。"""
-        if batch < 1:
+        if batch < 1 or pair_judges:
             batch = 1
         now = self._clock.now()
         lease_until = now + timedelta(seconds=max(1, lease_seconds))
@@ -237,6 +238,30 @@ class JobQueue:
                 .with_for_update(skip_locked=True, of=Job)
             )
             jobs = list(session.execute(stmt).scalars().all())
+            if pair_judges and jobs:
+                # 只配对同一快照的首次独立采样。复评、过期租约回收、退避或手动
+                # 重试均单独执行。复用 stmt 的到期条件和 SKIP LOCKED，不提前占用租约。
+                first = jobs[0]
+                snapshot_id = first.payload.get("snapshotId")
+                slot = first.payload.get("slot")
+                other = {"primary": "resample", "resample": "primary"}.get(slot)
+                if (
+                    first.job_type == "assessment.judge_score"
+                    and first.attempts == 0 and first.generation == 1
+                    and snapshot_id and other
+                    and first.logical_key == f"snapshot:{snapshot_id}:{slot}"
+                ):
+                    peer = session.scalar(stmt.where(
+                        Job.job_type == first.job_type,
+                        Job.logical_key == f"snapshot:{snapshot_id}:{other}",
+                        Job.target_id == first.target_id,
+                        Job.attempts == 0, Job.generation == 1,
+                    ))
+                    if (
+                        peer is not None and peer.payload.get("slot") == other
+                        and peer.payload.get("snapshotId") == snapshot_id
+                    ):
+                        jobs.append(peer)
             for job in jobs:
                 token = new_lease_token()
                 result = session.execute(

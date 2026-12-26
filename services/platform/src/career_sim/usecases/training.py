@@ -239,9 +239,8 @@ def _answer_source(source: str) -> str:
 def _scoring_progress(session: Session, training: TrainingSession, now: datetime) -> dict:
     """Count the current submission's persisted samples, never prior job generations.
 
-    Manual retries reset updated_at and clear the snapshot's samples atomically.
-    A technical job retry does neither. A pending report awaiting a third judgment
-    is not itself evidence of a model timeout.
+    Manual retries reset updated_at and retain successful slots on the frozen snapshot.
+    A pending report awaiting a third judgment is not itself evidence of a model timeout.
     """
     running = session.execute(
         select(Job.logical_key, Job.state, Job.attempts).where(
@@ -1439,15 +1438,21 @@ def retry_score(
     if missing:
         raise TrainingError(E.CONSENT_REQUIRED, "重试评分前请重新确认训练告知和文本外发同意")
 
-    # 沿用快照，取消仍在途的旧代次并清理旧槽位，避免旧复评混进本次评分。
+    # 已完成的采样属于同一冻结快照。断网后只补缺少的槽位，避免重复外发。
     from sqlalchemy import delete
 
+    from career_sim.usecases.evaluation import maybe_enqueue_report
+
     cancel_session_jobs(session, training.id, now=now)
-    session.execute(delete(AssessmentSample).where(AssessmentSample.snapshot_id == snapshot.id))
-    _enqueue_assessment_pipeline(session, queue, snapshot=snapshot, training=training)
+    session.execute(delete(AssessmentSample).where(
+        AssessmentSample.snapshot_id == snapshot.id,
+        AssessmentSample.status != SampleStatus.SUCCEEDED,
+    ))
     training.state = SessionState.SUBMITTED
     training.revision = int(training.revision) + 1
     training.updated_at = now
+    if not maybe_enqueue_report(session, queue, snapshot=snapshot, training=training):
+        _enqueue_assessment_pipeline(session, queue, snapshot=snapshot, training=training)
     return SubmissionResult(
         session_id=training.id,
         snapshot_id=snapshot.id,
@@ -1469,14 +1474,20 @@ def _enqueue_assessment_pipeline(
     同一快照，``JobQueue.enqueue`` 对同 ``(job_type, logical_key)`` 的活跃作业
     直接复用，因此不会产生第二份报告。
 
-    报告构建作业**不在这里入队**：由评审处理器在所需槽位全部成功后入队
+    评审处理器在所需槽位全部成功后入队报告；若手动恢复时全部就绪，则直接构建
     （``usecases.evaluation.maybe_enqueue_report``）。否则报告作业会在供应商
     还在技术重试时反复空转，白白消耗 attempts。
     """
     from career_sim.usecases.evaluation import SLOT_PRIMARY, SLOT_RESAMPLE
 
     snapshot_id = snapshot.id
+    completed = set(session.scalars(select(AssessmentSample.slot).where(
+        AssessmentSample.snapshot_id == snapshot_id,
+        AssessmentSample.status == SampleStatus.SUCCEEDED,
+    )))
     for slot in (SLOT_PRIMARY, SLOT_RESAMPLE):
+        if slot in completed:
+            continue
         queue.enqueue(
             session,
             EnqueueRequest(

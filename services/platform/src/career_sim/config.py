@@ -53,6 +53,8 @@ class Settings:
     worker_max_runtime_seconds: int = 600
     worker_batch: int = 1
     worker_types: tuple[str, ...] = DEFAULT_WORKER_TYPES
+    # 仅由桌面服务进程在模型通道明确支持并发时启用。
+    allow_parallel_judges: bool = False
     job_backoff_base_seconds: float = 2.0
     job_backoff_cap_seconds: float = 300.0
     job_backoff_jitter_ratio: float = 0.25
@@ -149,6 +151,7 @@ class Settings:
             worker_max_runtime_seconds=get_int("WORKER_MAX_RUNTIME_SECONDS", 600),
             worker_batch=get_int("WORKER_BATCH", 1),
             worker_types=get_csv("WORKER_TYPES", DEFAULT_WORKER_TYPES),
+            allow_parallel_judges=get_bool("ALLOW_PARALLEL_JUDGES", False),
             job_backoff_base_seconds=get_float("JOB_BACKOFF_BASE_SECONDS", 2.0),
             job_backoff_cap_seconds=get_float("JOB_BACKOFF_CAP_SECONDS", 300.0),
             job_backoff_jitter_ratio=get_float("JOB_BACKOFF_JITTER_RATIO", 0.25),

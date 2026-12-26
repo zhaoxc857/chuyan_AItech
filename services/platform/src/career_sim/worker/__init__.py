@@ -15,13 +15,14 @@ import contextlib
 import os
 import signal
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 from career_sim.audio import load_audio
 from career_sim.clock import Clock
 from career_sim.config import Settings
 from career_sim.db import make_engine, make_session_factory
 from career_sim.jobs.queue import JobQueue
-from career_sim.jobs.worker import Worker
+from career_sim.jobs.worker import JobContext, JobResult, Worker
 from career_sim.logging_setup import configure_logging, get_logger
 from career_sim.providers.registry import build_providers
 from career_sim.providers.resolver import ProviderResolver
@@ -67,6 +68,43 @@ def split_voice_worker(worker: Worker) -> Worker:
     )
 
 
+class _DesktopAssessmentWorker(Worker):
+    """只并发同一快照的两个首次采样。每个作业独立续租、写回和退避。"""
+
+    _rate_limited = False
+
+    def run_once(self, *, batch: int | None = None) -> int:
+        if not self.settings.allow_parallel_judges or self._rate_limited:
+            # 串行时只认领一个，防止慢评审耗尽排在后面的作业租约。
+            return super().run_once(batch=1)
+        jobs = self.queue.claim(
+            self.job_types, self.worker_id,
+            lease_seconds=self.settings.worker_lease_seconds, pair_judges=True,
+        )
+        if len(jobs) == 2:
+            with ThreadPoolExecutor(max_workers=2, thread_name_prefix="judge") as pool:
+                list(pool.map(self._execute, jobs))
+        elif jobs:
+            self._execute(jobs[0])
+        return len(jobs)
+
+    def _safe_fail(self, ctx: JobContext, result: JobResult) -> None:
+        if result.error_detail == "rate_limited" or result.error_code == "quota_exceeded":
+            # 本次进程剩余评审均串行。重启后，数据库中的 attempts 仍阻止并发重试。
+            self._rate_limited = True
+        super()._safe_fail(ctx, result)
+
+
+def split_assessment_worker(worker: Worker) -> Worker:
+    """把评审与报告从桌面对话循环移出，共用队列但互不认领对方的作业。"""
+    kinds = ("assessment.judge_score", "assessment.report_build")
+    return _DesktopAssessmentWorker(
+        worker.settings, queue=worker.queue,
+        handlers={kind: worker.handlers.pop(kind) for kind in kinds},
+        clock=worker.clock, stop_event=worker.stop_event, worker_id=f"{worker.worker_id}-judge",
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     settings = Settings.from_env()
     configure_logging(settings.log_level, json_logs=settings.log_json)
@@ -85,9 +123,11 @@ def main(argv: list[str] | None = None) -> int:
 
     worker = build_worker(settings)
     worker.stop_event = stop
-    if os.environ.get("CAREER_SIM_INSTANCE") and "training.asr_transcribe" in worker.handlers:
+    if os.environ.get("CAREER_SIM_INSTANCE"):
         voice = split_voice_worker(worker)
+        assessment = split_assessment_worker(worker)
         threading.Thread(target=voice.run_forever, name="desktop-asr", daemon=True).start()
+        threading.Thread(target=assessment.run_forever, name="desktop-judge", daemon=True).start()
     try:
         worker.run_forever()
     except KeyboardInterrupt:  # pragma: no cover
