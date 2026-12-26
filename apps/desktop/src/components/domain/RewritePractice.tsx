@@ -7,18 +7,23 @@ import { RewriteReview, type ReviewContext } from "./RewriteReview";
 import { IconCheck, IconDown } from "@/components/ui/icons";
 import { ANSWER_CODE_POINT_LIMIT, countCodePoints, hasVisibleText } from "@/lib/answer-counter";
 import { compareRewrite } from "@/lib/rewrite-diff";
+import { CRITERION_NAMES } from "@/lib/practice-tips";
 import { coachFor } from "@/lib/training-coach";
 
-function SentenceCheck({ draft, targetId }: { draft: string; targetId: string }) {
-  const [selected, setSelected] = useState<number | null>(null);
+function splitSentences(draft: string) {
   const parts = typeof Intl.Segmenter === "function"
     ? Array.from(new Intl.Segmenter("zh", { granularity: "sentence" }).segment(draft), item => item.segment)
     : draft.split(/(?<=[。！？!?])|(?<=\.)(?=\s)|[\r\n]+/u);
-  const sentences = parts.map(part => part.trim()).filter(part => /[^\s\p{P}\p{Cf}]/u.test(part));
+  return parts.map(part => part.trim()).filter(part => /[^\s\p{P}\p{Cf}]/u.test(part));
+}
+
+function SentenceCheck({ sentences, targetId, selected, setSelected }: {
+  sentences: string[]; targetId: string; selected: number | null; setSelected: (value: number | null) => void;
+}) {
   return (
     <div role="group" aria-label="选择新稿中的支撑句" aria-describedby={targetId} className="min-w-0 space-y-2">
       <p className="font-semibold text-ink">新稿中哪一句回应了改写目标？</p>
-      <p>选一句作为支撑句，再次点击可取消。由你本人核对，不触发 AI 复评。</p>
+      <p>选一句作为支撑句，再次点击可取消。由你本人核对，选择留在本页，不触发 AI 复评。</p>
       <div className="grid max-h-56 min-w-0 gap-2 overflow-y-auto p-1">
         {sentences.map((sentence, index) => (
           <button key={index} type="button" aria-pressed={selected === index}
@@ -40,9 +45,10 @@ interface RewritePracticeProps {
   review?: ReviewContext;
   source?: { sessionId: string; utteranceId: string };
   resume?: boolean;
+  onDraftEditor?: (editor: { focus: () => void } | null) => void;
 }
 
-export function RewritePractice({ original, target, review, source, resume }: RewritePracticeProps): React.JSX.Element {
+export function RewritePractice({ original, target, review, source, resume, onDraftEditor }: RewritePracticeProps): React.JSX.Element {
   const id = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
   const feedback = useRef<HTMLDivElement>(null);
@@ -51,13 +57,33 @@ export function RewritePractice({ original, target, review, source, resume }: Re
   const [confirmClear, setConfirmClear] = useState(false);
   const [comparison, setComparison] = useState<ReturnType<typeof compareRewrite> | null>(null);
   const checkScope = target?.code ?? "";
+  const scope = JSON.stringify([checkScope, target?.action]);
+  const [selfCheck, setSelfCheck] = useState<{ scope: string; selected: number | null; checked: boolean[] }>({
+    scope, selected: null, checked: [],
+  });
+  const current = selfCheck.scope === scope ? selfCheck : { scope, selected: null, checked: [] };
+  if (current !== selfCheck) setSelfCheck(current);
+  const { selected, checked } = current;
+  const sentences = target && comparison?.kind === "changed" ? splitSentences(draft) : [];
   const { checks } = coachFor(checkScope);
-  const [checkedState, setCheckedState] = useState<{ scope: string; values: boolean[] }>({ scope: checkScope, values: [] });
-  const checked = checkedState.scope === checkScope ? checkedState.values : [];
   const next = checks.find((_, i) => !checked[i]);
   const count = countCodePoints(draft);
   const over = count > ANSWER_CODE_POINT_LIMIT;
   const visibleDraft = hasVisibleText(draft);
+  const hasDraft = !!draft;
+
+  // 只把回到编辑器的方法交给报告页，不传递新稿内容。收起后仍能回到原稿。
+  useEffect(() => {
+    if (!hasDraft || !onDraftEditor) return;
+    onDraftEditor({ focus: () => {
+      setOpen(true);
+      requestAnimationFrame(() => {
+        editor.current?.focus({ preventScroll: true });
+        editor.current?.scrollIntoView({ block: "center", behavior: "instant" });
+      });
+    } });
+    return () => onDraftEditor(null);
+  }, [hasDraft, onDraftEditor]);
 
   useEffect(() => {
     if (!comparison || !feedback.current) return;
@@ -69,12 +95,20 @@ export function RewritePractice({ original, target, review, source, resume }: Re
     setDraft(text);
     setConfirmClear(false);
     setComparison(null);
-    setCheckedState({ scope: checkScope, values: [] });
+    setSelfCheck({ scope, selected: null, checked: [] });
   }
 
   function replaceDraft(text: string): void {
     edit(text);
     editor.current?.focus();
+  }
+
+  function returnToDraft(cursor?: number): void {
+    const area = editor.current;
+    if (!area) return;
+    if (cursor !== undefined && area.value === draft.replace(/\r\n?/g, "\n")) area.setSelectionRange(cursor, cursor);
+    area.focus({ preventScroll: true });
+    area.scrollIntoView({ block: "center", behavior: "instant" });
   }
 
   return (
@@ -83,6 +117,7 @@ export function RewritePractice({ original, target, review, source, resume }: Re
         <Button size="sm" aria-expanded={open} aria-controls={id}
           icon={<IconDown size={16} className={open ? "rotate-180" : undefined} />} onClick={() => {
           setOpen(!open);
+          setSelfCheck(previous => ({ ...previous, selected: null }));
           setConfirmClear(false);
         }}>
           动手改写
@@ -95,7 +130,7 @@ export function RewritePractice({ original, target, review, source, resume }: Re
             <p id={`${id}-hint`}>默认编辑不上传、不保存，也不改变原报告和得分。{review && "仅单独确认 AI 复评后才发送新稿。"}切换前请保存或复制新稿。</p>
             {target && (
               <div id={`${id}-target`} className="rounded-md bg-primary-tint px-3 py-2 text-primary-on-tint [overflow-wrap:anywhere]">
-                <h4 className="font-semibold">本轮改写目标 · {target.code}</h4>
+                <h4 className="font-semibold">本轮改写目标 · {target.code} {Object.hasOwn(CRITERION_NAMES, target.code) && CRITERION_NAMES[target.code]}</h4>
                 <p className="mt-1 whitespace-pre-wrap text-body">{target.action}</p>
               </div>
             )}
@@ -171,7 +206,8 @@ export function RewritePractice({ original, target, review, source, resume }: Re
                     </span>
                   ))}
                 </p>
-                {target && <SentenceCheck key={target.code + ":" + target.action} draft={draft} targetId={`${id}-target`} />}
+                {target && <SentenceCheck sentences={sentences} targetId={`${id}-target`} selected={selected}
+                  setSelected={index => setSelfCheck(previous => ({ ...previous, selected: index }))} />}
                 <fieldset className="min-w-0">
                   <legend className="mb-1 font-semibold text-ink">改写自检</legend>
                   {checks.map((item, i) => (
@@ -179,10 +215,9 @@ export function RewritePractice({ original, target, review, source, resume }: Re
                       <input type="checkbox" checked={!!checked[i]} className="size-4 shrink-0 accent-primary"
                         onChange={e => {
                           const value = e.target.checked;
-                          setCheckedState(previous => {
-                            const base = previous.scope === checkScope ? previous.values : [];
-                            return { scope: checkScope, values: checks.map((_, index) => index === i ? value : !!base[index]) };
-                          });
+                          setSelfCheck(previous => ({
+                            ...previous, checked: checks.map((_, index) => index === i ? value : !!previous.checked[index]),
+                          }));
                         }} />
                       {item.label}
                     </label>
@@ -193,7 +228,8 @@ export function RewritePractice({ original, target, review, source, resume }: Re
                 </fieldset>
                 {target && review && (
                   <RewriteReview key={JSON.stringify([target.code, target.action, review.question, review.originalQuotes])}
-                    context={review} criterionCode={target.code} original={original} draft={draft} />
+                    context={review} criterionCode={target.code} original={original} draft={draft}
+                    support={selected === null ? undefined : { sentences, selected }} onEdit={returnToDraft} />
                 )}
               </>
             )}

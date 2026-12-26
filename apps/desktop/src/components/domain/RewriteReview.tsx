@@ -6,6 +6,8 @@ import { ChatGPTUsage } from "@/components/domain/ChatGPTUsage";
 import { Button } from "@/components/ui/Button";
 import { isDeepSeekModel, isDisplayableByokModel, modelIssueMessage, publicModelLabel } from "@/lib/actor-source";
 import { auth } from "@/stores/auth";
+import { coachFor } from "@/lib/training-coach";
+import { CRITERION_NAMES } from "@/lib/practice-tips";
 import type { components } from "@/types/api";
 import { codepointLength, sliceByCodepoints } from "@/utils/text";
 import { EvidenceMark } from "./Evidence";
@@ -92,7 +94,7 @@ function draftCitation(text: string, quote: string): Citation {
   return { quote, startCp, endCp: startCp + codepointLength(quote) };
 }
 
-function Quote({ text, citation }: { text: string; citation: Citation }) {
+function Quote({ text, citation, expanded }: { text: string; citation: Citation; expanded?: boolean }) {
   const { quote, startCp, endCp } = citation;
   const { before, target, after } = sliceByCodepoints(text, startCp, endCp);
   const left = Array.from(before);
@@ -103,7 +105,7 @@ function Quote({ text, citation }: { text: string; citation: Citation }) {
       {startCp === undefined ? (
         <p>这段话在新稿中多次出现，无法确认具体位置。</p>
       ) : target === quote && (before || after) ? (
-        <details>
+        <details open={expanded}>
           <summary className="cursor-pointer py-1 font-medium text-primary">查看上下文</summary>
           <p className="whitespace-pre-wrap leading-relaxed">
             {left.length > 32 && "…"}{left.slice(-32).join("")}
@@ -132,8 +134,8 @@ function EvidenceComparison({ original, originalQuotes, draft, result }: {
         <section aria-label="新稿引文" className="min-w-0 space-y-2 rounded-md bg-surface p-3">
           <h5 className="font-semibold text-ink">新稿引文</h5>
           {quote
-            ? <Quote text={text} citation={draftCitation(text, quote)} />
-            : <p className="font-medium text-ink">新稿中的证据不足</p>}
+            ? <Quote text={text} citation={draftCitation(text, quote)} expanded />
+            : <p className="font-medium text-ink">本次没有可单独核对的新稿引文。</p>}
         </section>
       </div>
       <p>{same ? "两稿有一处引文相同，请核对新稿是否补充了具体信息。" : "原答引文来自本轮报告。模型只评新稿，请对照同一指标自行核对。"}</p>
@@ -141,9 +143,47 @@ function EvidenceComparison({ original, originalQuotes, draft, result }: {
   );
 }
 
+type Support = { sentences: string[]; selected: number };
+
+function ReviewFollowUp({ draft, result, support, onEdit }: {
+  draft: string; result: Result; support?: Support; onEdit: (cursor?: number) => void;
+}) {
+  const quote = result.status === "observed" ? result.quote : undefined;
+  const text = draftText(draft);
+  const unique = quote && text.indexOf(quote) === text.lastIndexOf(quote);
+  // 编辑器用原文的 UTF-16 下标。归一化前后无法唯一对应时，只回到编辑器。
+  const raw = draft.replace(/\r\n?/g, "\n");
+  const cursor = unique && raw.trim() === text ? raw.indexOf(quote) + quote.length : undefined;
+  const sentence = unique && support
+    ? support.sentences.findIndex(value => draftText(value).includes(quote)) : -1;
+  return (
+    <>
+      <div role="status" className="space-y-1 rounded-md bg-surface p-3">
+        {support && (
+          <>
+            <p className="font-semibold text-ink">
+              {!quote ? `回到你选的第 ${support.selected + 1} 句，自己核对这项做法。`
+                : sentence < 0 ? "这段引文无法对应到唯一的一句，请结合上下文核对。"
+                : sentence === support.selected ? `你和 AI 都选中了第 ${sentence + 1} 句。再看看它说得够不够具体。`
+                : `你选了第 ${support.selected + 1} 句，AI 引用了第 ${sentence + 1} 句。哪句更能回应对方？`}
+            </p>
+            {sentence !== support.selected && <blockquote className="max-h-32 overflow-auto whitespace-pre-wrap">你选的原话 “{support.sentences[support.selected]}”</blockquote>}
+          </>
+        )}
+        <p><strong className="mr-2 text-ink">对方可能想问</strong>{coachFor(result.criterionCode).listener}</p>
+      </div>
+      <p>返回编辑框会保留反馈。修改新稿、切换指标或收起改写区会清空这次反馈。</p>
+      <Button size="sm" onClick={() => onEdit(cursor)}>
+        {cursor === undefined ? "继续修改新稿" : "定位到新稿引文末尾"}
+      </Button>
+    </>
+  );
+}
+
 // 只在点击时访问服务。新稿、轮次、账号或目标变化时，父组件会卸载这份确认和反馈。
-export function RewriteReview({ context, criterionCode, original, draft }: {
+export function RewriteReview({ context, criterionCode, original, draft, support, onEdit }: {
   context: ReviewContext; criterionCode: string; original: string; draft: string;
+  support?: Support; onEdit: (cursor?: number) => void;
 }) {
   const [state, setState] = useState<ReviewState>({ kind: "idle" });
   const active = useRef<AbortController | null>(null);
@@ -235,7 +275,7 @@ export function RewriteReview({ context, criterionCode, original, draft }: {
       {state.kind === "done" && (
         <div className="min-w-0 space-y-3 rounded-md bg-sunken p-3">
           <div role="status">
-            <h4 className="text-body font-semibold text-ink">单项练习反馈 · {criterionCode}</h4>
+            <h4 className="text-body font-semibold text-ink">单项练习反馈 · {criterionCode} {CRITERION_NAMES[criterionCode]}</h4>
             <p>{providerLabel(state.result)} · {state.result.modelId} · 本次练习不计分</p>
           </div>
           <EvidenceComparison original={original} originalQuotes={context.originalQuotes} draft={draft} result={state.result} />
@@ -244,6 +284,7 @@ export function RewriteReview({ context, criterionCode, original, draft }: {
               evidence={state.result.quote ? [{ quote: state.result.quote }] : []} />
           </div>
           <p><strong className="mr-2 text-ink">待补信息与建议</strong>{plainFeedback(state.result.action)}</p>
+          <ReviewFollowUp draft={draft} result={state.result} support={support} onEdit={onEdit} />
         </div>
       )}
     </section>

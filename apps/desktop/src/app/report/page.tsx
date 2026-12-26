@@ -126,7 +126,15 @@ function reportForDisplay(report: Report): Report {
     if (row.status !== "observed" || !row.evidence?.length || !row.finding) return row;
     if (row.finding === `mock judge：${row.code} 在已确认作答中有可定位证据。`) {
       const name = Object.hasOwn(CRITERION_NAMES, row.code) ? CRITERION_NAMES[row.code] : "这项指标";
-      return { ...row, finding: `模拟评审标出了相关原话。请对照当时的提问，看看自己是否做到了${name}。` };
+      const known = Object.hasOwn(PRACTICE_TIPS, row.code);
+      return {
+        ...row,
+        finding: `模拟评审标出了相关原话。请对照当时的提问，看看自己是否做到了${name}。`,
+        action: known && row.action === "把证据所在的句子再讲具体一点，便于对方核对。"
+          ? PRACTICE_TIPS[row.code] : row.action,
+        example: known && row.example === "示范：给出可核对的时间点、责任人或完成标志。"
+          ? coachFor(row.code).checks[0].prompt : row.example,
+      };
     }
     if (!legacyDemo) return row;
     const match = /^离线演示在第 ([1-8]) 轮匹配到「([\p{Script=Han}、]{1,64})」的文字线索。$/u.exec(row.finding);
@@ -253,6 +261,9 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
   const principalKey = principal?.id ?? "";
   const retryScope = JSON.stringify([principalKey, sessionId, data?.reportId, utterance, criterion]);
   const [retrySelection, setRetrySelection] = useState<RetrySelection | null>(null);
+  const [rewrite, setRewrite] = useState<(RetrySelection & { request: number }) | null>(null);
+  const [draftEditor, setDraftEditor] = useState<{ focus: () => void } | null>(null);
+  if (rewrite && rewrite.scope !== retryScope) setRewrite(null);
   if (retrySelection && retrySelection.scope !== retryScope) {
     setRetrySelection(null);
   }
@@ -401,9 +412,10 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
   );
   const hasWeak = weakDimensions.length > 0 || weakCriteria.length > 0;
   const hasNotObserved = notObservedDimensions.length > 0 || notObserved.length > 0;
-  const resumeTarget = utterance && criterion
+  const requestedRewrite = rewrite?.scope === retryScope ? findRetryTarget(retryTargets, rewrite) : null;
+  const resumeTarget = requestedRewrite ?? (utterance && criterion
     ? findRetryTarget(retryTargets, { sessionId: report.sessionId, utteranceId: utterance, criterionCode: criterion })
-    : null;
+    : null);
 
   const activeRetryTarget = renderRetry && retrySelection &&
     retrySelection.scope === retryScope &&
@@ -583,6 +595,16 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
                 <div className="space-y-2">
                   {featuredRounds.map((round) => (
                     <div key={`${round.target.utteranceId}:${round.target.ordinal}`} className="space-y-1.5">
+                      {round.target.question.length > 150 ? (
+                        <details className="text-help text-ink-soft">
+                          <summary className="cursor-pointer font-medium text-primary">当时对方问 · 展开第 {round.target.ordinal} 轮提问</summary>
+                          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{round.target.question}</p>
+                        </details>
+                      ) : (
+                        <p className="whitespace-pre-wrap text-help text-ink-soft [overflow-wrap:anywhere]">
+                          <strong className="mr-2 font-medium">当时对方问</strong>{round.target.question}
+                        </p>
+                      )}
                       {round.quotes.map((ref, index) => (
                         <blockquote
                           key={`${ref.startCp}:${ref.endCp}:${index}`}
@@ -639,15 +661,21 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
                     <span className="text-help text-ink-soft">巩固练习 · 不看原答，试着用自己的话再说一次。</span>
                   )}
                   {featuredTargets.map((target, index) => (
-                    <Button
-                      key={`${target.utteranceId}:${target.criterionCode}`}
-                      size="sm"
-                      variant={index === 0 ? "primary" : "secondary"}
-                      onClick={() => openRetry(target)}
-                    >
-                      重答第 {target.ordinal} 轮
-                    </Button>
+                    <div key={`${target.utteranceId}:${target.criterionCode}`} className="flex flex-wrap gap-2">
+                      <Button size="sm" variant={index === 0 ? "primary" : "secondary"} onClick={() => openRetry(target)}>
+                        重答第 {target.ordinal} 轮
+                      </Button>
+                      {!draftEditor && (
+                        <Button size="sm" onClick={() => setRewrite({
+                          scope: retryScope, request: (rewrite?.request ?? 0) + 1, principalId: principalKey,
+                          sessionId: target.sessionId, utteranceId: target.utteranceId, criterionCode: target.criterionCode,
+                        })}>
+                          改写第 {target.ordinal} 轮
+                        </Button>
+                      )}
+                    </div>
                   ))}
+                  {draftEditor && <Button size="sm" onClick={draftEditor.focus}>继续编辑当前新稿</Button>}
                 </div>
               ) : null}
               <div className="flex flex-wrap gap-4 text-help font-medium text-primary underline">
@@ -728,7 +756,8 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
       ) : null}
 
       <RoundReview
-        key={JSON.stringify([principalKey, report.sessionId, utterance, criterion])}
+        key={JSON.stringify([principalKey, report.sessionId, utterance, criterion, rewrite?.request])}
+        focusRewrite={!!requestedRewrite} onDraftEditor={setDraftEditor}
         resumeUtterance={resumeTarget?.utteranceId} resumeCriterion={resumeTarget?.criterionCode}
         report={report}
         turns={sourceData?.completed ?? []}

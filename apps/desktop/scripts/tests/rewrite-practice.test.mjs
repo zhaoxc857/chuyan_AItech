@@ -95,6 +95,51 @@ function comparisonPanel(page) {
   return page.nodes("div").find(node => node.props["aria-label"] === "同一指标的证据对照");
 }
 
+test("对照自选支撑句与 AI 短引，重选不再发请求，改动后不沿用旧位置", async () => {
+  const { page, calls } = reviewFixture();
+  const draft = "  🧭我先整理材料。\r\n请问由谁验收？  ";
+  page.type(draft);
+  page.click("查看改动");
+  page.click("🧭我先整理材料。");
+  await submitReview(page);
+  assert.match(page.text(), /你选了第 1 句，AI 引用了第 2 句/);
+  assert.ok(page.button("定位到新稿引文末尾"));
+  page.click("请问由谁验收？");
+  assert.match(page.text(), /你和 AI 都选中了第 2 句/);
+  page.click("请问由谁验收？");
+  assert.doesNotMatch(page.text(), /你和 AI|你选了第/);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(Object.keys(calls[1][2]).sort(), ["confirmCost", "criterionCode", "draft", "planId", "utteranceId"]);
+  page.type(draft + "谢谢。");
+  assert.doesNotMatch(page.text(), /新稿点评|定位到新稿引文/);
+});
+
+test("跳过支撑句也能看到该指标的追问，并在动笔前了解反馈何时清空", async () => {
+  const { page, calls } = reviewFixture();
+  await submitReview(page);
+  assert.match(page.text(), /对方可能想问.*时间或条件限制/s);
+  assert.doesNotMatch(page.text(), /你选了第|你和 AI/);
+  assert.match(page.text(), /修改新稿、切换指标或收起改写区.*清空这次反馈/);
+  page.type(revised + "最晚周五吗？");
+  assert.doesNotMatch(page.text(), /对方可能想问|清空这次反馈/);
+  assert.equal(calls.length, 2);
+});
+
+test("短引重复、横跨两句、未观察到均不猜测对应句，未核定位时只返回编辑", async () => {
+  for (const quote of ["收到。", "到。请问", undefined]) {
+    const { page } = reviewFixture({ reviewRewrite: async () => ({
+      ...reviewResult, quote, status: quote ? "observed" : "not_observed",
+    }) });
+    page.type("收到。请问由谁验收？收到。");
+    page.click("查看改动");
+    page.click("请问由谁验收？");
+    await submitReview(page);
+    assert.doesNotMatch(page.text(), /你和 AI|AI 引用了第/);
+    if (quote !== "到。请问") assert.ok(page.button("继续修改新稿"));
+    if (!quote) assert.match(page.text(), /你选的第 2 句/);
+  }
+});
+
 test("同一指标对照只用本轮已定位引文，支持多段、重复文字与码点，不增加发送字段", async () => {
   const data = roundFixture();
   const current = data.details[0].utterances[0];
@@ -143,6 +188,18 @@ test("同一指标对照只用本轮已定位引文，支持多段、重复文�
   assert.ok(page.button("AI 复评新稿"));
 });
 
+test("多个引文无法对应点评时说明核验限制，不声称用户没有写到", async () => {
+  const { page } = reviewFixture({ reviewRewrite: async () => ({
+    ...reviewResult, quote: undefined, status: "not_observed",
+    finding: "评审引用了多段新稿，无法确认点评对应哪一句，已省略。",
+    action: "本地自练建议 · 在承诺之前先问一句，哪些期限或条件不能变？",
+  }) });
+  page.click(revised);
+  await submitReview(page);
+  assert.match(page.text(), /单项练习反馈 · D2.2.*主动确认关键限制.*多段新稿.*本地自练建议/s);
+  assert.doesNotMatch(page.text(), /证据不足|没找到足够的依据/);
+});
+
 test("新稿按评审使用的换行和 Unicode 规范定位，仍只提交输入的新稿", async () => {
   const draft = "  🧭核对\r\nCafe\u0301 标准。  ";
   let sent;
@@ -154,6 +211,8 @@ test("新稿按评审使用的换行和 Unicode 规范定位，仍只提交输�
   await submitReview(page);
   const updated = findNodes([comparisonPanel(page)], n => n.props["aria-label"] === "新稿引文")[0];
   const context = findNodes([updated], n => n.type === "details")[0];
+  assert.equal(context.props.open, true, "默认带出引文前后的条件和限定语");
+  assert.ok(page.button("继续修改新稿"), "规范化会改变偏移时不猜测光标位置");
   assert.equal(textContent(findNodes([context], n => n.type === "p")[0]), "🧭核对\nCafé 标准。");
   assert.equal(textContent(findNodes([context], n => n.type === "mark")[0]), "Café 标准");
   assert.equal(sent, draft);
@@ -263,12 +322,12 @@ test("证据不足仅给建议，未配置或身份与引文校验失败时不�
   }
   result = { ...reviewResult, provider: config.provider, status: "not_observed", finding: "缺少依据。", quote: undefined };
   await review();
-  assert.match(page.text(), /新稿中的证据不足/);
+  assert.match(page.text(), /没有可单独核对的新稿引文.*缺少依据/);
   assert.match(page.text(), /再确认通过条件/);
   const panel = comparisonPanel(page);
   assert.ok(panel);
   assert.deepEqual(findNodes([panel], n => n.type === "blockquote").map(textContent), ["“收到。”"]);
-  assert.match(textContent(panel), /新稿引文.*新稿中的证据不足/);
+  assert.match(textContent(panel), /新稿引文.*没有可单独核对的新稿引文/);
 });
 
 test("兼容接口确认前展示实际接收地址并支持账号已配置的多层型号，历史显示保持保守", async () => {
@@ -452,11 +511,11 @@ test("改写以本轮有核验引文及建议的最低等级薄弱项为目标�
   ];
   const page = practice(undefined, data);
   page.click("动手改写");
-  assert.match(page.text(), /本轮改写目标 · D2\.2问清验收人和标准。/);
+  assert.match(page.text(), /本轮改写目标 · D2\.2 主动确认关键限制问清验收人和标准。/);
   assert.equal(page.text().match(/本轮改写目标/g).length, 1);
   page.click("第 2 轮");
   page.click("动手改写");
-  assert.match(page.text(), /本轮改写目标 · D1\.3说出依据。/);
+  assert.match(page.text(), /本轮改写目标 · D1\.3 使用事实支撑且表达简洁说出依据。/);
   assert.doesNotMatch(page.text(), /验收人/);
 });
 
@@ -595,6 +654,7 @@ test("切换改写指标时更新自检并清空已勾选项，保留当前新�
   page.type("请问最晚在周四几点前由我发给您？");
   page.click("查看改动");
   assert.match(page.text(), /我先问清了影响承诺的限制/);
+  page.click("请问最晚在周四几点前由我发给您？");
   page.check(0);
   assert.equal(page.nodes("input")[0].props.checked, true);
   page.nodes("select")[0].props.onChange({ target: { value: "D6.2" } });
@@ -603,6 +663,10 @@ test("切换改写指标时更新自检并清空已勾选项，保留当前新�
   assert.doesNotMatch(page.text(), /我先问清了影响承诺的限制/);
   assert.match(page.text(), /负责|截止时间/);
   assert.ok(page.nodes("input").every((node) => !node.props.checked));
+  page.nodes("select")[0].props.onChange({ target: { value: "D2.2" } });
+  page.render();
+  assert.doesNotMatch(page.text(), /已选第/);
+  assert.ok(page.nodes("input").every((node) => !node.props.checked), "返回旧指标时不复活旧自检");
 });
 
 test("空白、原话、只改标点都不给出改善判断或自检进度", () => {

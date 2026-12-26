@@ -319,6 +319,38 @@ test("点评跨轮时标注涉及多轮并提供各轮重答入口，跨轮引�
   assert.match(incomplete.conclusion(), /值得保留.*先给结论.*周四交付/s);
 });
 
+test("首屏按已核验的问题和原话直达本轮改写，受控场次不显示入口", async () => {
+  const view = await roundReviewFixture();
+  assert.match(view.conclusion(), /当时对方问.*工期受什么影响？.*第 2 轮原话.*先评估成本/s);
+  const action = () => findNodes(view.render(), n => n.type === "button" && textContent(n) === "改写第 2 轮");
+  assert.equal(action().length, 1);
+  action()[0].props.onClick();
+  const editor = findNodes(view.render(), n => n.props["data-resume"]);
+  assert.equal(editor[0].props["data-original"], view.turns[1].studentAnswer.text);
+  assert.equal(editor[0].props["data-target"], "D4.2");
+  assert.match(view.text(), /D4.2.*对比可行备选/);
+  view.sources.session.controlledMode = true;
+  assert.equal(action().length, 0);
+});
+
+test("模拟练习的通用改法和示例按指标替换，特定建议和存档保留原样", async () => {
+  const action = "把证据所在的句子再讲具体一点，便于对方核对。";
+  const example = "示范：给出可核对的时间点、责任人或完成标志。";
+  const view = await roundReviewFixture(({ report }) => {
+    report.generatedBy.judgeProvider = "mock";
+    for (const item of report.criteria.slice(0, 2)) {
+      Object.assign(item, { finding: `mock judge：${item.code} 在已确认作答中有可定位证据。`, action, example });
+    }
+  });
+  assert.match(view.conclusion(), /用相同标准比较两种方案/);
+  assert.match(view.text(), /开头用一句话说出结论/);
+  assert.doesNotMatch(view.conclusion(), /把证据所在|给出可核对的时间点/);
+  assert.equal(view.report.criteria[1].action, action);
+  assert.equal(view.report.criteria[1].example, example);
+  view.report.criteria[1].action = "保留特定建议。";
+  assert.match(view.conclusion(), /保留特定建议/);
+});
+
 test("回到原话与草稿仅在轮次和指标完整核验后打开改写，部分引文或受控场次不直达", async () => {
   const fixture = await roundReviewFixture();
   const reportState = {

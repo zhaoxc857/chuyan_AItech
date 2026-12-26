@@ -1,6 +1,6 @@
 "use client";
 
-import { PRACTICE_TIPS } from "@/lib/practice-tips";
+import { CRITERION_NAMES, PRACTICE_TIPS } from "@/lib/practice-tips";
 import { useEffect, useRef, useState } from "react";
 import { RewritePractice } from "@/components/domain/RewritePractice";
 import { Button } from "@/components/ui/Button";
@@ -20,6 +20,8 @@ interface RoundReviewProps {
   allowRewrite: boolean;
   resumeUtterance?: string | null;
   resumeCriterion?: string | null;
+  focusRewrite?: boolean;
+  onDraftEditor?: (editor: { focus: () => void } | null) => void;
   simulated: boolean;
   retryTargets?: readonly RetryTarget[];
   consolidationTarget?: RetryTarget;
@@ -53,8 +55,8 @@ function feedbackFor(turn: TurnSummary, detail: TurnDetail | undefined, report: 
   return { items, unverified };
 }
 
-function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, resumeCriterion, retryTargets, consolidationTarget, onRetry }: Pick<RoundReviewProps,
-  "report" | "turns" | "allowRewrite" | "simulated" | "resumeCriterion" | "retryTargets" | "consolidationTarget" | "onRetry"> & { turn: TurnSummary; detail?: TurnDetail }) {
+function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, resumeCriterion, retryTargets, consolidationTarget, onRetry, onDraftEditor }: Pick<RoundReviewProps,
+  "report" | "turns" | "allowRewrite" | "simulated" | "resumeCriterion" | "retryTargets" | "consolidationTarget" | "onRetry" | "onDraftEditor"> & { turn: TurnSummary; detail?: TurnDetail }) {
   const { principal } = useAuth();
   const answer = turn.studentAnswer?.confirmedAt && turn.studentAnswer.text.trim() ? turn.studentAnswer : null;
   const issue = actorIssueMessage(turn);
@@ -117,7 +119,8 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
             {items.map(({ criterion, quotes, multiTurn }, index) => {
               const dimension = report.dimensions.find((d) => d.code === criterion.code.split(".")[0]);
               const level = criterion.level != null ? `${criterion.level} 级` : null;
-              const label = [criterion.code, dimension?.name, level].filter(Boolean).join(" · ");
+              const name = Object.hasOwn(CRITERION_NAMES, criterion.code) ? CRITERION_NAMES[criterion.code] : dimension?.name;
+              const label = [criterion.code, name, level].filter(Boolean).join(" · ");
               const body = (
                 <div className="mt-2 space-y-2 text-body text-ink">
                   {quotes.map((ref, i) => (
@@ -160,11 +163,11 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
         <div className="min-w-0 lg:col-span-2 print:hidden">
           {(available.length > 1 || (!weak && available.length > 0)) && <label className="mt-2 flex flex-wrap items-center gap-2 text-help text-ink">
             改写指标
-            <select className="rounded-md border border-line bg-surface p-2" value={focus?.criterion.code ?? ""}
+            <select className="min-w-0 max-w-full rounded-md border border-line bg-surface p-2" value={focus?.criterion.code ?? ""}
               onChange={event => setChosen(event.target.value)}>
               {!weak && <option value="">通用自检</option>}
               {available.map(({ criterion }) => <option key={criterion.code} value={criterion.code}>
-                {criterion.code} · {PRACTICE_TIPS[criterion.code]}
+                {criterion.code} · {CRITERION_NAMES[criterion.code]}
               </option>)}
             </select>
           </label>}
@@ -179,6 +182,7 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
             </div>
           )}
           <RewritePractice key={[report.sessionId, answer.utteranceId, principal?.id].join(":")} original={answer.text}
+            onDraftEditor={onDraftEditor}
             resume={!!resumeCriterion && focus?.criterion.code === resumeCriterion}
             source={{sessionId: report.sessionId, utteranceId: answer.utteranceId}}
             review={focus && focus === weak && principal?.kind === "account" && report.sessionId && turn.question?.text?.trim()
@@ -186,7 +190,7 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
                 originalQuotes: focus.quotes.map(({ quote, startCp, endCp }) => ({ quote, startCp, endCp })) }
               : undefined}
             target={focus ? { code: focus.criterion.code, action: focus.multiTurn
-              ? "这项指标涉及多轮。只改写上方本轮原话，补充具体做法和理由。"
+              ? "这项指标涉及多轮。只改写上方本轮原话。" + (PRACTICE_TIPS[focus.criterion.code] || "补充具体做法和理由。")
               : plainFeedback(focus.criterion.action?.trim() || PRACTICE_TIPS[focus.criterion.code] || "写出下一步行动。") } : undefined} />
           <p className="mt-2 text-help text-ink-soft">未保存的改写草稿只在当前轮临时保留，切换轮次或离开即清空。</p>
         </div>
@@ -195,7 +199,7 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
   );
 }
 
-export function RoundReview({ report, turns, details, loading, allowRewrite, simulated, resumeUtterance, resumeCriterion, retryTargets, consolidationTarget, onRetry }: RoundReviewProps) {
+export function RoundReview({ report, turns, details, loading, allowRewrite, simulated, resumeUtterance, resumeCriterion, retryTargets, consolidationTarget, onRetry, focusRewrite, onDraftEditor }: RoundReviewProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const rounds = useRef<HTMLElement>(null);
   const located = useRef(false);
@@ -210,10 +214,10 @@ export function RoundReview({ report, turns, details, loading, allowRewrite, sim
     const editor = rounds.current?.querySelector<HTMLTextAreaElement>("textarea");
     if (!editor) return;
     located.current = true;
-    if (document.activeElement !== document.body && document.activeElement !== rounds.current) return;
+    if (!focusRewrite && document.activeElement !== document.body && document.activeElement !== rounds.current) return;
     editor.focus({ preventScroll: true });
     editor.scrollIntoView({ block: "center", behavior: "instant" });
-  }, [active, resumeCriterion, resumeUtterance, selected]);
+  }, [active, resumeCriterion, resumeUtterance, selected, focusRewrite]);
   const disputed = report.criteria.some(c => c.status === "not_observed" && c.notObservedReason === "rater_disagreement");
   return (
     <section ref={rounds} id="report-rounds" aria-labelledby="rounds-title">
@@ -236,6 +240,7 @@ export function RoundReview({ report, turns, details, loading, allowRewrite, sim
               ))}
             </div>
             <RoundContent key={active.turnId} turns={turns} turn={active} report={report} simulated={simulated}
+              onDraftEditor={onDraftEditor}
               resumeCriterion={active.studentAnswer?.utteranceId === resumeUtterance ? resumeCriterion : null}
               detail={details.find((turn) => turn.turnId === active.turnId)} allowRewrite={allowRewrite}
               retryTargets={retryTargets} consolidationTarget={consolidationTarget} onRetry={onRetry} />
