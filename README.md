@@ -4,11 +4,11 @@
 
 ---
 
-**当前版本 v0.7.2 · Windows x64 · 源码开发版**
+**当前版本 v0.7.2 · Windows x64 · 中文 MSI**
 
 本轮新增跨轮更正核对、复练目标与本机草稿、可选的岗位 AI 追问，以及按角色和行为筛题。详见 [v0.6.8 至 v0.7.2 验收记录](docs/releases/roadmap-068-072.md)。
 
-上次安装包 `CareerSim-0.6.7-windows-x64-zh-CN.msi` 包含 Windows 启动、ChatGPT 订阅连接与 AI 评审修复。请先在 [版本清单](VERSION.md) 核对 SHA-256。本地构建未签名。
+当前安装包 `CareerSim-0.7.2-windows-x64-zh-CN.msi` 在本机按生产配置构建，未签名。请在[版本清单](VERSION.md)核对 SHA-256。本轮用模拟响应验证 ChatGPT 订阅与 DeepSeek 流程。[上次真实 ChatGPT 订阅测试](docs/releases/chatgpt-windows-check.md)对应 v0.6.7。
 
 本地服务的首选端口都不可用时，程序会在本机申请空闲端口。显式指定中文数据目录时，桌面端会验证英文路径与原目录指向同一位置。ChatGPT 订阅支持本机回环代理，适配了虚拟网卡的地址解析。AI 评审要求逐项返回指标编号，缺失全部有效编号时会报告无效输出。详见 [Windows 安装与 ChatGPT 验收](docs/releases/chatgpt-windows-check.md)。
 
@@ -146,7 +146,7 @@ pnpm --dir apps/desktop desktop:build
 | [`qa/`](qa/) | 全量 PostgreSQL 回归运行器（`run_postgres_checks.py`）、四层黑盒端到端测试套件（`qa/e2e_suite/`）、浏览器无障碍/联调脚本与验收记录 |
 | [`docs/`](docs/) | 总体架构、领域与接口契约、任务与评分设计、交付与实证计划及历史归档文档 |
 | [`design.md`](design.md) | 全站视觉与无障碍设计规范（砚蓝 / 青瓷 / 暖赭色系、浅深双主题、WCAG 2.2 AA 130 对对比度约束） |
-| [`VERSION.md`](VERSION.md) | 源码组件版本、依赖锁、契约/内容及已构建 `0.6.7` Windows MSI的 SHA-256 校验清单 |
+| [`VERSION.md`](VERSION.md) | 源码组件版本、依赖锁、契约/内容及已构建 `0.7.2` Windows MSI 的 SHA-256 校验清单 |
 
 ---
 
@@ -224,7 +224,7 @@ python qa/e2e_suite/run_e2e.py --tier all --require-ready -v
 | 文档 | 内容说明 |
 | :--- | :--- |
 | [`design.md`](design.md) | 视觉令牌、组件规范、布局与 WCAG 2.2 AA 无障碍验收基准 |
-| [`VERSION.md`](VERSION.md) | 版本基线、迁移链、关键输入与 `0.6.7` MSI SHA-256 清单 |
+| [`VERSION.md`](VERSION.md) | 版本基线、迁移链、关键输入与 `0.7.2` MSI SHA-256 清单 |
 | [`docs/architecture.md`](docs/architecture.md) | 总体系统边界、模块化单体架构决策与组件职责 |
 | [`docs/domain-and-api.md`](docs/domain-and-api.md) | 会话/轮次状态机、PostgreSQL 数据模型、HTTP 契约与隐私留存边界 |
 | [`docs/ai-and-scoring.md`](docs/ai-and-scoring.md) | 22 题建模、双模型隔离编排、原文证据锚定、规则计分与声学观察口径 |

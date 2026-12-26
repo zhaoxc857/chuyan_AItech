@@ -1,8 +1,8 @@
 # 版本清单
 
-**0.7.2 · Windows x64 · 源码开发版 · 2026-12-26**
+**0.7.2 · Windows x64 · 中文 MSI · 2026-12-26**
 
-本机工作区构建，详见[分版验收记录](docs/roadmap-acceptance.md)与[模型连接说明](docs/chatgpt-and-feedback.md)。v1.0.0 仍在验收准备阶段。下方 0.1.3 信息作为历史记录保留。
+本机工作区构建，详见[分版验收记录](docs/releases/roadmap-068-072.md)与[模型连接说明](docs/chatgpt-and-feedback.md)。v1.0.0 仍在验收准备阶段。下方 0.1.3 信息作为历史记录保留。
 
 ## 1. 组件与业务基线
 
@@ -38,7 +38,15 @@
 | `content/catalog.json` | `c4ed7dce63a8313ef9c48935ee6d091cc9d1cc3a02df82024b29f064d0d9769f` |
 | `content/c01/release.c01.json` | `d327caedea7be671d74530dedfc38893f24415fa1d5652a106dde84b06457156` |
 
-### Windows 安装包（`0.6.7`）
+### Windows 安装包（`0.7.2`）
+
+按生产配置构建后端、前端和桌面程序，仅本版生成中文 x64 MSI，未签名。测试条件和使用边界见[逐版验证](docs/releases/roadmap-068-072.md)。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.7.2-windows-x64-zh-CN.msi` | `236af544dd1cb9cb4091ef1a3aa20d5a522e07bd10e73846222713861180dea8` |
+
+### 历史 Windows 安装包（`0.6.7`）
 
 本机按生产配置重建后端、前端及桌面程序，仅发布中文 x64 MSI 构建产物，未签名。见 [Windows 首启与订阅验收记录](docs/releases/chatgpt-windows-check.md)。
 
