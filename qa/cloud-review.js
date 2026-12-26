@@ -92,11 +92,11 @@ const CloudReview = (() => {
     if(a!==j) return "mixed";
     if (j==="chatgpt-plan") {
       if (am!==jm || g.actorService!==undefined) return "mixed";
-      return /^chatgpt-plan-claims-v1(?:-rev-v1)?$/.test(p) && /^(?:gpt-[0-9]|o[0-9])[a-z0-9._-]{0,59}$/.test(jm) ? "chatgpt":"unknown";
+      return /^chatgpt-plan-claims-v1(?:-rev-v[12])?$/.test(p) && /^(?:gpt-[0-9]|o[0-9])[a-z0-9._-]{0,59}$/.test(jm) ? "chatgpt":"unknown";
     }
     if (j!=="openai-compatible") return "unknown";
     // A judge profile cannot establish the actor service, even for identical model names.
-    if (/^(?:byok|http)-deepseek-json-v1-claims-v1(?:-rev-v1)?$/.test(p) && models.includes(jm)) {
+    if (/^(?:byok|http)-deepseek-json-v1-claims-v1(?:-rev-v[12])?$/.test(p) && models.includes(jm)) {
       if (!models.includes(am) || ["other-compatible","mixed"].includes(g.actorService)) return "mixed";
       return g.actorService==="deepseek" ? "deepseek" : "unknown";
     }

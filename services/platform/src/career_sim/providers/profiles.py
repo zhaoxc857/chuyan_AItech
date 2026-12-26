@@ -17,7 +17,7 @@ from career_sim.providers.openai_compatible import (
 
 REVIEW_PROTOCOL_CHANGED = "原云评审规则已无法复现，已停止评分并保留作答。请重新开始练习，按同一套新规则评审。"
 # 仅用于读取和导出历史报告。旧协议不可沿用当前适配器继续派发。
-_READABLE_REVIEW_PROTOCOLS = ("rev-v1",)
+_READABLE_REVIEW_PROTOCOLS = ("rev-v1", CLOUD_REVIEW_PROTOCOL)
 
 
 def uses_cloud_review(judge: dict[str, Any]) -> bool:

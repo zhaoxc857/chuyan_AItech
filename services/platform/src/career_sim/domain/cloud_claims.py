@@ -1,4 +1,4 @@
-"""云端文本里可直接对照作答的三类事实冲突。只识别明确陈述，不推断能力等级。"""
+"""云端文本里可直接对照作答的事实冲突。只识别明确陈述，不推断能力等级。"""
 
 from __future__ import annotations
 
@@ -36,13 +36,36 @@ _APPROVAL = Conflict(
     "请核对原话中的审批状态，分开说明现有排期和获批后的备选方案。",
     "原示例把申请写成了获批，已省略。可以写“我先按【现有人手】排期，获批后再调整”。",
 )
-CONFLICT_NOTES = frozenset(item.note for item in (_UPDATE, _OWNER, _APPROVAL))
+_NUMBER = Conflict(
+    "评审与原话不符。数字与后续更正冲突，本项暂不定级。",
+    "请核对原话中的数字、单位及统计口径，说明以哪次核验为准。",
+    "原示例沿用了有争议的数字，已省略。可以写“按【核验依据】，结果为【实际数据】”。",
+)
+_DENIAL = Conflict(
+    "评审与原话不符。后续更正或否定了这项陈述，本项暂不定级。",
+    "请核对前后两次原话，说明实际发生了什么，哪些仍待确认。",
+    "原示例忽略了后续澄清，已省略。可以写“我确认的情况是【实际状态】”。",
+)
+_CONDITION = Conflict(
+    "评审与原话不符。尚未满足的条件被忽略，本项暂不定级。",
+    "请核对原话中的前提是否已经满足，区分当前状态和条件成立后的行动。",
+    "原示例把有条件的计划写成了事实，已省略。可以写“只有【前提】满足后，我才会【下一步行动】”。",
+)
+_PRONOUN = Conflict(
+    "评审与原话不符。代词指代不明，无法确认实际执行者，本项暂不定级。",
+    "请回看原话，把代词换成具体角色，说明每个人的分工。",
+    "原示例推测了执行者，已省略。可以写“【实际执行者】负责【具体任务】”。",
+)
+CONFLICT_NOTES = frozenset(item.note for item in (
+    _UPDATE, _OWNER, _APPROVAL, _NUMBER, _DENIAL, _CONDITION, _PRONOUN,
+))
 
 # 不从疑问、否定、假设或纠错建议中抽取肯定的归因。
 _NON_ASSERTION = re.compile(
     r"如果|假设|假如|倘若|若是|若能|^若|要是|一旦|万一|例如|假定|比如|即使|即便|除非|希望|期待|要求|"
     r"不要|不能|不应|不可|并不|未曾|没有|并未|并非|并无|而非|不是|尚未|还没|避免|勿将|"
-    r"有待|能否|是否|可否|有没有|请确认|请问|待确认|不等于|缺少|无法|尚无|未必|"
+    r"还未|没能|未能|并没|未完成|未交付|未上线|切勿|不宜|不把|未承诺|从未|不承诺|不保证|"
+    r"(?:没|不)(?:交付|上线|提交|承诺|保证)|有待|能否|是否|可否|有没有|请确认|请问|待确认|不等于|缺少|无法|尚无|未必|"
     r"区分|分清|辨别|误以为|误解为|误写|误认为|错把|不代表|不意味着|[?]|吗$|呢$"
 )
 _SPLIT = re.compile(r"[^,。;!?\n]+\??")
@@ -57,15 +80,16 @@ _PERSON = r"(?:你|您|我(?!们)|本人|学生|候选人|应聘者)(?:已|曾|�
 _EDIT = r"(?:修改|改写|重构|调整|更改|改动|优化|改造|设计|开发|编写|修复|实现)"
 _OBJECT = r"(?:索引|接口|脚本|代码|查询|报表|模块|方案|程序|算法|数据库|表结构|系统|功能)"
 _OWN_EDIT = re.compile(_PERSON + _EDIT + r"了?(?:数据库|查询|对账|订单|回归)?(" + _OBJECT + ")")
+_OWN_REVERSED = re.compile(r"(" + _OBJECT + r")(?:是由|是|由)" + _PERSON + _EDIT)
 _OTHER_EDIT = re.compile(
     r"(?:同事|团队|队友|其他人|组员)(?:负责|独立|完成|已|来){0,3}" + _EDIT + r"了?(?:数据库|查询|对账|订单|回归)?(" + _OBJECT + ")"
     r"|(?:同事|团队|队友|其他人|组员)(?:完成了?|负责)(" + _OBJECT + r")" + _EDIT
     + r"|(" + _OBJECT + r")(?:是|由|是由|交给)(?:其他)?(?:同事|团队|队友|其他人|组员)(?:负责|独立|完成|来){0,3}" + _EDIT
 )
 _PERCENT = r"(?<![\d.])\d+(?:\.\d+)?%"
-_STATS = re.compile(r"耗时|时长|性能|延迟|效率|差错率|错误率|准确率|成功率|成本|响应时间|吞吐量|转化率|漏单率")
+_STATS = re.compile(r"耗时|时长|提速|性能|延迟|效率|差错率|错误率|准确率|成功率|成本|响应时间|吞吐量|转化率|漏单率")
 _RATE = re.compile(_PERCENT)
-_PERSONAL_RATE = re.compile(_PERSON + r"(?:把|将|使|让|带来|优化|提升|降低|减少|缩短|提高|完成|实现)")
+_PERSONAL_RATE = re.compile(_PERSON + r"(?:把|将|使|让|带来|优化|提速|提升|降低|减少|缩短|提高|完成|实现|个人的?成果|的个人成果)")
 _TEAM = re.compile(r"团队|同事|全组|小组|队友")
 _RESOURCE = re.compile(r"支援|增援|借调|调人|增派|援助|增员")
 _PENDING = re.compile(r"申请|待批|等批|批复前|获批前|尚未获批|未批准|未获批|还没批|待审批|审批中|等待批复")
@@ -123,6 +147,8 @@ def _clauses(text: str) -> list[str]:
 def _times(text: str, event: re.Pattern[str]) -> set[str]:
     """只关联同一分句的时点与动作，不把不同的两次报时拼为同一时点。"""
     times = list(_CLOCK.finditer(text))
+    if not times:
+        times = list(_DAY.finditer(text))
     if len(times) != 1 or not event.search(text):
         return set()
     return {times[0][0]}
@@ -146,16 +172,16 @@ def claim_conflict(text: str, evidence: Sequence[str]) -> Conflict | None:
     updates = [(s, _times(s, _UPDATE_VERB)) for s in stated if _UPDATE_VERB.search(s)]
     deliveries = [(s, _times(s, _DELIVERY)) for s in stated if _DELIVERY.search(s)]
     others = {m[1] or m[2] or m[3] for s in stated for m in _OTHER_EDIT.finditer(s)}
-    own = {m[1] for s in stated for m in _OWN_EDIT.finditer(s)}
+    own = {obj for s in stated for obj in _own_edits(s)}
     awaiting = any(_RESOURCE.search(s) and _PENDING.search(s) for s in parts)
     approved = any(_APPROVED.search(s) for s in stated if not re.search(r"未获批|待批|获批前|之前|未批准", s))
     for claim in claims:
-        if updates and _COMMIT.search(claim) and not _UPDATE_VERB.search(claim):
+        if updates and (_COMMIT.search(claim) or _DAY.search(claim)) and not _UPDATE_VERB.search(claim):
             target = _times(claim, _DELIVERY)
             if (any(t & target and _same_period(s, claim) for s, t in updates)
                     and not any(t & target and _same_period(s, claim) for s, t in deliveries)):
                 return _UPDATE
-        if any(m[1] in others - own for m in _OWN_EDIT.finditer(claim)):
+        if _own_edits(claim) & (others - own):
             return _OWNER
         if _PERSONAL_RATE.search(claim) and not _TEAM.search(claim):
             for rate in _RATE.findall(claim):
@@ -168,3 +194,191 @@ def claim_conflict(text: str, evidence: Sequence[str]) -> Conflict | None:
                 and not re.search(r"(?:获批|批准|到位|审批通过)(?:之?[前后]|时)|之前", claim)):
             return _APPROVAL
     return None
+
+
+# 反证与支持证据分开。这里只识别已引用的动作、数据和可能的先决条件。
+_CORRECTION = re.compile(r"更正|纠正|说错|说反|口误|改口|改为|改成|修正|实际(?!工作|经验)|应为|应该是|复核后|核实后")
+_NEGATIVE = re.compile(r"并非|不是|没有|并没|还没|没能|没|未曾|并未|尚未|还未|从未|并不|未(?!来)|不再")
+_ONLY_UPDATE = re.compile(r"(?<!不)(?:只|仅)(?:是|会|能|负责|承诺|做)?(?:更新|同步|汇报|反馈|通报|告知)")
+_LIMITED_ROLE = re.compile(r"我(?:本人)?(?:只|仅)(?:是|仅)?(?:负责|做了?|参与)?(?:核验|核实|验证|复核|核对|检查|汇总|整理|记录|测试)")
+_AMOUNT = re.compile(r"(?<![\d.])(\d{1,12}(?:\.\d{1,8})?)(%|万元|元|倍|小时|分钟|秒|天|条|份|项|次|人|名|家|个)")
+_SUBJECT = re.compile(_OBJECT + r"|文档|报告|清单|原型|样品|需求|日志|合同|材料|数据|产品|订单|项目")
+_ACTION = r"交付|交货|上线|发布|部署|验收|提交|修复|修改|改造|优化|解决|批准|获批|到位"
+_EVENT = re.compile(r"(?:" + _ACTION + r")(?!时间|日期|安排|计划|进度|窗口|情况|风险|状态|进展|预估|排期|时限)")
+_DENIED_EVENT = re.compile(
+    r"(?:" + _NEGATIVE.pattern + r"|不)"
+    r"(?:能|完成|真正|已经|实际|成功|按时|正式|独立|由我|由本人|对外){0,3}(" + _EVENT.pattern + ")"
+)
+_GATE = re.compile(r"验收|审批|测试|评审|审核|联调|复核|批准|获批")
+_DEPENDS = re.compile(
+    r"如果|假如|只有|若能|要是|一旦|除非|才能|才会|才可以|(?:待|等到?)(?:验收|审批|测试|审核|批准|获批)|"
+    r"(?:通过|批准|获批|完成)之?后"
+)
+_GATE_MISSING = re.compile(r"(?:未|没|不)(?:有|能|得到)?(?:通过|完成|满足|获批|批准|到位)|未达标|仍在审批|失败|被拒")
+_NAME = re.compile(r"(?:小|老)[张李王陈赵刘林周吴杨孙徐黄何胡郭马郑罗高]|同事[A-Za-z甲乙]|甲方|乙方|主管|经理|组长|组员")
+_PRONOUN_REF = re.compile(r"(?<!其)[他她](?!们)")
+_CAUTION = re.compile(
+    r"待核|需核实|无法确认|不能确定|不明确|不清楚|有待确认|指代不明|尚不明确|可能|"
+    r"未确认|不等同|不表示|未说|没(?:有)?(?:承诺|交付|上线|完成)|"
+    r"先(?:说|称|提到)|起初|最初|原先|此前|刚才|曾说|第一轮|首轮|原本"
+)
+
+
+def _same_subject(left: str, right: str) -> bool:
+    """有明确名词时，不将不同对象或不同指标合并。"""
+    for pattern in (_SUBJECT, _STATS):
+        a, b = set(pattern.findall(left)), set(pattern.findall(right))
+        if a and b and a.isdisjoint(b):
+            return False
+    return _same_period(left, right)
+
+
+def _own_edits(text: str) -> set[str]:
+    return {m[1] for pattern in (_OWN_EDIT, _OWN_REVERSED) for m in pattern.finditer(text)}
+
+
+def _amounts(text: str) -> set[tuple[str, str]]:
+    # 用规范十进制字符串保留精度，区分 30%、130% 与 30 人。
+    return {(n.rstrip("0").rstrip(".") if "." in n else n, unit) for n, unit in _AMOUNT.findall(text)}
+
+
+@dataclass(frozen=True)
+class Clarification:
+    """每轮只提取一次可能构成反证的分句，避免按指标和反馈字段反复扫描整场。"""
+
+    text: str
+    corrected: bool
+
+    @classmethod
+    def from_turn(cls, text: str) -> list[Clarification]:
+        result: list[Clarification] = []
+        previous = ""
+        for part in _clauses(text):
+            corrected = bool(_CORRECTION.search(part) or _CORRECTION.search(previous))
+            previous = part
+            if re.search(r"[?]|是否|有没有|能否|如果|假如|万一|例如|比如|假设|^(?:我|他|她)?(?:之前|此前|早先|原先|当时|最初)", part):
+                continue
+            if (_DENIED_EVENT.search(part) or _GATE_MISSING.search(part)
+                    or _ONLY_UPDATE.search(part) or _LIMITED_ROLE.search(part) or _OTHER_EDIT.search(part)
+                    or (corrected and "修改者" in part) or len(set(_NAME.findall(part))) > 1
+                    or (_AMOUNT.search(part) and (corrected or _NEGATIVE.search(part) or _TEAM.search(part)))):
+                result.append(cls(part, corrected))
+        return list(dict.fromkeys(result))
+
+
+class ReviewClaims:
+    """单项评审的反证检查。引文必须先通过原有逐字校验。"""
+
+    def __init__(self, citations: Sequence[tuple[int, str]], context: Sequence[tuple[int, Clarification]]):
+        self.sources = [s for _, s in citations]
+        first = min(turn for turn, _ in citations)
+        self.later = [(turn, part) for turn, part in context if turn > first]
+        groups = [(turn, _clauses(source)) for turn, source in citations]
+        self.parts = [(turn, s) for turn, group in groups for s in group]
+        self.stated = [(turn, s) for turn, s in self.parts if not _NON_ASSERTION.search(s)]
+        self.names = {name for _, s in self.parts for name in _NAME.findall(s)}
+        # 引文前出现多个候选者只能提示歧义，不用未引的轮次指定执行人。
+        self.earlier_names = [
+            (turn, names) for turn, part in context if len(names := set(_NAME.findall(part.text))) > 1
+        ]
+        self.conditions: dict[str, set[str]] = {}
+        for _, group in groups:
+            for i, part in enumerate(group):
+                if _DEPENDS.search(part):
+                    # 只关联同一句段内的条件和紧邻的行动，不跨引文拼接两件事。
+                    for action in _EVENT.findall(",".join(group[i:i + 2])):
+                        self.conditions.setdefault(action, set()).update(_GATE.findall(part))
+
+    def _ambiguous(self, claim: str, events: set[str]) -> bool:
+        names = set(_NAME.findall(claim))
+        if not names:
+            return False
+        related = [(turn, s) for turn, s in self.stated
+                   if events.intersection(_EVENT.findall(s)) and _same_subject(s, claim)]
+        if any(names.intersection(_NAME.findall(s)) and not _PRONOUN_REF.search(s) for _, s in related):
+            return False
+        return any(
+            _PRONOUN_REF.search(s) and (len(self.names) > 1 or any(
+                previous < turn and names & choices for previous, choices in self.earlier_names
+            )) for turn, s in related
+        )
+
+    def conflict(self, text: str) -> Conflict | None:
+        # 首先保持仅按引文组的检查。未引的后续进展永远不能解除这一步的冲突。
+        if issue := claim_conflict(text, self.sources):
+            return issue
+        for claim in _clauses(text):
+            if _NON_ASSERTION.search(claim) or _CAUTION.search(claim) or _DEPENDS.search(claim):
+                continue
+            if issue := self._cross_turn(claim):
+                return issue
+        return None
+
+    def _cross_turn(self, claim: str) -> Conflict | None:
+        # 不同主张的最后一条支持引文可能不同。较晚的无关引文不能覆盖中间的更正。
+        events = set(_EVENT.findall(claim))
+        if events and self._ambiguous(claim, events):
+            return _PRONOUN
+        edits = _own_edits(claim)
+        personal = bool(_PERSONAL_RATE.search(claim) and not _TEAM.search(claim))
+        amounts = _amounts(claim)
+        event_turns: dict[str, int] = {}
+        edit_turns: dict[str, int] = {}
+        amount_turns: dict[tuple[str, str], int] = {}
+        matching = [(turn, s) for turn, s in self.parts if _same_subject(s, claim) and not _NEGATIVE.search(s)]
+        for turn, source in sorted(matching):
+            for event in events.intersection(_EVENT.findall(source)):
+                event_turns[event] = turn
+            if _NON_ASSERTION.search(source):
+                continue
+            for obj in edits & _own_edits(source):
+                edit_turns[obj] = turn
+            for amount in amounts & _amounts(source):
+                amount_turns[amount] = turn
+        if not (event_turns or edit_turns or amount_turns):
+            return None
+        for turn, later in self.later:
+            active = {event for event, support in event_turns.items() if support < turn}
+            own = {obj for obj, support in edit_turns.items() if support < turn}
+            cited = {amount for amount, support in amount_turns.items() if support < turn}
+            part = later.text
+            if not (active or own or cited) or not _same_subject(part, claim):
+                continue
+            if (active and _ONLY_UPDATE.search(part) and not _NEGATIVE.search(part) and not _DELIVERY.search(part)
+                    and _times(part, _UPDATE_VERB) & _times(claim, _DELIVERY)):
+                return _UPDATE
+            if _GATE_MISSING.search(part) and any(
+                self.conditions.get(event, set()).intersection(_GATE.findall(part)) for event in active
+            ):
+                return _CONDITION
+            denied = _NEGATIVE.search(part)
+            if own and not denied and (
+                any((m[1] or m[2] or m[3]) in own for m in _OTHER_EDIT.finditer(part))
+                or (later.corrected and re.search(r"修改者是(?:同事|团队|队友)", part))
+            ):
+                return _OWNER
+            if (own or (personal and cited)) and _LIMITED_ROLE.search(part):
+                return _OWNER
+            denied_events = active.intersection(_DENIED_EVENT.findall(part))
+            if denied_events and any(
+                denied_events.intersection(_EVENT.findall(s)) and _same_subject(s, part)
+                and (not _TEAM.search(part) or _TEAM.search(s))
+                and (not _NAME.search(part) or set(_NAME.findall(part)).intersection(_NAME.findall(s)))
+                for _, s in matching
+            ):
+                return _DENIAL
+            if not cited or not (changed := _amounts(part)):
+                continue
+            for _, source in matching:
+                hits = cited & _amounts(source)
+                if not hits or not _same_subject(source, part):
+                    continue
+                if personal and _TEAM.search(part) and not denied and hits & changed:
+                    return _OWNER
+                if denied and hits & changed:
+                    return _NUMBER
+                if later.corrected and not denied and not hits & changed and (
+                    {unit for _, unit in hits} & {unit for _, unit in changed}
+                ):
+                    return _NUMBER
+        return None

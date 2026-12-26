@@ -54,6 +54,13 @@ test('新旧云评审来源可读，但跨协议不能配对',()=>{
      assert.equal(result.B.route,service);
      assert.equal(count(result),item===b?0:1);
    }
+   for (const item of [b,a]) {
+     item.generatedBy.providerProfileId = item.generatedBy.providerProfileId.replace('-rev-v1','-rev-v2');
+     item.comparisonKey.providerProfileId = item.generatedBy.providerProfileId;
+     const result=record(a,b);
+     assert.equal(result.B.route,service);
+     assert.equal(count(result),item===b?0:1);
+   }
  }
 });
 test('同型号网关、模拟、混合来源和预设话术都不能算作目标云端路径',()=>{

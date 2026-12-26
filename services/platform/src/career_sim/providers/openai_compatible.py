@@ -32,6 +32,8 @@ from career_sim.domain.actor_output import has_unprovided_detail, validate_actor
 from career_sim.domain.cloud_claims import (
     CLAIM_INSTRUCTION,
     CONFLICT_NOTES,
+    Clarification,
+    ReviewClaims,
     claim_conflict,
     non_time_point,
 )
@@ -478,7 +480,7 @@ def _send(
 
 DEEPSEEK_JSON = "deepseek-json-v1"
 # 共享的云评审提示词和响应采信规则变更时递增，独立于题包和 claims 版本。
-CLOUD_REVIEW_PROTOCOL = "rev-v1"
+CLOUD_REVIEW_PROTOCOL = "rev-v2"
 DEEPSEEK_MODELS = frozenset({"deepseek-flash", "deepseek-v4-pro", "deepseek-v4-flash"})
 
 
@@ -1791,6 +1793,9 @@ class OpenAIJudgeProvider(_TextCompletion):
             system_prompt += (
                 "\n10. " + CLAIM_INSTRUCTION + "先核对每个短引中的主体、动作和状态。只根据引文组内的作答给理由。"
                 "明确做错也可作为证据，不能仅凭未提及就判低分。没有直接证据时用 not_observed。"
+                "\n11. 按 turnOrdinal 跨轮核对更正、否定、数字变更、条件是否满足及代词指代。"
+                "后续澄清只能排除矛盾，不得用未引用的轮次补证。条件未满足不可写成事实，"
+                "指代不明不可指定人选。理由、建议和示例都须遵守，无法核实时用 not_observed。"
             )
         segments = _masked_segments(request)
         # 固定题目和量表在前，同一份作答的两次采样只在末尾改变请求编号。
@@ -1932,7 +1937,13 @@ class OpenAIJudgeProvider(_TextCompletion):
             if raw_val is not None and raw_val != expected_val:
                 raise ProviderInvalidOutput(f"Judge 输出 {field_name} 与冻结请求不一致")
 
-        confirmed_ids = {answer.utterance_id for answer in request.confirmed_answers}
+        ordinals = {answer.utterance_id: answer.turn_ordinal for answer in request.confirmed_answers}
+        # 只在本机核对已脱敏作答。保留轮序，不混入提问、题干或角色回复。
+        clarifications = [
+            (answer.turn_ordinal, part)
+            for answer in sorted(request.confirmed_answers, key=lambda a: a.turn_ordinal)
+            for part in Clarification.from_turn(_mask_contacts(answer.text))
+        ] if check_claims else []
         criteria: list[JudgeCriterion] = []
         rejected: list[JudgeRejection] = []
 
@@ -1944,7 +1955,7 @@ class OpenAIJudgeProvider(_TextCompletion):
                 isinstance(ev, dict)
                 and isinstance(ev.get("utteranceId"), str)
                 and ev["utteranceId"].startswith("role-")
-                and ev["utteranceId"] not in confirmed_ids
+                and ev["utteranceId"] not in ordinals
                 for ev in ev_list
             ):
                 rejected.append(
@@ -1981,16 +1992,20 @@ class OpenAIJudgeProvider(_TextCompletion):
                     note = None  # 只由本机核对产生，不采信模型自报的同名原因。
                 sources = _claim_sources(item, evidence_objs, segments, request.max_quote_code_points)
                 if sources:
-                    conflict = claim_conflict(item.get("finding") or "", sources) if finding else None
+                    check = ReviewClaims([
+                        (ordinals[span.utterance_id], source)
+                        for span, source in zip(evidence_objs, sources, strict=True)
+                    ], clarifications)
+                    conflict = check.conflict(item["finding"]) if finding else None
                     if conflict:
                         criteria.append(JudgeCriterion(
                             code=str(item.get("code") or ""), status="not_observed",
                             not_observed_reason="no_valid_evidence", note=conflict.note,
                         ))
                         continue
-                    if action and (issue := claim_conflict(item["action"], sources)):
+                    if action and (issue := check.conflict(item["action"])):
                         action = issue.action
-                    if example and (issue := claim_conflict(item["example"], sources)):
+                    if example and (issue := check.conflict(item["example"])):
                         example = issue.example
             criteria.append(
                 JudgeCriterion(

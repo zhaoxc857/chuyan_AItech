@@ -172,7 +172,7 @@ test("同一型号按各轮冻结的服务范围显示，评审配置和型号�
 
 test("同名的 DeepSeek 型号按实际连接逐轮标注，不能把旧记录或其他接口当成官方来源", async () => {
   const view = await roundReviewFixture(({ report, turns }) => {
-    Object.assign(report.generatedBy, { judgeProvider: "openai-compatible", providerProfileId: "byok-deepseek-json-v1-claims-v1-rev-v1" });
+    Object.assign(report.generatedBy, { judgeProvider: "openai-compatible", providerProfileId: "byok-deepseek-json-v1-claims-v1-rev-v2" });
     for (const [i, turn] of turns.entries()) {
       Object.assign(turn, { actorSource: "openai-compatible", actorModelId: "deepseek-flash",
         actorEndpointScope: "remote", actorService: ["deepseek", "other-compatible", undefined][i] });
