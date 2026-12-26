@@ -505,6 +505,52 @@ test("真实 Chrome / React：语音入口、ConsentGate 恢复、ASR 确认/补
     await wait(() => visible("表达声学参考"), "存在声学指标时独立展示 AcousticMetricsCard");
     assert.equal(await visible("辅助参考 · 不计分"), true);
     assert.equal(await visible("210.5 字/分"), true);
+    assert.equal(await visible("下次练习动作"), true);
+    assert.equal(await visible("口径说明"), true);
+    const validActions = await evaluate(
+      cdp,
+      "[...document.querySelectorAll('[data-acoustic-action=\"true\"]')].map(el => el.textContent?.trim() ?? '')",
+    );
+    assert.equal(validActions.length, 1, "有效声学样本必须只提供 1 条可执行练习动作");
+    assert.match(validActions[0], /先说结论.*停一下/);
+    assert.doesNotMatch(validActions[0], /紧张|焦虑|不自信|性格|心理|胜任|录用/);
+    assert.equal(await visible(expectedScore), true);
+
+    // 360px 窄屏检查声学反馈卡片无横向溢出
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: true });
+    const narrowOverflow = await evaluate(cdp, `(() => {
+      const sec = document.querySelector('section[aria-labelledby="report-acoustic"]');
+      if (!sec) return -1;
+      return sec.scrollWidth - sec.clientWidth;
+    })()`);
+    assert.ok(narrowOverflow <= 1, `360px 下声学卡片不应横向溢出（overflow=${narrowOverflow}）`);
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+
+    // 无有效语音样本时不编造指标，也不生成练习动作，保留口径与不计分说明
+    state.report.auxiliaryMetrics = {
+      acoustic: {
+        speechRateCharsPerMin: 0,
+        pauseCount: 0,
+        totalPauseSec: 0,
+        meanPauseSec: 0,
+        fillerWordCount: 0,
+        fillerRate: 0,
+        effectiveSpeechSec: 0,
+        sampleCount: 0,
+        notice: "录音中未检测到有效语音能量。",
+      },
+    };
+    await cdp.send("Page.navigate", { url: `${origin}/report/?session=${encodeURIComponent(state.session.sessionId)}&v=3` });
+    await wait(() => visible("录音中未检测到有效语音能量。"), "无有效样本时保留原始口径说明");
+    assert.equal(await visible("表达声学参考"), true);
+    assert.equal(await visible("辅助参考 · 不计分"), true);
+    assert.equal(await visible("有效语音样本"), true);
+    assert.equal(await visible("0.0 字/分"), false, "无有效样本时不得编造语速指标");
+    assert.equal(await visible("下次练习动作"), false, "无有效样本时不得生成练习动作");
+    assert.equal(
+      await evaluate(cdp, "document.querySelectorAll('[data-acoustic-action=\"true\"]').length"),
+      0,
+    );
     assert.equal(await visible(expectedScore), true);
   });
 
