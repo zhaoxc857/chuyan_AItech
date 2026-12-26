@@ -121,6 +121,7 @@ test("岗位页将团队线索列为待核对，进入练习时再核实本人�
     "@/components/shell/AppShell": { AppShell: ({ children }) => children },
     "@/components/shell/PageHeader": { PageHeader: () => null },
     "@/stores/auth": { useAuth: () => ({ principal: null }) },
+    "@/api/client": { api: {}, canManageModelConnection: () => false },
     "@/components/ui/Dialog": { Dialog: () => null },
     "@/components/ui/LinkButton": { LinkButton: ({ children }) => children },
   } });

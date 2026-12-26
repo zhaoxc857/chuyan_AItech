@@ -9,6 +9,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Textarea } from "@/components/ui/Field";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { CareerDrill } from "@/components/domain/CareerDrill";
+import { CareerFollowup } from "@/components/domain/CareerFollowup";
 import { IconCareer } from "@/components/ui/icons";
 import { type CareerFocus, matchCareer } from "@/lib/career-match";
 import { RESUME_ACCEPT, RESUME_FILE_HINT, readResumeFile } from "@/lib/resume-file";
@@ -117,7 +118,7 @@ function CareerWorkspace() {
               {editing ? "对照简历和岗位要求" : "选择一个面试重点"}
             </h2>
             <p className="mt-1 text-help text-ink-soft">{editing
-              ? "资料只在本页处理，离开即清空。建议先删掉姓名、联系方式和公司机密。"
+              ? "岗位匹配在本机完成，离开即清空。请先删掉姓名、联系方式和公司机密。AI 追问需另填经历并逐次确认。"
               : "最多列出 8 项。没有找到文字依据时，可以补充经历或练习迁移已有技能。"}</p>
           </div>
         </div>
@@ -209,7 +210,8 @@ function CareerWorkspace() {
             {results.map((focus,i) => (
               <div hidden={index !== i} key={i}><CareerDrill focus={focus} /></div>
             ))}
-            <p className="text-help text-ink-soft">切换要求可以保留本页演练。编辑资料、刷新或离开将清除演练内容。</p>
+            <p className="text-help text-ink-soft">切换要求会保留两轮专项演练。编辑资料、刷新或离开将清空本页练习。</p>
+            <CareerFollowup key={index} skill={active.label} />
           </div>
         </div>
       )}
