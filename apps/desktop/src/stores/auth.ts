@@ -8,6 +8,7 @@
  * useSyncExternalStore，语义一致：跨页面共享同一份主体状态）。
  */
 import { useSyncExternalStore } from "react";
+import { clearReportWatches } from "@/lib/report-notices";
 import { api } from "@/api/client";
 import type { ConsentPurpose, MeResponse } from "@/types/models";
 
@@ -25,6 +26,7 @@ function emit(): void {
 }
 
 function patch(next: Partial<AuthSnapshot>): void {
+  if ("principal" in next && snapshot.principal?.id !== next.principal?.id) clearReportWatches();
   snapshot = { ...snapshot, ...next };
   emit();
 }
@@ -94,6 +96,7 @@ async function deleteAccount(): Promise<void> {
 }
 
 function reset(): void {
+  clearReportWatches();
   snapshot = { principal: null, loading: false, initialized: false };
   emit();
 }

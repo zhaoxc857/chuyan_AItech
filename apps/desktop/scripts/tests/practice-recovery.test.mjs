@@ -743,3 +743,46 @@ test("练习中预设回复显示该轮原因，正常 AI 回复忽略残留原�
   page.receive({ ...openSession, revision: 22, recentTurns: [{ ...turn, roleMode: "model", actorSource: "chatgpt-plan" }] });
   assert.doesNotMatch(page.text(), /余额不足/);
 });
+
+test("后台评审只接受当前登录、当前场次的新回执，重新排队和退出丢弃晚到的通知", () => {
+  const notices = createSourceLoader()("lib/report-notices.ts");
+  const scope = notices.reportScope("owner", "live", "");
+  const pending = { sessionId, revision: 3, state: "SUBMITTED" };
+  const ready = { ...pending, revision: 4, state: "REPORT_READY", scenarioStableKey: "C01", allowedActions: ["view_report"] };
+  notices.trackReport(scope, { ...pending, controlledMode: true });
+  assert.deepEqual(notices.reportWatches(), []);
+  notices.trackReport(scope, pending);
+  const [entry] = notices.reportWatches();
+  notices.receiveReport(entry, { ...ready, sessionId: "other" });
+  notices.receiveReport(entry, { ...ready, revision: 2 });
+  assert.equal(notices.reportWatches()[0].result, undefined);
+  notices.receiveReport(entry, ready);
+  const [done] = notices.reportWatches();
+  assert.deepEqual(done.result, { label: "C01", ready: true, href: "/report?session=" + encodeURIComponent(sessionId) });
+  notices.dismissReport(done);
+  notices.trackReport(scope, { ...pending, revision: 5 });
+  const [second] = notices.reportWatches();
+  notices.receiveReport(entry, { ...ready, revision: 6 });
+  assert.equal(notices.reportWatches()[0].result, undefined);
+  notices.receiveReport(second, { ...ready, revision: 6, state: "SCORE_FAILED" });
+  assert.equal(notices.reportWatches()[0].result.href, "/practice?session=" + encodeURIComponent(sessionId));
+  notices.trackReport(notices.reportScope("other", "live", ""), pending);
+  assert.equal(notices.reportWatches().length, 1);
+  assert.notEqual(notices.reportWatches()[0].scope, scope);
+  const [last] = notices.reportWatches();
+  notices.clearReportWatches();
+  notices.receiveReport(last, ready);
+  assert.deepEqual(notices.reportWatches(), []);
+});
+
+test("模型确认区分订阅与 API 真实请求限制和响应体保护", () => {
+  const driver = createPageDriver();
+  const { TextPlanSummary } = createSourceLoader()("components/domain/TextPlanSummary.tsx");
+  const ds = { provider: "openai-compatible", deepseek: true };
+  const plan = { actor: { provider: "chatgpt-plan" }, judge: ds };
+  const render = () => textContent(driver.render(() => React.createElement(TextPlanSummary, { plan })));
+  assert.match(render(), /订阅请求未指定温度或输出 token 上限。客户端最多读取 8 MiB 响应/);
+  assert.match(render(), /4096 token，温度 0.2。客户端最多读取 512 KiB/);
+  plan.actor = ds;
+  assert.match(render(), /400 token，温度 0.4/);
+});

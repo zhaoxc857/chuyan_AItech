@@ -50,6 +50,14 @@ export function TextPlanSummary({ plan }: { plan: TextPlan }): React.JSX.Element
               {service.modelId && <span className="block text-help font-normal">{service.modelId}</span>}
             </dd>
             {status && <dd className="m-0 text-help text-ink-soft">{status}</dd>}
+            {service.provider === "chatgpt-plan" && (
+              <dd className="m-0 text-help text-ink-soft">订阅请求未指定温度或输出 token 上限。客户端最多读取 8 MiB 响应。</dd>
+            )}
+            {service.provider === "openai-compatible" && service.deepseek && (
+              <dd className="m-0 text-help text-ink-soft">
+                请求输出上限 {slot === "actor" ? "400" : "4096"} token，温度 {slot === "actor" ? "0.4" : "0.2"}。客户端最多读取 512 KiB 响应。
+              </dd>
+            )}
           </div>
         );
       })}

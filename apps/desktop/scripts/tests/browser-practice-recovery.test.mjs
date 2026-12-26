@@ -318,3 +318,55 @@ test("真实 Chrome / React：切换模型后保留草稿，重新确认不代�
   assert.deepEqual(writes, [sessionPath + "/turns", sessionPath + "/submit"]);
   assert.deepEqual(errors.map(String), []);
 });
+
+test("真实 Chrome / React：离开评分页继续选题，完成提醒只读、直达原场次且可关闭", { timeout: 45000 }, async t => {
+  const { cdp, origin, errors } = await openStaticBrowser(t, "practice");
+  const wait = (fn, label) => waitFor(fn, label, errors);
+  let catalog = false;
+  let complete = false;
+  let reads = 0;
+  cdp.on("Fetch.requestPaused", async ({ requestId, request }) => {
+    const url = new URL(request.url);
+    assert.equal(url.origin, origin);
+    if (!url.pathname.startsWith("/api/")) {
+      assert.ok(["GET", "HEAD"].includes(request.method));
+      return cdp.send("Fetch.continueRequest", { requestId });
+    }
+    assert.equal(request.method, "GET");
+    const respond = body => cdp.send("Fetch.fulfillRequest", {
+      requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+      body: Buffer.from(JSON.stringify(body)).toString("base64"),
+    });
+    if (url.pathname === "/api/v1/me") return respond({
+      id: "11111111-1111-4111-8111-111111111111", kind: "account", handle: "synthetic", consents: [],
+      retention: { profileDays: 180, guestHours: 24, noticeVersion: "1.0.0" },
+    });
+    if (url.pathname === "/api/v1/scenarios") {
+      catalog = true;
+      return respond({ items: [], nextCursor: null });
+    }
+    assert.equal(url.pathname, sessionPath);
+    reads++;
+    return respond(complete ? { ...fixture, controlledMode: false } :
+      { ...fixture, controlledMode: false, state: "SUBMITTED", allowedActions: [], revision: 10, report: undefined });
+  });
+  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+  await cdp.send("Page.navigate", { url: origin + "/practice/?session=" + sessionId });
+  const link = label => "[...document.querySelectorAll('a')].find(a => a.textContent.trim()===" + JSON.stringify(label) + ")";
+  await wait(() => evaluate(cdp, "!!" + link("继续选题")), "评分等待页提供下一题入口");
+  await evaluate(cdp, link("继续选题") + ".click()");
+  await wait(() => catalog, "选题页");
+  const before = reads;
+  complete = true;
+  await wait(() => evaluate(cdp, "!!" + link("查看这份报告")), "跨页面完成提醒");
+  assert.ok(reads > before);
+  assert.equal(await evaluate(cdp, "location.pathname"), "/catalog/");
+  const href = await evaluate(cdp, link("查看这份报告") + ".href");
+  assert.equal(href, origin + "/report/?session=" + sessionId);
+  const after = reads;
+  await evaluate(cdp, "(" + buttonExpression("关闭提醒") + ").click()");
+  await wait(() => evaluate(cdp, "!" + link("查看这份报告")), "手动关闭提醒");
+  await sleep(3000);
+  assert.equal(reads, after);
+  assert.deepEqual(errors.map(String), []);
+});

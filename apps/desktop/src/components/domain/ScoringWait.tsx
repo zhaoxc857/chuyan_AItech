@@ -50,9 +50,13 @@ export function ScoringWait({ session, refreshFailed }: {
         {progress?.stage === "retrying" && "，无需重新提交"}
       </p>
       <p className="mt-2 text-help text-ink-soft">
-        保持应用运行即可离开此页，稍后从历史记录查看进度或报告。
+        {session.controlledMode ? "保持应用运行，稍后从历史记录查看进度。" :
+          "可以继续练下一题。保持应用运行和当前登录，报告完成后会在应用内提醒你。"}
       </p>
-      <LinkButton className="mt-3" href="/history" variant="secondary" size="sm">查看历史记录</LinkButton>
+      <div className="mt-3 flex flex-wrap justify-center gap-2">
+        <LinkButton href="/history" variant="secondary" size="sm">查看历史记录</LinkButton>
+        {!session.controlledMode && <LinkButton href="/catalog" size="sm">继续选题</LinkButton>}
+      </div>
     </section>
   );
 }

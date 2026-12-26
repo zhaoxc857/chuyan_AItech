@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useSyncExternalStore, useState } from "react";
+import { Suspense, useCallback, useEffect, useId, useRef, useSyncExternalStore, useState } from "react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useAnnouncer } from "@/lib/announcer";
 import { useSettings } from "@/lib/settings";
+import { ReportNotices } from "./ReportNotices";
 import { AppRail } from "./AppRail";
 import { AppFooter } from "./AppFooter";
 import { LiveRegion } from "./LiveRegion";
@@ -155,6 +156,7 @@ export function AppShell({ children, header, className }: AppShellProps): React.
 
         <div inert={drawerOpen || undefined} className="app-main flex min-w-0 flex-col overscroll-contain">
           {header}
+          <Suspense fallback={null}><ReportNotices /></Suspense>
           <main id="main" tabIndex={-1} className="flex-1 px-4 pt-6 pb-10 lg:px-7 xl:px-8">
             {children}
           </main>

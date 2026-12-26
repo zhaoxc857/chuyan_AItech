@@ -2,6 +2,8 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { auth } from "@/stores/auth";
+import { reportScope, trackReport } from "@/lib/report-notices";
 import { announce } from "@/lib/announcer";
 import { usePolling } from "@/hooks/usePolling";
 import { ApiError, api } from "@/api/client";
@@ -146,6 +148,10 @@ function PracticeContent(): React.JSX.Element {
   const { mode, apiBaseUrl, ttsAutoPlay, setTtsAutoPlay } = useSettings();
   const tts = useTtsPlayer();
   const [session, setSession] = useState<SessionDetail | null>(null);
+  useEffect(() => {
+    const owner = auth.getPrincipal()?.id;
+    if (owner && session) trackReport(reportScope(owner, mode, apiBaseUrl), session);
+  }, [session, mode, apiBaseUrl]);
   const [answer, setAnswer] = useState("");
   const [answerError, setAnswerError] = useState<string | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
