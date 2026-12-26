@@ -1181,6 +1181,8 @@ def _plan_completion(
 ) -> tuple[str, int | None, int | None, int]:
     request = json.loads(payload)
     system, user = request["messages"]
+    # 订阅仅发送下列 Responses 字段，不透传 temperature 和 max_tokens。
+    # _PLAN_STREAM_LIMIT 限制本机读入的 SSE 字节数，与模型输出的 token 上限无关。
     status, body, latency = _dispatch_request(
         normalized_url=_CHATGPT_API,
         endpoint_suffix="/responses",
@@ -1723,8 +1725,8 @@ class OpenAIJudgeProvider(_TextCompletion):
                 "明确做错也可作为证据，不能仅凭未提及就判低分。没有直接证据时用 not_observed。"
             )
         segments = _masked_segments(request)
+        # 固定题目和量表在前，同一份作答的两次采样只在末尾改变请求编号。
         user_payload: dict[str, Any] = {
-            "snapshotId": request.snapshot_id,
             "scenarioStableKey": request.scenario_stable_key,
             "scenarioTitle": request.scenario_title,
             "scenarioGoal": request.scenario_goal,
@@ -1733,7 +1735,6 @@ class OpenAIJudgeProvider(_TextCompletion):
             "rubric": request.rubric,
             "approvedReferenceFacts": list(request.approved_reference_facts),
             "maxQuoteCodePoints": request.max_quote_code_points,
-            "requestKey": request.request_key,
             "confirmedAnswers": [
                 {
                     "utteranceId": answer.utterance_id,
@@ -1746,6 +1747,8 @@ class OpenAIJudgeProvider(_TextCompletion):
                 }
                 for answer in request.confirmed_answers
             ],
+            "snapshotId": request.snapshot_id,
+            "requestKey": request.request_key,
         }
         options = self._json_options(model)
         refs: dict[str, tuple[str, str, str]] = {}

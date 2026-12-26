@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,6 +17,7 @@ from career_sim.domain.models import (
     Account,
     AssessmentSample,
     AssessmentSnapshot,
+    Job,
     Report,
     Utterance,
     UtteranceKind,
@@ -64,7 +66,7 @@ def _deepseek(result):
     return 200, json.dumps({"choices": [{"message": message, "finish_reason": "stop"}]}).encode(), 7
 
 
-def _judge(context, complete=_completed, *, conflict=False, rewrite_case=False):
+def _judge(context, complete=_completed, *, conflict=False, rewrite_case=False, invalid_codes=None):
     answers = context["confirmedAnswers"]
     criteria = []
     for i, code in enumerate(context["issuedCriteria"]):
@@ -87,6 +89,13 @@ def _judge(context, complete=_completed, *, conflict=False, rewrite_case=False):
                 "example": "技术负责人会在验收前同步进度。",
             }
         )
+    if invalid_codes:
+        # 除编号外返回完整、可定位的证据，防止按数组下标误配指标。
+        for index, row in enumerate(criteria):
+            if invalid_codes == "missing":
+                del row["code"]
+            else:
+                row["code"] = f"private-sentinel-{index}"
     if context["scenarioStableKey"] == "rewrite":
         assert len(criteria) == 1
         criteria[0].update(finding="明确了核对验收清单的责任人。", action="再明确验收时间。")
@@ -147,11 +156,49 @@ def test_cloud_failure_matches_terminal_timestamp_pg(
     _run_cloud_case(pg_session_factory, pack, contracts, monkeypatch, 0, deepseek, False, False, fault=fault)
 
 
+@pytest.mark.parametrize("deepseek", [False, True], ids=["chatgpt", "deepseek"])
+@pytest.mark.parametrize("slot", ["primary", "resample"])
+@pytest.mark.parametrize("codes", ["missing", "unknown"])
+@pytest.mark.parametrize("database", ["sqlite", pytest.param("postgres", marks=pytest.mark.postgres)])
+def test_unusable_cloud_codes_stop_scoring(request, database, pack, contracts, monkeypatch, deepseek, slot, codes):
+    if database == "postgres":
+        request.getfixturevalue("pg_clean")
+        factory = request.getfixturevalue("pg_session_factory")
+    else:
+        factory = request.getfixturevalue("sqlite_session_factory")
+    _run_cloud_case(factory, pack, contracts, monkeypatch, 0, deepseek, False, False, bad_batch=(slot, codes))
+
+
 @pytest.mark.parametrize("deepseek", [False, True])
 @pytest.mark.parametrize("upgrade_at", ["one_sample", "published"])
 def test_cloud_protocol_upgrade(sqlite_session_factory, pack, contracts, monkeypatch, deepseek, upgrade_at):
     _run_cloud_case(sqlite_session_factory, pack, contracts, monkeypatch, 0, deepseek, False, False,
                     upgrade_at=upgrade_at)
+
+
+def _assert_invalid_batch(client, url, factory, snapshot_id, slot, requests, calls):
+    failed = client.get(url).json()
+    assert failed["state"] == "SCORE_FAILED" and failed["scoreIssue"] == "invalid_output"
+    assert "private-sentinel" not in str(failed)
+    for suffix in ("/report", "/report/export"):
+        assert client.get(url + suffix).status_code == 409
+    expected = ["primary"] if slot == "primary" else ["primary", "resample"]
+    assert len(calls) == 1 + len(requests)  # 除一次角色请求外，均为评审。
+    assert len(requests) == len(expected)
+    with factory() as session:
+        rows = session.scalars(select(AssessmentSample).where(AssessmentSample.snapshot_id == snapshot_id))
+        samples = {row.slot: row for row in rows}
+        assert set(samples) == set(expected)
+        assert [samples[name].request_key for name in expected] == [item["requestKey"] for item in requests]
+        if slot == "resample":
+            assert samples["primary"].status == "succeeded" and samples["primary"].accepted_count > 0
+        bad = samples[slot]
+        assert bad.status == "failed" and bad.error_code == "invalid_output"
+        assert "有效指标编号" in bad.error_detail and "private-sentinel" not in bad.error_detail
+        assert bad.raw_output is None and bad.accepted_count == 0
+        job = session.scalars(select(Job).where(Job.logical_key == f"snapshot:{snapshot_id}:{slot}")).one()
+        assert job.state == "dead" and job.attempts == 1 and job.last_error_code == bad.error_code
+        assert session.scalar(select(Report.id)) is None
 
 
 def _legacy_fixture(factory, snapshot_id, comparison=None):
@@ -182,7 +229,7 @@ def _legacy_fixture(factory, snapshot_id, comparison=None):
 
 
 def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepseek, conflict, rewrite_case,
-                    fault=None, upgrade_at=None):
+                    fault=None, upgrade_at=None, bad_batch=None):
     actor_model = "deepseek-flash" if deepseek else MODEL
     judge_model = "deepseek-v4-pro" if deepseek else MODEL
     provider = "openai-compatible" if deepseek else "chatgpt-plan"
@@ -238,6 +285,7 @@ def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepse
             context = json.loads(request["messages"][1]["content"])
             assert request["model"] == (judge_model if "issuedCriteria" in context else actor_model)
             assert request["max_tokens"] == (4096 if "issuedCriteria" in context else 400)
+            assert request["temperature"] == (0.2 if "issuedCriteria" in context else 0.4)
             complete = _deepseek
         else:
             assert normalized_url == "https://api.openai.com/v1"
@@ -246,7 +294,8 @@ def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepse
             assert headers["Accept"] == "text/event-stream"
             assert request["model"] == MODEL
             assert request["stream"] is True and request["store"] is False
-            assert "thinking" not in request and "response_format" not in request
+            # 上游通用配置中的温度和输出预算未进入订阅通道。
+            assert set(request) == {"model", "input", "stream", "store"}
             assert [row["role"] for row in request["input"]] == ["developer", "user"]
             context = json.loads(request["input"][1]["content"])
             complete = _completed
@@ -254,6 +303,8 @@ def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepse
             judge_requests.append(context)
             if fault:
                 return failed_response()
+            if bad_batch and f":{bad_batch[0]}:" in context["requestKey"]:
+                return _judge(context, complete, invalid_codes=bad_batch[1])
             return _judge(context, complete, conflict=conflict, rewrite_case=rewrite_case)
         answer = context["confirmedAnswers"][-1]
         intro = "你提到验收清单，我还想确认一点。" if "验收清单" in answer else ""
@@ -353,7 +404,7 @@ def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepse
         "每天下午五点我会同步进展，并提供回滚预案。",
         "请确认周四下午两点由技术负责人提供监控链接。",
     ]
-    if fault:
+    if fault or bad_batch:
         # DeepSeek 429 在角色阶段沿用原有重试流程，此例在交卷后才触发限流。
         answers = answers[:1]
     if conflict:
@@ -477,6 +528,22 @@ def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepse
                 assert profile[slot]["connectionId"] == connection
         assert all(s not in json.dumps(profile) for s in (TOKEN, EMAIL, ds_key))
 
+    if bad_batch:
+        # 两个作业通常同时就绪，UUID 顺序不定。在测试时钟中固定先主评、再复评。
+        with factory() as session:
+            second = session.scalars(select(Job).where(Job.logical_key == f"snapshot:{snapshot_id}:resample")).one()
+            second.run_after = clock.now() + timedelta(seconds=1)
+            session.commit()
+        clock.advance(seconds=10)
+        assert worker.run_once(batch=1) == 1
+        if bad_batch[0] == "resample":
+            assert client.get(url).json()["state"] == "SUBMITTED"
+            assert worker.run_once(batch=1) == 1
+        clock.advance(seconds=600)
+        worker.reap()
+        assert worker.run_once() == 0
+        _assert_invalid_batch(client, url, factory, snapshot_id, bad_batch[0], judge_requests, calls)
+        return
     if fault and fault[1] == "disconnect":
         authorized["enabled"] = False
     if upgrade_at == "one_sample":

@@ -254,6 +254,23 @@ def test_cloud_judge_requires_explicit_issued_codes_without_positional_guessing(
     assert len(prompts) == 3
 
 
+@pytest.mark.parametrize("field", ["snapshotId", "requestKey", "scenarioStableKey"])
+def test_judge_rejects_wrong_echoed_identity(monkeypatch, field):
+    request = _judge_request()
+    provider = OpenAIJudgeProvider(model_id="stub-judge", base_url="https://compatible.example", api_key="fake")
+
+    def complete(payload, timeout_ms):
+        context = json.loads(json.loads(payload)["messages"][1]["content"])
+        assert context[field]
+        result = {field: "unrelated", "criteria": [{"code": request.issued_criteria[0], "status": "not_observed"}]}
+        return json.dumps(result), 20, 25, 10
+
+    monkeypatch.setattr(provider, "_complete", complete)
+    with pytest.raises(ProviderInvalidOutput, match=field) as invalid:
+        provider.review(request)
+    assert not invalid.value.retryable
+
+
 @pytest.mark.parametrize("slot", ["actor", "judge"])
 @pytest.mark.parametrize("reason", ["max_output_tokens", "content_filter", None])
 def test_subscription_incomplete_never_retries_or_scores_partial_text(monkeypatch, slot, reason):
