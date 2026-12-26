@@ -3433,6 +3433,12 @@
               "voice": { "type": "boolean" }
             }
           },
+          "boundCriterionCodes": {
+            "type": "array",
+            "description": "日常题当前发布量规实际绑定的行为编号。保留题和旧版接口省略。仅代表可评范围。",
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^D[1-6][.][1-3]$" }
+          },
           "dimensionCodes": {
             "type": "array",
             "items": { "type": "string", "pattern": "^D[1-8]$" }

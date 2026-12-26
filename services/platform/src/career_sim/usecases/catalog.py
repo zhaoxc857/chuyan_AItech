@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from career_sim.content.pack import pack_public_summary
+from career_sim.content.practice import RESERVED_FORM_KEYS, bound_criterion_codes
 from career_sim.domain.models import (
     Release,
     ReleaseStatus,
@@ -91,14 +92,6 @@ def _summary(release: Release, scenario: ScenarioVersion, role: RoleVersion) -> 
     }
 
 
-def _dimension_codes(session: Session, release: Release) -> list[str]:
-    """从量规取维度编号（目录项只需要 D1..D6 这类编号）。"""
-    rubric = session.get(RubricVersion, release.rubric_version_id)
-    if rubric is None:
-        return []
-    return sorted({str(item["code"]) for item in (rubric.dimensions or [])})
-
-
 def list_scenarios(session: Session, *, cursor: str | None, limit: int) -> dict:
     rows = _latest_per_key(_published_releases(session))
     start = 0
@@ -111,10 +104,21 @@ def list_scenarios(session: Session, *, cursor: str | None, limit: int) -> dict:
             # 游标指向已下架/不存在的任务：从头开始，不报错。
             start = 0
     page = rows[start : start + max(1, limit)]
+    # 按当前页批量读取量规，避免每道题再单独发起一次查询。
+    rubric_ids = {release.rubric_version_id for release, _, _ in page}
+    rubrics = {
+        key: dimensions or []
+        for key, dimensions in session.execute(
+            select(RubricVersion.id, RubricVersion.dimensions).where(RubricVersion.id.in_(rubric_ids))
+        )
+    } if rubric_ids else {}
     items = []
     for release, scenario, role in page:
         item = _summary(release, scenario, role)
-        item["dimensionCodes"] = _dimension_codes(session, release)
+        dimensions = rubrics.get(release.rubric_version_id, [])
+        item["dimensionCodes"] = sorted({str(d["code"]) for d in dimensions})
+        if scenario.stable_key.lower() not in RESERVED_FORM_KEYS:
+            item["boundCriterionCodes"] = bound_criterion_codes(dimensions)
         items.append(item)
     remaining = len(rows) - (start + len(page))
     next_cursor = page[-1][0].stable_key if page and remaining > 0 else None

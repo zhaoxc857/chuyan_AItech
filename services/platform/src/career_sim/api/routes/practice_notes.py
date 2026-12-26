@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from career_sim.api.deps import PrincipalContext, WriteContext, get_session_factory, write_context
 from career_sim.api.routes.byok import local_account
 from career_sim.clock import iso_utc, utcnow
+from career_sim.content.practice import RESERVED_FORM_KEYS
 from career_sim.domain.models import (
     AssessmentSnapshot,
     CriterionResult,
@@ -28,7 +29,6 @@ from career_sim.domain.models import (
 )
 from career_sim.errors import ApiError
 from career_sim.errors import ErrorCode as E
-from career_sim.usecases.growth import _RESERVED_FORMS
 from career_sim.usecases.practice_targets import attach_targets
 
 router = APIRouter(prefix="/me", tags=["me"])
@@ -122,7 +122,7 @@ def _attach_comparisons(
         .where(
             _cited(), CriterionResult.criterion_code.in_({item["criterionCode"] for item, _ in targets}),
             TrainingSession.created_at > after, Report.published_at > after,
-            Release.scenario_stable_key.not_in(_RESERVED_FORMS),
+            Release.scenario_stable_key.not_in(RESERVED_FORM_KEYS),
         )
         .order_by(TrainingSession.created_at.desc(), TrainingSession.id.desc())
     )
@@ -133,7 +133,7 @@ def _attach_comparisons(
     for item, created in targets:
         for scenario, match in latest.get(item["criterionCode"], {}).items():
             if (scenario.lower() == item["scenarioStableKey"].lower()
-                    or scenario.lower() in _RESERVED_FORMS
+                    or scenario.lower() in RESERVED_FORM_KEYS
                     or _utc(match.created_at) <= created or _utc(match.published_at) <= created):
                 continue
             item.update(comparisonSessionId=str(match.session_id), comparisonScenarioKey=scenario)

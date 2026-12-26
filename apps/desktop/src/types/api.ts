@@ -1202,6 +1202,8 @@ export interface components {
                 text: boolean;
                 voice: boolean;
             };
+            /** @description 日常题当前发布量规实际绑定的行为编号。保留题和旧版接口省略。仅代表可评范围。 */
+            boundCriterionCodes?: string[];
             dimensionCodes: string[];
             /** Format: date-time */
             publishedAt: string;

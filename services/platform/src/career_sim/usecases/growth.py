@@ -23,6 +23,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, load_only, selectinload
 
 from career_sim.clock import iso_utc
+from career_sim.content.practice import RESERVED_FORM_KEYS, bound_criterion_codes
 from career_sim.domain.models import (
     AssessmentSample,
     AssessmentSnapshot,
@@ -46,8 +47,6 @@ MIN_SERIES_POINTS = 2
 #: 推荐时考虑的维度缺口下限（分越低越优先，但只推荐 observed 的维度）。
 RECOMMENDATION_LIMIT = 5
 
-# content/catalog.json 中的 A/B 保留卷。专项复练优先用其余日常题。
-_RESERVED_FORMS = frozenset({"c01", "i01", "i02", "p01"})
 _EXTERNAL_JUDGES = ("openai-compatible", "chatgpt-plan")
 
 _NOTICE = (
@@ -428,7 +427,7 @@ def _recommendations(
         # 先日常后保留，优先尚未练过的题。在同档中分散首选，再优先最久未练。
         # 同等条件按指标与题号的固定摘要打破编号偏置，不使用用户标识或随机数。
         ordered = sorted(matches, key=lambda key: (
-            key in _RESERVED_FORMS,
+            key in RESERVED_FORM_KEYS,
             key in practiced,
             first_choices.get(key, 0),
             practiced.get(key),
@@ -453,15 +452,10 @@ def _rubric_binds_dimension(
     dimensions: list[dict] | None, dimension_code: str, criterion_code: str | None = None,
 ) -> bool:
     """指定指标时，只有该指标在对应维度可评分才算匹配。"""
-    for item in dimensions or []:
-        if str(item.get("code", "")) != dimension_code:
-            continue
-        for behavior in item.get("behaviors") or []:
-            if behavior.get("bound") is True and (
-                criterion_code is None or behavior.get("code") == criterion_code
-            ):
-                return True
-    return False
+    codes = bound_criterion_codes(dimensions)
+    if criterion_code is not None:
+        return criterion_code.partition(".")[0] == dimension_code and criterion_code in codes
+    return any(code.partition(".")[0] == dimension_code for code in codes)
 
 
 def _published_scenarios(session: Session) -> list[tuple[str, list[dict]]]:
