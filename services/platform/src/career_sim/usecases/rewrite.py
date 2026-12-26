@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import urlsplit
@@ -134,6 +135,54 @@ def make_request(
     )
 
 
+# 不把模型未核实的解释、示例或原报告建议拼入新稿。这里只给当前公开行为的一步练习。
+_LOCAL_EDITS = {
+    "D1.1": "把要传达的结论移到开头，让对方先听到对这次提问的直接回答。",
+    "D1.2": "在原因和结果之间补一句，说明哪一步直接造成了这个结果。",
+    "D1.3": "用一条可以查证的事实替换笼统判断，说明它支持什么结论。",
+    "D2.1": "用一句问话复述对方要达成的目标，请对方确认。",
+    "D2.2": "在承诺之前先问一句，哪些期限或条件不能变？",
+    "D2.3": "把对方的要求改成一个验收问题，问清怎样才算做到了。",
+    "D3.1": "对照提问核实一句事实陈述，把推测的部分标为待确认。",
+    "D3.2": "在判断后补上对方能查到的记录或核对方法。",
+    "D3.3": "把尚不能确认的部分单列一句，说明还要核实什么。",
+    "D4.1": "针对卡住的那一步，点明自己现在能先解决的部分。",
+    "D4.2": "用同一项限制比较两个方案，说清各自要付出的代价。",
+    "D4.3": "给下一步补一个完成标志，让对方知道何时能继续。",
+    "D5.1": "针对对方最担心的影响，补一句你会怎样调整安排。",
+    "D5.2": "回应这次追问，点明原安排中需要调整的具体一步。",
+    "D5.3": "结尾用一句话区分双方已同意和仍需确认的事项。",
+    "D6.1": "在风险前补一个能观察到的触发条件。",
+    "D6.2": "把下一步写成谁在什么时间前做什么，未定的时间标为待确认。",
+    "D6.3": "在结尾约定下次同步时要一起核对的具体结果。",
+}
+
+# 新稿请求没有原答和历次成绩，不能据此做前后比较。只拦截明确的断言及整句套话。
+_COMPARISON = re.compile(
+    r"原稿|原答|原回答|上一稿|上一?次作答"
+    r"|(?:比|较|相对)(?:你|您)?(?:上一?次|之前|以前|原来|[上前]一版)"
+    r"(?:的?(?:作答|回答|表达|说得|写得))?(?:更|更加)?(?:好|清楚|清晰|明确|具体|详细|完整|简洁)"
+    r"|(?:进步|退步)(?:了|很?明显|很大)|(?:明显|显著|很大|有了?所)(?:进步|提升|退步)"
+    r"|(?:达到|评为|属于|评定为|符合|可得|得了|得分|评分)[了第为：:]*[1-5一二三四五][级分](?!钟)"
+    r"|(?:你|您|本次作答|新稿)(?:已(?:经)?)?从第?[1-5一二三四五]级(?:提升|提高|上升|下降)到第?[1-5一二三四五]级"
+)
+_GENERIC = re.compile(
+    r"(?:回答|表达|做得|说得|写得)?(?:很|非常)?(?:好|棒|不错|清楚|优秀)|继续保持|再接再厉"
+    r"|(?:请|建议)?(?:再|更|再更)?(?:具体|详细|明确|清晰)(?:一些|一点|点|【确认时间】)?"
+)
+_QUOTED = re.compile(r'''“[^”\n]+”|‘[^’\n]+’|「[^」\n]+」|『[^』\n]+』|"[^"\n]+"|(?<![a-zA-Z])'[^'\n]+'(?![a-zA-Z])''')
+
+
+def _unsupported(text: str, quote: str) -> bool:
+    # 只有呈现给用户的短引可用于逐字核对，不能用同轮其他文字替代。
+    if any(match[0][1:-1].strip() not in quote for match in _QUOTED.finditer(text)):
+        return True
+    if text == "这条点评中的引文与作答不符，已省略。请以原话为准。":
+        return True
+    compact = re.sub(r"[\s*]+", "", _QUOTED.sub("", text)).rstrip("。！!.")
+    return bool(_COMPARISON.search(compact) or _GENERIC.fullmatch(compact))
+
+
 def feedback(request: JudgeRequest, output: JudgeOutput) -> dict[str, str]:
     invalid = ApiError(
         E.PROVIDER_UNAVAILABLE, "无法核实模型返回的单项反馈。本次可能已使用额度，未自动重试。",
@@ -157,17 +206,29 @@ def feedback(request: JudgeRequest, output: JudgeOutput) -> dict[str, str]:
         "modelId": request.judge.model_id, "provider": request.judge.provider,
         "criterionCode": item.code, "status": item.status,
     }
+    edit = "本地自练建议 · " + _LOCAL_EDITS.get(item.code, "对照本轮提问，在回答中补一项可核对的做法。")
     if item.status == "not_observed" and not output.criteria[0].evidence and output.criteria[0].level is None:
         if isinstance(item.note, str) and item.note in CONFLICT_NOTES:
             return {**result, "finding": item.note, "action": "请对照新稿原话核对这项判断，原报告和分数不变。"}
         return {
             **result, "finding": "评审未找到能支持本项目标的新稿原话。",
-            "action": "请补充一项可核对的具体做法，再对照目标自查。",
+            "action": edit,
         }
     if item.status != "observed" or not item.evidence:
         raise invalid
+    # 当前复评只展示一条引文。多条都能定位也不能假定点评针对第一条。
+    if len(item.evidence) > 1:
+        return {
+            **result, "status": "not_observed",
+            "finding": "评审引用了多段新稿，无法确认点评对应哪一句，已省略。",
+            "action": edit,
+        }
+    quote = item.evidence[0].quote
     for key, value in (("finding", item.finding), ("action", item.action)):
         if not isinstance(value, str) or not value.strip() or len(value) > 1000:
             raise invalid
-        result[key] = value.strip()
-    return {**result, "quote": item.evidence[0].quote}
+        if _unsupported(value, quote):
+            result[key] = edit if key == "action" else "本地提示 · 无法从这段新稿原话核实点评，已省略。"
+        else:
+            result[key] = value.strip()
+    return {**result, "quote": quote}

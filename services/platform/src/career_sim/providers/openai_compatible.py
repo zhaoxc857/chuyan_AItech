@@ -1888,6 +1888,18 @@ class OpenAIJudgeProvider(_TextCompletion):
                         "理由只解释所选短引中的具体行为，不归入其他句中的事实。反馈用纯文本，每栏简明写一句，"
                         "不加引号或加粗。理由和建议各约二十字，示例可用三十字。"
                     )
+        # 仅用于用户确认发送的新稿。普通训练即便只评一项，也沿用原评审指令。
+        if (request.scenario_stable_key == "rewrite" and len(request.issued_criteria) == 1
+                and len(request.confirmed_answers) == 1 and request.confirmed_answers[0].utterance_id == "rewrite-01"):
+            system_prompt += (
+                "\n本次仅复评新稿。先读本轮提问，围绕唯一指标只选一条最能说明问题的作答短引，"
+                "引文和点评须保留原句的否定、条件、时态，不把设想写成承诺，不把将来行动写成已完成的事实。"
+                "不能用问题代替证据。短引无法保留必要前提或缺证时，按既定格式放弃判断。"
+                "点评用一句话说出短引中的具体做法，让对方能做什么决定，或还不能确认什么。"
+                "建议只改一处，指明原句位置和要补、删或替换的细节。已说清就指出应保留的做法。"
+                "不要空泛夸奖，不虚构人名或其他事实，未知内容用【待确认】。除证据字段外不加引号。"
+                "你没有看到原稿，禁止比较前后或宣称进步。点评和建议不写分数、等级或能力结论。"
+            )
         payload = json.dumps(
             {
                 "model": model,
