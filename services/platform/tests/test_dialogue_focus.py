@@ -274,6 +274,7 @@ def test_store_time_conflict_only_after_disclosure_and_before_closing(store, mon
     "我安排四人轮流上机，每人３分钟。", "四人各用3分钟独立操作。",
     "每个人上机三分钟。", "四位新人依次上机，每人 3 分钟。",
     "只有一台训练机，我安排四人轮流上机，每人三分钟。",
+    "四人各用3分钟独立操作，最后1分钟核对记录。",
 ])
 def test_store_uses_latest_assignment_only(store, monkeypatch, answer):
     request = store[6]
@@ -299,6 +300,9 @@ def test_store_uses_latest_assignment_only(store, monkeypatch, answer):
     "每人3分钟不够。", "改为每人两分钟。", "分组同时练，每人三分钟。",
     "分两组同时练。", "每组三分钟。", "演示三分钟。",
     "只有一台训练机，原本每人三分钟，现在改为两分钟。",
+    "我们不打算每人三分钟。", "别安排每人三分钟。",
+    "每人三分钟，但只能每人两分钟。", "每人三分钟，最后还是每人两分钟。",
+    "每人三分钟，但其实两分钟就够。", "每人三分钟，实际按两分钟排。",
 ])
 def test_store_does_not_reuse_old_plan_or_infer_uncertain_schedule(store, monkeypatch, answer):
     request = store[6]
@@ -387,6 +391,9 @@ def test_intern_interviewer_clarifies_team_outcome_without_attributing_it(contra
     "我们没把查询耗时降低30%。", "我们完成了改造吗？", "如果我们完成了改造，就会移交。",
     "我们完成了改造。更正，是同事独立做的。", "我们完成了改造，另一组负责验收。",
     "另一组负责验收。", "其他组完成了我们项目的改造。", "我们人很多，第三方模块完成了上线。",
+    "团队无法完成对账系统的改造。", "我们不能完成对账改造。", "我们没法把查询耗时降低30%。",
+    "团队不会上线这个改造项目。", "我们取消了改造项目。", "我们想把查询耗时降低30%。",
+    "我们将优化对账系统。", "我们本来要完成改造。",
     "我们计划优化对账。", "我们人很多。", "我负责优化对账。",
 ])
 def test_interviewer_does_not_guess_individual_role(contracts, monkeypatch, answer):
