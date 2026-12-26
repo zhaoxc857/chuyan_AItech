@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import { Button } from "@/components/ui/Button";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { canManageModelConnection } from "@/api/client";
+import { Button, type ButtonSize, type ButtonVariant } from "@/components/ui/Button";
 import { ErrorAlert } from "@/components/ui/ErrorAlert";
 import { LinkButton } from "@/components/ui/LinkButton";
-import { readBehaviorComparison, type BehaviorEvidence } from "@/lib/behavior-comparison";
+import { hasBehaviorMatch, readBehaviorComparison, type BehaviorEvidence } from "@/lib/behavior-comparison";
 import type { PracticeNote } from "@/lib/practice-notes";
+import { CRITERION_NAMES, PRACTICE_TIPS } from "@/lib/practice-tips";
+import { useSettings } from "@/lib/settings";
+import { useAuth } from "@/stores/auth";
 import { formatDateTime } from "@/utils/time";
 
 function EvidenceColumn({ label, item }: { label: string; item: BehaviorEvidence }) {
@@ -41,50 +45,159 @@ function EvidenceColumn({ label, item }: { label: string; item: BehaviorEvidence
 
 type State = "closed" | "loading" | "error" | { original: BehaviorEvidence; later: BehaviorEvidence };
 
-export function BehaviorComparison({ note, owner }: { note: PracticeNote; owner: string }) {
+export interface BehaviorComparisonProps {
+  note: PracticeNote;
+  owner: string;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+}
+
+type MatchedNote = PracticeNote & { comparisonSessionId: string; comparisonScenarioKey: string };
+
+function BehaviorComparisonPanel({
+  note,
+  owner,
+  variant = "secondary",
+  size = "sm",
+}: Omit<BehaviorComparisonProps, "note"> & { note: MatchedNote }) {
   const id = useId();
   const [state, setState] = useState<State>("closed");
   const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
-  function close() {
+  // 卸载时中止在途请求并丢弃迟到回执。
+  useEffect(() => {
+    return () => {
+      request.current?.abort();
+      request.current = null;
+    };
+  }, []);
+
+  // 已展开或加载中时，如果记录到期，立即隐藏双侧内容并允许重试/刷新。
+  useEffect(() => {
+    if (state === "closed" || state === "error") return;
+    const expiry = Date.parse(note.expiresAt);
+    const expireNow = () => {
+      if (!Number.isFinite(expiry) || Date.now() >= expiry) {
+        request.current?.abort();
+        request.current = null;
+        setState("error");
+      }
+    };
+    const delay = Number.isFinite(expiry) ? Math.min(Math.max(0, expiry - Date.now()), 2147483000) : 0;
+    const timer = setTimeout(expireNow, delay + 50);
+    document.addEventListener("visibilitychange", expireNow);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", expireNow);
+    };
+  }, [note.expiresAt, state]);
+
+  function close(restoreFocus = false) {
     request.current?.abort();
+    request.current = null;
     setState("closed");
+    if (restoreFocus) triggerRef.current?.focus();
   }
 
   async function open() {
     request.current?.abort();
+    const expiry = Date.parse(note.expiresAt);
+    if (!Number.isFinite(expiry) || Date.now() >= expiry) {
+      request.current = null;
+      setState("error");
+      return;
+    }
     const controller = new AbortController();
     request.current = controller;
     setState("loading");
     try {
       const result = await readBehaviorComparison(note, owner, controller.signal);
-      if (!controller.signal.aborted) setState(result ?? "error");
+      if (!controller.signal.aborted && request.current === controller) {
+        setState(result ?? "error");
+      }
     } catch {
-      if (!controller.signal.aborted) setState("error");
+      if (!controller.signal.aborted && request.current === controller) {
+        setState("error");
+      }
     }
   }
 
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape" && state !== "closed" && !event.nativeEvent?.isComposing) {
+      event.preventDefault();
+      close(true);
+    }
+  }
+
+  const criterionName = CRITERION_NAMES[note.criterionCode];
+  const tip = PRACTICE_TIPS[note.criterionCode];
+  const openLabel = "对照换题原话 · " + note.comparisonScenarioKey.trim().toUpperCase();
+
   return (
-    <div className="min-w-0 print:hidden">
-      <Button size="sm" aria-controls={id} aria-expanded={state !== "closed"}
-        onClick={state === "closed" ? open : close}>
-        {state === "closed" ? "对照换题原话 · " + note.comparisonScenarioKey?.toUpperCase() : "收起换题对照"}
+    <div className="min-w-0 print:hidden" onKeyDown={onKeyDown}>
+      <Button
+        ref={triggerRef}
+        size={size}
+        variant={state === "closed" ? variant : "secondary"}
+        aria-controls={id}
+        aria-expanded={state !== "closed"}
+        onClick={() => { if (state === "closed") void open(); else close(true); }}
+      >
+        {state === "closed" ? openLabel : "收起换题对照"}
       </Button>
       <div id={id} hidden={state === "closed"} className="mt-3 space-y-3">
-        {state === "loading" && <p role="status">正在核对两份报告引用的原话…</p>}
-        {state === "error" && <ErrorAlert title="暂时无法核对两次作答" onRetry={open}>
-          报告、轮次或引文未能完整匹配。请重试或刷新复练记录。
-        </ErrorAlert>}
-        {typeof state === "object" && <>
-          <p className="text-help text-ink-soft">对照 {note.criterionCode} 的练习目标，看看换题后你具体说出了哪些做法。
-            两题情境不同，仅凭措辞变化无法判断进步。</p>
-          <div className="grid min-w-0 gap-3 lg:grid-cols-2">
-            <EvidenceColumn label="原题" item={state.original} />
-            <EvidenceColumn label="换题" item={state.later} />
-          </div>
-        </>}
+        {state === "loading" && <p role="status" className="text-help text-ink-soft">正在核对两份报告引用的原话…</p>}
+        {state === "error" && (
+          <ErrorAlert title="暂时无法核对两次作答" onRetry={() => void open()}>
+            报告、轮次或引文未能完整匹配，或记录已过期。请重试或刷新复练记录。
+          </ErrorAlert>
+        )}
+        {typeof state === "object" && (
+          <>
+            <div className="rounded-md bg-primary-tint px-3 py-2 text-help text-primary-on-tint [overflow-wrap:anywhere]">
+              <p className="font-semibold">
+                同一项自检 · {note.criterionCode}{criterionName ? " " + criterionName : ""}
+              </p>
+              <p className="mt-1">
+                对照两段原话：在两次作答里，你是否具体做到了「{tip}」？
+              </p>
+            </div>
+            <p className="text-help text-ink-soft">
+              对照 {note.criterionCode} 的练习目标，看看换题后你具体说出了哪些做法。两题情境不同，仅凭措辞变化无法判断进步。
+            </p>
+            <div className="grid min-w-0 gap-3 lg:grid-cols-2">
+              <EvidenceColumn label="原题" item={state.original} />
+              <EvidenceColumn label="换题" item={state.later} />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
+}
+
+export function BehaviorComparison({ note, owner, variant = "secondary", size = "sm" }: BehaviorComparisonProps) {
+  const { principal } = useAuth();
+  const { mode } = useSettings();
+  if (
+    principal?.kind !== "account" ||
+    principal.id !== owner ||
+    mode !== "live" ||
+    !canManageModelConnection() ||
+    !hasBehaviorMatch(note)
+  ) {
+    return null;
+  }
+  const identity = JSON.stringify([
+    owner,
+    note.sessionId,
+    note.utteranceId,
+    note.criterionCode,
+    note.comparisonSessionId,
+    note.comparisonScenarioKey,
+    note.updatedAt,
+    note.expiresAt,
+  ]);
+  return <BehaviorComparisonPanel key={identity} note={note} owner={owner} variant={variant} size={size} />;
 }
