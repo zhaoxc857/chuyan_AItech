@@ -1,4 +1,4 @@
-# 雏雁计划 v0.6.7 · DeepSeek API 与 ChatGPT 订阅
+# 雏雁计划 v0.6.8 · DeepSeek API 与 ChatGPT 订阅
 
 ## 选择文本模型
 

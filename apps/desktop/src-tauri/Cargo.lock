@@ -259,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "career-sim-desktop"
-version = "0.6.7"
+version = "0.6.8"
 dependencies = [
  "junction",
  "serde",
