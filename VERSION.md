@@ -1,6 +1,6 @@
 # 版本清单
 
-**0.7.0 · Windows x64 · 源码开发版 · 2026-12-26**
+**0.7.1 · Windows x64 · 源码开发版 · 2026-12-26**
 
 本机工作区构建，详见[分版验收记录](docs/roadmap-acceptance.md)与[模型连接说明](docs/chatgpt-and-feedback.md)。v1.0.0 仍在验收准备阶段。下方 0.1.3 信息作为历史记录保留。
 
@@ -8,9 +8,9 @@
 
 | 组件 | 当前源码版本 / 标识 | 来源与边界 |
 | --- | --- | --- |
-| Python API / Worker | `career-sim-platform 0.7.0`，`__version__=0.7.0` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
-| Web UI | `@career-sim/desktop 0.7.0` | `apps/desktop/package.json` |
-| Tauri 壳 | `career-sim-desktop 0.7.0` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
+| Python API / Worker | `career-sim-platform 0.7.1`，`__version__=0.7.1` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
+| Web UI | `@career-sim/desktop 0.7.1` | `apps/desktop/package.json` |
+| Tauri 壳 | `career-sim-desktop 0.7.1` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
 | 契约 | OpenAPI `1.2.0` | `contracts/openapi/v1.json` |
 | 枚举基线 | `schemaVersion=1.2.0` | `contracts/enums.json` |
 | 数据库结构 | 28 张模型表，迁移 head `0008`，链 `0001→0002→0003→0004→0005→0006→0007→0008` | SQLAlchemy 模型及 `services/platform/migrations/versions/`；`0004` 增加 BYOK 连接元数据表，`0005` 增加 `assessment_snapshots.release_content_digest`，`0006` 支持 BYOK 多槽位与辅助指标，`0007` 增加受控施测字段（`controlled_mode`、`study_arm`、`timepoint`、`form_id`），`0008` 增加本机复练草稿与目标 |
@@ -30,9 +30,9 @@
 | 文件 | SHA-256 |
 | --- | --- |
 | `apps/desktop/pnpm-lock.yaml` | `190aaf3fcc30a16138b5d2765b6f4e3315757583d498c82dc8f3bcd0845358c3` |
-| `services/platform/uv.lock` | `43f137c1cc7d960cd58cfe9e3758b19a3c11ce13c2e655cb618577df3a3c1b54` |
-| `apps/desktop/src-tauri/Cargo.lock` | `272e76dd197585e5e023e3e780bfbc5e45e841e927bf039d3835832a7a8e1067` |
-| `contracts/openapi/v1.json` | `fdce1103e0da560cf41af217829ea1b1f76ffae60aed7468624177ca1b429176` |
+| `services/platform/uv.lock` | `f748b6737d99843e7bbebf53ba4d25a029bfa9bfd412be72964daf5d704657cf` |
+| `apps/desktop/src-tauri/Cargo.lock` | `c3eae015edd641d68d2abec7dce5b7627f3ab5a1ad20195ef0b456577f4bea26` |
+| `contracts/openapi/v1.json` | `df87f5f5c6e079615a8e11196aa180cd7f5ade5ea681d21dc1f1442c7ec211f0` |
 | `contracts/enums.json` | `9ca8856b387963537da4bace32c69576881a01ff957dffdfc0136e4f036dfc2d` |
 | `content/c01/release.c01.json` | `d327caedea7be671d74530dedfc38893f24415fa1d5652a106dde84b06457156` |
 
