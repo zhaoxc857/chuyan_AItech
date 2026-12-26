@@ -42,7 +42,7 @@ def sqlite_ddl() -> str:
 def test_all_expected_tables_are_declared():
     declared = {table.name for table in Base.metadata.sorted_tables}
     assert declared == set(EXPECTED_TABLES)
-    assert len(EXPECTED_TABLES) == 27
+    assert len(EXPECTED_TABLES) == 28
 
 
 def test_postgres_ddl_uses_uuid_timestamptz_and_jsonb(pg_ddl):

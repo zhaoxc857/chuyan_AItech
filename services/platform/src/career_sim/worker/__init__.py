@@ -16,6 +16,7 @@ import os
 import signal
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 
 from career_sim.audio import load_audio
 from career_sim.clock import Clock
@@ -26,7 +27,26 @@ from career_sim.jobs.worker import JobContext, JobResult, Worker
 from career_sim.logging_setup import configure_logging, get_logger
 from career_sim.providers.registry import build_providers
 from career_sim.providers.resolver import ProviderResolver
+from career_sim.usecases.privacy import purge_expired_practice_notes
 from career_sim.worker.handlers import build_default_handlers
+
+
+class _MaintenanceWorker(Worker):
+    """主循环启动及之后每小时清一次，未登录的账号也有到期清理。"""
+
+    def __init__(self, *args, session_factory, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._session_factory = session_factory
+        self._next_cleanup: datetime | None = None
+
+    def reap(self) -> int:
+        count = super().reap()
+        now = self.clock.now()
+        if self._next_cleanup is None or now >= self._next_cleanup:
+            with self._session_factory.begin() as session:
+                purge_expired_practice_notes(session, now=now)
+            self._next_cleanup = now + timedelta(hours=1)
+        return count
 
 
 def build_worker(settings: Settings, *, clock: Clock | None = None) -> Worker:
@@ -55,7 +75,9 @@ def build_worker(settings: Settings, *, clock: Clock | None = None) -> Worker:
         include_demo=settings.allow_demo_jobs,
         settings=settings,
     )
-    return Worker(settings, queue=queue, handlers=handlers, clock=clock)
+    return _MaintenanceWorker(
+        settings, queue=queue, handlers=handlers, clock=clock, session_factory=factory,
+    )
 
 
 def split_voice_worker(worker: Worker) -> Worker:

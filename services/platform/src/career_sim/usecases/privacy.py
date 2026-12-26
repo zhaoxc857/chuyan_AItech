@@ -29,6 +29,7 @@ from career_sim.domain.models import (
     IdempotencyRecord,
     Job,
     LoginSession,
+    PracticeNote,
     Principal,
     PrivacyRequest,
     PrivacyRequestStatus,
@@ -90,6 +91,14 @@ def enqueue_privacy_request(
     return request
 
 
+def purge_expired_practice_notes(session: Session, *, now: datetime) -> None:
+    """清除到期的目标和草稿，不落含个人信息的定时作业。"""
+    session.execute(
+        delete(PracticeNote).where(PracticeNote.expires_at <= now)
+        .execution_options(synchronize_session=False)
+    )
+
+
 def purge_training_data(
     session: Session,
     session_ids: list,
@@ -108,7 +117,9 @@ def purge_training_data(
     )
     snapshots = select(AssessmentSnapshot.id).where(AssessmentSnapshot.session_id.in_(session_ids))
     reports = select(Report.id).where(Report.session_id.in_(session_ids))
+    utterances = select(Utterance.id).where(Utterance.session_id.in_(session_ids))
     for model, predicate in (
+        (PracticeNote, PracticeNote.utterance_id.in_(utterances)),
         (EvidenceSpan, EvidenceSpan.session_id.in_(session_ids)),
         (CriterionResult, CriterionResult.report_id.in_(reports)),
         (Report, Report.session_id.in_(session_ids)),

@@ -8,7 +8,7 @@
 ``consent_events / privacy_requests``、
 ``scenarios / role_versions / scenario_versions / rubric_versions / prompt_versions / releases``、
 ``training_sessions``、``turns / utterances / audio_staging``、
-``assessment_snapshots / assessment_samples``、``reports / criterion_results / evidence_spans``、
+``assessment_snapshots / assessment_samples``、``reports / criterion_results / evidence_spans / practice_notes``、
 ``jobs / idempotency_records / audit_events``、
 ``study_enrollments / study_slots / export_batches``。
 
@@ -935,6 +935,28 @@ class CriterionResult(Base):
     )
 
 
+class PracticeNote(TimestampMixin, Base):
+    """练习目标和可选草稿。归属、会话与场景从原作答和报告取得。"""
+
+    __tablename__ = "practice_notes"
+
+    utterance_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("utterances.id", ondelete="CASCADE"), primary_key=True
+    )
+    criterion_result_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("criterion_results.id", ondelete="CASCADE"), primary_key=True
+    )
+    draft: Mapped[str | None] = mapped_column(String(1500))
+    planned: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("planned OR draft IS NOT NULL", name="ck_practice_notes_nonempty"),
+        CheckConstraint("length(draft) BETWEEN 1 AND 1500", name="ck_practice_notes_length"),
+        Index("ix_practice_notes_expires", "expires_at"),
+    )
+
+
 class EvidenceSpan(Base):
     """证据指向 utterance_id、句段 ID、首尾码点及文本摘要（§3）。"""
 
@@ -1194,6 +1216,7 @@ EXPECTED_TABLES: tuple[str, ...] = (
     "reports",
     "criterion_results",
     "evidence_spans",
+    "practice_notes",
     "jobs",
     "idempotency_records",
     "audit_events",
@@ -1225,6 +1248,7 @@ __all__ = [
     "JsonB",
     "LoginSession",
     "ModelConnection",
+    "PracticeNote",
     "PrivacyRequest",
     "PrivacyRequestKind",
     "PrivacyRequestStatus",

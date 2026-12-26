@@ -129,7 +129,7 @@ def test_fresh_upgrade_head_creates_full_schema(fresh_db):
         assert not set(EXPECTED_TABLES) - tables, (
             f"缺少表: {sorted(set(EXPECTED_TABLES) - tables)}"
         )
-        assert len(EXPECTED_TABLES) == 27
+        assert len(EXPECTED_TABLES) == 28
         # 0002 必须真的把 principals.revision 加上（0001 冻结时不带它）
         columns = {c["name"] for c in inspector.get_columns("principals")}
         assert "revision" in columns, "0002 未生效：principals.revision 缺失"
@@ -149,7 +149,7 @@ def test_fresh_upgrade_head_is_repeatable(fresh_db):
     try:
         with engine.connect() as conn:
             rows = conn.execute(text("SELECT version_num FROM alembic_version")).fetchall()
-        assert rows == [("0007",)]
+        assert rows == [("0008",)]
     finally:
         engine.dispose()
 

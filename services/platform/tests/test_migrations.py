@@ -54,7 +54,7 @@ def test_initial_migration_is_repeatable(pg_url, migrated):
     command.upgrade(_config(pg_url), "head")
     with migrated.connect() as conn:
         rows = conn.execute(text("SELECT version_num FROM alembic_version")).fetchall()
-    assert rows == [("0007",)]
+    assert rows == [("0008",)]
 
 
 def test_all_expected_tables_exist(migrated):
@@ -62,7 +62,7 @@ def test_all_expected_tables_exist(migrated):
     tables = set(inspector.get_table_names())
     missing = sorted(set(EXPECTED_TABLES) - tables)
     assert not missing, f"缺少表: {missing}"
-    assert len(EXPECTED_TABLES) == 27
+    assert len(EXPECTED_TABLES) == 28
 
 
 def test_no_pending_autogenerate_diff(migrated):
