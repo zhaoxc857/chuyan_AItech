@@ -1,0 +1,367 @@
+"use client";
+
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
+import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
+import { IconBulb, IconMic } from "@/components/ui/icons";
+import { ANSWER_CODE_POINT_LIMIT, countCodePoints, counterLevel } from "@/lib/answer-counter";
+import { PRACTICE_TIPS } from "@/lib/practice-tips";
+import { compareRewrite } from "@/lib/rewrite-diff";
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export interface RoundRetryCoach {
+  listener: string;
+  checks: readonly { label: string; prompt: string }[];
+}
+
+export interface RoundRetryProps {
+  ordinal: number;
+  question: string;
+  original: string;
+  criterionCode: string;
+  coach: RoundRetryCoach;
+  onClose: () => void;
+  renderVoice?: (onBack: () => void) => ReactNode;
+}
+
+function RetryCheck({ coach }: { coach: RoundRetryCoach }): React.JSX.Element {
+  const { listener, checks } = coach;
+  const [checked, setChecked] = useState<boolean[]>([]);
+  const next = checks.find((_, i) => !checked[i]);
+
+  return (
+    <fieldset className="min-w-0">
+      <legend className="font-semibold text-ink">重答自检</legend>
+      <p className="mt-1 mb-2">{listener}</p>
+      {checks.map(({ label }, i) => (
+        <label
+          key={`${i}:${label}`}
+          className="flex min-h-9 cursor-pointer items-center gap-2 py-1 text-ink"
+        >
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 accent-primary"
+            checked={!!checked[i]}
+            onChange={(e) => {
+              const value = e.target.checked;
+              setChecked((previous) =>
+                checks.map((_, n) => (n === i ? value : !!previous[n])),
+              );
+            }}
+          />
+          <span>{label}</span>
+        </label>
+      ))}
+      <p role="status" className="mt-2 rounded-md bg-primary-tint px-3 py-2 text-primary-on-tint">
+        {next?.prompt ?? "再看一遍问题，想想对方听完后还需要追问什么。"}
+      </p>
+    </fieldset>
+  );
+}
+
+interface RoundRetryPanelProps {
+  question: string;
+  original: string;
+  criterionCode: string;
+  coach: RoundRetryCoach;
+  renderVoice?: (onBack: () => void) => ReactNode;
+  dialogMountedRef: RefObject<boolean>;
+}
+
+function RoundRetryPanel({
+  question,
+  original,
+  criterionCode,
+  coach,
+  renderVoice,
+  dialogMountedRef,
+}: RoundRetryPanelProps): React.JSX.Element {
+  const id = useId();
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const comparisonTitle = useRef<HTMLHeadingElement>(null);
+  const voiceRegion = useRef<HTMLDivElement>(null);
+  const composingRef = useRef(false);
+
+  const [draft, setDraft] = useState("");
+  const [hint, setHint] = useState(false);
+  const [comparison, setComparison] = useState<ReturnType<typeof compareRewrite> | null>(null);
+  const [voice, setVoice] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  const hasVoice = typeof renderVoice === "function";
+  if (voice && !hasVoice) {
+    setVoice(false);
+  }
+  const showVoice = voice && hasVoice;
+
+  const count = countCodePoints(draft);
+  const over = count > ANSWER_CODE_POINT_LIMIT;
+  const level = counterLevel(count, ANSWER_CODE_POINT_LIMIT);
+  const hasAnswer = draft.normalize().replace(/[\s\p{P}\p{Cf}]/gu, "").length > 0;
+  const view = showVoice ? "voice" : comparison ? "compare" : "edit";
+
+  const handleVoiceBack = useCallback(() => {
+    setVoice(false);
+  }, []);
+
+  function submitComparison(): void {
+    if (composingRef.current || over || !hasAnswer) return;
+    const result = compareRewrite(original, draft);
+    if (result.kind === "empty") return;
+    setComparison(result);
+  }
+
+  function resetAttempt(): void {
+    composingRef.current = false;
+    setDraft("");
+    setHint(false);
+    setComparison(null);
+    setVoice(false);
+    setAttempt((n) => n + 1);
+  }
+
+  useEffect(() => {
+    // 首次随 RoundRetry 一起挂载时，交由 Dialog 的 initialFocusSelector 接管初始焦点，
+    // 避免子组件 effect 先于父组件捕获触发元素而改写 document.activeElement。
+    if (!dialogMountedRef.current) return;
+    if (view === "compare") {
+      comparisonTitle.current?.focus();
+    } else if (view === "voice") {
+      const target =
+        voiceRegion.current?.querySelector<HTMLElement>(FOCUSABLE) ??
+        voiceRegion.current;
+      target?.focus();
+    } else {
+      editor.current?.focus();
+    }
+  }, [view, attempt, dialogMountedRef]);
+
+  return (
+    <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
+      <p id={`${id}-question`} className="whitespace-pre-wrap text-body leading-relaxed text-ink">
+        {question}
+      </p>
+      {showVoice ? (
+        <div key={attempt} ref={voiceRegion} tabIndex={-1} className="min-w-0">
+          {renderVoice(handleVoiceBack)}
+        </div>
+      ) : !comparison ? (
+        <>
+          <div>
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-help">
+              <label htmlFor={id} className="font-semibold text-ink">
+                这次的回答
+              </label>
+              <span
+                id={`${id}-count`}
+                className={
+                  over
+                    ? "cs-numeric text-danger"
+                    : level === "near" || count === ANSWER_CODE_POINT_LIMIT
+                      ? "cs-numeric text-warning"
+                      : "cs-numeric"
+                }
+              >
+                {count}/{ANSWER_CODE_POINT_LIMIT}
+                {over
+                  ? " · 超出上限"
+                  : count === ANSWER_CODE_POINT_LIMIT
+                    ? " · 已达上限"
+                    : level === "near"
+                      ? " · 接近上限"
+                      : ""}
+              </span>
+            </div>
+            <textarea
+              id={id}
+              ref={editor}
+              rows={5}
+              value={draft}
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={over || undefined}
+              aria-describedby={`${id}-question ${id}-count ${id}-status`}
+              onChange={(e) => setDraft(e.target.value)}
+              onCompositionStart={() => {
+                composingRef.current = true;
+              }}
+              onCompositionEnd={() => {
+                composingRef.current = false;
+              }}
+              onBlur={() => {
+                composingRef.current = false;
+              }}
+              onKeyDown={(event) => {
+                if (
+                  composingRef.current ||
+                  event.nativeEvent?.isComposing ||
+                  event.keyCode === 229 ||
+                  event.repeat
+                ) {
+                  return;
+                }
+                if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+                  event.preventDefault();
+                  submitComparison();
+                }
+              }}
+              placeholder="先用自己的话答一遍，写好后再对照原回答。"
+              className="block min-h-32 w-full resize-y rounded-md border border-line-strong bg-surface px-3 py-2 text-body leading-relaxed text-ink placeholder:text-ink-faint focus-visible:border-primary"
+            />
+            <p
+              id={`${id}-status`}
+              role="status"
+              className={
+                over || (draft.trim() && !hasAnswer)
+                  ? "mt-1 text-help text-danger"
+                  : "mt-1 text-help text-ink-soft"
+              }
+            >
+              {over
+                ? `请精简 ${count - ANSWER_CODE_POINT_LIMIT} 个字后再对照。`
+                : draft.trim() && !hasAnswer
+                  ? "请写一句具体的回答。"
+                  : hasAnswer
+                    ? "Ctrl + Enter 对照原回答"
+                    : ""}
+            </p>
+          </div>
+          {hint && (
+            <div id={`${id}-hint`} className="rounded-md bg-primary-tint px-3 py-2 text-primary-on-tint">
+              <p className="font-semibold">{coach.listener}</p>
+              {Object.hasOwn(PRACTICE_TIPS, criterionCode) && (
+                <p className="mt-1">{PRACTICE_TIPS[criterionCode]}</p>
+              )}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" disabled={over || !hasAnswer} onClick={submitComparison}>
+              对照原回答
+            </Button>
+            <Button
+              variant="ghost"
+              icon={<IconBulb size={16} />}
+              aria-expanded={hint}
+              aria-controls={hint ? `${id}-hint` : undefined}
+              onClick={() => setHint((value) => !value)}
+            >
+              {hint ? "收起提示" : "给我提示"}
+            </Button>
+            {renderVoice && (
+              <Button
+                variant="ghost"
+                icon={<IconMic size={16} />}
+                onClick={() => {
+                  composingRef.current = false;
+                  setVoice(true);
+                }}
+              >
+                口述练习
+              </Button>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+            <div className="min-w-0">
+              <h3 ref={comparisonTitle} tabIndex={-1} className="mb-1.5 font-semibold text-ink">
+                原回答
+              </h3>
+              <blockquote className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md bg-sunken px-3 py-2 leading-relaxed text-ink">
+                {original}
+              </blockquote>
+            </div>
+            <div className="min-w-0">
+              <h3 className="mb-1.5 font-semibold text-ink">这次的回答</h3>
+              <blockquote className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md bg-primary-tint px-3 py-2 leading-relaxed text-primary-on-tint">
+                {comparison.kind === "changed"
+                  ? comparison.parts.map((part, i) =>
+                      part.op === "remove" ? null : part.op === "keep" ? (
+                        part.text
+                      ) : (
+                        <ins key={i} className="underline underline-offset-4">
+                          {part.text}
+                        </ins>
+                      ),
+                    )
+                  : draft}
+              </blockquote>
+            </div>
+          </div>
+          <p role="status" className="text-help">
+            {comparison.kind === "unchanged" && "两次回答相同。试着补充一个具体细节。"}
+            {comparison.kind === "format" && "只改了空格、标点等格式。试着换个说法。"}
+            {comparison.kind === "long" && "原回答较长，请直接对照两份文字。"}
+            {comparison.kind === "changed" && "下划线标出新增的文字。"}
+          </p>
+          {comparison.kind === "changed" && <RetryCheck coach={coach} />}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={() => setComparison(null)}>继续编辑</Button>
+            <Button variant="ghost" onClick={resetAttempt}>
+              再答一次
+            </Button>
+          </div>
+        </>
+      )}
+      <p className="text-help">仅在本机练习，不上传，不影响原成绩。关闭后清空。</p>
+    </div>
+  );
+}
+
+export function RoundRetry({
+  ordinal,
+  question,
+  original,
+  criterionCode,
+  coach,
+  onClose,
+  renderVoice,
+}: RoundRetryProps): React.JSX.Element {
+  const dialogMountedRef = useRef(false);
+  const targetKey = JSON.stringify([ordinal, criterionCode, question, original]);
+
+  // 这里关闭即卸载，Dialog 没有 open=false 的一帧来恢复焦点。
+  useEffect(() => {
+    dialogMountedRef.current = true;
+    const trigger =
+      typeof document !== "undefined"
+        ? (document.activeElement as HTMLElement | null)
+        : null;
+    return () => {
+      dialogMountedRef.current = false;
+      if (
+        trigger &&
+        typeof trigger.focus === "function" &&
+        trigger.isConnected !== false
+      ) {
+        trigger.focus();
+      }
+    };
+  }, []);
+
+  return (
+    <div className="print:hidden [&_.cs-dialog-scrim]:bg-canvas">
+      <Dialog
+        open
+        title={`重答第 ${ordinal} 轮`}
+        onClose={onClose}
+        initialFocusSelector="textarea"
+        className="max-h-[calc(100dvh-2rem)] max-w-[680px]! overflow-y-auto overscroll-contain"
+      >
+        <RoundRetryPanel
+          key={targetKey}
+          question={question}
+          original={original}
+          criterionCode={criterionCode}
+          coach={coach}
+          renderVoice={renderVoice}
+          dialogMountedRef={dialogMountedRef}
+        />
+      </Dialog>
+    </div>
+  );
+}
