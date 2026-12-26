@@ -1,6 +1,6 @@
 # 版本清单
 
-**0.6.8 · Windows x64 · 源码开发版 · 2026-12-26**
+**0.6.9 · Windows x64 · 源码开发版 · 2026-12-26**
 
 本机工作区构建，详见[分版验收记录](docs/roadmap-acceptance.md)与[模型连接说明](docs/chatgpt-and-feedback.md)。v1.0.0 仍在验收准备阶段。下方 0.1.3 信息作为历史记录保留。
 
@@ -8,9 +8,9 @@
 
 | 组件 | 当前源码版本 / 标识 | 来源与边界 |
 | --- | --- | --- |
-| Python API / Worker | `career-sim-platform 0.6.8`，`__version__=0.6.8` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
-| Web UI | `@career-sim/desktop 0.6.8` | `apps/desktop/package.json` |
-| Tauri 壳 | `career-sim-desktop 0.6.8` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
+| Python API / Worker | `career-sim-platform 0.6.9`，`__version__=0.6.9` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
+| Web UI | `@career-sim/desktop 0.6.9` | `apps/desktop/package.json` |
+| Tauri 壳 | `career-sim-desktop 0.6.9` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
 | 契约 | OpenAPI `1.2.0` | `contracts/openapi/v1.json` |
 | 枚举基线 | `schemaVersion=1.2.0` | `contracts/enums.json` |
 | 数据库结构 | 27 张模型表；迁移 head `0007`，链 `0001→0002→0003→0004→0005→0006→0007` | SQLAlchemy 模型及 `services/platform/migrations/versions/`；`0004` 增加 BYOK 连接元数据表，`0005` 增加 `assessment_snapshots.release_content_digest`，`0006` 支持 BYOK 多槽位与辅助指标，`0007` 增加受控施测字段（`controlled_mode`、`study_arm`、`timepoint`、`form_id`） |
@@ -18,7 +18,7 @@
 | C01 发布内容 | `c01 v4`，摘要 `sha256:2503658344f48cd574e26daccb19361fbdfafe218646773b3fc3817507938076` | `content/c01/release.c01.json` |
 | 训练模型配置 | `mock-poc-01`（默认回落）+ 运行时 `ProviderResolver` | 新建桌面离线演示评审使用 `mock-judge-demo-v6`，v2/v3/v4/v5 在途任务按原规则重试。运行时按 `PLATFORM_PROVIDER_MODE`（桌面默认 `auto`）解析 BYOK 槽位或回落 mock |
 | DeepSeek API | 角色与评审分别设置 Flash 或 Pro，官方地址启用结构化输出 | 预设只写入草稿。本版用合成响应回归，真实 API 额度与模型质量待验 |
-| ChatGPT 套餐 | 本机账号可自选已授权模型，须确认后测试 | v0.6.8 安装后通过真实订阅完成 4 轮角色对话和两次评审。研究准入仍需独立核验 |
+| ChatGPT 套餐 | 本机账号可自选已授权模型，须确认后测试 | v0.6.9 安装后通过真实订阅完成 4 轮角色对话和两次评审。研究准入仍需独立核验 |
 | BYOK | `actor / judge / asr` 多槽位配置、安全凭据管理与真实双模型/ASR 接入 | 已支持基于 `ProviderResolver` 与本地 OpenAI 兼容模拟桩的全链路验证；外部真实供应商密钥按需联调 |
 
 内容、量规与数据库迁移版本沿用上次发布。会话、评审来源、成长和回执契约有增量调整，详见下表摘要。
@@ -30,8 +30,8 @@
 | 文件 | SHA-256 |
 | --- | --- |
 | `apps/desktop/pnpm-lock.yaml` | `190aaf3fcc30a16138b5d2765b6f4e3315757583d498c82dc8f3bcd0845358c3` |
-| `services/platform/uv.lock` | `b6e5ce56980c4f4d4e025e0eae21f8164bdf8f9fbe55ecd16d1b9c225f083d29` |
-| `apps/desktop/src-tauri/Cargo.lock` | `269a838e3c181a9f967b9f375f01e9906abdc6a6345705d8c6f3d7fde70a2904` |
+| `services/platform/uv.lock` | `cc577f17caf0e6e453a49762f19c99f6e16de4e1f720437ad9d7a17f45169e16` |
+| `apps/desktop/src-tauri/Cargo.lock` | `76c391a1dabd1a8001339a28a9f24c8d0d71df487372399d96f65008e8df0e22` |
 | `contracts/openapi/v1.json` | `a5321342abd7ff1d1f6fcf6ccc920d10371f0e0dde6451ea8a59d6484df2aafc` |
 | `contracts/enums.json` | `9ca8856b387963537da4bace32c69576881a01ff957dffdfc0136e4f036dfc2d` |
 | `content/c01/release.c01.json` | `d327caedea7be671d74530dedfc38893f24415fa1d5652a106dde84b06457156` |

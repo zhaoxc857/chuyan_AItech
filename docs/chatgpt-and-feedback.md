@@ -1,4 +1,4 @@
-# 雏雁计划 v0.6.8 · DeepSeek API 与 ChatGPT 订阅
+# 雏雁计划 v0.6.9 · DeepSeek API 与 ChatGPT 订阅
 
 ## 选择文本模型
 
@@ -184,3 +184,11 @@ v0.4.2 起，个人练习和下载脱敏报告不需要同意研究。研究回�
 `connected` 表示登录状态，`sharing` 表示取得套餐授权，`enabled` 表示用户主动启用。仅登录不会自动发起推理。使用 `GET /api/v1/me/model-connection/capabilities` 的 `textProviders.actor` 和 `textProviders.judge` 检查当前选择。历史结果以轮次记录的 `actorSource` 和报告的 `generatedBy.judgeProvider` 为准。
 
 接口定义见 [OpenAPI](../contracts/openapi/v1.json)。本机授权采用 [OpenAI 登录流程](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)，推理采用 [官方模型发现及 Responses API](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)。可用模型、账户资格和用量由 OpenAI 决定。付费或远程托管分发前请核对[官方适用范围](https://developers.openai.com/siwc/token-sharing-open-source/)。
+
+## v0.6.9 等待与恢复
+
+提交后可继续选题，当前登录期间会跟踪最近四个日常待评场次。提醒可以直达原报告或查看停评原因。重新登录后请从历史记录进入。桌面应用将语音转写、角色对话与评审分开调度。手动重试同一快照时复用已保存的成功采样。已经外发但尚未保存的调用仍可能产生用量。
+
+仅在确认服务与账号允许并发时，可在启动应用前设置 `PLATFORM_ALLOW_PARALLEL_JUDGES=1`。默认串行。启用后也仅配对同一快照的两次初评。限流后本次运行改回串行，重试沿用退避规则。供应商仍可限制同一账号的请求速度。
+
+DeepSeek 对话请求设置输出上限 400 token、温度 0.4，整场评审分别为 4,096 和 0.2。ChatGPT 订阅请求未指定这两个字段。客户端分别限制读入 512 KiB 和 8 MiB，用于控制响应体大小。请求参数与本机读入限制均不能说明实际用量。
