@@ -202,7 +202,7 @@ def measurements(sqlite_session, contracts):
     def add(
         day, key="c01", *, levels=None, fmt="ref-v4", profile_id=None, model="qwen3.5:4b",
         actual=None, policy="1.0.0", simulated=False, modality="text", fallback=False,
-        partial=False, cleared=False, legacy=False,
+        partial=False, cleared=False, legacy=False, review_protocol=None, external_provider="openai-compatible",
     ):
         if key not in packs:
             packs[key] = _seed_scenario(db, contracts, key)
@@ -221,7 +221,7 @@ def measurements(sqlite_session, contracts):
                 role_mode="script_fallback", phase_code="opening", question_kind="opening",
                 question_text="请说明。",
             ))
-        provider = "mock" if simulated else "openai-compatible"
+        provider = "mock" if simulated else external_provider
         profile = {
             "profileId": profile_id or ("mock-poc-01" if simulated else f"http-openai-compatible-{fmt}"),
             "status": "simulated" if simulated else "approved",
@@ -229,6 +229,9 @@ def measurements(sqlite_session, contracts):
         }
         if fmt and not simulated:
             profile["judge"]["localReviewFormat"] = fmt
+        if review_protocol:
+            profile["judge"]["reviewProtocol"] = review_protocol
+            profile["profileId"] += "-" + review_protocol
         snapshot = AssessmentSnapshot(
             session_id=training.id, principal_id=owner, release_id=release.id,
             rubric_version_id=release.rubric_version_id, prompt_version_id=release.prompt_version_id,
@@ -345,6 +348,38 @@ def test_recommendations_select_latest_eligible_external_protocol(measurements, 
     assert read(old)["recommendations"][0]["criterionCode"] == "D2.2"
     assert read(demo)["recommendations"][0]["criterionCode"] == "D1.1"
     assert read(incomplete)["recommendations"] == read(fallback)["recommendations"] == []
+
+
+@pytest.mark.parametrize("provider,profile,model", [
+    ("chatgpt-plan", "chatgpt-plan-claims-v1", "gpt-plan-test"),
+    ("openai-compatible", "byok-deepseek-json-v1-claims-v1", "deepseek-v4-pro"),
+])
+def test_cloud_protocol_separates_series_and_cross_task_recommendations(measurements, provider, profile, model):
+    add, read = measurements
+    base = dict(fmt=None, external_provider=provider, profile_id=profile, model=model)
+    old = add(1, levels={"D2.2": 1}, **base)
+    later = add(2, cleared=True, **base)
+    # 两份 claims-v1 报告可能分别来自 v0.6.6 和 v0.6.7。不能据此求平均。
+    assert read()["recommendations"] == []
+    assert read(old, report_only=True)["recommendations"][0]["criterionCode"] == "D2.2"
+    other_task = add(3, "p02", levels={"D5.1": 1}, **base)
+    assert [item["criterionCode"] for item in read()["recommendations"]] == ["D5.1"]
+    current = [add(day, review_protocol="rev-v1", **base) for day in (4, 5)]
+    history = read()
+    groups = [[p["sessionId"] for p in group["points"]] for group in history["series"]]
+    assert sorted(groups) == sorted([[old], [later], [other_task], current])
+    assert history["recommendations"] == []
+    assert read(other_task)["recommendations"][0]["criterionCode"] == "D5.1"
+
+
+def test_legacy_local_review_format_keeps_matching_reports_comparable(measurements):
+    add, read = measurements
+    first = add(1, fmt="ref-v5", legacy=True, levels={"D2.2": 1})
+    second = add(2, fmt="ref-v5", legacy=True, levels={"D2.2": 3}, cleared=True)
+    history = read()
+    [group] = history["series"]
+    assert [point["sessionId"] for point in group["points"]] == [first, second]
+    assert "同组 2 次平均" in history["recommendations"][0]["reason"]
 
 
 def test_recommendations_keep_task_scores_distinct_and_rotate_all_visible_tasks(measurements):

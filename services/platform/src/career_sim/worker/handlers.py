@@ -74,7 +74,12 @@ from career_sim.providers.base import (
 from career_sim.providers.faults import FaultSpec
 from career_sim.providers.mock import MockActorProvider
 from career_sim.providers.openai_compatible import OpenAIActorProvider, deepseek_chat
-from career_sim.providers.profiles import is_snapshot_profile_valid, provider_profile_digest
+from career_sim.providers.profiles import (
+    REVIEW_PROTOCOL_CHANGED,
+    is_snapshot_profile_valid,
+    provider_profile_digest,
+    review_protocol_supported,
+)
 from career_sim.providers.resolver import ProviderProfileDriftError, ProviderResolver
 
 if TYPE_CHECKING:
@@ -855,6 +860,8 @@ class JudgeScoreHandler:
             )
             pack = release_pack_from_db(session, snapshot.release_id)
             # 提交后的配置不能随发布记录漂移，更不能从真实供应商漂成 mock 绕过同意。
+            if not review_protocol_supported(snapshot.provider_profile):
+                return JobResult.failure("review_protocol_changed", REVIEW_PROTOCOL_CHANGED, retryable=False)
             if not is_snapshot_profile_valid(snapshot.provider_profile, pack.provider_profile):
                 return JobResult.failure(
                     "provider_profile_mismatch",

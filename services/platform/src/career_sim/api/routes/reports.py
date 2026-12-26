@@ -28,6 +28,7 @@ from career_sim.domain.models import IdempotencyRecord, TrainingSession
 from career_sim.errors import ApiError, FieldIssue
 from career_sim.errors import ErrorCode as E
 from career_sim.providers.base import ProviderError, text_model_issue
+from career_sim.providers.profiles import REVIEW_PROTOCOL_CHANGED
 from career_sim.usecases import evaluation, research, rewrite, training
 
 router = APIRouter(prefix="/sessions/{sessionId}", tags=["reports"])
@@ -48,7 +49,7 @@ def _owned(session, principal: PrincipalContext, session_id: str) -> TrainingSes
 _RETRYABLE_STATES = frozenset({"SUBMITTED", "SCORE_FAILED"})
 
 
-def _not_ready(training: TrainingSession) -> ApiError:
+def _not_ready(session, row: TrainingSession) -> ApiError:
     """未就绪 409，并按会话状态给出下一步该做什么。"""
     guidance = {
         "OPEN": "会话仍在进行中，请先提交作答。",
@@ -57,11 +58,12 @@ def _not_ready(training: TrainingSession) -> ApiError:
         "DELETING": "会话正在删除，报告将不可用。",
         "SCORE_FAILED": "评分失败，可调用 retry-score 用同一快照重试。",
     }
-    state = training.state if isinstance(training.state, str) else training.state.value
+    state = row.state if isinstance(row.state, str) else row.state.value
+    stopped = training.review_protocol_changed(session, row)
     return ApiError(
         E.REPORT_NOT_READY,
-        guidance.get(state, "报告尚未就绪。"),
-        retryable=state in _RETRYABLE_STATES,
+        REVIEW_PROTOCOL_CHANGED if stopped else guidance.get(state, "报告尚未就绪。"),
+        retryable=not stopped and state in _RETRYABLE_STATES,
         details=[FieldIssue(field="state", issue=state)],
     )
 
@@ -77,7 +79,7 @@ def get_report(
         training_session = _owned(session, principal, sessionId)
         report = evaluation.report_for_session(session, training_session)
         if report is None or report.status != "published":
-            raise _not_ready(training_session)
+            raise _not_ready(session, training_session)
         payload = evaluation.report_payload(session, report)
     return JSONResponse(status_code=200, content=payload)
 
@@ -178,7 +180,7 @@ def get_report_export(
         training_session = _owned(session, principal, sessionId)
         report = evaluation.report_for_session(session, training_session)
         if report is None or report.status != "published":
-            raise _not_ready(training_session)
+            raise _not_ready(session, training_session)
         payload = evaluation.export_payload(session, report, now=utcnow())
     return JSONResponse(status_code=200, content=payload)
 

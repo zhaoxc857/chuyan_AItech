@@ -50,6 +50,11 @@ import type {
 const TERMINAL_STATES = new Set<SessionState>(["REPORT_READY", "SCORE_FAILED", "ABANDONED"]);
 const AWAITING_AUDIO_KEY_PREFIX = "cs_awaiting_audio_turn:";
 
+function reviewProtocolChanged(session: SessionDetail): boolean {
+  return session.state === "SCORE_FAILED" && session.scoreIssue === "unsupported" &&
+    !session.allowedActions.includes("retry_score");
+}
+
 function actorRetryPending(turn: TurnDetail): boolean {
   return turn.state === "FAILED" && turn.failure?.retryable === true &&
     turn.utterances.some((u) => u.role === "student" && u.confirmed);
@@ -251,7 +256,9 @@ function PracticeContent(): React.JSX.Element {
       // 评分终态：播报一次，之后不再重复（lastStateRef 已更新）。
       if (lastStateRef.current !== null && lastStateRef.current !== result.state) {
         if (result.state === "REPORT_READY") announce("评分已完成，报告已就绪");
-        if (result.state === "SCORE_FAILED") announce("评分失败，可以原样重试，不会重新作答");
+        if (result.state === "SCORE_FAILED") announce(reviewProtocolChanged(result)
+          ? "原评审规则已变更，评分已停止，作答已保留。"
+          : "评分失败，可以原样重试，不会重新作答");
       }
       lastStateRef.current = result.state;
 
@@ -1360,7 +1367,18 @@ function PracticeContent(): React.JSX.Element {
             </Card>
           ) : null}
 
-          {session.state === "SCORE_FAILED" ? (
+          {reviewProtocolChanged(session) ? (
+            <Card className="mt-6" title="原评审规则已变更">
+              <p role="status" className="text-body text-ink">
+                已保留你的作答。为避免两次评审使用不同规则，本次评分已停止。请重新开始练习，按新规则评审。
+              </p>
+              <div className="mt-5">
+                <LinkButton href={`/scenario?id=${encodeURIComponent(session.scenarioStableKey)}`} variant="primary">
+                  查看任务详情
+                </LinkButton>
+              </div>
+            </Card>
+          ) : session.state === "SCORE_FAILED" ? (
             <Card className="mt-6" title="评分失败">
               {scoreIssue && (
                 <div className="mb-3 space-y-2">

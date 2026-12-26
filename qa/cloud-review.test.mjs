@@ -44,6 +44,18 @@ test('DeepSeek 与套餐来自冻结配置，只认同一对中的两份不同�
    }
  }
 });
+test('新旧云评审来源可读，但跨协议不能配对',()=>{
+ for(const service of ['chatgpt','deepseek']){
+   const a=sample('A',service), b=sample('B',service);
+   for(const item of [b,a]){
+     item.generatedBy.providerProfileId += '-rev-v1';
+     item.comparisonKey.providerProfileId = item.generatedBy.providerProfileId;
+     const result=record(a,b);
+     assert.equal(result.B.route,service);
+     assert.equal(count(result),item===b?0:1);
+   }
+ }
+});
 test('同型号网关、模拟、混合来源和预设话术都不能算作目标云端路径',()=>{
  for(const kind of ['gateway','mock','mixed','fallback','other_actor','other_judge','old','unknown']){
    const a=sample('A'),b=sample('B'),g=b.generatedBy,k=b.comparisonKey;

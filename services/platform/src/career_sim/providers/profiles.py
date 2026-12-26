@@ -8,7 +8,46 @@ from typing import Any
 
 from career_sim.domain.cloud_claims import CLAIM_CHECK
 from career_sim.providers.demo import DEMO_MODELS
-from career_sim.providers.openai_compatible import DEEPSEEK_JSON, deepseek_chat, local_qwen35
+from career_sim.providers.openai_compatible import (
+    CLOUD_REVIEW_PROTOCOL,
+    DEEPSEEK_JSON,
+    deepseek_chat,
+    local_qwen35,
+)
+
+REVIEW_PROTOCOL_CHANGED = "原云评审规则已无法复现，已停止评分并保留作答。请重新开始练习，按同一套新规则评审。"
+# 仅用于读取和导出历史报告。旧协议不可沿用当前适配器继续派发。
+_READABLE_REVIEW_PROTOCOLS = ("rev-v1",)
+
+
+def uses_cloud_review(judge: dict[str, Any]) -> bool:
+    """订阅和兼容接口共用云评审提示词。本机 Qwen 的规则由 localReviewFormat 冻结。"""
+    return judge.get("provider") == "chatgpt-plan" or (
+        judge.get("provider") == "openai-compatible"
+        and not local_qwen35(str(judge.get("baseUrl", "")), str(judge.get("modelId", "")), allow_local=True)
+    )
+
+
+def review_protocol_supported(profile: dict[str, Any]) -> bool:
+    """与历史回读分开判断。不能根据当前默认值猜测未标记的协议。"""
+    judge = profile.get("judge") if isinstance(profile, dict) else None
+    return not isinstance(judge, dict) or not uses_cloud_review(judge) or (
+        judge.get("reviewProtocol") == CLOUD_REVIEW_PROTOCOL
+        # 单项改写复评只传 judge，整场评审还须核对快照的比较标记。
+        and ("profileId" not in profile or str(profile["profileId"]).endswith(f"-{CLOUD_REVIEW_PROTOCOL}"))
+    )
+
+
+def has_frozen_review_protocol(profile: dict[str, Any]) -> bool:
+    """历史外部评审只在协议身份明确时可比，允许已停用的本机格式。"""
+    judge = profile.get("judge")
+    if not isinstance(judge, dict):
+        return False
+    local = judge.get("localReviewFormat")
+    if judge.get("provider") == "openai-compatible" and isinstance(local, str):
+        return local.startswith("ref-v") and local[5:].isdigit() and "reviewProtocol" not in judge
+    protocol = judge.get("reviewProtocol")
+    return protocol in _READABLE_REVIEW_PROTOCOLS and str(profile.get("profileId")).endswith(f"-{protocol}")
 
 
 def provider_profile_digest(profile: dict[str, Any]) -> str:
@@ -52,7 +91,22 @@ def is_snapshot_profile_valid(
     # The interpretation of a saved result is bound to this exact local
     # protocol, independently of the default used to create future profiles.
     judge = snapshot_profile["judge"]
-    # 版本后缀与冻结配置必须成对出现。旧评审继续使用原提示词和采信规则。
+    # 比较键沿用 profileId，故必须成对验证版本后缀和冻结配置。
+    if "reviewProtocol" in snapshot_profile["actor"]:
+        return False
+    if "-rev-v" in profile_id or "reviewProtocol" in judge:
+        protocol = judge.get("reviewProtocol")
+        if (protocol not in _READABLE_REVIEW_PROTOCOLS or not uses_cloud_review(judge)
+                or not profile_id.endswith(f"-{protocol}") or "localReviewFormat" in judge):
+            return False
+        profile_id = profile_id.removesuffix(f"-{protocol}")
+        source = snapshot_profile.get("source")
+        if judge.get("provider") == "chatgpt-plan" or judge.get("textFormat") == DEEPSEEK_JSON:
+            if judge.get("claimCheck") != CLAIM_CHECK:
+                return False
+        elif (source not in ("byok", "http") or profile_id != f"{source}-openai-compatible"
+              or snapshot_profile.get("status") != "approved"):
+            return False
     suffix = f"-{CLAIM_CHECK}"
     if "claimCheck" in snapshot_profile["actor"]:
         return False

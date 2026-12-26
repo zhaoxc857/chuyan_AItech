@@ -35,6 +35,7 @@ from career_sim.providers.faults import FaultSpec
 from career_sim.providers.local_asr import LocalAsrProvider
 from career_sim.providers.mock import MockActorProvider, MockAsrProvider, MockJudgeProvider
 from career_sim.providers.openai_compatible import (
+    CLOUD_REVIEW_PROTOCOL,
     DEEPSEEK_JSON,
     LOCAL_REVIEW_FORMAT,
     ChatGPTActorProvider,
@@ -47,7 +48,12 @@ from career_sim.providers.openai_compatible import (
     local_qwen35,
     normalize_base_url,
 )
-from career_sim.providers.profiles import provider_profile_digest
+from career_sim.providers.profiles import (
+    REVIEW_PROTOCOL_CHANGED,
+    provider_profile_digest,
+    review_protocol_supported,
+    uses_cloud_review,
+)
 from career_sim.providers.tts import (
     MockTtsProvider,
     UnavailableTtsProvider,
@@ -367,6 +373,9 @@ class ProviderResolver:
         if plan or resolved_slots["judge"].get("textFormat") == DEEPSEEK_JSON:
             resolved_slots["judge"]["claimCheck"] = CLAIM_CHECK
             profile_id += f"-{CLAIM_CHECK}"
+        if uses_cloud_review(resolved_slots["judge"]):
+            resolved_slots["judge"]["reviewProtocol"] = CLOUD_REVIEW_PROTOCOL
+            profile_id += f"-{CLOUD_REVIEW_PROTOCOL}"
         return {
             "profileId": profile_id,
             "status": "simulated" if simulated else "approved",
@@ -490,6 +499,7 @@ class ProviderResolver:
                 return {
                     **pack.judge_config, **plan, "timeoutMs": 90000,
                     "registrationId": state["activeRegistrationId"], "claimCheck": CLAIM_CHECK,
+                    "reviewProtocol": CLOUD_REVIEW_PROTOCOL,
                 }
             selected = self._byok_slot(session, principal_id, "judge")
             if selected:
@@ -504,7 +514,8 @@ class ProviderResolver:
                     **({"timeoutMs": 90000, "textFormat": DEEPSEEK_JSON, "maxOutputTokens": 4096, "claimCheck": CLAIM_CHECK}
                        if deepseek_chat(base_url, row.model_id) else {}),
                     **({"timeoutMs": 90000, "localReviewFormat": LOCAL_REVIEW_FORMAT}
-                       if local_qwen35(base_url, row.model_id, allow_local=self.allow_local) else {}),
+                       if local_qwen35(base_url, row.model_id, allow_local=self.allow_local)
+                       else {"reviewProtocol": CLOUD_REVIEW_PROTOCOL}),
                 }
         raise ProviderUnavailable("请先选择个人评审模型。")
 
@@ -520,6 +531,8 @@ class ProviderResolver:
             session, principal_id=principal_id, pack=pack
         )
         judge_cfg = dict(effective.get("judge") or pack.judge_config)
+        if not review_protocol_supported(effective):
+            raise ProviderProfileDriftError(REVIEW_PROTOCOL_CHANGED)
         provider_name = str(judge_cfg.get("provider", "mock"))
         if "judge" in self._overrides:
             return provider_name, self._overrides["judge"], judge_cfg

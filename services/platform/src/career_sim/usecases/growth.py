@@ -37,7 +37,7 @@ from career_sim.domain.models import (
 )
 from career_sim.domain.scoring import weighted_dimension_score
 from career_sim.enums import CriterionStatus, Quality, SessionState, TurnState
-from career_sim.providers.profiles import provider_profile_digest
+from career_sim.providers.profiles import has_frozen_review_protocol, provider_profile_digest
 from career_sim.usecases.evaluation import SLOT_PRIMARY
 
 #: 可比序列最少点数（少于这个不画线）。
@@ -53,6 +53,7 @@ _EXTERNAL_JUDGES = ("openai-compatible", "chatgpt-plan")
 _NOTICE = (
     "趋势只对同口径（同任务版本、同量规、同评分策略与模型、同输入约定）的练习绘制；"
     f"同组 1 次只标点，达到 {MIN_SERIES_POINTS} 次才连线。未观察到的维度不计为低分。"
+    "无法确认评审规则版本的旧报告单独显示，不与其他报告合并计算。"
     "模拟评分仅作演示，不进入正式基线。历史推荐优先采用最近一次合格外部评审的口径，"
     "没有合格外部评审时才用模拟评审。不同题目分别计算，建议中标注依据的题号。"
 )
@@ -93,9 +94,11 @@ def _dimension_scores_for_rubric(
     return scores
 
 
-def _series_key(report: Report, session: TrainingSession, mode: str) -> str:
+def _series_key(report: Report, session: TrainingSession, mode: str, *, isolated: bool) -> str:
     """完整冻结配置参与分组；摘要避免长前缀截断后的游标碰撞。"""
     identity = f"{mode}|{session.release_id}|{session.modality}|{report.comparison_key or ''}"
+    if isolated:
+        identity += f"|report:{report.id}"
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()
 
 
@@ -145,6 +148,7 @@ def _recommendation_protocol(
     # 旧版可能使用相同 profileId。保留实际服务和评审格式，不按登录或连接编号拆组。
     return provider_profile_digest({
         **fields, "localReviewFormat": judge.get("localReviewFormat"),
+        "reviewProtocol": judge.get("reviewProtocol"), "claimCheck": judge.get("claimCheck"),
         "baseUrl": judge.get("baseUrl"), "temperature": judge.get("temperature"),
     })
 
@@ -270,8 +274,10 @@ def progress(
                 "measuredAt": iso_utc(report.published_at),
                 "quality": report.quality,
             }
-        key = _series_key(report, training, mode)
-        protocol = _recommendation_protocol(
+        # 同一旧比较键可能来自不同云评审规则。保留各自的点和单次建议，禁止跨场次求均值。
+        isolated = mode == "external" and not has_frozen_review_protocol(profile)
+        key = _series_key(report, training, mode, isolated=isolated)
+        protocol = key if isolated else _recommendation_protocol(
             profile, judge, model, policy=policy, prompt=prompt, language=language,
             input_contract=input_contract, modality=training.modality, series=key,
         )

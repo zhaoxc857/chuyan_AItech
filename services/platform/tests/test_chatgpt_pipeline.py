@@ -16,12 +16,14 @@ from career_sim.domain.models import (
     Account,
     AssessmentSample,
     AssessmentSnapshot,
+    Report,
     Utterance,
     UtteranceKind,
 )
 from career_sim.jobs.queue import JobQueue
 from career_sim.jobs.worker import Worker
 from career_sim.providers import chatgpt_login
+from career_sim.providers.profiles import provider_profile_digest
 from career_sim.providers.registry import build_providers
 from career_sim.providers.resolver import ProviderResolver
 from career_sim.worker.handlers import build_default_handlers
@@ -145,11 +147,46 @@ def test_cloud_failure_matches_terminal_timestamp_pg(
     _run_cloud_case(pg_session_factory, pack, contracts, monkeypatch, 0, deepseek, False, False, fault=fault)
 
 
-def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepseek, conflict, rewrite_case, fault=None):
+@pytest.mark.parametrize("deepseek", [False, True])
+@pytest.mark.parametrize("upgrade_at", ["one_sample", "published"])
+def test_cloud_protocol_upgrade(sqlite_session_factory, pack, contracts, monkeypatch, deepseek, upgrade_at):
+    _run_cloud_case(sqlite_session_factory, pack, contracts, monkeypatch, 0, deepseek, False, False,
+                    upgrade_at=upgrade_at)
+
+
+def _legacy_fixture(factory, snapshot_id, comparison=None):
+    """只在内存测试库还原没有云评审版本的快照、采样指纹和旧报告比较键。"""
+    from career_sim.usecases.evaluation import _comparison_key_string
+
+    with factory() as session:
+        snapshot = session.get(AssessmentSnapshot, snapshot_id)
+        profile = dict(snapshot.provider_profile)
+        original_digest = provider_profile_digest(profile)
+        profile["judge"] = dict(profile["judge"])
+        profile["judge"].pop("reviewProtocol")
+        profile["profileId"] = profile["profileId"].removesuffix("-rev-v1")
+        snapshot.provider_profile = profile
+        for sample in session.scalars(select(AssessmentSample).where(AssessmentSample.snapshot_id == snapshot_id)):
+            assert sample.parsed["providerProfileDigest"] == original_digest
+            sample.parsed = {**sample.parsed, "providerProfileDigest": provider_profile_digest(profile)}
+        if comparison:
+            report = session.scalars(select(Report).where(Report.snapshot_id == snapshot_id)).one()
+            key = _comparison_key_string(
+                {**comparison, "providerProfileId": profile["profileId"]},
+                release_content_digest=snapshot.release_content_digest,
+            )
+            assert key != report.comparison_key
+            report.comparison_key = key
+        session.commit()
+        return profile["profileId"]
+
+
+def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepseek, conflict, rewrite_case,
+                    fault=None, upgrade_at=None):
     actor_model = "deepseek-flash" if deepseek else MODEL
     judge_model = "deepseek-v4-pro" if deepseek else MODEL
     provider = "openai-compatible" if deepseek else "chatgpt-plan"
-    profile_id = "byok-deepseek-json-v1-claims-v1" if deepseek else "chatgpt-plan-claims-v1"
+    profile_id = "byok-deepseek-json-v1-claims-v1-rev-v1" if deepseek else "chatgpt-plan-claims-v1-rev-v1"
     ds_key = "synthetic-no-billing-test-only"
     with factory() as session:
         seeded = seed_release_pack(session, pack, contracts)
@@ -431,6 +468,7 @@ def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepse
         profile = session.get(AssessmentSnapshot, snapshot_id).provider_profile
         assert profile["profileId"] == profile_id
         assert profile["judge"]["claimCheck"] == "claims-v1"
+        assert profile["judge"]["reviewProtocol"] == "rev-v1" and len(profile_id) <= 40
         assert profile["source"] == ("byok" if deepseek else "chatgpt-plan")
         for slot in ("actor", "judge"):
             assert profile[slot]["provider"] == provider
@@ -441,6 +479,28 @@ def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepse
 
     if fault and fault[1] == "disconnect":
         authorized["enabled"] = False
+    if upgrade_at == "one_sample":
+        clock.advance(seconds=10)
+        assert worker.run_once(batch=1) == 1 and len(judge_requests) == 1
+        _legacy_fixture(factory, snapshot_id)
+        tokens = len(token_requests)
+        clock.advance(seconds=10)
+        assert worker.run_once(batch=1) == 1
+        failed = client.get(url).json()
+        assert failed["state"] == "SCORE_FAILED" and failed["scoreIssue"] == "unsupported"
+        assert "retry_score" not in failed["allowedActions"]
+        for suffix in ("/report", "/report/export"):
+            blocked = client.get(url + suffix)
+            assert blocked.status_code == 409 and blocked.json()["retryable"] is False
+            assert "原云评审规则" in blocked.text
+        clock.advance(seconds=180)
+        denied = client.post(url + "/retry-score", headers=confirmed(failed["revision"], before_submit))
+        assert denied.status_code == 409 and "原云评审规则" in denied.text
+        assert worker.run_once() == 0 and len(judge_requests) == 1 and len(token_requests) == tokens
+        with factory() as session:
+            assert session.scalars(select(AssessmentSample)).one().status == "succeeded"
+            assert session.scalar(select(Report.id)) is None
+        return
     for _ in range(12):
         clock.advance(seconds=10)
         if worker.run_once() == 0:
@@ -544,6 +604,15 @@ def _run_cloud_case(factory, pack, contracts, monkeypatch, offline_turns, deepse
     assert TOKEN not in exported.text and EMAIL not in exported.text
 
     assert all(s not in exported.text for s in (ds_key, "勿展示内部推理"))
+    if upgrade_at == "published":
+        previous = _legacy_fixture(factory, snapshot_id, report["comparisonKey"])
+        for suffix in ("/report", "/report/export"):
+            old = client.get(url + suffix).json()
+            assert old["generatedBy"]["providerProfileId"] == old["comparisonKey"]["providerProfileId"] == previous
+            assert old["criteria"] == report["criteria"]
+            assert old["overallScore"] == report["overallScore"]
+        assert len(judge_requests) == 2 and worker.run_once() == 0
+        return
     if not offline_turns:
         authorized["enabled"] = deepseek
         flipped = client.get("/api/v1/me/model-connection/capabilities").json()

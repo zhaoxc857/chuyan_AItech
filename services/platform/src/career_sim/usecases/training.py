@@ -71,6 +71,7 @@ from career_sim.errors import ApiError, FieldIssue
 from career_sim.errors import ErrorCode as E
 from career_sim.jobs.queue import EnqueueRequest, JobQueue
 from career_sim.providers.base import text_model_issue
+from career_sim.providers.profiles import REVIEW_PROTOCOL_CHANGED, review_protocol_supported
 from career_sim.textutil import (
     count_code_points,
     normalize_text,
@@ -284,6 +285,16 @@ def _scoring_progress(session: Session, training: TrainingSession, now: datetime
     }
 
 
+def review_protocol_changed(session: Session, training: TrainingSession) -> bool:
+    """失败会话和报告接口共用同一重试判断，不按当前账号或连接推断。"""
+    if training.state != SessionState.SCORE_FAILED:
+        return False
+    profile = session.scalar(select(AssessmentSnapshot.provider_profile).where(
+        AssessmentSnapshot.session_id == training.id,
+    ))
+    return bool(profile) and not review_protocol_supported(profile)
+
+
 def _score_issue(session: Session, training: TrainingSession) -> str | None:
     """只读与本次失败同时提交的记录。手动重试后不得回显之前的失败原因。"""
     sample = session.execute(
@@ -415,7 +426,10 @@ def session_detail(session: Session, training: TrainingSession, principal_kind: 
     if training.state == SessionState.SUBMITTED:
         detail["scoringProgress"] = _scoring_progress(session, training, datetime.now(UTC))
     elif training.state == SessionState.SCORE_FAILED:
-        if issue := _score_issue(session, training):
+        if review_protocol_changed(session, training):
+            detail["scoreIssue"] = "unsupported"
+            detail["allowedActions"].remove("retry_score")
+        elif issue := _score_issue(session, training):
             detail["scoreIssue"] = issue
     if planned:
         question = planned[1]
@@ -1393,6 +1407,8 @@ def retry_score(
     ).scalar_one_or_none()
     if snapshot is None:
         raise TrainingError(E.SESSION_NOT_OPEN, "找不到评分快照，请重新提交")
+    if not review_protocol_supported(snapshot.provider_profile):
+        raise TrainingError(E.SESSION_NOT_OPEN, REVIEW_PROTOCOL_CHANGED, retryable=False)
 
     from career_sim.domain.models import Job
 

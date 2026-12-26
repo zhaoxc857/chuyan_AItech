@@ -593,6 +593,17 @@ test("练习恢复：版本冲突刷新后若服务端收回重试权限，不�
   assert.deepEqual(page.announcements, []);
 });
 
+test("练习恢复：升级后原评审规则不可用时保留作答，不能误导学生重试", async (t) => {
+  const page = setup(t, { session: { ...failedSession, state: "SUBMITTED", allowedActions: [] } });
+  page.read = async () => response({ ...failedSession, revision: 20, allowedActions: [], scoreIssue: "unsupported" });
+  await page.readSession();
+  assert.match(page.text(), /已保留你的作答/);
+  assert.match(page.text(), /重新开始练习/);
+  assert.doesNotMatch(page.text(), /重试评分|检查模型连接|无需再次作答/);
+  assert.deepEqual(page.announcements, ["原评审规则已变更，评分已停止，作答已保留。"]);
+  assert.equal(page.writes().length, 0);
+});
+
 test("练习恢复：服务端未授权 retry_score 时禁用按钮且不发送请求", async (t) => {
   const page = setup(t, { session: { ...failedSession, allowedActions: [] } });
   assert.equal(page.button("重试评分").props.disabled, true);

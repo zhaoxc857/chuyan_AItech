@@ -476,6 +476,8 @@ def _send(
 
 
 DEEPSEEK_JSON = "deepseek-json-v1"
+# 共享的云评审提示词和响应采信规则变更时递增，独立于题包和 claims 版本。
+CLOUD_REVIEW_PROTOCOL = "rev-v1"
 DEEPSEEK_MODELS = frozenset({"deepseek-flash", "deepseek-v4-pro", "deepseek-v4-flash"})
 
 

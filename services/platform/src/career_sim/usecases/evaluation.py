@@ -47,7 +47,12 @@ from career_sim.enums import CriterionStatus, DimensionStatus
 from career_sim.errors import ApiError
 from career_sim.errors import ErrorCode as E
 from career_sim.jobs.queue import EnqueueRequest
-from career_sim.providers.profiles import is_snapshot_profile_valid, provider_profile_digest
+from career_sim.providers.profiles import (
+    REVIEW_PROTOCOL_CHANGED,
+    is_snapshot_profile_valid,
+    provider_profile_digest,
+    review_protocol_supported,
+)
 from career_sim.usecases.actor_provenance import actor_summary
 from career_sim.usecases.release_content import release_pack_from_db
 
@@ -371,6 +376,8 @@ def resolve_and_publish(
     调用方负责 commit；本函数只写不提交。
     """
     pack = release_pack_from_db(session, snapshot.release_id)
+    if not review_protocol_supported(snapshot.provider_profile):
+        raise EvaluationError(REVIEW_PROTOCOL_CHANGED)
     if not is_snapshot_profile_valid(snapshot.provider_profile, pack.provider_profile):
         raise EvaluationError(
             "供应商配置与提交快照不一致，已停止报告构建；不会自动切换模型或追加复评。"

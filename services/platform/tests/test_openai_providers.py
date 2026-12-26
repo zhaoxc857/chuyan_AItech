@@ -291,17 +291,23 @@ def test_deepseek_freezes_protocol_for_new_evaluations_only(sqlite_session, pack
     })
     resolver = ProviderResolver(cfg)
     current = resolver.resolve_runtime_profile(sqlite_session, principal_id=None, pack=pack)
-    assert current["profileId"] == "http-deepseek-json-v1-claims-v1"
+    assert current["profileId"] == "http-deepseek-json-v1-claims-v1-rev-v1"
+    assert current["judge"]["reviewProtocol"] == "rev-v1"
     assert current["judge"]["timeoutMs"] == 90000 and current["judge"]["maxOutputTokens"] == 4096
     assert current["actor"]["timeoutMs"] == 45000
     assert current["judge"]["textFormat"] == current["actor"]["textFormat"] == "deepseek-json-v1"
     assert is_snapshot_profile_valid(current, pack.provider_profile)
     wrong = {**current, "judge": {**current["judge"], "baseUrl": "https://api.example.org"}}
     assert not is_snapshot_profile_valid(wrong, pack.provider_profile)
-    old = {**current, "profileId": "http-openai-compatible", "judge": dict(current["judge"])}
+    previous = {**current, "profileId": "http-deepseek-json-v1-claims-v1", "judge": dict(current["judge"])}
+    previous["judge"].pop("reviewProtocol")
+    assert is_snapshot_profile_valid(previous, pack.provider_profile)
+    assert not is_snapshot_profile_valid({**current, "judge": previous["judge"]}, pack.provider_profile)
+    assert not is_snapshot_profile_valid({**previous, "judge": current["judge"]}, pack.provider_profile)
+    old = {**previous, "profileId": "http-openai-compatible", "judge": dict(previous["judge"])}
     old["judge"].pop("textFormat")
     old["judge"].pop("claimCheck")
-    v1 = {**current, "profileId": "http-openai-compatible-deepseek-json-v1", "judge": dict(current["judge"])}
+    v1 = {**previous, "profileId": "http-openai-compatible-deepseek-json-v1", "judge": dict(previous["judge"])}
     v1["judge"].pop("claimCheck")
     assert is_snapshot_profile_valid(v1, pack.provider_profile)
     assert not is_snapshot_profile_valid({**current, "judge": v1["judge"]}, pack.provider_profile)
@@ -310,16 +316,19 @@ def test_deepseek_freezes_protocol_for_new_evaluations_only(sqlite_session, pack
     monkeypatch.setattr(resolver, "_slot_credentials", lambda *a, **kw: (
         "https://api.deepseek.com", "deepseek-v4-pro", "fake-for-tests",
     ))
-    for profile, enabled in ((old, False), (v1, True), (current, True)):
-        _, judge, _ = resolver.resolve_judge(sqlite_session, principal_id=None, pack=pack, profile=profile)
-        def response(payload, _timeout, expected=enabled, check=profile is current):
-            body = json.loads(payload)
-            assert ("thinking" in body) is expected and ("response_format" in body) is expected
-            assert ("进度更新" in body["messages"][0]["content"]) is check
-            return '{"criteria":[{"code":"D1.1","status":"not_observed"}]}', 0, 0, 1
+    for profile in (old, v1, previous):
+        with pytest.raises(ProviderProfileDriftError, match="原云评审规则"):
+            resolver.resolve_judge(sqlite_session, principal_id=None, pack=pack, profile=profile)
+    _, judge, _ = resolver.resolve_judge(sqlite_session, principal_id=None, pack=pack, profile=current)
 
-        monkeypatch.setattr(judge, "_complete", response)
-        judge.review(_judge_request(model_id="deepseek-v4-pro"))
+    def response(payload, _timeout):
+        body = json.loads(payload)
+        assert "thinking" in body and "response_format" in body
+        assert "进度更新" in body["messages"][0]["content"]
+        return '{"criteria":[{"code":"D1.1","status":"not_observed"}]}', 0, 0, 1
+
+    monkeypatch.setattr(judge, "_complete", response)
+    judge.review(_judge_request(model_id="deepseek-v4-pro"))
 
 
 def test_deepseek_insufficient_balance_is_not_a_retryable_model_error(monkeypatch):
@@ -1124,7 +1133,7 @@ def test_provider_resolver_modes_and_drift(sqlite_session, pack, monkeypatch, tm
     )
     http_resolver = ProviderResolver(http_settings)
     http_profile = http_resolver.resolve_runtime_profile(sqlite_session, principal_id=None, pack=pack)
-    assert http_profile["profileId"] == "http-openai-compatible"
+    assert http_profile["profileId"] == "http-openai-compatible-rev-v1"
     assert http_profile["source"] == "http"
     assert http_profile["actor"]["modelId"] == "actor-http"
     assert http_profile["judge"]["modelId"] == "judge-http"
@@ -1173,7 +1182,7 @@ def test_provider_resolver_modes_and_drift(sqlite_session, pack, monkeypatch, tm
     frozen = byok_resolver.resolve_runtime_profile(
         sqlite_session, principal_id=principal.id, pack=pack, require_asr=True
     )
-    assert frozen["profileId"] == "byok-openai-compatible"
+    assert frozen["profileId"] == "byok-openai-compatible-rev-v1"
     assert frozen["source"] == "byok"
     assert frozen["judge"]["modelId"] == "byok-judge-1"
 
