@@ -20,7 +20,10 @@ function Watch({ item }: { item: ReportWatch }) {
     onError: error => {
       if (error instanceof ApiError && [401, 403, 404, 410].includes(error.status)) dismissReport(item);
     },
+    // 离开评分页后这里没有手动重连按钮。暂时断网时降低频率，恢复后只读查询。
     initialIntervalMs: 2500,
+    maxIntervalMs: 30000,
+    maxConsecutiveErrors: Infinity,
   });
   useEffect(() => { start(); }, [start]);
   return null;

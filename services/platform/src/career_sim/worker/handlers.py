@@ -61,7 +61,7 @@ from career_sim.domain.models import (
 )
 from career_sim.domain.session_rules import Question, plan_question
 from career_sim.enums import RoleMode
-from career_sim.jobs.queue import EnqueueRequest
+from career_sim.jobs.queue import EnqueueRequest, mark_score_failed
 from career_sim.jobs.worker import JobContext, JobResult
 from career_sim.providers.base import (
     ActorProvider,
@@ -857,8 +857,13 @@ class JudgeScoreHandler:
                 return JobResult.failure("snapshot_missing", "快照不存在", retryable=False)
             training = lock_job_training(
                 session, ctx, snapshot.session_id,
-                states=(SessionState.SUBMITTED.value, SessionState.REPORT_READY.value),
+                states=(SessionState.SUBMITTED.value, SessionState.REPORT_READY.value,
+                        SessionState.SCORE_FAILED.value),
             )
+            # 评分失败已提交但 queue.fail 前退出。让队列终结本租约并取消同组，
+            # 不再派发请求。调用后的写回仍只接受 SUBMITTED。
+            if training.state == SessionState.SCORE_FAILED:
+                return JobResult.failure("score_failed", retryable=False)
             if training.state == SessionState.REPORT_READY:
                 return JobResult.success({"skipped": "report_already_published"})
             pack = release_pack_from_db(session, snapshot.release_id)
@@ -1096,9 +1101,7 @@ class JudgeScoreHandler:
             if rejection is not None:
                 return rejection
             if terminal:
-                training.state = SessionState.SCORE_FAILED
-                training.revision = int(training.revision) + 1
-                training.updated_at = now
+                mark_score_failed(training, now)
             sample = session.execute(
                 select(AssessmentSample).where(
                     AssessmentSample.snapshot_id == snapshot_id,
@@ -1390,8 +1393,11 @@ class ReportBuildHandler:
                 )
             training = lock_job_training(
                 session, ctx, snapshot.session_id,
-                states=(SessionState.SUBMITTED.value, SessionState.REPORT_READY.value),
+                states=(SessionState.SUBMITTED.value, SessionState.REPORT_READY.value,
+                        SessionState.SCORE_FAILED.value),
             )
+            if training.state == SessionState.SCORE_FAILED:
+                return JobResult.failure("score_failed", retryable=False)
             if training.state == "REPORT_READY":
                 # 已发布：刷新/重试不产生第二份报告（幂等）。
                 return JobResult.success({"skipped": "report_already_published"})
@@ -1405,9 +1411,7 @@ class ReportBuildHandler:
                 training = lock_job_training(
                     session, ctx, snapshot.session_id, states=(SessionState.SUBMITTED.value,)
                 )
-                training.state = SessionState.SCORE_FAILED
-                training.revision = int(training.revision) + 1
-                training.updated_at = self._clock.now()
+                mark_score_failed(training, self._clock.now())
                 session.commit()
                 return JobResult.failure("score_failed", str(exc), retryable=False)
 

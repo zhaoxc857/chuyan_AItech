@@ -321,9 +321,10 @@ test("真实 Chrome / React：切换模型后保留草稿，重新确认不代�
 
 test("真实 Chrome / React：离开评分页继续选题，完成提醒只读、直达原场次且可关闭", { timeout: 45000 }, async t => {
   const { cdp, origin, errors } = await openStaticBrowser(t, "practice");
-  const wait = (fn, label) => waitFor(fn, label, errors);
+  const wait = (fn, label) => waitFor(fn, label, errors, 20000);
   let catalog = false;
   let complete = false;
+  let failures = 0;
   let reads = 0;
   cdp.on("Fetch.requestPaused", async ({ requestId, request }) => {
     const url = new URL(request.url);
@@ -347,6 +348,14 @@ test("真实 Chrome / React：离开评分页继续选题，完成提醒只读�
     }
     assert.equal(url.pathname, sessionPath);
     reads++;
+    if (catalog && failures++ < 9) {
+      return cdp.send("Fetch.fulfillRequest", {
+        requestId, responseCode: 503, responseHeaders: [
+          { name: "Content-Type", value: "application/json" }, { name: "Retry-After", value: "1" },
+        ],
+        body: Buffer.from(JSON.stringify({ code: "PROVIDER_UNAVAILABLE", message: "短暂断开", retryable: true })).toString("base64"),
+      });
+    }
     return respond(complete ? { ...fixture, controlledMode: false } :
       { ...fixture, controlledMode: false, state: "SUBMITTED", allowedActions: [], revision: 10, report: undefined });
   });
@@ -359,7 +368,7 @@ test("真实 Chrome / React：离开评分页继续选题，完成提醒只读�
   const before = reads;
   complete = true;
   await wait(() => evaluate(cdp, "!!" + link("查看这份报告")), "跨页面完成提醒");
-  assert.ok(reads > before);
+  assert.ok(reads > before && failures >= 10);
   assert.equal(await evaluate(cdp, "location.pathname"), "/catalog/");
   const href = await evaluate(cdp, link("查看这份报告") + ".href");
   assert.equal(href, origin + "/report/?session=" + sessionId);

@@ -245,6 +245,49 @@ def test_restart_after_commit_before_ack_does_not_resend(
 
 
 @pytest.mark.parametrize("failed_stage", [JUDGE, REPORT])
+def test_terminal_failure_committed_before_job_ack(
+    submit, pg_session_factory, queue, clock, failed_stage,
+):
+    session_id = submit()
+    judge = MockJudgeProvider(faults=["invalid_output"] if failed_stage == JUDGE else [])
+    worker = _worker(pg_session_factory, queue, clock, judge, parallel=False)
+    if failed_stage == REPORT:
+        _run_serial(worker, 2)
+        with pg_session_factory.begin() as session:
+            sample = session.scalar(select(AssessmentSample).limit(1))
+            sample.parsed = {}
+    crashed = queue.claim((failed_stage,), "crashed")[0]
+    result = worker.handlers[failed_stage](JobContext(crashed.job, crashed.lease_token, queue))
+    assert not result.ok and not result.retryable
+    with pg_session_factory() as session:
+        training = session.get(TrainingSession, session_id)
+        assert training.state == "SCORE_FAILED"
+        revision = training.revision
+    # 业务已提交，模拟未执行 queue.fail 便退出。让该作业先被重新认领。
+    if failed_stage == JUDGE:
+        with pg_session_factory.begin() as session:
+            other = session.scalar(select(Job).where(Job.id != crashed.job.id))
+            other.run_after = NOW + timedelta(seconds=90)
+    clock.advance(31)
+    reopened = JobQueue(pg_session_factory, clock=clock)
+    resumed = _worker(pg_session_factory, reopened, clock, judge)
+    assert resumed.reap() == 1
+    assert resumed.run_once() == 1
+    assert reopened.get(crashed.job.id).state == "dead"
+    if failed_stage == JUDGE:
+        assert reopened.stats((JUDGE,))["cancelled"] == 1
+    clock.advance(31)
+    assert resumed.reap() == resumed.run_once() == 0
+    assert len(judge.calls) == (1 if failed_stage == JUDGE else 2)
+    with pg_session_factory.begin() as session:
+        training = session.get(TrainingSession, session_id)
+        assert training.revision == revision
+        assert not session.scalar(select(Report.id))
+        retry_score(session, training=training, now=clock.now(), queue=reopened)
+        assert training.state == "SUBMITTED"
+
+
+@pytest.mark.parametrize("failed_stage", [JUDGE, REPORT])
 def test_explicit_retry_only_repeats_unfinished_work(
     submit, pg_session_factory, queue, clock, failed_stage,
 ):

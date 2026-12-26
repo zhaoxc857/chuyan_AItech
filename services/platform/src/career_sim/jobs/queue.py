@@ -25,6 +25,7 @@ from typing import Any
 
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm.attributes import flag_modified
 
 from career_sim.clock import Clock, new_lease_token
 from career_sim.domain.models import (
@@ -68,6 +69,14 @@ class EnqueueRequest:
 class LeasedJob:
     job: Job
     lease_token: str
+
+
+def mark_score_failed(training: TrainingSession, now: datetime) -> None:
+    training.state = SessionState.SCORE_FAILED
+    training.revision = int(training.revision) + 1
+    training.updated_at = now
+    # 同一时刻提交又失败时也应显式写入业务时钟，避免 ORM 改用数据库的 onupdate。
+    flag_modified(training, "updated_at")
 
 
 class JobQueue:
@@ -407,9 +416,7 @@ class JobQueue:
                     and training.state in (SessionState.SUBMITTED, SessionState.SCORE_FAILED)
                 ):
                     if training.state == SessionState.SUBMITTED:
-                        training.state = SessionState.SCORE_FAILED
-                        training.revision = int(training.revision) + 1
-                        training.updated_at = now
+                        mark_score_failed(training, now)
                     session.execute(
                         update(Job)
                         .where(

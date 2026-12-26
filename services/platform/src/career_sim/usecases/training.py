@@ -1411,22 +1411,10 @@ def retry_score(
     if not review_protocol_supported(snapshot.provider_profile):
         raise TrainingError(E.SESSION_NOT_OPEN, REVIEW_PROTOCOL_CHANGED, retryable=False)
 
-    from career_sim.domain.models import Job
-
-    last = session.execute(
-        select(Job)
-        .where(
-            Job.job_type.in_(
-                ("assessment.judge_score", "assessment.report_build")
-            ),
-            Job.target_kind == TARGET_KIND,
-            Job.target_id == training.id,
-        )
-        .order_by(Job.updated_at.desc())
-        .limit(1)
-    ).scalar_one_or_none()
-    if last is not None and last.updated_at is not None:
-        updated_at = last.updated_at
+    # SCORE_FAILED 与失败时间一同提交。恢复旧租约时作业更新时间会变化，
+    # 不应由此重新开始计算用户的重试间隔。
+    if training.updated_at is not None:
+        updated_at = training.updated_at
         if updated_at.tzinfo is None:
             updated_at = updated_at.replace(tzinfo=UTC)
         elapsed = (now - updated_at).total_seconds()
