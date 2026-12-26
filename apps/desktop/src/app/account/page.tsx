@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { announce } from "@/lib/announcer";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
-import { useSettings, type ThemePreference } from "@/lib/settings";
+import { desktopBaseUrl, usesDesktopProfile, useSettings, type ThemePreference } from "@/lib/settings";
 import { isTauriShell } from "@/lib/desktop";
 import { checkDesktopService, subscribeRuntimeInfo, type CareerSimRuntime, type DesktopStatus } from "@/lib/runtime-info";
 import { api, ApiError } from "@/api/client";
@@ -52,6 +52,12 @@ const CONSENT_HELP: Record<ConsentPurpose, string> = {
 function normalizeBaseUrl(raw: string): { ok: true; value: string } | { ok: false; issue: string } {
   const value = raw.trim();
   if (value.length === 0) return { ok: true, value: "" };
+  if (usesDesktopProfile()) {
+    const prefix = desktopBaseUrl(value);
+    return prefix === null
+      ? { ok: false, issue: "桌面档案只接受当前本机服务的 /api/v1 地址。" }
+      : { ok: true, value: prefix };
+  }
   if (!/^https?:\/\//i.test(value)) {
     return { ok: false, issue: "需要以 http:// 或 https:// 开头" };
   }
@@ -87,7 +93,7 @@ function ModelConnections({ accountId, guest, onAsrChange }: {
 
 export default function AccountPage(): React.JSX.Element {
   const router = useRouter();
-  const { theme, mode, apiBaseUrl, setTheme, setMode, setApiBaseUrl } = useSettings();
+  const { theme, mode, apiBaseUrl, setTheme, setMode, setApiBaseUrl, profileSaveFailed } = useSettings();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<unknown>(null);
@@ -215,8 +221,15 @@ export default function AccountPage(): React.JSX.Element {
 
         <Card
           title="模式设置"
-          subtitle="主题与数据模式都持久化到本机 localStorage（全应用同一个存储键）"
+          subtitle={usesDesktopProfile()
+            ? "主题、数据模式和自动朗读保存在当前桌面档案中，切换端口后仍会保留。"
+            : "设置保存在当前浏览器的本地存储中。"}
         >
+          {profileSaveFailed ? (
+            <Notice variant="warning" className="mb-4">
+              当前设置已生效，但未能保存到桌面档案。请检查数据目录的写入权限后再试。
+            </Notice>
+          ) : null}
           <div className="grid gap-6 sm:grid-cols-2">
             <Select
               label="主题"
@@ -262,6 +275,7 @@ export default function AccountPage(): React.JSX.Element {
                   const result = normalizeBaseUrl(baseUrlDraft);
                   if (result.ok) {
                     setApiBaseUrl(result.value);
+                    setBaseUrlDraft(result.value);
                     setBaseUrlIssue(undefined);
                   } else {
                     setBaseUrlIssue(result.issue);
@@ -272,7 +286,9 @@ export default function AccountPage(): React.JSX.Element {
                 help={
                   apiBaseUrl
                     ? `当前生效：${apiBaseUrl}`
-                    : "留空 = 同源相对路径（桌面壳默认）。dev 代理或直连场景可填 http://127.0.0.1:8000/api/v1。"
+                    : usesDesktopProfile()
+                      ? "留空或填写 /api/v1，自动跟随本机服务端口。"
+                      : "留空使用同源路径。开发代理或直连可填 http://127.0.0.1:8000/api/v1。"
                 }
               />
               <p className="mt-2 text-help text-ink-soft">

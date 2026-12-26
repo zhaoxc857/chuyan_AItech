@@ -36,6 +36,7 @@ from starlette.types import Scope
 from career_sim import __version__
 from career_sim.api.errors import install_error_handlers, request_id_of
 from career_sim.api.routes import API_PREFIX, register_routers
+from career_sim.api.routes.desktop_preferences import desktop_preferences_router
 from career_sim.audio import MAX_AUDIO_BODY_BYTES, MAX_PREVIEW_BYTES
 from career_sim.config import Settings
 from career_sim.errors import ApiError
@@ -213,6 +214,7 @@ def create_app(settings: Settings | None = None, **overrides: Any) -> FastAPI:
 
     install_error_handlers(app)
     register_routers(app)
+    app.include_router(desktop_preferences_router(settings))
     # 桌面同源模式：静态 UI 挂在 routers 之后，未命中路由才回落（见 _mount_static_ui）。
     app.state.ui_mounted = _mount_static_ui(app, settings.ui_dir)
 

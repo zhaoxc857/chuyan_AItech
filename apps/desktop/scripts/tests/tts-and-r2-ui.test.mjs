@@ -290,6 +290,182 @@ test("settings：保持 SETTINGS_VERSION=2 并持久化 ttsAutoPlay（默认 fal
   assert.equal(persisted.ttsAutoPlay, true);
 });
 
+test("桌面偏好按档案往返默认端口和动态端口，只迁移白名单字段", async (t) => {
+  const key = "career-sim.desktop.settings";
+  const defaults = { version: 2, theme: "dark", mode: "mock", ttsAutoPlay: true, apiBaseUrl: "" };
+  const standard = makeStorage();
+  standard.setItem(key, JSON.stringify({
+    ...defaults, apiBaseUrl: "https://name:pass@example.invalid/api/v1?token=test", session: "private",
+  }));
+  standard.setItem("mock-session", "private");
+  const writes = [];
+  let saved = null;
+  let reads = 0;
+  installGlobals(t, {
+    window: { __TAURI__: {} },
+    fetch: async (path, init) => {
+      assert.equal(path, "/desktop/preferences");
+      assert.equal(init.credentials, "omit");
+      assert.equal(init.mode, "same-origin");
+      assert.equal(init.redirect, "error");
+      assert.equal(init.referrerPolicy, "origin");
+      assert.equal(init.headers["X-Career-Instance"], window.__CAREER_SIM_RUNTIME__.instanceId);
+      const headers = { "X-Career-Instance": init.headers["X-Career-Instance"] };
+      if (init.method === "GET") {
+        ++reads;
+        return new Response(JSON.stringify(saved), { headers });
+      }
+      assert.equal(init.method, "PUT");
+      saved = JSON.parse(init.body);
+      writes.push(saved);
+      return new Response(null, { status: 204, headers });
+    },
+  });
+  async function open(port, localStorage) {
+    window.location = { origin: `http://127.0.0.1:${port}` };
+    window.__CAREER_SIM_RUNTIME__ = { port, version: "test", instanceId: `boot-${reads}` };
+    window.localStorage = localStorage;
+    const settings = createSourceLoader()("lib/settings.ts");
+    await Promise.all([settings.bootstrapSettings(), settings.bootstrapSettings()]);
+    await new Promise((resolve) => setImmediate(resolve));
+    return settings;
+  }
+  const first = await open(48080, standard);
+  assert.deepEqual(writes, [defaults]);
+  assert.equal(standard.getItem(key), null);
+  assert.equal(first.apiMode(), "mock");
+  assert.equal(first.getApiBaseUrl(), "");
+  assert.equal(standard.getItem("mock-session"), "private");
+  const dynamic = await open(57879, makeStorage());
+  assert.deepEqual(dynamic.getSettings(), first.getSettings());
+  dynamic.updateSettings({ theme: "light" });
+  dynamic.updateSettings({
+    apiBaseUrl: window.location.origin + "/api/v1", token: "private", ttsAutoPlay: false,
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(writes.at(-1), { ...defaults, theme: "light", apiBaseUrl: "", ttsAutoPlay: false });
+  const back = await open(48080, standard);
+  assert.deepEqual(back.getSettings(), dynamic.getSettings());
+  assert.equal(reads, 3);
+  assert.equal(writes.length, 3);
+  for (const base of ["/api/v1", "/api/v1/", window.location.origin + "/api/v1"]) {
+    assert.equal(back.desktopBaseUrl(base), "");
+    assert.equal(back.updateSettings({ mode: "live", apiBaseUrl: base }).apiBaseUrl, "");
+    assert.equal(back.getApiBaseUrl(), "/api/v1");
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(writes.at(-1).apiBaseUrl, "");
+  assert.equal(back.desktopBaseUrl("http://127.0.0.1:57879/api/v1"), null);
+  assert.equal(back.desktopBaseUrl("//example.invalid/api/v1"), null);
+  assert.equal(back.desktopBaseUrl("/api/v1?token=private"), null);
+  assert.equal(back.desktopBaseUrl("/api/v1#private"), null);
+  assert.equal(standard.getItem(key), null);
+  saved = null;
+  const other = await open(48080, standard);
+  assert.deepEqual(other.getSettings(), { theme: "system", mode: "live", apiBaseUrl: "", ttsAutoPlay: false });
+  assert.equal(saved, null);
+  assert.equal(standard.getItem("mock-session"), "private");
+});
+
+test("发布壳等待运行时注入，期间屏蔽旧外部地址，开发壳无需注入", async (t) => {
+  const before = process.env.NODE_ENV;
+  t.after(() => {
+    if (before === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = before;
+  });
+  const localStorage = makeStorage();
+  const key = "career-sim.desktop.settings";
+  const custom = "https://example.invalid/api/v1";
+  localStorage.setItem(key, JSON.stringify({ version: 2, mode: "live", apiBaseUrl: custom }));
+  const requests = [];
+  installGlobals(t, {
+    window: Object.assign(new EventTarget(), {
+      location: { origin: "http://127.0.0.1:48080" }, localStorage, __TAURI__: {},
+    }),
+    fetch: async (path) => {
+      requests.push(path);
+      return new Response(JSON.stringify({ version: 2, mode: "mock", theme: "dark", ttsAutoPlay: true, apiBaseUrl: "" }),
+        { headers: { "X-Career-Instance": "later" } });
+    },
+  });
+  process.env.NODE_ENV = "development";
+  const dev = createSourceLoader()("lib/settings.ts");
+  assert.equal((await dev.bootstrapSettings()).apiBaseUrl, custom);
+  process.env.NODE_ENV = "production";
+  const desktop = createSourceLoader()("lib/settings.ts");
+  assert.equal(desktop.getApiBaseUrl(), "/api/v1");
+  let ready = false;
+  const loading = desktop.bootstrapSettings().then(() => { ready = true; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ready, false);
+  assert.deepEqual(requests, []);
+  window.__CAREER_SIM_RUNTIME__ = { port: 48080, version: "test", instanceId: "later" };
+  window.dispatchEvent(new Event("career-sim:runtime"));
+  await loading;
+  assert.equal(desktop.apiMode(), "mock");
+  assert.deepEqual(requests, ["/desktop/preferences"]);
+  assert.equal(localStorage.getItem(key), null);
+});
+
+test("桌面偏好等待当前实例确认，浏览器保持同步 mock 且不访问档案", async (t) => {
+  const runtime = { port: 48080, version: "test", instanceId: "current" };
+  let release;
+  installGlobals(t, {
+    window: { location: { origin: "http://127.0.0.1:48080" }, localStorage: makeStorage(), __CAREER_SIM_RUNTIME__: runtime },
+    fetch: () => new Promise((resolve) => { release = resolve; }),
+  });
+  const browser = createSourceLoader()("lib/settings.ts");
+  assert.equal((await browser.bootstrapSettings()).mode, "mock");
+  const custom = "http://127.0.0.1:8000/api/v1";
+  browser.updateSettings({ mode: "live", apiBaseUrl: custom });
+  assert.equal(browser.getApiBaseUrl(), custom);
+  window.localStorage.clear();
+  assert.equal(release, undefined);
+  window.__TAURI__ = {};
+  const desktop = createSourceLoader()("lib/settings.ts");
+  const loading = desktop.bootstrapSettings();
+  release(new Response("null", { headers: { "X-Career-Instance": "stale" } }));
+  await assert.rejects(loading);
+  assert.equal(window.localStorage.getItem("career-sim.desktop.settings"), null);
+});
+
+test("桌面登录守卫等候偏好恢复，慢响应和实例错误不会提前触发 live 请求", async (t) => {
+  let release;
+  const runtime = { port: 48080, version: "test", instanceId: "current" };
+  installGlobals(t, {
+    window: {
+      location: { origin: "http://127.0.0.1:48080" }, localStorage: makeStorage(),
+      __TAURI__: {}, __CAREER_SIM_RUNTIME__: runtime,
+    },
+    fetch: () => new Promise((resolve) => { release = resolve; }),
+  });
+  for (const instance of ["stale", "current"]) {
+    const driver = createPageDriver();
+    const effects = [];
+    const modes = [];
+    const load = createSourceLoader({ mocks: {
+      react: { ...React, ...driver.hooks, useEffect: (effect) => effects.push(effect) },
+      "next/navigation": { useRouter: () => ({}), usePathname: () => "/login" },
+      "@/stores/auth": { auth: { init: async () => { modes.push(load("lib/settings.ts").apiMode()); } } },
+    } });
+    const { AuthGuard } = load("components/shell/AuthGuard.tsx");
+    const render = () => driver.render(() => React.createElement(AuthGuard, null, "登录"));
+    assert.equal(render()[0].props.inert, true);
+    for (const effect of effects) effect();
+    assert.deepEqual(modes, []);
+    release(new Response(JSON.stringify({ version: 2, theme: "light", mode: "mock", ttsAutoPlay: false, apiBaseUrl: "" }),
+      { headers: { "X-Career-Instance": instance } }));
+    await new Promise((resolve) => setImmediate(resolve));
+    if (instance === "stale") {
+      assert.deepEqual(modes, []);
+      assert.match(textContent(render()), /无法读取桌面档案/);
+    } else {
+      assert.deepEqual(modes, ["mock"]);
+      assert.equal(render()[0].props.inert, false);
+    }
+  }
+});
+
 test("client：synthesizeSessionTts 仅发 X-CSRF-Token 且支持 AbortSignal 与 capabilities 免门禁", async (t) => {
   const storage = makeStorage();
   installGlobals(t, {

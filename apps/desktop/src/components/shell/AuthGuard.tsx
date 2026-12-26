@@ -19,7 +19,8 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { auth } from "@/stores/auth";
-import { bootstrapSettings } from "@/lib/settings";
+import { bootstrapSettings, getSettings } from "@/lib/settings";
+import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 /** 需要登录的路径前缀（其余均为公开页）。 */
@@ -60,15 +61,21 @@ export function AuthGuard({ children }: { children: React.ReactNode }): React.JS
   const router = useRouter();
   const pathname = usePathname();
   const [ready, setReady] = useState(false);
+  const [profile, setProfile] = useState<"loading" | "failed" | "local">("loading");
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      // 设置读取必须早于 auth.init()：auth.init() → api.me() → apiMode() 依赖设置里的
-      // mode / apiBaseUrl。若读到默认 mock 而非用户覆盖的 live，浏览器下冷加载会被
-      // 弹回 /login 一次（t12 finding #2）。settings.ts 已在模块顶层同步读过一次，
-      // 这里再兜一次，把「顺序」这个不变量本地化，防止将来重构把模块初始化挪走。
-      bootstrapSettings();
+      if (profile === "failed") return;
+      if (profile === "loading") {
+        try {
+          await bootstrapSettings();
+        } catch {
+          if (!cancelled) setProfile("failed");
+          return;
+        }
+      }
+      if (cancelled) return;
       await auth.init();
       if (cancelled) return;
       setReady(true);
@@ -76,7 +83,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }): React.JS
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [profile]);
 
   useEffect(() => {
     if (!ready) return;
@@ -90,6 +97,20 @@ export function AuthGuard({ children }: { children: React.ReactNode }): React.JS
     }
   }, [ready, pathname, router]);
 
+  if (profile === "failed") {
+    return (
+      <div className="mx-auto max-w-content-narrow space-y-4 p-6">
+        <p role="alert">无法读取桌面档案中的偏好。请重试，或确认使用当前端口的设置继续。</p>
+        <div className="flex flex-wrap gap-3">
+          <Button onClick={() => window.location.reload()}>重新读取</Button>
+          <Button variant="secondary" onClick={() => setProfile("local")}>
+            使用{getSettings().mode === "mock" ? "本地模拟" : "本机服务"}继续
+          </Button>
+        </div>
+      </div>
+    );
+  }
   if (!ready && isProtected(pathname)) return <GuardFallback />;
-  return <>{children}</>;
+  // 公开页保留静态 HTML，在确认模式前禁止提前提交登录、注册或访客请求。
+  return <div className="contents" inert={!ready}>{children}</div>;
 }

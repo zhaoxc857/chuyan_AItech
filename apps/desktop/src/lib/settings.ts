@@ -1,31 +1,8 @@
 "use client";
 
-/**
- * 统一设置存储（**全应用唯一 localStorage 键**）+ 桌面模式解析。
- *
- * 取代 t4 的 `app-settings.ts`（当时只是 UI 挂载点）：现在由 api-layer 提供真实实现，
- * 导出的调用面与 t4 完全一致（`useSettings` / `getSettings` / `updateSettings` /
- * `subscribeSettings` / `bootstrapSettings` / `applyTheme` / `ThemePreference`），
- * 因此 AppShell 与账号页无需改动即可切换到统一存储。
- *
- * ## 桌面模式解析（本模块的重点）
- *
- * | 场景 | 模式 | 基址 |
- * | --- | --- | --- |
- * | Tauri 壳内 | `live`（默认） | 同源相对 `/api/v1`——后端在同源端口同时服务 UI 与 API，cookie / CSRF 原生可用 |
- * | 浏览器开发 | `mock`（默认） | 内置 mock（`src/api/mock`），不等后端 |
- * | 任意场景下用户在设置中覆盖 | 覆盖值 | `live` 可填自定义基址（dev 代理或直连场景） |
- *
- * 覆盖与主题共用同一存储键，持久化到 localStorage；`bootstrapSettings()` 在
- * 客户端首次绘制前把主题落到 `<html data-theme>`，避免闪白（design.md §1.10）。
- */
-
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { isTauriShell } from "./desktop";
-
-/* -------------------------------------------------------------------------- */
-/* 类型                                                                        */
-/* -------------------------------------------------------------------------- */
+import { getRuntimeInfo, RUNTIME_EVENT } from "./runtime-info";
 
 export type ThemePreference = "system" | "light" | "dark";
 export type ApiMode = "mock" | "live";
@@ -33,18 +10,14 @@ export type ApiMode = "mock" | "live";
 export interface AppSettings {
   theme: ThemePreference;
   mode: ApiMode;
-  /** live 模式自定义基址；空 = 同源相对 `/api/v1`。 */
   apiBaseUrl: string;
-  /** 是否在角色发表新台词后自动朗读（默认关闭）。 */
   ttsAutoPlay: boolean;
 }
 
-/** 契约公共前缀（contracts/openapi/v1.json servers[0]）。 */
 export const API_PREFIX = "/api/v1";
 const THEME_ATTRIBUTE = "data-theme";
 const STORAGE_KEY = "career-sim.desktop.settings";
 const SETTINGS_VERSION = 2;
-
 const DEFAULTS: AppSettings = {
   theme: "system",
   mode: "mock",
@@ -52,113 +25,180 @@ const DEFAULTS: AppSettings = {
   ttsAutoPlay: false,
 };
 
-/* -------------------------------------------------------------------------- */
-/* 默认值解析                                                                  */
-/* -------------------------------------------------------------------------- */
-
-/**
- * 未覆盖时的默认数据模式：壳内 live（同源），浏览器开发 mock。
- * 这是「桌面场景确定默认模式」的唯一出处，client.ts 也走这里。
- */
 export function resolveApiMode(): ApiMode {
   return isTauriShell() ? "live" : "mock";
 }
 
-/**
- * 未覆盖时的默认 API 基址。
- *
- * - live：同源相对路径。桌面壳内后端与 UI 同源（同端口），因此用相对基址即可，
- *   cookie 与同源 Origin 校验都原生成立；无需硬编码 127.0.0.1 端口。
- * - mock：不使用网络，返回空串由 mock 分支忽略。
- */
 export function resolveDefaultApiBaseUrl(mode: ApiMode = resolveApiMode()): string {
   return mode === "live" ? API_PREFIX : "";
 }
 
-/* -------------------------------------------------------------------------- */
-/* 持久化                                                                      */
-/* -------------------------------------------------------------------------- */
+/** 打包桌面端只复用当前实例的 API 前缀，绝不固定上一次的端口。 */
+export function desktopBaseUrl(raw: string): string | null {
+  const value = raw.trim().replace(/\/$/, "");
+  if (!raw.trim()) return "";
+  return value === API_PREFIX || value === window.location.origin + API_PREFIX ? "" : null;
+}
 
-function readSettings(): AppSettings {
-  if (typeof window === "undefined") {
-    return { theme: DEFAULTS.theme, mode: resolveApiMode(), apiBaseUrl: "", ttsAutoPlay: DEFAULTS.ttsAutoPlay };
-  }
+export function usesDesktopProfile(): boolean {
+  // desktop:dev 只启动 Next 开发服务器，无本机服务注入。发布壳即使注入晚到，
+  // 也要从模块首次同步读取开始限制旧基址，不能先使用缓存里的任意 URL。
+  return isTauriShell() && (!!getRuntimeInfo()?.instanceId || process.env.NODE_ENV !== "development");
+}
+
+function waitForRuntime(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    function finish() {
+      window.removeEventListener(RUNTIME_EVENT, onRuntime);
+      clearTimeout(timer);
+    }
+    function onRuntime() {
+      if (!getRuntimeInfo()?.instanceId) return;
+      finish();
+      resolve();
+    }
+    const timer = setTimeout(() => {
+      finish();
+      reject(new Error("未收到桌面实例信息"));
+    }, 4000);
+    window.addEventListener(RUNTIME_EVENT, onRuntime);
+  });
+}
+
+/** 逐项复制，禁止将多余字段、凭据或任意 URL 一并迁移。 */
+function sanitize(value: Partial<AppSettings>): AppSettings {
+  const base = typeof value.apiBaseUrl === "string" ? value.apiBaseUrl.trim() : "";
+  return {
+    theme: value.theme === "light" || value.theme === "dark" ? value.theme : "system",
+    mode: value.mode === "live" || value.mode === "mock" ? value.mode : resolveApiMode(),
+    apiBaseUrl: usesDesktopProfile() ? desktopBaseUrl(base) ?? "" : base,
+    ttsAutoPlay: value.ttsAutoPlay === true,
+  };
+}
+
+function readCache(): AppSettings | null {
+  if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return { theme: DEFAULTS.theme, mode: resolveApiMode(), apiBaseUrl: "", ttsAutoPlay: DEFAULTS.ttsAutoPlay };
-    }
-    const parsed = JSON.parse(raw) as Partial<AppSettings> & { version?: number };
-    if (parsed.version !== SETTINGS_VERSION) {
-      // t4 旧版结构（无 version）或未来版本：丢弃旧值，按当前默认重新解析。
-      return { theme: DEFAULTS.theme, mode: resolveApiMode(), apiBaseUrl: "", ttsAutoPlay: DEFAULTS.ttsAutoPlay };
-    }
-    return {
-      theme:
-        parsed.theme === "light" || parsed.theme === "dark" || parsed.theme === "system"
-          ? parsed.theme
-          : DEFAULTS.theme,
-      mode: parsed.mode === "live" || parsed.mode === "mock" ? parsed.mode : resolveApiMode(),
-      apiBaseUrl:
-        typeof parsed.apiBaseUrl === "string" && parsed.apiBaseUrl.trim().length > 0
-          ? parsed.apiBaseUrl.trim()
-          : "",
-      ttsAutoPlay: parsed.ttsAutoPlay === true,
-    };
+    const value = raw && JSON.parse(raw);
+    return value?.version === SETTINGS_VERSION ? sanitize(value) : null;
   } catch {
-    return { theme: DEFAULTS.theme, mode: resolveApiMode(), apiBaseUrl: "", ttsAutoPlay: DEFAULTS.ttsAutoPlay };
+    return null;
   }
 }
 
-function writeSettings(next: AppSettings): void {
-  if (typeof window === "undefined") return;
+function writeCache(next: AppSettings): void {
+  if (typeof window === "undefined" || usesDesktopProfile()) return;
   try {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ version: SETTINGS_VERSION, ...next }),
-    );
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: SETTINGS_VERSION, ...next }));
   } catch {
-    /* 隐私模式下 localStorage 不可用时静默降级为内存态 */
+    // 禁用 localStorage 不影响桌面档案。
   }
 }
 
-/** 将主题偏好落到 `<html data-theme>`；system 时移除属性，交由 prefers-color-scheme 决定。 */
+function clearLegacyCache(): void {
+  // 桌面档案已持久化后，只清理旧设置键，绝不读写模拟账号、会话或练习记录。
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // 禁用本地存储时仍以档案文件为准。
+  }
+}
+
 export function applyTheme(preference: ThemePreference): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  if (preference === "system") {
-    root.removeAttribute(THEME_ATTRIBUTE);
-    return;
-  }
-  root.setAttribute(THEME_ATTRIBUTE, preference);
+  if (preference === "system") root.removeAttribute(THEME_ATTRIBUTE);
+  else root.setAttribute(THEME_ATTRIBUTE, preference);
 }
 
-/* -------------------------------------------------------------------------- */
-/* 订阅式单例（供非 React 代码读取，如 api/client.ts）                            */
-/* -------------------------------------------------------------------------- */
-
-/**
- * 模块加载期同步读一次 localStorage（t12 finding #2）。
- *
- * **为什么必须在模块顶层读**：`AuthGuard` 在受保护页会先渲染 `GuardFallback`，
- * `AppShell`（因而 `useSettings` 里的 `bootstrapSettings()`）要等 `auth.init()`
- * 完成、`ready` 置 true 之后才挂载。若模块级缓存仍停留在构造时的默认值，那么
- * `auth.init() → api.me() → apiMode()` 读到的是「默认 mock」而不是用户覆盖的
- * 「live」——浏览器下冷加载会被弹回 /login 一次。
- *
- * 放到模块顶层后，任何 import 了本模块的代码（api/client.ts、stores/auth.ts、
- * AuthGuard…）在**第一个 effect 之前**就能读到正确的 mode / apiBaseUrl。
- * SSR（Node）下 `readSettings()` 走 `typeof window === "undefined"` 分支返回默认值，
- * 无副作用；导出调用面完全不变。
- */
-let current: AppSettings = readSettings();
-
+// 浏览器和桌面首屏仍可同步读当前来源缓存。桌面端等待档案恢复后才允许登录。
+let current = readCache() ?? sanitize({});
+let loading: Promise<AppSettings> | undefined;
+let saving = Promise.resolve();
+let saveFailed = false;
 const listeners = new Set<(next: AppSettings) => void>();
+
+function notify(): void {
+  listeners.forEach((listener) => listener(current));
+}
 
 function commit(next: AppSettings): void {
   current = next;
-  writeSettings(next);
-  listeners.forEach((listener) => listener(next));
+  applyTheme(next.theme);
+  writeCache(next);
+  notify();
+}
+
+async function profileRequest(next?: AppSettings): Promise<Response> {
+  const runtime = getRuntimeInfo();
+  if (!runtime?.instanceId || window.location.origin !== `http://127.0.0.1:${runtime.port}`) {
+    throw new Error("桌面实例与当前地址不一致");
+  }
+  // 与业务客户端隔离，mock 下也只和同源桌面进程交换界面偏好。
+  const response = await fetch("/desktop/preferences", {
+    method: next ? "PUT" : "GET",
+    credentials: "omit",
+    mode: "same-origin",
+    cache: "no-store",
+    redirect: "error",
+    referrerPolicy: "origin",
+    signal: AbortSignal.timeout(4000),
+    keepalive: !!next,
+    headers: {
+      "X-Career-Instance": runtime.instanceId,
+      ...(next ? { "Content-Type": "application/json" } : {}),
+    },
+    body: next ? JSON.stringify({ version: SETTINGS_VERSION, ...sanitize(next) }) : undefined,
+  });
+  if (!response.ok || response.headers.get("X-Career-Instance") !== runtime.instanceId) {
+    throw new Error("桌面偏好读写失败");
+  }
+  return response;
+}
+
+function saveProfile(next: AppSettings): Promise<void> {
+  // 连续操作按修改顺序落盘，较慢的旧请求不能覆盖新设置。
+  saving = saving.then(async () => {
+    const failed = await profileRequest(next).then(() => false, () => true);
+    if (!failed) clearLegacyCache();
+    if (saveFailed !== failed) {
+      saveFailed = failed;
+      notify();
+    }
+  });
+  return saving;
+}
+
+async function restoreProfile(): Promise<AppSettings> {
+  applyTheme(current.theme);
+  if (!usesDesktopProfile()) return current;
+  const before = current;
+  if (!getRuntimeInfo()?.instanceId) await waitForRuntime();
+  const cached = readCache();
+  const saved = await (await profileRequest()).json();
+  if (current !== before) return current;
+  if (saved === null) {
+    // 首次打开新端口且没有旧设置时不写默认值，回到原端口仍可迁移。
+    if (cached) {
+      commit(cached);
+      await saveProfile(cached);
+    }
+  } else {
+    if (saved?.version !== SETTINGS_VERSION || !["live", "mock"].includes(saved.mode)) {
+      throw new Error("无法识别桌面偏好");
+    }
+    commit(sanitize(saved));
+    clearLegacyCache();
+  }
+  return current;
+}
+
+export function bootstrapSettings(): Promise<AppSettings> {
+  return loading ??= restoreProfile().catch((error) => {
+    loading = undefined;
+    throw error;
+  });
 }
 
 export function getSettings(): AppSettings {
@@ -166,92 +206,32 @@ export function getSettings(): AppSettings {
 }
 
 export function updateSettings(patch: Partial<AppSettings>): AppSettings {
-  const next = { ...current, ...patch };
-  if (patch.theme !== undefined) applyTheme(next.theme);
+  const next = sanitize({ ...current, ...patch });
   commit(next);
+  if (usesDesktopProfile()) void saveProfile(next);
   return next;
 }
 
 export function subscribeSettings(listener: (next: AppSettings) => void): () => void {
   listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return () => { listeners.delete(listener); };
 }
 
-/** 在客户端首次渲染前同步存储与主题，避免闪白（design.md §1.10）。 */
-export function bootstrapSettings(): AppSettings {
-  current = readSettings();
-  applyTheme(current.theme);
-  return current;
-}
-
-/* -------------------------------------------------------------------------- */
-/* 模式 / 基址读取（api/client.ts 的唯一入口）                                    */
-/* -------------------------------------------------------------------------- */
-
-/** 当前数据模式（已应用设置覆盖）。 */
 export function apiMode(): ApiMode {
-  return getSettings().mode;
+  return current.mode;
 }
 
-/** 当前 API 基址（已应用设置覆盖；mock 模式返回空串）。 */
 export function getApiBaseUrl(): string {
-  const settings = getSettings();
-  if (settings.mode === "mock") return "";
-  return settings.apiBaseUrl || resolveDefaultApiBaseUrl("live");
+  if (current.mode === "mock") return "";
+  return current.apiBaseUrl || resolveDefaultApiBaseUrl("live");
 }
 
-/* -------------------------------------------------------------------------- */
-/* React hook                                                                  */
-/* -------------------------------------------------------------------------- */
-
-export function useSettings(): {
-  theme: ThemePreference;
-  mode: ApiMode;
-  apiBaseUrl: string;
-  ttsAutoPlay: boolean;
-  setTheme: (theme: ThemePreference) => void;
-  setMode: (mode: ApiMode) => void;
-  setApiBaseUrl: (url: string) => void;
-  setTtsAutoPlay: (enabled: boolean) => void;
-} {
-  const [settings, setSettings] = useState<AppSettings>(() =>
-    typeof window === "undefined"
-      ? { theme: "system", mode: resolveApiMode(), apiBaseUrl: "", ttsAutoPlay: false }
-      : readSettings(),
-  );
-
-  useEffect(() => {
-    // 首次挂载：把持久化主题落到 <html data-theme>，并同步模块级缓存。
-    bootstrapSettings();
-    return subscribeSettings((next) => setSettings(next));
-  }, []);
-
-  const setTheme = useCallback((theme: ThemePreference) => {
-    setSettings(updateSettings({ theme }));
-  }, []);
-
-  const setMode = useCallback((mode: ApiMode) => {
-    setSettings(updateSettings({ mode }));
-  }, []);
-
-  const setApiBaseUrl = useCallback((apiBaseUrl: string) => {
-    setSettings(updateSettings({ apiBaseUrl: apiBaseUrl.trim() }));
-  }, []);
-
-  const setTtsAutoPlay = useCallback((ttsAutoPlay: boolean) => {
-    setSettings(updateSettings({ ttsAutoPlay }));
-  }, []);
-
-  return {
-    theme: settings.theme,
-    mode: settings.mode,
-    apiBaseUrl: settings.apiBaseUrl,
-    ttsAutoPlay: settings.ttsAutoPlay,
-    setTheme,
-    setMode,
-    setApiBaseUrl,
-    setTtsAutoPlay,
-  };
+export function useSettings() {
+  const settings = useSyncExternalStore(subscribeSettings, getSettings, () => DEFAULTS);
+  const profileSaveFailed = useSyncExternalStore(subscribeSettings, () => saveFailed, () => false);
+  const setTheme = useCallback((theme: ThemePreference) => { updateSettings({ theme }); }, []);
+  const setMode = useCallback((mode: ApiMode) => { updateSettings({ mode }); }, []);
+  const setApiBaseUrl = useCallback((apiBaseUrl: string) => { updateSettings({ apiBaseUrl }); }, []);
+  const setTtsAutoPlay = useCallback((ttsAutoPlay: boolean) => { updateSettings({ ttsAutoPlay }); }, []);
+  return { ...settings, profileSaveFailed, setTheme, setMode, setApiBaseUrl, setTtsAutoPlay };
 }
