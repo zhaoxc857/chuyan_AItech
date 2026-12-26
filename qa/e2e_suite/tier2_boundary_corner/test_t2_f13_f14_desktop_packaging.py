@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import shutil
@@ -10,15 +11,23 @@ import subprocess
 import sys
 import time
 import urllib.request
+from collections.abc import Iterable, Iterator
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from fixtures.app_harness import ApiClient
+from fixtures.app_harness import ApiClient, SupervisorHandle
 from fixtures.pg_harness import find_pg_binaries
 from fixtures.ports import is_port_open, pick_free_port, pick_free_ports
-from tier2_boundary_corner import register_with_consents
+from tier2_boundary_corner import (
+    SAMPLE_TEXT_ANSWERS,
+    create_session,
+    get_release_id,
+    play_text_turn,
+    register_with_consents,
+)
 
 _NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -386,7 +395,7 @@ def test_t2_f13_05_distinct_non_ascii_usernames_isolate_hash8_dirs(
 
 
 # ---------------------------------------------------------------------------
-# F14: Synchronized Windows Tauri + PyInstaller Build, Recovery & Native File Ops (5 tests)
+# F14: Synchronized Windows Tauri + PyInstaller Build, Recovery & Native File Ops (6 tests)
 # ---------------------------------------------------------------------------
 
 
@@ -495,6 +504,22 @@ def test_t2_f14_01_stale_frozen_backend_fails_freshness_gate(
     assert real_build_check.returncode == 0, real_build_check.stderr or real_build_check.stdout
 
 
+@contextmanager
+def _hold_loopback_ports(ports: Iterable[int]) -> Iterator[None]:
+    with ExitStack() as stack:
+        for port in ports:
+            sock = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
+            try:
+                sock.bind(("127.0.0.1", port))
+            except OSError as exc:
+                # Windows may already reserve or own a port. Never stop its owner.
+                if exc.errno not in (errno.EADDRINUSE, errno.EACCES) and getattr(exc, "winerror", None) not in (10048, 10013):
+                    raise
+                continue
+            sock.listen(1)
+        yield
+
+
 @pytest.mark.tier2
 @pytest.mark.feature("F14")
 @pytest.mark.baseline
@@ -508,17 +533,7 @@ def test_t2_f14_02_port_conflict_scans_to_next_free_ports(
     tmp_path: Path,
 ) -> None:
     """T2-F14-02: Occupied preferred API/PG ports (48080/55432) cause supervisor to scan forward to free ports cleanly."""
-    sockets: list[socket.socket] = []
-    try:
-        for port in (48080, 55432):
-            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            try:
-                sock.bind(("127.0.0.1", port))
-                sock.listen(1)
-                sockets.append(sock)
-            except OSError:
-                sock.close()
-
+    with _hold_loopback_ports((48080, 55432)):
         pg_bin = _ensure_ascii_pg_bin(tmp_path)
         handle = app_server_factory().start_supervisor(
             data_dir=tmp_path / "sup_data",
@@ -531,12 +546,6 @@ def test_t2_f14_02_port_conflict_scans_to_next_free_ports(
         assert int(handle.runtime_info["port"]) == handle.api_port
         assert int(handle.runtime_info["pgPort"]) == handle.pg_port
         assert api_client_factory(handle.base_url).request("GET", "/healthz")[0] == 200
-    finally:
-        for sock in sockets:
-            try:
-                sock.close()
-            except OSError:
-                pass
 
 
 @pytest.mark.tier2
@@ -560,6 +569,10 @@ def test_t2_f14_03_graceful_shutdown_terminates_supervisor_child_tree(
         api_port=api_port,
         pg_port=pg_port,
     )
+    _assert_clean_shutdown(handle)
+
+
+def _assert_clean_shutdown(handle: SupervisorHandle) -> None:
     assert is_port_open("127.0.0.1", handle.api_port)
     assert is_port_open("127.0.0.1", handle.pg_port)
 
@@ -575,8 +588,62 @@ def test_t2_f14_03_graceful_shutdown_terminates_supervisor_child_tree(
     assert not is_port_open("127.0.0.1", handle.api_port)
     assert not is_port_open("127.0.0.1", handle.pg_port)
 
-    log_txt = (sup_dir / "logs" / "supervisor.log").read_text(encoding="utf-8", errors="replace")
+    assert not (handle.data_dir / "runtime.json").exists()
+    log_txt = (handle.data_dir / "logs" / "supervisor.log").read_text(encoding="utf-8", errors="replace")
     assert "停机完成" in log_txt
+
+
+@pytest.mark.tier2
+@pytest.mark.feature("F14")
+@pytest.mark.baseline
+@pytest.mark.postgres
+@pytest.mark.desktop
+@pytest.mark.slow
+@pytest.mark.requires_capability("has_pg_binaries")
+def test_t2_f14_06_both_port_ranges_exhausted_preserves_history_on_reopen(
+    app_server_factory: Any,
+    api_client_factory: Any,
+    tmp_path: Path,
+) -> None:
+    """T2-F14-06: Exhaust both scans, save a mock practice, release the ranges and reopen the same profile."""
+    blocked = set(range(48080, 48130)) | set(range(55432, 55482))
+    data = tmp_path / "port_reopen"
+    pg_bin = _ensure_ascii_pg_bin(tmp_path)
+    harness = app_server_factory()
+
+    def start() -> tuple[SupervisorHandle, ApiClient]:
+        handle = harness.start_supervisor(
+            data_dir=data,
+            pg_bin=pg_bin,
+            api_port=48080,
+            pg_port=55432,
+            extra_env={"PLATFORM_PROVIDER_MODE": "mock"},
+        )
+        assert Path(handle.runtime_info["resolvedDataDir"]).samefile(data)
+        client: ApiClient = api_client_factory(handle.base_url)
+        assert client.request("GET", "/healthz")[0] == 200
+        status, headers, _ = client.request("GET", "/readyz")
+        assert status == 200 and headers["x-career-instance"] == handle.runtime_info["instanceId"]
+        return handle, client
+
+    with _hold_loopback_ports(blocked):
+        first, client = start()
+        assert first.api_port != first.pg_port
+        assert {first.api_port, first.pg_port}.isdisjoint(blocked)
+        account, password = register_with_consents(client, "ports", "training_notice", "text_egress")
+        session = create_session(client, "c01", get_release_id(client))
+        session_id = session["sessionId"]
+        _, revision = play_text_turn(client, session_id, session["revision"], SAMPLE_TEXT_ANSWERS[0])
+        _assert_clean_shutdown(first)
+
+    reopened, client = start()
+    assert reopened.runtime_info["firstRun"] is False
+    assert client.login(account, password)[0] == 200
+    status, _, history = client.request("GET", "/api/v1/sessions")
+    assert status == 200 and [item["sessionId"] for item in history["items"]] == [session_id]
+    status, _, practice = client.request("GET", f"/api/v1/sessions/{session_id}")
+    assert status == 200 and practice["revision"] == revision
+    _assert_clean_shutdown(reopened)
 
 
 def _resolve_desktop_exe(repo_root: Path) -> Path:
