@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import test from "node:test";
 import { buttonExpression, evaluate, openStaticBrowser, textExpression, waitFor } from "./browser-driver.mjs";
@@ -907,7 +908,9 @@ test("真实 Chrome / React：单独存目标、保存、换轮、预览恢复�
 });
 
 test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME、360px 与边界隔离", { timeout: 120000 }, async (t) => {
-  const { cdp, origin, errors } = await openStaticBrowser(t, "report");
+  const { cdp, origin, errors, temporary } = await openStaticBrowser(t, "report");
+  const rewriteDraft = "本地改写草稿保留校验：周四先交付核心流程。";
+  const substantive = "方案A本周四先上核心功能，方案B下周一全量交付；按风险和工期比较，我建议先走方案A并周五复盘。";
   const wait = (predicate, label) => waitFor(predicate, label, errors);
   const visible = (text) => evaluate(cdp, textExpression(text));
   await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
@@ -1040,6 +1043,10 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
 
   cdp.on("Fetch.requestPaused", async ({ requestId, request }) => {
     const url = new URL(request.url);
+    const decoded = decodeURIComponent(request.url);
+    for (const marker of [rewriteDraft, substantive, "账号A专属敏感草稿内容", "先评估成本", "我来协调"]) {
+      assert.ok(!decoded.includes(marker), "请求地址不能含有原话或草稿");
+    }
     if (url.origin !== origin) {
       errors.push(`拒绝外部请求：${url.origin}`);
       return cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
@@ -1067,6 +1074,12 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
       return fulfill(requestId, state.nextPrincipal);
     }
     assert.equal(request.method, "GET", `单轮重答仅允许既有只读请求，收到：${request.method} ${url.pathname}`);
+    if (url.pathname === `/api/v1/sessions/${state.data.session.sessionId}/report/export`) {
+      assert.ok(state.exportPayload && !url.search, "仅允许用户显式下载一次当前场次的脱敏报告");
+      const payload = state.exportPayload;
+      state.exportPayload = null;
+      return fulfill(requestId, payload);
+    }
     if (url.pathname === progressPath) {
       return fulfill(requestId, { baseline: null, series: [], incomparable: [], recommendations: [], notice: "" });
     }
@@ -1151,7 +1164,6 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
     // 先在逐轮复盘录入一段本地改写草稿，验证重答流程不会破坏既有改写草稿
     await evaluate(cdp, "[...document.querySelectorAll('#report-rounds button')].find(b => b.textContent.trim() === '动手改写').click()");
     await wait(() => evaluate(cdp, "Boolean(document.querySelector('#report-rounds textarea'))"), "改写编辑器已打开");
-    const rewriteDraft = "本地改写草稿保留校验：周四先交付核心流程。";
     await evaluate(cdp, `(() => {
       const el = document.querySelector('#report-rounds textarea');
       el.focus();
@@ -1217,9 +1229,10 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
     await wait(() => evaluate(cdp, "document.querySelector('[role=dialog] textarea')?.value === '先评估成本，再确定工期！'"), "继续编辑保留原草稿");
 
     // 中文输入法组合态下 Ctrl+Enter 不误提交，组字结束后 Ctrl+Enter 正常提交
-    const substantive = "方案A本周四先上核心功能，方案B下周一全量交付；按风险和工期比较，我建议先走方案A并周五复盘。";
     await setDialogTextarea(substantive);
     await evaluate(cdp, `document.querySelector('[role=dialog] textarea').dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: 'fangan' }))`);
+    await key("Escape", "Escape", 27);
+    assert.equal(await evaluate(cdp, "document.querySelector('[role=dialog] textarea')?.value"), substantive, "组字时 Escape 只能取消组字，不能关闭弹窗丢稿");
     await key("Enter", "Enter", 13, 2); // Ctrl+Enter during IME composition
     await sleep(150);
     assert.equal(await evaluate(cdp, "Boolean(document.querySelector('[role=dialog] textarea'))"), true, "IME 组合态不得误提交");
@@ -1279,6 +1292,24 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
     assert.deepEqual(state.requests, requestsBefore, "重答全流程额外业务请求必须为 0");
     const storageAfter = await evaluate(cdp, "({ local: JSON.stringify(localStorage), session: JSON.stringify(sessionStorage) })");
     assert.deepEqual(storageAfter, storageBefore, "重答全流程禁止写入任何本地存储");
+
+    // 先核对重答期间零请求，再允许一次手动导出。比较 Chrome 实际写出的文件。
+    const directory = join(temporary, "after-retry");
+    mkdirSync(directory);
+    await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: directory }, null);
+    const payload = structuredClone(data.report);
+    delete payload.releaseId;
+    delete payload.snapshotId;
+    payload.export = { deidentified: true, exportedAt: "2026-12-10T09:05:00Z", excludes: ["snapshotId", "releaseId"] };
+    state.exportPayload = payload;
+    await clickButton("下载脱敏报告");
+    const file = join(directory, "职业情境练习报告-2026-12-10.json");
+    await wait(() => existsSync(file), "重答后下载当前脱敏报告");
+    const saved = readFileSync(file, "utf8");
+    assert.deepEqual(JSON.parse(saved), payload);
+    assert.ok(!saved.includes(substantive) && !saved.includes(rewriteDraft), "脱敏副本不能混入重答或改写草稿");
+    assert.deepEqual(state.requests.slice(requestsBefore.length), [`GET /api/v1/sessions/${data.session.sessionId}/report/export`]);
+    assert.equal(await evaluate(cdp, "document.querySelector('#report-rounds textarea').value"), rewriteDraft);
   });
 
   await t.test("跨轮弱项（第 1、2 轮）：首屏分别提供两轮重答入口且互不串题", async () => {
@@ -1314,6 +1345,10 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
       const conclusion = await evaluate(cdp, "document.querySelector('section[aria-labelledby=report-conclusion]').innerText");
       assert.doesNotMatch(conclusion, /重答第|从对方的角度想/);
       assert.equal(conclusion.includes("值得保留"), expectKeepable);
+      if (label === "错引码点偏移") {
+        assert.match(conclusion, /评语待核对/);
+        assert.doesNotMatch(conclusion, /先评估成本/);
+      }
       if (label !== "错引码点偏移") {
         assert.equal(await evaluate(cdp, "document.getElementById('report-rounds').innerText.includes('脱稿重答')"), false);
       }
@@ -1430,6 +1465,7 @@ test("真实 Chrome / React：M2 报告页换题复练目标核对、精准放�
 
   cdp.on("Fetch.requestPaused", async ({ requestId, request }) => {
     const url = new URL(request.url);
+    assert.ok(!decodeURIComponent(request.url).includes(secretDraft), "计划草稿不能出现在请求地址中");
     if (url.origin !== origin) {
       errors.push(`拒绝外部请求：${url.origin}`);
       return cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });

@@ -35,7 +35,7 @@ function makeBaseReport(overrides = {}) {
   };
 }
 
-function setupReportPage({ report, progressResource, session, api, sources, sourceState, renderCards = false, authState, reportState, settingsMode = "mock" }) {
+function setupReportPage({ report, progressResource, session, api, sources, sourceState, renderCards = false, authState, reportState, settingsMode = "mock", cachePerMount = false }) {
   const driver = createPageDriver();
   let loadEvidence;
   let idCounter = 0;
@@ -50,7 +50,7 @@ function setupReportPage({ report, progressResource, session, api, sources, sour
       ...(api ? { "@/api/client": { api, ApiError: class extends Error {}, canManageModelConnection: () => settingsMode === "live" } } : {}),
       ...(authState ? { "@/stores/auth": { useAuth: () => ({ principal: authState.principal }), auth: { getPrincipal: () => authState.principal } } } : {}),
       react: { ...React, ...driver.hooks, useMemo: (fn) => fn(), useId: () => `select-id-${++idCounter}` },
-      "next/navigation": { useSearchParams: () => new URLSearchParams({ session: current.sessionId }) },
+      "next/navigation": { useSearchParams: () => new URLSearchParams({ session: current.sessionId, ...current.resume }) },
       "@/components/shell/AppShell": {
         AppShell: ({ header, children }) => React.createElement("div", null, header, React.createElement("main", null, children)),
       },
@@ -77,13 +77,18 @@ function setupReportPage({ report, progressResource, session, api, sources, sour
       "@/hooks/useAsyncResource": {
         useAsyncResource: (_load, deps) => {
           if (deps[0] === "progress") return progressResource;
+          if (cachePerMount && deps[0] === current.sessionId) {
+            // 模拟 useAsyncResource 在组件实例中保留上次成功结果的行为。
+            const [data] = driver.hooks.useState(current.report);
+            return { data, loading: false, error: null, reload: () => {} };
+          }
           if (deps[0] === current.sessionId) return { data: current.report, loading: false, error: null, reload: () => {} };
           loadEvidence = _load;
           return { data: current.sources, loading: false, error: null, reload: () => {}, ...current.sourceState };
         },
       },
       "@/lib/announcer": { announce: () => {} },
-      "@/lib/settings": { apiMode: () => settingsMode, getApiBaseUrl: () => "/api/v1", useSettings: () => ({ mode: settingsMode }) },
+      "@/lib/settings": { apiMode: () => settingsMode, getApiBaseUrl: () => current.baseUrl ?? "/api/v1", useSettings: () => ({ mode: settingsMode }) },
       "@/lib/mock/db": { getToken: () => "synthetic-token", setToken: () => {} },
       "@/lib/mock": { mockRequest: () => ({ status: 200, ok: true, json: async () => ({}), header: () => null }) },
     },
@@ -172,6 +177,28 @@ test("报告第一屏重点指向有证据的第二轮，标出另一指标的�
   assert.match(view.text(), /脱稿重答/);
 });
 
+test("两轮请求互换了合法详情时不按返回编号重新拼接成可重答原话", async () => {
+  const view = await roundReviewFixture(({ details }) => {
+    [details[0], details[1]] = [details[1], details[0]];
+  });
+  assert.deepEqual(view.sources.details, []);
+  assert.deepEqual(view.sources.utterances, []);
+  assert.equal(view.sources.missingTurns, false);
+  assert.doesNotMatch(view.conclusion(), /重答第|值得保留|从对方的角度想/);
+  assert.match(view.conclusion(), /评语待核对/);
+});
+
+test("等候原文和网络失败时首屏不抢先显示待核对的引文及点评，原报告可读", async () => {
+  const fixture = await roundReviewFixture();
+  for (const sourceState of [{ loading: true }, { error: new Error("offline") }]) {
+    const view = setupReportPage({ report: fixture.report, sourceState, progressResource: { data: null } });
+    const conclusion = textContent(findNodes(view.tree, node => node.props["aria-labelledby"] === "report-conclusion"));
+    assert.doesNotMatch(conclusion, /先评估成本|方案比较不足|重答第/);
+    assert.match(conclusion, sourceState.loading ? /正在核对作答原文/ : /评语待核对/);
+    assert.ok(view.text.includes(fixture.report.summary));
+  }
+});
+
 test("受控、缺少明确场次属性、错引、未确认和问题错位都不显示听者判断或重答入口，并保留能核验的内容", async () => {
   const round2Only = [
     ({ report }) => { report.criteria[1].evidence[0].startCp = 1; },
@@ -227,7 +254,45 @@ test("点评跨轮时标注涉及多轮并提供各轮重答入口，跨轮引�
     report.criteria[1].evidence.push({ ...report.criteria[0].evidence[0], startCp: 8 });
   });
   assert.doesNotMatch(incomplete.conclusion(), /涉及多轮|从对方的角度想|重答第/);
+  assert.doesNotMatch(incomplete.conclusion(), /先评估成本|方案比较不足|补齐对比维度/);
+  assert.match(incomplete.conclusion(), /评语待核对/);
   assert.match(incomplete.conclusion(), /值得保留.*先给结论.*周四交付/s);
+});
+
+test("同页切换账号不能复用原报告，切换回看定位不能保留重答或重开旧稿", async () => {
+  const first = await roundReviewFixture();
+  const authState = { principal: { id: "first", kind: "account", consents: [] } };
+  const reportState = { sessionId: first.report.sessionId, report: first.report, sources: first.sources };
+  const view = setupReportPage({ reportState, authState, progressResource: { data: null }, cachePerMount: true, settingsMode: "live" });
+  assert.match(view.text, /我来协调/);
+  reportState.report = null;
+  authState.principal = { id: "second", kind: "account", consents: [] };
+  assert.doesNotMatch(textContent(view.render()), /我来协调|先评估成本|重答第|合成报告/);
+  reportState.report = first.report;
+  authState.principal = { id: "first", kind: "account", consents: [] };
+  const dialog = () => findNodes(view.render(), n => n.props.role === "dialog")[0];
+  findNodes(view.render(), n => n.type === "button" && textContent(n) === "重答第 2 轮")[0].props.onClick();
+  assert.ok(dialog());
+  reportState.resume = { utterance: "a0", criterion: "D1.1" };
+  assert.equal(dialog(), undefined);
+  delete reportState.resume;
+  assert.equal(dialog(), undefined);
+  reportState.baseUrl = "/another-api";
+  reportState.report = null;
+  assert.doesNotMatch(textContent(view.render()), /我来协调|先评估成本|重答第|合成报告/);
+});
+
+test("逐轮选择尚未完整核验的跨轮指标时，不能改用同轮其他指标重答", async () => {
+  const fixture = await roundReviewFixture(({ report }) => {
+    report.criteria[1].evidence[0].startCp = 1;
+    report.criteria[1].evidence.push(...report.criteria[0].evidence);
+  });
+  const rounds = () => findNodes(fixture.render(), n => n.props.id === "report-rounds");
+  const select = () => findNodes(rounds(), n => n.type === "select")[0];
+  assert.equal(select().props.value, "D4.2");
+  assert.doesNotMatch(fixture.text(), /脱稿重答/);
+  select().props.onChange({ target: { value: "D1.1" } });
+  assert.match(fixture.text(), /脱稿重答.*针对 D1.1/);
 });
 
 test("M1 整页点击重答与脱稿重答挂载真实 RoundRetry，关闭、切账号、切报告与证据失效均立刻清理且不重开", async () => {
@@ -768,7 +833,7 @@ test("report 页：薄弱维度优先推荐非当前任务的专项复练链接�
             dimensionCode: "D4",
             criterionCode: "D4.2",
             reason: "该维度平均得分 50.0/100",
-            scenarioStableKeys: ["c01", "i01", "p01"],
+            scenarioStableKeys: ["c01", "i01", "p01", "p04"],
             status: "available",
           },
         ],
@@ -789,7 +854,7 @@ test("report 页：薄弱维度优先推荐非当前任务的专项复练链接�
   assert.equal(view.alerts.length, 0);
   const target = view.links.find((node) => /专项|复练|去练习/.test(textContent(node)));
   assert.ok(target, "应渲染匹配 /专项|复练|去练习/ 的可执行链接");
-  assert.equal(target.props.href, "/scenario?id=i01");
+  assert.equal(target.props.href, "/scenario?id=p04");
 });
 
 test("报告指向 D4.2 时，不能把同维度 D4.1 的题目当成对应复练", () => {
@@ -799,6 +864,7 @@ test("报告指向 D4.2 时，不能把同维度 D4.1 的题目当成对应复�
     progressResource: { data: { recommendations, series: [], incomparable: [] }, loading: false, error: null },
   }).links.find(node => /专项/.test(textContent(node)))?.props.href;
   assert.equal(exercise([other]), "/catalog?dimension=D4");
+  assert.equal(exercise([{ ...other, criterionCode: "D4.2", scenarioStableKeys: ["c01", "I01", "i02", "p01"] }]), "/catalog?dimension=D4");
   assert.equal(exercise([other, { ...other, criterionCode: "D4.2", scenarioStableKeys: ["p03"] }]), "/scenario?id=p03");
 });
 

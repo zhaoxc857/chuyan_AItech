@@ -246,6 +246,8 @@ test("真实 Chrome / React：M3 重答内本机口述全生命周期、迟到�
 
   cdp.on("Fetch.requestPaused", async ({ requestId, request }) => {
     const url = new URL(request.url);
+    assert.doesNotMatch(decodeURIComponent(request.url), /文字草稿保留验证|三轮口述往返后的文字草稿|blob:|data:audio/i,
+      "请求地址不得包含文字草稿或录音地址");
     if (url.origin !== origin) {
       errors.push(`拒绝外部请求：${url.origin}`);
       return cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
@@ -399,6 +401,7 @@ test("真实 Chrome / React：M3 重答内本机口述全生命周期、迟到�
     // 第 1 轮：手动停止 + 试听/暂停 + 删除（验证焦点落回开始录音）
     await clickButton("开始录音", "document.querySelector('[role=dialog]')");
     await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]').innerText.includes('停止录音')"), "第 1 轮录音中");
+    const focusedWhileRecording = await evaluate(cdp, "document.querySelector('[role=dialog]').contains(document.activeElement)");
     await evaluate(cdp, "window.__VOICE_HARNESS__.emitPcm(0.6)");
     await clickButton("停止录音", "document.querySelector('[role=dialog]')");
     await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]').innerText.includes('可试听')"), "第 1 轮进入可试听");
@@ -486,6 +489,31 @@ test("真实 Chrome / React：M3 重答内本机口述全生命周期、迟到�
     assert.deepEqual(requests, requestsBaseline, "整个重答+口述流程新增业务请求必须为 0");
     const storageAfter = await evaluate(cdp, "({ local: JSON.stringify(localStorage), session: JSON.stringify(sessionStorage) })");
     assert.deepEqual(storageAfter, storageBaseline, "整个重答+口述流程禁止写入本地存储");
+    assert.equal(focusedWhileRecording, true, "开始按钮卸载后焦点仍须留在弹窗内");
+  });
+
+  await t.test("正在试听时直接关闭弹窗也暂停旧播放器并解绑临时地址", async () => {
+    await evaluate(cdp, "window.__VOICE_HARNESS__.mode = 'immediate'");
+    const root = "document.querySelector('[role=dialog]')";
+    await clickButton("重答第 2 轮", "document.querySelector('section[aria-labelledby=report-conclusion]')");
+    await clickButton("口述练习", root);
+    await clickButton("开始录音", root);
+    await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]').innerText.includes('停止录音')"), "录制试听样本");
+    await evaluate(cdp, "window.__VOICE_HARNESS__.emitPcm(0.8)");
+    await clickButton("停止录音", root);
+    await clickButton("试听", root);
+    await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]').innerText.includes('暂停试听')"), "正在试听");
+    const before = await metrics();
+    await evaluate(cdp, `(() => {
+      window.__VOICE_HARNESS__.player = document.querySelector('[role=dialog] audio');
+      document.querySelector('[role=dialog] button[aria-label="关闭对话框"]').click();
+    })()`);
+    await wait(() => evaluate(cdp, "!document.querySelector('[role=dialog]') && !window.__VOICE_HARNESS__.liveUrls().length"), "关闭并释放录音");
+    assert.equal(await evaluate(cdp, "window.__VOICE_HARNESS__.player.hasAttribute('src')"), false);
+    const after = await metrics();
+    assert.ok(after.pauseCalls > before.pauseCalls, "卸载时播放器应收到暂停指令");
+    assert.equal(after.activeTracks, 0);
+    assert.deepEqual(requests, requestsBaseline);
   });
 
   assert.deepEqual(errors.map(String), []);

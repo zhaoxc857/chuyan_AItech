@@ -7,6 +7,7 @@ import { judgeSource, publicModelLabel, summarizeReplySources, usesLocalEvidence
 import { CRITERION_NAMES, PRACTICE_TIPS } from "@/lib/practice-tips";
 import { findRetryTarget, selectFocusPlan, selectKeepableHighlight, type RetryTarget } from "@/lib/retry-target";
 import { growthUse, studyForm, studyUse } from "@/lib/study-use";
+import { apiMode, getApiBaseUrl } from "@/lib/settings";
 import { coachFor } from "@/lib/training-coach";
 import { downloadJsonFile, downloadJsonText, jsonSaveError, jsonSaveMessage, researchReceiptFilename } from "@/lib/download";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
@@ -167,7 +168,12 @@ type RetrySelection = {
 
 function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }: ReportBodyProps): React.JSX.Element {
   const { data, loading, error, reload } = useAsyncResource(
-    () => (sessionId ? api.report(sessionId) : Promise.resolve(null)),
+    async () => {
+      if (!sessionId) return null;
+      const report = await api.report(sessionId);
+      if (report.sessionId !== sessionId) throw new Error("报告与当前练习不匹配");
+      return report;
+    },
     [sessionId],
   );
   const progressResource = useAsyncResource(
@@ -176,7 +182,8 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
   );
 
   const sources = useAsyncResource(async () => {
-    if (!data) return null;
+    // 报告刚就绪时，来源请求可能还没进入 loading。
+    if (!data) return undefined;
     const referenced = new Set(data.criteria.flatMap((criterion) =>
       (criterion.evidence ?? []).map((item) => item.utteranceId),
     ));
@@ -206,9 +213,11 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
       .filter((turn) => turn.studentAnswer && referenced.has(turn.studentAnswer.utteranceId))
       .map((turn) => turn.turnId);
     // 原文未完整加载时保留施测设置，仍须整组校验后才能定位引用。
-    const turns = await Promise.all([...new Set(turnIds)].map((turnId) => api.turn(data.sessionId, turnId)))
-      .catch(() => null);
-    const details = (turns ?? []).filter((turn) => turn.sessionId === data.sessionId &&
+    const turns = await Promise.all([...new Set(turnIds)].map(async (turnId) => {
+      const turn = await api.turn(data.sessionId, turnId);
+      return turn?.turnId === turnId ? turn : null;
+    })).catch(() => null);
+    const details = (turns ?? []).filter(turn => turn !== null).filter((turn) => turn.sessionId === data.sessionId &&
       completed.some((summary) => summary.turnId === turn.turnId && summary.ordinal === turn.ordinal &&
         turn.state === "COMPLETE" && turn.utterances.some((item) => item.utteranceId === summary.studentAnswer?.utteranceId)));
     const utterances = details.flatMap((turn) => {
@@ -228,7 +237,7 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
   const [receiptError, setReceiptError] = useState<unknown>(null);
   const { principal } = useAuth();
   const principalKey = principal?.id ?? "";
-  const retryScope = `${principalKey}\0${sessionId ?? ""}`;
+  const retryScope = JSON.stringify([principalKey, sessionId, data?.reportId, utterance, criterion]);
   const [retrySelection, setRetrySelection] = useState<RetrySelection | null>(null);
   if (retrySelection && retrySelection.scope !== retryScope) {
     setRetrySelection(null);
@@ -433,7 +442,13 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
     : sources.error ? "练习详情加载失败，无法核对对话来源。"
     : summarizeReplySources(sourceData?.completed ?? [], sourceData?.details ?? [], report.coverage.completedTurns);
   // 只引用当前指标本身的评语和证据。没有薄弱项时展示一项有依据的表现。
-  const featured = focusCriterion ?? (hasWeak || hasNotObserved ? undefined : withEvidence[0]);
+  const candidate = focusCriterion ?? (hasWeak || hasNotObserved ? undefined :
+    withEvidence.find(row => verifiedByCode.has(row.code)) ?? withEvidence[0]);
+  // 来源加载中或无法核实整项时，只保留原报告供核对，不能取第一句代替整项。
+  const checkingSources = sources.loading || sources.data === undefined;
+  const unverifiedFocus = candidate && candidate.evidence?.length && (checkingSources || sources.error || trainingSources?.session) &&
+    !verifiedByCode.has(candidate.code);
+  const featured = unverifiedFocus ? undefined : candidate;
   const featuredDimension = featured
     ? report.dimensions.find((d) => d.code === featured.code.split(".")[0])
     : undefined;
@@ -575,14 +590,21 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
                     label={featuredMultiTurn ? (externalJudge ? "整场 AI 评语" : "整场观察结果") : (externalJudge ? "AI 评语" : "观察结果")} />
                 </p>
               ) : null}
-              <p className="text-body text-ink-soft">
+              {unverifiedFocus && checkingSources ? (
+                <p className="text-body text-ink-soft">正在核对作答原文…</p>
+              ) : unverifiedFocus ? (
+                <p className="text-body text-ink-soft">
+                  <strong className="mr-2 font-semibold text-ink">评语待核对</strong>
+                  这项点评的依据未能完整核验。请在逐轮复盘中核对原话。
+                </p>
+              ) : <p className="text-body text-ink-soft">
                 <strong className="mr-2 font-semibold text-ink">{(disputes || conflicts) && !hasWeak ? "回看建议" : "下次试试"}</strong>
                 {featuredAction ?? (hasWeak
                   ? "重读这一项的作答，补上一句具体做法，再说明你为什么这样选。"
                   : hasNotObserved || !observed.length
                     ? followUp(missingReason)
                     : "挑一道不同角色的任务，试着用同样的思路回应新的问题。")}
-              </p>
+              </p>}
               {featured?.example ? (
                 <p className="text-body text-ink-soft">
                   <strong className="mr-2 font-semibold text-ink">{featuredMultiTurn ? "整场改写参考" : "改写参考"}</strong>{plainFeedback(featured.example)}
@@ -973,8 +995,12 @@ export default function ReportPage(): React.JSX.Element {
 
 function ReportContent(): React.JSX.Element {
   const params = useSearchParams();
+  const { principal, initialized } = useAuth();
+  if (initialized && !principal) return <ReportFallback />;
+  const service = apiMode() === "live" ? getApiBaseUrl() : null;
   return (
     <ReportBody
+      key={JSON.stringify([service, principal?.kind, principal?.id, params.get("session")])}
       sessionId={params.get("session")}
       utterance={params.get("utterance")}
       criterion={params.get("criterion")}
