@@ -1,9 +1,9 @@
 # qa/ — 联调、联合验收与质量门（QA 工作线）
 
-本目录放联调、回归与验收脚本。当前试用版见[分版验收记录](../docs/roadmap-acceptance.md)。[0.1.3 发布与验收](../docs/发布与验收-0.1.3.md)保留原版操作说明。
+本目录放联调、回归与验收脚本。当前试用版见[分版验收记录](../docs/releases/roadmap-068-072.md)。[0.1.3 发布与验收](../docs/发布与验收-0.1.3.md)保留原版操作说明。
 [0.1.1 稳定化](STABILIZATION-v0.1.1.md) 和 [t7 联调](ACCEPTANCE.md) 保留原版本的历史结果。
 
-## 0.6.6 试用与评审
+## 0.7.2 试用与评审
 
 用本版安装包和对应试用表复查异常提示。余额、限额和权限错误使用隔离测试响应复现。`services/platform/tests/cloud_http_peer.py` 只替换 DNS 和 HTTPS 连接，用标准库解析合成 HTTP 响应，覆盖普通和分块正文。套餐返回 403 或 503 时分别核对接口、权限、用量查询和服务故障。查看用量、查看旧报告、切换复盘轮次均不应重新发出模型请求。
 
@@ -38,13 +38,23 @@ python qa/verify_msi_startup.py $package.FullName --version $version
 脚本先检查包内后端与静态首页，再检查首次初始化和就绪后两次重复打开、并行数据目录的服务身份及端口、与安装包版本匹配的目录（v0.7.2 共 22 题）、连续关窗、缺失数据库版本文件时的可见错误提示、数据保护和恢复重开。也可用 `python qa/verify_msi_startup.py --image <已完整解包的目录> --version $version` 复用镜像。
 正式分发前还要在干净的 Windows 虚拟机中走完安装向导，验证完成页启动、快捷方式、WebView2 依赖与旧版升级。
 
+### 中文档案与两段端口同时占满
+
+在 Windows 测试机上执行这一组独立回归。运行期间测试脚本会临时占用回环地址的空闲端口 48080–48129 和 55432–55481，已有进程和系统预留端口保持原状。请与其他 MSI 回归分开执行。
+
+```powershell
+python -B -u qa/verify_msi_practice.py $package.FullName --version $version
+```
+
+脚本用临时中文用户目录和数据目录启动 v0.7.2，提供单独的 ASCII 别名目录，检查两个服务均改用其他端口。虚构用户完成 I07 的八轮作答和两次模拟评审，保存 D6.2 改写并核对 I08 推荐。释放端口后重开同一档案，复核数据库标识、账号、原话、引文、报告、目标和草稿。练习输入取自仓库内的 I07 样例，请保留对应的 `content` 目录。
+
 ### 跨版数据保留
 
 以下三种回归只在临时目录内操作。需要 Windows、两个版本的 MSI 与联测依赖，使用虚构账号与本地模拟评审。若 MSI 同目录存在 SHA256SUMS.txt，脚本会先核对版本文件名和摘要。
 
 ```powershell
-$old = ".local/release-0.1.4/CareerSim-0.1.4-windows-x64-zh-CN.msi"
-$new = ".local/release-0.4.2/CareerSim-0.4.2-windows-x64-zh-CN.msi"
+$old = ".local/release-0.6.7/CareerSim-0.6.7-windows-x64-zh-CN.msi"
+$new = ".local/release-0.7.2/CareerSim-0.7.2-windows-x64-zh-CN.msi"
 python -u qa/verify_msi_upgrade.py $old $new
 python -u qa/verify_msi_upgrade.py $old $new --same-path
 python -u qa/verify_msi_upgrade.py $old $new --retired-path
