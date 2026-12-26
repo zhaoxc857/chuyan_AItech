@@ -10,6 +10,8 @@ import { DIMENSIONS, PRACTICE_TIPS } from "@/lib/practice-tips";
 import { Button } from "@/components/ui/Button";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { Card } from "@/components/ui/Card";
+import { hasBehaviorMatch } from "@/lib/behavior-comparison";
+import { BehaviorComparison } from "./BehaviorComparison";
 
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -71,7 +73,7 @@ function useNotes(owner: string) {
         onClick={() => { setStale(false); setFeedback(""); reload(); }}>重新读取</Button>}
     </div>
   );
-  return { data, save, disabled: saving || loading || !!error || stale, status };
+  return { data, save, reload, disabled: saving || loading || !!error || stale, status };
 }
 
 interface EditorProps {
@@ -138,11 +140,16 @@ export function NoteEditor(props: EditorProps) {
 }
 
 function PracticeList({ owner }: { owner: string }) {
-  const { data, status, save, disabled } = useNotes(owner);
+  const { data, status, save, disabled, reload } = useNotes(owner);
   const [remove, setRemove] = useState("");
   if (data && !data.items.length) return <>{status}</>;
   return <Card className="space-y-3">
-    <h2 className="text-h3 font-semibold text-ink">我的复练计划与草稿</h2>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-h3 font-semibold text-ink">我的复练计划与草稿</h2>
+      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => {
+        setRemove(""); reload();
+      }}>刷新复练记录</Button>
+    </div>
     {data?.items.map(item => {
       const href = noteLink(item);
       const target = item.nextScenarioKey;
@@ -163,6 +170,8 @@ function PracticeList({ owner }: { owner: string }) {
             }}>确认移除目标和草稿</Button>
             <Button size="sm" variant="ghost" onClick={() => setRemove("")}>取消</Button></>}
         </div>
+        {!disabled && hasBehaviorMatch(item) && <BehaviorComparison
+          key={JSON.stringify([item.updatedAt, item.comparisonSessionId])} note={item} owner={owner} />}
       </section>;
     })}
     {status}
