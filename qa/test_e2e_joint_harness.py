@@ -146,7 +146,7 @@ class OfflineHttp:
             }, []
         if path.startswith("/api/v1/scenarios"):
             item = {"scenarioStableKey": "c01", "releaseId": "release-c01"}
-            return 200, {"items": [item]} if path.endswith("scenarios") else item, []
+            return 200, {"items": [item]} if path == "/api/v1/scenarios?limit=50" else item, []
         if path == "/api/v1/sessions":
             if method == "POST":
                 sid = f"session-{len(self.sessions)}"
@@ -337,7 +337,7 @@ class HarnessTests(unittest.TestCase):
             ("GET", "/api/v1/auth/csrf"),
             ("PUT", "/api/v1/me/consents/training_notice"),
             ("PUT", "/api/v1/me/consents/text_egress"), ("GET", "/api/v1/me"),
-            ("GET", "/api/v1/scenarios"), ("GET", "/api/v1/scenarios/c01"),
+            ("GET", "/api/v1/scenarios?limit=50"), ("GET", "/api/v1/scenarios/c01"),
             ("POST", "/api/v1/sessions"),
         ]
         cleanup_steps = [
@@ -536,7 +536,7 @@ class HarnessTests(unittest.TestCase):
             ("GET", "/api/v1/auth/csrf"),
             ("PUT", "/api/v1/me/consents/training_notice"),
             ("PUT", "/api/v1/me/consents/text_egress"), ("GET", "/api/v1/me"),
-            ("GET", "/api/v1/scenarios"), ("GET", "/api/v1/scenarios/c01"),
+            ("GET", "/api/v1/scenarios?limit=50"), ("GET", "/api/v1/scenarios/c01"),
             ("POST", "/api/v1/sessions"),
             *[(method, path) for ordinal in range(completed) for method, path in (
                 ("GET", session_path), ("POST", f"{session_path}/turns"),
@@ -731,7 +731,7 @@ class HarnessTests(unittest.TestCase):
             ("GET", "/api/v1/auth/csrf"),
             ("PUT", "/api/v1/me/consents/training_notice"),
             ("PUT", "/api/v1/me/consents/text_egress"), ("GET", "/api/v1/me"),
-            ("GET", "/api/v1/scenarios"), ("GET", "/api/v1/scenarios/c01"),
+            ("GET", "/api/v1/scenarios?limit=50"), ("GET", "/api/v1/scenarios/c01"),
             ("POST", "/api/v1/sessions"),
             *[(method, path) for ordinal in range(completed) for method, path in (
                 ("GET", session_path), ("POST", f"{session_path}/turns"),
@@ -929,7 +929,7 @@ class HarnessTests(unittest.TestCase):
             ("GET", "/api/v1/auth/csrf"),
             ("PUT", "/api/v1/me/consents/training_notice"),
             ("PUT", "/api/v1/me/consents/text_egress"), ("GET", "/api/v1/me"),
-            ("GET", "/api/v1/scenarios"), ("GET", "/api/v1/scenarios/c01"),
+            ("GET", "/api/v1/scenarios?limit=50"), ("GET", "/api/v1/scenarios/c01"),
             ("POST", "/api/v1/sessions"),
             *[(method, path) for ordinal in range(completed) for method, path in (
                 ("GET", session_path), ("POST", f"{session_path}/turns"),
@@ -1146,7 +1146,7 @@ class HarnessTests(unittest.TestCase):
             ("GET", "/api/v1/auth/csrf"),
             ("PUT", "/api/v1/me/consents/training_notice"),
             ("PUT", "/api/v1/me/consents/text_egress"), ("GET", "/api/v1/me"),
-            ("GET", "/api/v1/scenarios"), ("GET", "/api/v1/scenarios/c01"),
+            ("GET", "/api/v1/scenarios?limit=50"), ("GET", "/api/v1/scenarios/c01"),
             ("POST", "/api/v1/sessions"),
             *[(method, path) for ordinal in range(6) for method, path in (
                 ("GET", session_path), ("POST", f"{session_path}/turns"),
@@ -1357,7 +1357,7 @@ class HarnessTests(unittest.TestCase):
             ("GET", "/api/v1/auth/csrf"),
             ("PUT", "/api/v1/me/consents/training_notice"),
             ("PUT", "/api/v1/me/consents/text_egress"), ("GET", "/api/v1/me"),
-            ("GET", "/api/v1/scenarios"), ("GET", "/api/v1/scenarios/c01"),
+            ("GET", "/api/v1/scenarios?limit=50"), ("GET", "/api/v1/scenarios/c01"),
             ("POST", "/api/v1/sessions"),
             *[(method, path) for ordinal in range(6) for method, path in (
                 ("GET", session_path), ("POST", f"{session_path}/turns"),

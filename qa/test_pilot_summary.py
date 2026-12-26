@@ -659,7 +659,7 @@ class PilotTests(unittest.TestCase):
     def test_subscription_requires_report_label_only_in_new_form(self):
         form = revised()
         form["tasks"]["assessment"]["status"] = "pass"
-        for build in ("0.6.3", "0.6.4", "0.6.5", "0.6.6", "0.6.7"):
+        for build in ("0.6.3", "0.6.4", "0.6.5", "0.6.6", "0.6.7", "0.6.8", "0.6.9", "0.7.0", "0.7.1", "0.7.2"):
             form.update(build=build, schema=pilot.BUILD_SCHEMA[build], evidence=pilot.empty_evidence(build))
             ev = form["evidence"]
             ev.update(date="2026-12-26", fallbackAt="none", selectedModel="gpt-4o",
@@ -698,7 +698,7 @@ class PilotTests(unittest.TestCase):
             fields = {k for s in spec["sections"] if "builds" not in s or build in s["builds"]
                       for k in s["fields"]}
             self.assertEqual(fields, set(pilot.empty_evidence(build)) - {"date", "catalogConfirmed", "checks"})
-        self.assertEqual(re.findall(r'<option selected>([\d.]+)</option>', html), ["0.6.7"])
+        self.assertEqual(re.findall(r'<option selected>([\d.]+)</option>', html), ["0.7.2"])
         self.assertEqual(re.findall(r'<option(?: selected)?>([\d.]+)</option>', html), list(reversed(pilot.BUILDS)))
         self.assertIn("评语待核对", html)
         self.assertIn("进度更新", html)

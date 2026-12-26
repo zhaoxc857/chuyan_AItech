@@ -1,4 +1,4 @@
-"""Tier 3 pairwise cross-feature E2E tests: BYOK, Resolver, OpenAI Providers, Voice/ASR, 18 Scenarios, Growth (T3-01..T3-09)."""
+"""Tier 3 pairwise cross-feature E2E tests: BYOK, Resolver, OpenAI Providers, Voice/ASR, 22 Scenarios, Growth (T3-01..T3-09)."""
 
 from __future__ import annotations
 
@@ -581,7 +581,7 @@ def test_t3_05_judge_dual_sampling_rejection_c01_v4_8turn(pg_instance, app_serve
 @pytest.mark.requires_capability("has_multislot_byok")
 @pytest.mark.requires_capability("has_provider_resolver")
 @pytest.mark.requires_capability("has_openai_providers")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 def test_t3_06_form_a_i01_c01_v4_18_indicators_with_openai_judge(
     pg_instance, app_server_factory, openai_stub
 ) -> None:
@@ -646,9 +646,9 @@ def test_t3_06_form_a_i01_c01_v4_18_indicators_with_openai_judge(
 @pytest.mark.requires_capability("has_multislot_byok")
 @pytest.mark.requires_capability("has_provider_resolver")
 @pytest.mark.requires_capability("has_openai_providers")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 @pytest.mark.requires_capability("has_weak_point_linkage")
-def test_t3_07_18_scenarios_weak_point_targeted_practice_linkage(
+def test_t3_07_22_scenarios_weak_point_targeted_practice_linkage(
     pg_instance, app_server_factory, openai_stub
 ) -> None:
     """T3-07 (F8 x F9): Weak observed dimension (<75) recommends published catalog scenarios and starts target session."""
@@ -677,7 +677,7 @@ def test_t3_07_18_scenarios_weak_point_targeted_practice_linkage(
         )
 
         catalog_items = list_scenarios(client, limit=50)
-        assert len(catalog_items) == 18
+        assert len(catalog_items) == 22
         i01_item = next(item for item in catalog_items if item["scenarioStableKey"] == "i01")
         i01_dims = list(i01_item.get("dimensionCodes") or ["D6"])
         weak_dim = "D6" if "D6" in i01_dims else i01_dims[-1]

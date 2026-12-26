@@ -150,7 +150,7 @@ def _discover_runtime_json(
 @pytest.mark.slow
 @pytest.mark.requires_capability("has_non_ascii_fallback")
 @pytest.mark.requires_capability("has_tauri_bundle")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 @pytest.mark.requires_capability("has_pg_binaries")
 @pytest.mark.requires_capability("has_controlled_mode")
 def test_t4_05_windows_desktop_non_ascii_cold_start_crash_recovery_native_save(
@@ -267,7 +267,7 @@ def test_t4_05_windows_desktop_non_ascii_cold_start_crash_recovery_native_save(
         ApiClient.poll_until(lambda: client1.request("GET", "/healthz")[0] == 200, timeout=30.0, interval=0.25)
         root_status, _h, _b = client1.request("GET", "/")
         assert root_status == 200
-        assert len(list_scenarios(client1, limit=50)) == 18
+        assert len(list_scenarios(client1, limit=50)) == 22
 
         handle, password = register_account(client1, prefix="t405")
         grant_consents(client1, "training_notice", "text_egress", "research_participation")
@@ -698,7 +698,7 @@ def test_t4_06_multi_user_isolation_guest_ephemerality_and_privacy_deletion(
 @pytest.mark.slow
 @pytest.mark.requires_capability("has_pg_binaries")
 @pytest.mark.requires_capability("has_c01_v4")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 @pytest.mark.requires_capability("has_multislot_byok")
 @pytest.mark.requires_capability("has_provider_resolver")
 @pytest.mark.requires_capability("has_openai_providers")
@@ -706,7 +706,7 @@ def test_t4_06_multi_user_isolation_guest_ephemerality_and_privacy_deletion(
 def test_t4_07_browser_full_accessibility_and_resilience_cdp(
     repo_root: Path, pg_instance, app_server_factory, openai_stub, tmp_path: Path
 ) -> None:
-    """T4-07: Keyboard-only CDP journey (/register -> /account -> 18-catalog -> C01 8 turns + Escape + reload -> /report mark -> /progress)."""
+    """T4-07: Keyboard-only CDP journey (/register -> /account -> 22-catalog -> C01 8 turns + Escape + reload -> /report mark -> /progress)."""
     ui_dir = repo_root / "apps" / "desktop" / "out"
     if not (ui_dir / "index.html").is_file():
         pytest.skip("[capability:has_desktop_out] apps/desktop/out/index.html missing")
@@ -835,7 +835,7 @@ def test_t4_07_browser_full_accessibility_and_resilience_cdp(
 @pytest.mark.slow
 @pytest.mark.requires_capability("has_git_baseline")
 @pytest.mark.requires_capability("has_root_cleanup")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 @pytest.mark.requires_capability("has_research_receipt_cli")
 @pytest.mark.requires_capability("has_full_metrics_ci_holm")
 @pytest.mark.requires_capability("has_pg_binaries")
@@ -869,7 +869,7 @@ def test_t4_08_full_baseline_quality_gate_and_release_parity(repo_root: Path, tm
     assert c_res.returncode == 0, f"validate_contracts failed:\n{c_res.stdout}\n{c_res.stderr}"
     assert "0 项失败" in c_res.stdout and "全部通过" in c_res.stdout
 
-    # Gate 4: Content validator (<10s, 18 scenarios, fixtures & negative cases)
+    # Gate 4: Content validator (<10s, 22 scenarios, fixtures & negative cases)
     t0 = time.monotonic()
     v_res = run_cli(
         [sys.executable, str(CONTENT_DIR / "tools" / "validate_content.py"), "--self-test", "--check-fixture"],
@@ -927,7 +927,7 @@ def test_t4_08_full_baseline_quality_gate_and_release_parity(repo_root: Path, tm
         )
     )
     src_catalog = json.loads((CONTENT_DIR / "catalog.json").read_text(encoding="utf-8"))
-    assert dist_catalog == src_catalog and len(src_catalog.get("packs") or []) == 18
+    assert dist_catalog == src_catalog and len(src_catalog.get("packs") or []) == 22
 
     pkg_ver = json.loads((repo_root / "apps" / "desktop" / "package.json").read_text(encoding="utf-8")).get("version")
     tauri_ver = json.loads((repo_root / "apps" / "desktop" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8")).get(

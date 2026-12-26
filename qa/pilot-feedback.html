@@ -64,7 +64,7 @@ footer{padding:21px 0;color:var(--muted)}.lead{margin:16px 0 0;font-size:14px}.j
 <main>
 <header>
   <p><span class="brand" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7"/><path d="m8 11 4 4L22 4"/></svg></span>AI 职业情境模拟与能力诊断平台</p>
-  <div class="head"><h1>试用记录</h1><span class="tag">v0.4.0 至 v0.6.7</span></div>
+  <div class="head"><h1>试用记录</h1><span class="tag">v0.4.0 至 v0.7.2</span></div>
   <p>一份表记录一次试用。请使用示例或虚构材料，做完一项就记录一项，没试过的留在“未测”。</p>
   <a class="jump" href="#finish">查看进度与导出</a>
 </header>
@@ -81,7 +81,7 @@ footer{padding:21px 0;color:var(--muted)}.lead{margin:16px 0 0;font-size:14px}.j
       </div>
     </fieldset>
     <div class="choices-detail">
-      <label for="build">实际试用版本<select id="build"><option selected>0.6.7</option><option>0.6.6</option><option>0.6.5</option><option>0.6.4</option><option>0.6.3</option><option>0.6.2</option><option>0.6.1</option><option>0.6.0</option><option>0.5.9</option><option>0.5.8</option><option>0.5.7</option><option>0.5.6</option><option>0.5.5</option><option>0.5.4</option><option>0.5.3</option><option>0.5.2</option><option>0.5.1</option><option>0.5.0</option><option>0.4.3</option><option>0.4.2</option><option>0.4.1</option><option>0.4.0</option></select></label>
+      <label for="build">实际试用版本<select id="build"><option selected>0.7.2</option><option>0.7.1</option><option>0.7.0</option><option>0.6.9</option><option>0.6.8</option><option>0.6.7</option><option>0.6.6</option><option>0.6.5</option><option>0.6.4</option><option>0.6.3</option><option>0.6.2</option><option>0.6.1</option><option>0.6.0</option><option>0.5.9</option><option>0.5.8</option><option>0.5.7</option><option>0.5.6</option><option>0.5.5</option><option>0.5.4</option><option>0.5.3</option><option>0.5.2</option><option>0.5.1</option><option>0.5.0</option><option>0.4.3</option><option>0.4.2</option><option>0.4.1</option><option>0.4.0</option></select></label>
       <label for="install">本次安装方式<select id="install"><option value="">请选择安装方式</option></select></label>
     </div>
     <p class="lead">先核对版本。只选预设现象，不收集账号、原稿、新稿、截图或模型服务地址。不同版本、真实试用与演练的草稿分开保留，仅在本页有效。请在刷新或关闭前分别导出。</p>
@@ -141,13 +141,13 @@ footer{padding:21px 0;color:var(--muted)}.lead{margin:16px 0 0;font-size:14px}.j
 "sections":[
 {"title":"安装环境与恢复","fields":["windows","username","path","machine"],"help":"在 Windows 上测试 MSI 首装时，分别记录首次进入任务库和退出后重开。若首次失败，重试成功也要保留首次异常。只填环境类型，故障日志脱敏后另存。","checks":{"checksum":"安装包摘要与随包清单一致","wizard":"实际走完安装向导及权限确认","shortcut":"通过快捷方式启动成功","service":"组件准备、本地服务启动均正常","upgrade":"旧版升级完成","history":"升级后可打开原历史报告","reinstall":"独立数据上卸载重装后可练习","supervisor":"故障时另存已脱敏的 supervisor 日志","postgres":"故障时另存已脱敏的 postgres 日志"}},
 {"title":"官方授权与模型来源","fields":["selectedModel","actorSource","actorModel","judgeSource","judgeModel"],"help":"仅用自愿授权的正式账号。同一次普通练习分别核对首轮回复与最终报告，按实际显示选择完整型号。未列出的选“其他”，不要猜。自检和外部评估可能消耗额度。模拟与预设话术不算真实联调。","checks":{"login":"本人完成官方登录","grant":"显示已获套餐授权","enable":"主动启用所选套餐模型","selftest":"自愿确认额度后，连接自检返回 OK","actor":"首轮收到真实模型回复并核对型号","judge":"同次报告使用真实评审并核对型号","logout":"完成评估后退出授权并核实状态"}},
-{"builds":["0.6.4","0.6.5","0.6.6","0.6.7"],"title":"报告来源与系统朗读","fields":["reportRoute"],"help":"打开同次普通练习的报告，展开「评分来源与报告编号」，核对每轮回复和报告顶部的评审标记。仅看到 DeepSeek 型号时不能推断为直连。上方的接口类型仍选兼容 API。未试听请保留未测。","checks":{"routeVerified":"逐轮角色回复和最终报告的来源均能核对，未用设置页推断","readAloud":"在 Windows 上听完一条角色回复，内容完整且没有读出格式标记"}},
+{"builds":["0.6.4","0.6.5","0.6.6","0.6.7","0.6.8","0.6.9","0.7.0","0.7.1","0.7.2"],"title":"报告来源与系统朗读","fields":["reportRoute"],"help":"打开同次普通练习的报告，展开「评分来源与报告编号」，核对每轮回复和报告顶部的评审标记。仅看到 DeepSeek 型号时不能推断为直连。上方的接口类型仍选兼容 API。未试听请保留未测。","checks":{"routeVerified":"逐轮角色回复和最终报告的来源均能核对，未用设置页推断","readAloud":"在 Windows 上听完一条角色回复，内容完整且没有读出格式标记"}},
 {"title":"追问、点评与成长","fields":[],"help":"用虚构案例核对引文。成长对照要用满足比较条件的外部评审记录。","checks":{"grounded":"追问承接首答，未捏造经历","citation":"评语引用与对应轮次原文一致","advice":"改写建议能对应实际问题","recent":"训练中心能打开最近报告","sameGroup":"同组两次外部评审可对照","differentGroup":"不同组或模拟记录不混入对照"}},
-{"builds":["0.5.0","0.5.1","0.5.2","0.5.3","0.5.4","0.5.5","0.5.6","0.5.7","0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7"],"title":"新稿单项复评","fields":["rewriteSource"],"help":"普通练习改动正文后查看改动。可仅做本地自检。先核对题面中是否含个人信息，测试取消。只有本人同意外发并接受用量时才确认发送。按实际复评来源填报，接口演练选模拟。只记录核对结果，不提交正文、截图、地址或任何标识。","checks":{"rewriteLocal":"本地改写及取消确认均未外发，受控练习无复评入口","rewriteConsent":"核对题面、接收方、型号和费用后主动确认，仅发送一次","rewriteEvidence":"引文能在本轮新稿中定位，反馈只针对所选指标","rewriteMissing":"证据不足时未编造引文或判为零分","rewriteUnscored":"重写后反馈清除，原分和成长记录不变"}},
-{"builds":["0.5.2","0.5.3","0.5.4","0.5.5","0.5.6","0.5.7","0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7"],"title":"引文对照、预设话术与评审分歧","fields":["quoteRelation","fallbackAt","judgeConflict"],"help":"在同一轮展开两边引文。引文相同时，核对是否提示检查新增信息。另用同一道题对比“我会处理”和“即使未核实，我也保证全部交付”。只有实际看到预设话术或明确的评审分歧时，才填写对应检查。请勿填入任何原话。","checks":{"pairedQuotes":"原答和新稿对照同一指标，两边引文均能定位到各自的上下文","fallbackIsolation":"预设话术标明来源，作答仍可回看，本次不计入正常成长对比","disagreementAbstention":"评审分歧未解决时，该指标说明原因并保留未评分状态","vagueContrast":"同题对照中，空泛回答显示证据不足，明确低表现能定位到具体行为"}},
-{"builds":["0.5.0","0.5.1","0.5.2","0.5.3","0.5.4","0.5.5","0.5.6","0.5.7","0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7"],"title":"低表现与专项复练","fields":[],"help":"低表现只核对本地模拟报告。试用明确拒绝核实、含糊承诺、反问和后续补正的虚构样例。复练要在同一指标有多道日常题时核对，再练后查看新推荐。请在“官方授权与模型来源”中选择原报告实际评审来源。","checks":{"weakEvidence":"本地明确低表现有原话和建议，未观察到不计低分","weakCorrection":"没有误判反问或转述，补充明确安排后采用新依据","rotation":"同一指标优先未练日常题，完成后按练习记录轮换"}},
-{"builds":["0.5.1","0.5.2","0.5.3","0.5.4","0.5.5","0.5.6","0.5.7","0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7"],"title":"首轮、个人贡献和启动摘要","fields":[],"help":"本地模拟练习先说交付预计晚两天，再谈备选方案，核对首轮引文。岗位练习分别输入本人、团队、旁观三种经历。仅在自然遇到启动失败时检查复制摘要，不要人为破坏数据或提交日志。","checks":{"summaryPrivacy":"启动失败摘要只含固定分类和版本，不含原文或路径","openingEvidence":"首轮引文指向实际结论，后续追问不回填首轮表现","personalAction":"仅旁观他人操作时不会认定本人执行","teamAttribution":"本人直接操作优先于团队数字，团队成果会核对分工"}},
-{"builds":["0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7"],"title":"两次练习的原话对照","fields":[],"help":"在成长曲线中核对同组的两份完整普通练习。登记最近一次的外部评审来源和型号，勾选同组对照并核实未使用预设话术。两次均需实际核对。没有合适的记录请保留未测。","checks":{"pairedGrade":"两次所选指标及等级与各自的报告一致，未定级未当作零分","pairedTurn":"引文、轮次、角色回应和评语逐一对应各自的记录","pairedDraft":"可改写最近一次所选轮次，原报告和分数不变","pairedReset":"切换对照或收起后原话与草稿未串到另一项"}},
+{"builds":["0.5.0","0.5.1","0.5.2","0.5.3","0.5.4","0.5.5","0.5.6","0.5.7","0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7","0.6.8","0.6.9","0.7.0","0.7.1","0.7.2"],"title":"新稿单项复评","fields":["rewriteSource"],"help":"普通练习改动正文后查看改动。可仅做本地自检。先核对题面中是否含个人信息，测试取消。只有本人同意外发并接受用量时才确认发送。按实际复评来源填报，接口演练选模拟。只记录核对结果，不提交正文、截图、地址或任何标识。","checks":{"rewriteLocal":"本地改写及取消确认均未外发，受控练习无复评入口","rewriteConsent":"核对题面、接收方、型号和费用后主动确认，仅发送一次","rewriteEvidence":"引文能在本轮新稿中定位，反馈只针对所选指标","rewriteMissing":"证据不足时未编造引文或判为零分","rewriteUnscored":"重写后反馈清除，原分和成长记录不变"}},
+{"builds":["0.5.2","0.5.3","0.5.4","0.5.5","0.5.6","0.5.7","0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7","0.6.8","0.6.9","0.7.0","0.7.1","0.7.2"],"title":"引文对照、预设话术与评审分歧","fields":["quoteRelation","fallbackAt","judgeConflict"],"help":"在同一轮展开两边引文。引文相同时，核对是否提示检查新增信息。另用同一道题对比“我会处理”和“即使未核实，我也保证全部交付”。只有实际看到预设话术或明确的评审分歧时，才填写对应检查。请勿填入任何原话。","checks":{"pairedQuotes":"原答和新稿对照同一指标，两边引文均能定位到各自的上下文","fallbackIsolation":"预设话术标明来源，作答仍可回看，本次不计入正常成长对比","disagreementAbstention":"评审分歧未解决时，该指标说明原因并保留未评分状态","vagueContrast":"同题对照中，空泛回答显示证据不足，明确低表现能定位到具体行为"}},
+{"builds":["0.5.0","0.5.1","0.5.2","0.5.3","0.5.4","0.5.5","0.5.6","0.5.7","0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7","0.6.8","0.6.9","0.7.0","0.7.1","0.7.2"],"title":"低表现与专项复练","fields":[],"help":"低表现只核对本地模拟报告。试用明确拒绝核实、含糊承诺、反问和后续补正的虚构样例。复练要在同一指标有多道日常题时核对，再练后查看新推荐。请在“官方授权与模型来源”中选择原报告实际评审来源。","checks":{"weakEvidence":"本地明确低表现有原话和建议，未观察到不计低分","weakCorrection":"没有误判反问或转述，补充明确安排后采用新依据","rotation":"同一指标优先未练日常题，完成后按练习记录轮换"}},
+{"builds":["0.5.1","0.5.2","0.5.3","0.5.4","0.5.5","0.5.6","0.5.7","0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7","0.6.8","0.6.9","0.7.0","0.7.1","0.7.2"],"title":"首轮、个人贡献和启动摘要","fields":[],"help":"本地模拟练习先说交付预计晚两天，再谈备选方案，核对首轮引文。岗位练习分别输入本人、团队、旁观三种经历。仅在自然遇到启动失败时检查复制摘要，不要人为破坏数据或提交日志。","checks":{"summaryPrivacy":"启动失败摘要只含固定分类和版本，不含原文或路径","openingEvidence":"首轮引文指向实际结论，后续追问不回填首轮表现","personalAction":"仅旁观他人操作时不会认定本人执行","teamAttribution":"本人直接操作优先于团队数字，团队成果会核对分工"}},
+{"builds":["0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7","0.6.8","0.6.9","0.7.0","0.7.1","0.7.2"],"title":"两次练习的原话对照","fields":[],"help":"在成长曲线中核对同组的两份完整普通练习。登记最近一次的外部评审来源和型号，勾选同组对照并核实未使用预设话术。两次均需实际核对。没有合适的记录请保留未测。","checks":{"pairedGrade":"两次所选指标及等级与各自的报告一致，未定级未当作零分","pairedTurn":"引文、轮次、角色回应和评语逐一对应各自的记录","pairedDraft":"可改写最近一次所选轮次，原报告和分数不变","pairedReset":"切换对照或收起后原话与草稿未串到另一项"}},
 {"title":"岗位材料与漏判","fields":[],"help":"分别导入脱敏样本，逐一核对识别文字、要求与依据。只看示例请保留未测。","checks":{"txt":"TXT 导入及依据正确","md":"Markdown 导入及依据正确","docx":"DOCX 导入及依据正确","pdf":"文字版 PDF 导入及依据正确","unmatched":"未匹配要求没有捏造简历依据","jobs":"更换岗位后复核识别与漏判"}},
 {"title":"真实语音与最终作答","fields":["mic"],"help":"使用虚构材料，观察不同环境下的采集、识别和停录。只记录是否完成核对，不记录声音、文字或口音类型。","checks":{"quiet":"安静环境识别可用","noise":"背景音下识别可用","pause":"长停顿时停录符合开关设置","accent":"不同口音样本可识别","preview":"本机字幕随讲话更新，停录时清除","playback":"录音试听完整","edit":"转写后可修订文字","sent":"最终发出的文字和确认稿一致"}}
 ]}
@@ -157,7 +157,7 @@ footer{padding:21px 0;color:var(--muted)}.lead{margin:16px 0 0;font-size:14px}.j
 const cases = JSON.parse(document.getElementById("catalog").textContent);
 const schemaByBuild = {
   "0.5.0":"pilot-feedback/3", "0.5.1":"pilot-feedback/4",
-  "0.5.2":"pilot-feedback/5", "0.5.3":"pilot-feedback/5", "0.5.4":"pilot-feedback/5", "0.5.5":"pilot-feedback/5", "0.5.6":"pilot-feedback/5", "0.5.7":"pilot-feedback/5", "0.5.8":"pilot-feedback/5", "0.5.9":"pilot-feedback/5", "0.6.0":"pilot-feedback/6", "0.6.1":"pilot-feedback/6", "0.6.2":"pilot-feedback/6", "0.6.3":"pilot-feedback/6", "0.6.4":"pilot-feedback/7", "0.6.5":"pilot-feedback/7", "0.6.6":"pilot-feedback/7", "0.6.7":"pilot-feedback/7"
+  "0.5.2":"pilot-feedback/5", "0.5.3":"pilot-feedback/5", "0.5.4":"pilot-feedback/5", "0.5.5":"pilot-feedback/5", "0.5.6":"pilot-feedback/5", "0.5.7":"pilot-feedback/5", "0.5.8":"pilot-feedback/5", "0.5.9":"pilot-feedback/5", "0.6.0":"pilot-feedback/6", "0.6.1":"pilot-feedback/6", "0.6.2":"pilot-feedback/6", "0.6.3":"pilot-feedback/6", "0.6.4":"pilot-feedback/7", "0.6.5":"pilot-feedback/7", "0.6.6":"pilot-feedback/7", "0.6.7":"pilot-feedback/7", "0.6.8":"pilot-feedback/7", "0.6.9":"pilot-feedback/7", "0.7.0":"pilot-feedback/7", "0.7.1":"pilot-feedback/7", "0.7.2":"pilot-feedback/7"
 };
 const hints053 = {
   deep:"末轮应自然收尾。若仍追问或布置新任务，请记异常。",
@@ -249,6 +249,10 @@ hintsByBuild["0.6.7"] = {
   assessment: hintsByBuild["0.6.6"].assessment +
     "\n使用 ChatGPT 套餐时，请分别核对每轮回复的来源、报告中的实际评审型号和原文定位。"
 };
+for (const version of ["0.6.8", "0.6.9", "0.7.0", "0.7.1", "0.7.2"]) {
+  hintsByBuild[version] = {...hintsByBuild["0.6.7"]};
+}
+hintsByBuild["0.7.2"].assessment += "\n核对同一项能力时可在训练中心换题查看双方原话。跨题不比较分数。";
 const ids = Object.keys(cases);
 const statusLabels = {"untested":"未测","pass":"通过","issue":"异常","blocked":"阻塞"};
 const common = {"unavailable":"缺少必要条件","stuck":"卡住或无响应","unclear":"提示难以理解","other":"其他现象"};
@@ -336,7 +340,7 @@ function readEvidence() {
   return {date:el("day").value || null, catalogConfirmed:el("catalog-confirmed").checked, ...fields, checks};
 }
 function updateDetails() {
-  conflictHelp.hidden = !["0.5.5", "0.5.6", "0.5.7", "0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7"].includes(el("build").value);
+  conflictHelp.hidden = !["0.5.5", "0.5.6", "0.5.7", "0.5.8","0.5.9","0.6.0","0.6.1","0.6.2","0.6.3","0.6.4","0.6.5","0.6.6","0.6.7","0.6.8","0.6.9","0.7.0","0.7.1","0.7.2"].includes(el("build").value);
   if (conflictHelp.hidden) el("check-disagreementAbstention").removeAttribute("aria-describedby");
   else el("check-disagreementAbstention").setAttribute("aria-describedby", conflictHelp.id);
   const passed = current("first") === "pass";

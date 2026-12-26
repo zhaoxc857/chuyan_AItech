@@ -35,7 +35,7 @@ python qa/verify_msi_startup.py $package.FullName --version $version
 ```
 
 脚本通过 Windows Installer 的 `/a` 解包，使用独立的临时数据目录并保留测试日志。请使用可写的 ASCII 临时目录。
-脚本先检查包内后端与静态首页，再检查首次初始化和就绪后两次重复打开、并行数据目录的服务身份及端口、18 题目录、连续关窗、缺失数据库版本文件时的可见错误提示、数据保护和恢复重开。也可用 `python qa/verify_msi_startup.py --image <已完整解包的目录> --version $version` 复用镜像。
+脚本先检查包内后端与静态首页，再检查首次初始化和就绪后两次重复打开、并行数据目录的服务身份及端口、与安装包版本匹配的目录（v0.7.2 共 22 题）、连续关窗、缺失数据库版本文件时的可见错误提示、数据保护和恢复重开。也可用 `python qa/verify_msi_startup.py --image <已完整解包的目录> --version $version` 复用镜像。
 正式分发前还要在干净的 Windows 虚拟机中走完安装向导，验证完成页启动、快捷方式、WebView2 依赖与旧版升级。
 
 ### 跨版数据保留

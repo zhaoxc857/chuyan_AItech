@@ -21,8 +21,8 @@ class ReviewKitsTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.release = Path(tmp.name)
         self.out = self.release / "materials"
-        self.msi = self.release / "CareerSim-0.6.7-windows-x64-zh-CN.msi"
-        self.exe = self.release / "CareerSim-0.6.7-windows-x64-setup.exe"
+        self.msi = self.release / "CareerSim-0.7.2-windows-x64-zh-CN.msi"
+        self.exe = self.release / "CareerSim-0.7.2-windows-x64-setup.exe"
         self.sums = self.release / "SHA256SUMS.txt"
         for path in [self.msi, self.exe]:
             path.write_bytes(b"nonexecutable fixture " + path.name.encode())
@@ -34,7 +34,7 @@ class ReviewKitsTest(unittest.TestCase):
     def test_kit_for_each_role_with_original_installers_only(self):
         kits.build(self.release, self.out)
         for role in ("trial", "organizer"):
-            archive = self.out / f"CareerSim-0.6.7-{role}.zip"
+            archive = self.out / f"CareerSim-0.7.2-{role}.zip"
             with ZipFile(archive) as z:
                 names = set(z.namelist())
                 self.assertEqual(len(names), len(z.namelist()))
@@ -45,7 +45,7 @@ class ReviewKitsTest(unittest.TestCase):
                     self.assertEqual(names, {"安装包-SHA256.txt", "开始试用.html", "pilot-feedback.html", "cloud-review.html"})
                     for name in names:
                         self.assertNotRegex(z.read(name).decode("utf-8-sig"), r"\b(?:C01|I01|I02|P01)\b")
-                    self.assertIn("0.6.7", z.read("cloud-review.html").decode())
+                    self.assertIn("0.7.2", z.read("cloud-review.html").decode())
                 else:
                     self.assertIn("cloud-review-summary.html", names)
                     self.assertIn("盲评演练.html", names)
@@ -80,7 +80,7 @@ class ReviewKitsTest(unittest.TestCase):
                     self.assertIn("同一指标的反馈对照", z.read("cloud-review.html").decode())
                     source = "增补源码/content/"
                     catalog = json.loads(z.read(source+"catalog.json"))
-                    self.assertEqual(len(catalog["packs"]), 18)
+                    self.assertEqual(len(catalog["packs"]), 22)
                     for task in catalog["packs"]:
                         release = json.loads(z.read(source + task["path"]))
                         for part in release["parts"].values():
@@ -105,7 +105,7 @@ class ReviewKitsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             kits.build(self.release, self.out)
         self.assertFalse(self.out.exists())
-        self.sums.write_text(self.sums.read_text().replace("0.6.7", "0.6.0"))
+        self.sums.write_text(self.sums.read_text().replace("0.7.2", "0.6.0"))
         with self.assertRaises(ValueError):
             kits.build(self.release, self.out)
         self.assertFalse(self.out.exists())

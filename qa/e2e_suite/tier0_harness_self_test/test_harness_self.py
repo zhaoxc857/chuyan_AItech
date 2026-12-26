@@ -466,7 +466,7 @@ def test_capability_probes_all_and_skip_gate(monkeypatch: pytest.MonkeyPatch) ->
         "has_local_asr",
         "has_local_tts",
         "has_desktop_out",
-        "has_18_scenarios",
+        "has_22_scenarios",
         "has_weak_point_linkage",
         "has_research_receipt_cli",
         "has_full_metrics_ci_holm",

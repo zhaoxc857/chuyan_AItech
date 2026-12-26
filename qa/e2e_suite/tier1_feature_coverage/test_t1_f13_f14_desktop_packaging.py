@@ -273,7 +273,7 @@ def test_t1_f13_05_subsequent_launch_reuses_same_deterministic_fallback_dir(
 @pytest.mark.slow
 @pytest.mark.requires_capability("has_tauri_bundle")
 def test_t1_f14_01_frozen_backend_bundles_content_and_migrations(repo_root: Path) -> None:
-    """T1-F14-01: Frozen PyInstaller backend dist/career-sim/ bundles career-sim.exe, content/catalog.json + 18 packs, migrations, contracts, and postgres."""
+    """T1-F14-01: Frozen PyInstaller backend dist/career-sim/ bundles career-sim.exe, content/catalog.json + 22 packs, migrations, contracts, and postgres."""
     dist = repo_root / "services" / "platform" / "packaging" / "dist" / "career-sim"
     assert (dist / "career-sim.exe").is_file()
     assert (dist / "content" / "catalog.json").is_file()
@@ -288,10 +288,16 @@ def test_t1_f14_01_frozen_backend_bundles_content_and_migrations(repo_root: Path
     assert src_revs and dst_revs == src_revs
 
     catalog = json.loads((dist / "content" / "catalog.json").read_text(encoding="utf-8"))
-    assert len(catalog["packs"]) == 18
+    assert catalog == json.loads((repo_root / "content" / "catalog.json").read_text(encoding="utf-8"))
+    assert len(catalog["packs"]) == 22
     for pack in catalog["packs"]:
-        rel = str(pack["path"])
-        assert (dist / "content" / rel).is_file(), f"Missing bundled pack {rel}"
+        src = repo_root / "content" / pack["path"]
+        bundled = dist / "content" / pack["path"]
+        assert bundled.read_bytes() == src.read_bytes(), pack["stableKey"]
+        parts = json.loads(src.read_text(encoding="utf-8"))["parts"]
+        assert set(parts) == {"role", "scenario", "rubric", "prompt", "scorerPolicy"}
+        for part in parts.values():
+            assert (bundled.parent / part).read_bytes() == (src.parent / part).read_bytes(), part
 
 
 @pytest.mark.tier1
@@ -329,7 +335,7 @@ def test_t1_f14_03_cold_start_desktop_executable(
     api_client_factory: Any,
     tmp_path: Path,
 ) -> None:
-    """T1-F14-03: Cold-starting built desktop/frozen executable on clean data dir serves /healthz 200 and 18 scenarios."""
+    """T1-F14-03: Cold-starting built desktop/frozen executable on clean data dir serves /healthz 200 and 22 scenarios."""
     dist = repo_root / "services" / "platform" / "packaging" / "dist" / "career-sim"
     desktop_exe = repo_root / "apps" / "desktop" / "src-tauri" / "target" / "release" / "career-sim-desktop.exe"
     data_dir = tmp_path / "cold_data"
@@ -355,7 +361,7 @@ def test_t1_f14_03_cold_start_desktop_executable(
                 assert client.request("GET", "/healthz")[0] == 200
                 register_and_consent(client, "f14_03")
                 st, _, scen = client.request("GET", "/api/v1/scenarios?limit=50")
-                assert st == 200 and len(scen["items"]) == 18
+                assert st == 200 and len(scen["items"]) == 22 and scen.get("nextCursor") is None
                 assert client.request("GET", "/")[0] == 200
                 return
         finally:
@@ -378,7 +384,7 @@ def test_t1_f14_03_cold_start_desktop_executable(
     assert client.request("GET", "/healthz")[0] == 200
     register_and_consent(client, "f14_03")
     st, _, scen = client.request("GET", "/api/v1/scenarios?limit=50")
-    assert st == 200 and len(scen["items"]) == 18
+    assert st == 200 and len(scen["items"]) == 22 and scen.get("nextCursor") is None
     assert client.request("GET", "/")[0] == 200
 
 

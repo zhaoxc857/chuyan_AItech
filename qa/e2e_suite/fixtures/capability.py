@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -298,18 +299,23 @@ def _probe_has_voice_asr() -> ProbeResult:
     return ProbeResult("has_voice_asr", True, "Voice/ASR upload route and multipart parser available")
 
 
-def _probe_has_18_scenarios() -> ProbeResult:
+def _probe_has_22_scenarios() -> ProbeResult:
     catalog_path = CONTENT_ROOT / "catalog.json"
     if not catalog_path.is_file():
-        return ProbeResult("has_18_scenarios", False, "content/catalog.json missing")
+        return ProbeResult("has_22_scenarios", False, "content/catalog.json missing")
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     total = catalog.get("expectedTotalTasks")
     counts = catalog.get("expectedRoleCounts") or {}
     packs = catalog.get("packs") or []
-    expected_counts = {"interviewer": 6, "customer-liaison": 6, "project-manager": 6}
-    if total != 18 or len(packs) != 18 or counts != expected_counts:
+    expected_counts = {"interviewer": 9, "customer-liaison": 7, "project-manager": 6}
+    published = [p for p in packs if p.get("status") == "published" and p.get("stableKey")]
+    if (
+        total != 22 or len(packs) != 22 or counts != expected_counts
+        or len({p["stableKey"] for p in published}) != 22
+        or Counter(p.get("roleStableKey") for p in published) != expected_counts
+    ):
         return ProbeResult(
-            "has_18_scenarios",
+            "has_22_scenarios",
             False,
             f"catalog.json has expectedTotalTasks={total}, len(packs)={len(packs)}, roleCounts={counts}",
         )
@@ -320,8 +326,8 @@ def _probe_has_18_scenarios() -> ProbeResult:
         and not (REPO_ROOT / str(p.get("path", ""))).is_file()
     ]
     if missing_files:
-        return ProbeResult("has_18_scenarios", False, f"Missing scenario pack files: {missing_files[:3]}")
-    return ProbeResult("has_18_scenarios", True, "All 18 scenarios (6x3 roles) present in catalog.json")
+        return ProbeResult("has_22_scenarios", False, f"Missing scenario pack files: {missing_files[:3]}")
+    return ProbeResult("has_22_scenarios", True, "All 22 scenarios (9/7/6 by role) present in catalog.json")
 
 
 def _probe_has_weak_point_linkage() -> ProbeResult:
@@ -645,7 +651,7 @@ _PROBES: dict[str, Callable[[], ProbeResult]] = {
     "has_local_asr": _probe_has_local_asr,
     "has_local_tts": _probe_has_local_tts,
     "has_desktop_out": _probe_has_desktop_out,
-    "has_18_scenarios": _probe_has_18_scenarios,
+    "has_22_scenarios": _probe_has_22_scenarios,
     "has_weak_point_linkage": _probe_has_weak_point_linkage,
     "has_research_receipt_cli": _probe_has_research_receipt_cli,
     "has_full_metrics_ci_holm": _probe_has_full_metrics_ci_holm,

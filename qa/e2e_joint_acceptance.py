@@ -616,7 +616,7 @@ def run_full_chain(
             f"granted={sorted(granted)}",
         )
 
-        status, _h, catalog = client.request("GET", "/api/v1/scenarios")
+        status, _h, catalog = client.request("GET", "/api/v1/scenarios?limit=50")
         scenarios = catalog.get("items", []) if isinstance(catalog, dict) else []
         c01 = next(
             (item for item in scenarios if item.get("scenarioStableKey") == "c01"), None
@@ -1258,7 +1258,7 @@ def run_timeout(base_url: str, database_url: str) -> None:
             idempotency_key=ApiClient.new_key(),
             csrf_token=csrf,
         )
-    _s, _h, catalog = client.request("GET", "/api/v1/scenarios")
+    _s, _h, catalog = client.request("GET", "/api/v1/scenarios?limit=50")
     release_id = next(
         item["releaseId"]
         for item in catalog["items"]
@@ -1480,7 +1480,7 @@ def run_misquote(base_url: str, database_url: str) -> None:
             idempotency_key=ApiClient.new_key(),
             csrf_token=csrf,
         )
-    _s, _h, catalog = client.request("GET", "/api/v1/scenarios")
+    _s, _h, catalog = client.request("GET", "/api/v1/scenarios?limit=50")
     release_id = next(
         item["releaseId"]
         for item in catalog["items"]
@@ -1656,7 +1656,7 @@ def run_guardrails(base_url: str) -> None:
             idempotency_key=ApiClient.new_key(),
             csrf_token=csrf,
         )
-    _s, _h, catalog = client.request("GET", "/api/v1/scenarios")
+    _s, _h, catalog = client.request("GET", "/api/v1/scenarios?limit=50")
     release_id = next(
         item["releaseId"]
         for item in catalog["items"]

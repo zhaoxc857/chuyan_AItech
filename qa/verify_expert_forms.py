@@ -9,6 +9,8 @@ sys.path.insert(0, str(ROOT / "research"))
 import expert_review as er
 import expert_forms
 
+REVIEW_ITEMS = 22 + 248  # 题目和绑定行为分别评审。
+
 
 def main():
     if not __debug__:
@@ -37,12 +39,12 @@ def main():
             data = er._read_record(previous, "summary")
             assert data["returned"] == ["E01","E02","E03"]
             stats = data["stats"]
-            assert len(stats) == 222
+            assert len(stats) == REVIEW_ITEMS
             assert stats["C01.TASK"]["保留"] == 2 and stats["C01.TASK"]["修订"] == 1
             assert stats["C01.D1.1"]["暂缓"] == 3
             assert stats["P04.TASK"]["表决缺失"] == 3 and stats["P04.TASK"]["相关性有效"] == 3
             assert list(stats.values())[-1]["删除"] == 3
-            assert sum(row["表决缺失"] for row in stats.values()) == (222-3)*3
+            assert sum(row["表决缺失"] for row in stats.values()) == (REVIEW_ITEMS - 3) * 3
             comments = list(er._read_csv(summary/"comments.csv", ["批次","条目","匿名编号","修改建议或理由"]))
             assert len(comments) == 6
             assert {row[-1] for row in comments} == {"'=1+2",'浏览器合成意见，"引文",不可发布\n第二行'}
@@ -62,7 +64,7 @@ def main():
         ], check=True, timeout=30)
         data = er._read_record(review/"comparison.json", "comparison")
         assert data["rehearsal"] and not data["releaseAuthorized"]
-        assert data["attendance"]["both"] == 3 and len(data["items"]) == 222
+        assert data["attendance"]["both"] == 3 and len(data["items"]) == REVIEW_ITEMS
         assert data["items"]["P04.TASK"]["pairs"]["表决"]["both"] == 0
         assert data["items"]["P04.TASK"]["pairs"]["相关性"]["both"] == 3
         subprocess.run(

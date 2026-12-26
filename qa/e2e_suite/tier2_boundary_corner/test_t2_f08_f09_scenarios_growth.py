@@ -1,4 +1,4 @@
-"""Tier 2 Boundary & Corner Cases: F08 (18-Scenario Library) & F09 (Weak-Point -> Targeted Practice)."""
+"""Tier 2 Boundary & Corner Cases: F08 (22-Scenario Library) & F09 (Weak-Point -> Targeted Practice)."""
 
 from __future__ import annotations
 
@@ -95,13 +95,13 @@ def _unbind_criterion_in_pack(pack_dir: Path, criterion_code: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# F08: 18-Scenario Content Library (5 tests)
+# F08: 22-Scenario Content Library (5 tests)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.tier2
 @pytest.mark.feature("F08")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 def test_t2_f08_01_form_a_missing_indicator_fails(repo_root: Path, tmp_path: Path) -> None:
     """T2-F08-01: Removing D3.2 binding across Form A (I01 + C01-v4) fails content validation."""
     tmp_content = tmp_path / "content"
@@ -120,7 +120,7 @@ def test_t2_f08_01_form_a_missing_indicator_fails(repo_root: Path, tmp_path: Pat
 
 @pytest.mark.tier2
 @pytest.mark.feature("F08")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 def test_t2_f08_02_form_b_missing_indicator_fails(repo_root: Path, tmp_path: Path) -> None:
     """T2-F08-02: Removing D5.3 binding across Form B (I02 + P01) fails content validation."""
     tmp_content = tmp_path / "content"
@@ -139,21 +139,21 @@ def test_t2_f08_02_form_b_missing_indicator_fails(repo_root: Path, tmp_path: Pat
 
 @pytest.mark.tier2
 @pytest.mark.feature("F08")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 def test_t2_f08_03_catalog_role_count_imbalance_rejected(repo_root: Path, tmp_path: Path) -> None:
-    """T2-F08-03: Role count mismatch and 19th extra pack in catalog.json are both rejected by validate_content.py."""
-    # Case A: expectedRoleCounts["interviewer"] = 5 vs 6 actual
+    """T2-F08-03: Role count mismatch and 23rd extra pack in catalog.json are both rejected by validate_content.py."""
+    # Case A: expectedRoleCounts["interviewer"] = 8 vs 9 actual
     tmp_a = tmp_path / "case_a" / "content"
     _copy_content_tree(repo_root, tmp_a)
     cat_a = json.loads((tmp_a / "catalog.json").read_text(encoding="utf-8"))
-    cat_a["expectedRoleCounts"]["interviewer"] = 5
+    cat_a["expectedRoleCounts"]["interviewer"] = 8
     (tmp_a / "catalog.json").write_text(json.dumps(cat_a, ensure_ascii=False, indent=2), encoding="utf-8")
 
     proc_a = _run_validate_on_temp_content(repo_root, tmp_a)
     assert proc_a.returncode == 1, proc_a.stdout
-    assert "interviewer" in proc_a.stdout
+    assert "角色 interviewer 的任务数为 9，预期 8" in proc_a.stdout
 
-    # Case B: 19 packs vs expectedTotalTasks=18
+    # Case B: 23 packs vs expectedTotalTasks=22
     tmp_b = tmp_path / "case_b" / "content"
     _copy_content_tree(repo_root, tmp_b)
     cat_b = json.loads((tmp_b / "catalog.json").read_text(encoding="utf-8"))
@@ -164,7 +164,7 @@ def test_t2_f08_03_catalog_role_count_imbalance_rejected(repo_root: Path, tmp_pa
 
     proc_b = _run_validate_on_temp_content(repo_root, tmp_b)
     assert proc_b.returncode == 1, proc_b.stdout
-    assert "19" in proc_b.stdout and "18" in proc_b.stdout
+    assert "任务总数为 23，预期 22" in proc_b.stdout
 
 
 @pytest.mark.tier2
@@ -521,7 +521,7 @@ def test_t2_f09_03_different_modality_or_judge_model_splits_series(
 @pytest.mark.postgres
 @pytest.mark.slow
 @pytest.mark.requires_capability("has_weak_point_linkage")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 @pytest.mark.requires_capability("has_multislot_byok")
 @pytest.mark.requires_capability("has_openai_providers")
 @pytest.mark.requires_capability("has_pg_binaries")

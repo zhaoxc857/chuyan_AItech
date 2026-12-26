@@ -81,8 +81,12 @@ def _safe_cell(text):
 def _catalog():
     """只依目录和发布清单选版。未绑定行为可供核对，但不作为预计回收项。"""
     sources, items, materials = {}, {}, []
-    expected = {f"{role}{number:02}" for role in "cip" for number in range(1, 7)}
+    roles = {"c": ("customer-liaison", 7), "i": ("interviewer", 9), "p": ("project-manager", 6)}
+    expected = {f"{prefix}{n:02}": role
+                for prefix, (role, total) in roles.items() for n in range(1, total + 1)}
     catalog = _load(CONTENT / "catalog.json")
+    if catalog.get("expectedRoleCounts") != dict(roles.values()):
+        raise ValueError("发布目录角色计数不匹配")
     for entry in catalog["packs"]:
         key = entry["stableKey"]
         if key not in expected or key in sources or entry["status"] != "published":
@@ -115,7 +119,7 @@ def _catalog():
         if (release["releaseStatus"] != "published" or
                 not (release["stableKey"] == release["scenarioStableKey"] == s["stableKey"] == key) or
                 key not in r["appliesToScenarioStableKeys"] or
-                not (entry["roleStableKey"] == s["roleStableKey"] == role["stableKey"]) or
+                not (expected[key] == entry["roleStableKey"] == s["roleStableKey"] == role["stableKey"]) or
                 role["version"] != s["roleVersion"]):
             raise ValueError(f"{key} 情境、角色或量规版本不匹配")
         sources[key] = [release["releaseId"], release["digest"]]
@@ -137,8 +141,8 @@ def _catalog():
         if codes != {f"D{d}.{b}" for d in range(1, 7) for b in range(1, 4)}:
             raise ValueError(f"{key} 量规未覆盖六维十八项")
         materials.append((prefix, role, s, r))
-    if set(sources) != expected or catalog["expectedTotalTasks"] != len(sources):
-        raise ValueError("发布目录不完整，需要 18 道正式题")
+    if set(sources) != set(expected) or catalog["expectedTotalTasks"] != len(sources):
+        raise ValueError("发布目录不完整，需要 22 道正式题")
     return sources, items, materials
 
 

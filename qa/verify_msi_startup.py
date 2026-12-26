@@ -70,6 +70,61 @@ $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
     return result.stdout
 
 
+def expected_scenarios(version: str) -> set[str]:
+    # 升级回归在同一份数据目录先运行历史包，再运行本版。
+    keys = {f"{role}{n:02}" for role in "icp" for n in range(1, 7)}
+    if tuple(map(int, version.split("."))) >= (0, 7, 2):
+        keys.update({"i07", "i08", "i09", "c07"})
+    return keys
+
+
+def startup_timing(log: Path, runtime: dict) -> dict[str, int] | None:
+    """只等待当前实例的首屏。服务端子步骤已包含在 service_ready 内，不与总耗时相加。"""
+    if tuple(map(int, runtime["version"].split("."))) < (0, 6, 9):
+        return None
+    instance = runtime["instanceId"]
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        events = {}
+        if log.is_file():
+            for line in log.read_text(encoding="utf-8").splitlines(keepends=True):
+                if not line.endswith("\n"):  # 正在追加，下一轮重读。
+                    break
+                row = json.loads(line)
+                if row.get("instanceId") == instance:
+                    phase = row["phase"]
+                    assert phase not in events, f"本次实例重复记录 {phase}"
+                    events[phase] = row
+        if "first_interactive" in events:
+            break
+        time.sleep(0.2)
+    else:
+        raise AssertionError(f"未记录本次实例 {instance} 的 first_interactive，请查阅 {log}")
+
+    durations = {}
+    for phase in (
+        "desktop_prepare", "initdb", "postgres_start", "database", "migrations",
+        "seed", "api_ready", "service_ready", "first_interactive",
+    ):
+        assert phase in events, f"本次启动缺少计时 {phase}"
+        event = events[phase]
+        status = "skipped" if phase == "initdb" and not runtime["firstRun"] else "ok"
+        assert event["status"] == status, f"{phase} 未按预期完成"
+        ms = event["durationMs"]
+        assert type(ms) is int and ms >= 0, f"{phase} 耗时无效"
+        durations[phase] = ms
+    # 桌面三条记录来自同一单调钟。每次换算为整毫秒最多损失不到 1 ms。
+    previous = 0
+    for phase in ("desktop_prepare", "service_ready", "first_interactive"):
+        elapsed = events[phase]["elapsedMs"]
+        assert type(elapsed) is int and 0 <= elapsed - previous - durations[phase] <= 1, (
+            f"{phase} 累计计时与分段耗时不符"
+        )
+        previous = elapsed
+    durations["elapsedMs"] = previous
+    return durations
+
+
 class Desktop:
     def __init__(self, exe: Path, work: Path) -> None:
         self.exe = exe
@@ -79,6 +134,7 @@ class Desktop:
         self.data = local / "com.career-sim.desktop"
         self.runtime = self.data / "runtime.json"
         self.children: list[subprocess.Popen] = []
+        self.timings: dict[str, tuple[bool, dict[str, int]]] = {}
         self.env = {
             k: v for k, v in os.environ.items()
             if not k.upper().startswith(("PLATFORM_", "CAREER_SIM_", "WEBVIEW2_"))
@@ -130,8 +186,21 @@ class Desktop:
         with opener.open(base + "/readyz", timeout=10) as resp:
             assert resp.status == 200 and resp.headers["X-Career-Instance"] == runtime["instanceId"]
         with opener.open(base + "/api/v1/scenarios?limit=50", timeout=10) as resp:
-            assert resp.status == 200 and len(json.load(resp)["items"]) == 18
-        print(self.work.name, version, "首启" if first else "重开", base, runtime["pgPort"], "18 题就绪")
+            assert resp.status == 200
+            catalog = json.load(resp)
+        expected = expected_scenarios(version)
+        assert catalog.get("nextCursor") is None and len(catalog["items"]) == len(expected)
+        assert {item["scenarioStableKey"] for item in catalog["items"]} == expected
+        label = "首启" if first else "重开"
+        print(self.work.name, version, label, base, runtime["pgPort"], f"{len(expected)} 题就绪")
+        timing = startup_timing(self.data / "logs/startup-timing.jsonl", runtime)
+        if timing is not None:
+            instance = runtime["instanceId"]
+            if instance not in self.timings:
+                print(self.work.name, version, label, "启动分段（毫秒）", json.dumps(timing), flush=True)
+                self.timings[instance] = (first, timing)
+            else:
+                assert self.timings[instance] == (first, timing), "重复启动改变了原实例的计时"
         return runtime
 
     def verify_missing_version(self) -> None:
@@ -285,6 +354,23 @@ def check_payload(exe: Path) -> None:
     for relative in ("career-sim/career-sim.exe", "career-sim/ui/index.html"):
         path = exe.parent / relative
         assert path.is_file(), f"安装包缺少 {path}"
+    content = exe.parent / "career-sim/content"
+    catalog = content / "catalog.json"
+    assert catalog.is_file(), f"安装包缺少 {catalog}"
+    packs = json.loads(catalog.read_text(encoding="utf-8"))["packs"]
+    assert len(packs) in (18, 22) and len({p["stableKey"] for p in packs}) == len(packs)
+    for pack in packs:
+        path = content / pack["path"]
+        assert path.is_file(), f"安装包缺少 {path}"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        assert manifest["stableKey"] == pack["stableKey"]
+        assert pack["status"] == manifest["releaseStatus"] == "published"
+        parts = manifest["parts"]
+        assert set(parts) == {"role", "scenario", "rubric", "prompt", "scorerPolicy"}
+        assert len(set(parts.values())) == len(parts)
+        for filename in parts.values():
+            part = path.parent / filename
+            assert part.is_file() and part.stat().st_size, f"安装包缺少或清空了 {part}"
 
 
 def run(exe: Path, work: Path, version: str) -> None:
@@ -310,6 +396,15 @@ def run(exe: Path, work: Path, version: str) -> None:
         a.stop()
         a.launch()
         assert a.check(version, first=False)["instanceId"] != initial["instanceId"]
+        if a.timings or b.timings:
+            for desktop in (a, b):
+                assert [first for first, _ in desktop.timings.values()] == [True, False]
+            for first, label in ((True, "首启"), (False, "重开")):
+                totals = [
+                    timing["elapsedMs"] for desktop in (a, b)
+                    for is_first, timing in desktop.timings.values() if is_first == first
+                ]
+                print(f"{label}至首屏可操作（毫秒，按 one、two 排列）", totals, flush=True)
     finally:
         try:
             a.stop()

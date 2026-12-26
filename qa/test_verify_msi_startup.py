@@ -1,5 +1,7 @@
 """MSI 验收脚本的离线回归。只使用临时文件和窗口替身。"""
+import json
 import os
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -136,7 +138,62 @@ class DesktopChecks(TestCase):
             verify.check_payload(app)
         (backend / "ui").mkdir()
         (backend / "ui/index.html").touch()
+        with self.assertRaisesRegex(AssertionError, "catalog.json"):
+            verify.check_payload(app)
+        content = backend / "content"
+        shutil.copytree(
+            Path(__file__).resolve().parents[1] / "content", content,
+            ignore=shutil.ignore_patterns("drafts", "reviews", "tests", "tools", "samples", ".*"),
+        )
         verify.check_payload(app)
+        rubric = next((content / "i07").glob("rubric.*.json"))
+        rubric.write_bytes(b"")
+        with self.assertRaisesRegex(AssertionError, "rubric"):
+            verify.check_payload(app)
+
+    def test_catalog_upgrade_and_pre_timing_release(self):
+        previous = verify.expected_scenarios("0.6.7")
+        current = verify.expected_scenarios("0.7.2")
+        self.assertEqual(len(previous), 18)
+        self.assertEqual(current, previous | {"i07", "i08", "i09", "c07"})
+        self.assertIsNone(verify.startup_timing(self.root / "no-log", {"version": "0.6.7"}))
+
+    def test_startup_timing_only_accepts_the_current_instance_and_monotone_elapsed_time(self):
+        log = self.root / "startup-timing.jsonl"
+        runtime = {"version": "0.7.2", "instanceId": "current", "firstRun": False}
+        phases = [
+            "desktop_prepare", "initdb", "postgres_start", "database", "migrations", "seed",
+            "api_ready", "service_ready", "first_interactive",
+        ]
+        rows = [
+            {"instanceId": "current", "phase": phase, "durationMs": 10, "status": "ok"}
+            for phase in phases
+        ]
+        rows[0]["elapsedMs"] = 10
+        rows[1]["status"] = "skipped"
+        rows[-2]["elapsedMs"] = 21
+        rows[-1]["elapsedMs"] = 31
+        old = {**rows[-1], "instanceId": "previous", "elapsedMs": 999}
+
+        def save(events):
+            log.write_text("".join(json.dumps(row) + "\n" for row in [old, *events]), encoding="utf-8")
+
+        save(rows[:-1])
+        with (
+            patch.object(verify.time, "monotonic", side_effect=[0, 1, 31]),
+            patch.object(verify.time, "sleep"),
+            self.assertRaisesRegex(AssertionError, "first_interactive"),
+        ):
+            verify.startup_timing(log, runtime)
+        save(rows)
+        self.assertEqual(verify.startup_timing(log, runtime)["elapsedMs"], 31)
+        save([*rows, rows[-1]])
+        with self.assertRaisesRegex(AssertionError, "重复记录"):
+            verify.startup_timing(log, runtime)
+        rows[-1]["elapsedMs"] = 19
+        save(rows)
+        with self.assertRaisesRegex(AssertionError, "累计计时"):
+            verify.startup_timing(log, runtime)
 
     def test_double_close_posts_two_messages_to_the_same_window(self):
         desktop = verify.Desktop(self.root / "app.exe", self.root / "one")

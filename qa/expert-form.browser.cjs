@@ -3,6 +3,7 @@ const fs=require("node:fs"),path=require("node:path"),{pathToFileURL}=require("n
 const assert=require("node:assert/strict");
 const {chromium}=require("playwright-core");
 const [formDir,returnDir,round,shots]=process.argv.slice(2);
+const TASKS=22, REVIEW_ITEMS=TASKS+248;
 async function checkComparison(browser,errors,traffic) {
  for(const width of [1320,360]){
    const ctx=await browser.newContext({viewport:{width,height:960},offline:true});
@@ -14,7 +15,7 @@ async function checkComparison(browser,errors,traffic) {
      const visible=async()=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
      const cards=p.locator("#items details:visible");
      await cards.first().waitFor();
-     assert.equal(await cards.count(),222);
+     assert.equal(await cards.count(),REVIEW_ITEMS);
      assert.match(await p.locator("header").innerText(),/演练/);
      await p.selectOption("#filter","dispute");assert.equal(await cards.count(),1);
      await cards.first().locator("summary").click();
@@ -23,16 +24,16 @@ async function checkComparison(browser,errors,traffic) {
      assert.doesNotMatch(body,/浏览器合成意见|E01|E03/);
      await visible();
      if(shots)await p.screenshot({path:path.join(shots,"expert-compare-"+width+".png")});
-     await p.selectOption("#filter","missing");assert.equal(await cards.count(),221);
-     await p.selectOption("#filter","empty");assert.equal(await cards.count(),219);
+     await p.selectOption("#filter","missing");assert.equal(await cards.count(),REVIEW_ITEMS-1);
+     await p.selectOption("#filter","empty");assert.equal(await cards.count(),REVIEW_ITEMS-3);
      await p.fill("#search","p04.task");assert.equal(await cards.count(),1);
      await p.selectOption("#filter","revised");assert.equal(await cards.count(),0);
-     await p.locator("#reset").click();assert.equal(await cards.count(),222);
+     await p.locator("#reset").click();assert.equal(await cards.count(),REVIEW_ITEMS);
      await visible();assert.equal(await p.evaluate(()=>localStorage.length+sessionStorage.length),0);
    }finally{await ctx.close();}
  }
  assert.deepEqual(errors,[]);assert.deepEqual(traffic,[]);
- console.log("compare 222 synthetic rows, filters, narrow screen, offline OK");
+ console.log("compare",REVIEW_ITEMS,"synthetic rows, filters, narrow screen, offline OK");
 }
 async function main(){
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||"C:/Program Files/Google/Chrome/Application/chrome.exe"});
@@ -57,8 +58,8 @@ async function main(){
    try{
      await page.goto(pathToFileURL(path.join(formDir,seat+".html")).href);
      await get("code").getByText("C01.TASK",{exact:true}).waitFor();
-     assert.equal(await get("task").locator("option").count(),18);
-     assert.equal(await get("bar").getAttribute("max"),"222");
+     assert.equal(await get("task").locator("option").count(),TASKS);
+     assert.equal(await get("bar").getAttribute("max"),String(REVIEW_ITEMS));
      assert.equal(await get("export").isDisabled(),true);
      assert.equal(await get("related").inputValue(),"");assert.equal(await get("comment").inputValue(),"");
      assert.equal(await get("vote").inputValue(),"");
@@ -86,7 +87,7 @@ async function main(){
      await get("forward").click();
      const draft=await read("save");
      const data=JSON.parse(draft.toString("utf8"));
-     assert.equal(data.entries.length,222);assert.equal(data.seat,seat);
+     assert.equal(data.entries.length,REVIEW_ITEMS);assert.equal(data.seat,seat);
      await page.reload();
      assert.equal(await get("vote").inputValue(),"");
      const load=async value=>get("draft").setInputFiles({name:"draft.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(value))});
@@ -100,11 +101,11 @@ async function main(){
      }
      await get("todo").click();
      assert.equal(await get("code").textContent(),"C01.D1.2");
-     await get("task").selectOption("P06.TASK");
-     await get("item").selectOption("221");
+     await get("task").selectOption({index:TASKS-1});
+     await get("item").selectOption(String(REVIEW_ITEMS-1));
      assert.equal(await get("forward").isDisabled(),true);
      await get("vote").selectOption("删除");
-     assert.match(await get("progress").innerText(),/3 \/ 222/);
+     assert.ok((await get("progress").innerText()).includes("3 / "+REVIEW_ITEMS));
      page.once("dialog",d=>d.accept());
      const csv=await read("export");
      assert.ok(csv.subarray(0,3).equals(Buffer.from([239,187,191])));
@@ -116,7 +117,7 @@ async function main(){
    } finally {await ctx.close();}
   }
   assert.deepEqual(errors,[]);assert.deepEqual(traffic,[]);
-  console.log("round",round,"3 synthetic reviewers and 222 rows, offline OK");
+  console.log("round",round,"3 synthetic reviewers and",REVIEW_ITEMS,"rows, offline OK");
  }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

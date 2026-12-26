@@ -154,7 +154,7 @@ def _run_controlled_form_pair(
 @pytest.mark.postgres
 @pytest.mark.slow
 @pytest.mark.requires_capability("has_pg_binaries")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 @pytest.mark.requires_capability("has_controlled_mode")
 @pytest.mark.requires_capability("has_research_receipt_cli")
 @pytest.mark.requires_capability("has_full_metrics_ci_holm")
@@ -781,7 +781,7 @@ def _check_t403_rewrite(
 @pytest.mark.slow
 @pytest.mark.requires_capability("has_pg_binaries")
 @pytest.mark.requires_capability("has_c01_v4")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 @pytest.mark.requires_capability("has_weak_point_linkage")
 @pytest.mark.requires_capability("has_multislot_byok")
 @pytest.mark.requires_capability("has_provider_resolver")
@@ -846,7 +846,7 @@ def test_t4_03_weak_point_diagnosis_targeted_practice_comparable_growth(
 
         # Verify catalog-backed recommendations
         published_keys = {item["scenarioStableKey"] for item in list_scenarios(client, limit=50)}
-        assert len(published_keys) == 18
+        assert len(published_keys) == 22
         p_status, _h, progress_1 = client.request("GET", "/api/v1/me/progress")
         assert p_status == 200 and isinstance(progress_1, dict)
         recs = progress_1.get("recommendations") or []
@@ -997,7 +997,7 @@ def test_t4_03_weak_point_diagnosis_targeted_practice_comparable_growth(
 @pytest.mark.postgres
 @pytest.mark.slow
 @pytest.mark.requires_capability("has_pg_binaries")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 @pytest.mark.requires_capability("has_controlled_mode")
 @pytest.mark.requires_capability("has_research_receipt_cli")
 @pytest.mark.requires_capability("has_full_metrics_ci_holm")

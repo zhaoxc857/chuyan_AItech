@@ -187,7 +187,7 @@ def _find_frozen_exe_and_ui() -> tuple[Path, Path, Path]:
 @pytest.mark.postgres
 @pytest.mark.slow
 @pytest.mark.requires_capability("has_controlled_mode")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 @pytest.mark.requires_capability("has_pg_binaries")
 def test_t3_10_controlled_mode_form_b_receipt_export(
     pg_harness_factory, app_server_factory, tmp_path: Path
@@ -778,11 +778,11 @@ def test_t3_13_privacy_delete_purges_three_byok_credentials(
 @pytest.mark.requires_capability("has_non_ascii_fallback")
 @pytest.mark.requires_capability("has_tauri_bundle")
 @pytest.mark.requires_capability("has_pg_binaries")
-@pytest.mark.requires_capability("has_18_scenarios")
-def test_t3_14_non_ascii_localappdata_frozen_supervisor_18_scenarios(
+@pytest.mark.requires_capability("has_22_scenarios")
+def test_t3_14_non_ascii_localappdata_frozen_supervisor_22_scenarios(
     app_server_factory, tmp_path: Path
 ) -> None:
-    """T3-14 (F13 x F14): Frozen `career-sim.exe supervisor` falls back from Chinese `%LOCALAPPDATA%` to ASCII dir and seeds 18 scenarios."""
+    """T3-14 (F13 x F14): Frozen `career-sim.exe supervisor` falls back from Chinese `%LOCALAPPDATA%` to ASCII dir and seeds 22 scenarios."""
     exe_path, raw_pg_bin, ui_dir = _find_frozen_exe_and_ui()
     assert exe_path.is_file(), f"Frozen exe missing: {exe_path}"
     assert raw_pg_bin.is_dir(), f"PG bin dir missing: {raw_pg_bin}"
@@ -829,7 +829,7 @@ def test_t3_14_non_ascii_localappdata_frozen_supervisor_18_scenarios(
         assert h_status == 200
 
         items = list_scenarios(client, limit=50)
-        assert len(items) == 18
+        assert len(items) == 22
 
         acct_handle, acct_pw = register_account(client, prefix="t314")
 
@@ -1009,8 +1009,8 @@ def _extract_bound_indicators(pack: dict[str, Any]) -> set[str]:
 @pytest.mark.feature("F08")
 @pytest.mark.slow
 @pytest.mark.requires_capability("has_git_baseline")
-@pytest.mark.requires_capability("has_18_scenarios")
-def test_t3_16_clean_baseline_fast_validator_and_18_scenarios() -> None:
+@pytest.mark.requires_capability("has_22_scenarios")
+def test_t3_16_clean_baseline_fast_validator_and_22_scenarios() -> None:
     """T3-16 (F1 x F2 x F8): Clean committed Git baseline + fast (<10s) content validator + contracts + Form A/B 18 indicators."""
     head = _run_cli(["git", "rev-parse", "--verify", "HEAD"])
     assert head.returncode == 0 and head.stdout.strip()
@@ -1038,9 +1038,9 @@ def test_t3_16_clean_baseline_fast_validator_and_18_scenarios() -> None:
     assert elapsed < 10.0, f"validate_content --self-test --check-fixture took {elapsed:.2f}s (>= 10.0s)"
 
     catalog = json.loads((CONTENT_DIR / "catalog.json").read_text(encoding="utf-8"))
-    assert catalog.get("expectedTotalTasks") == 18
+    assert catalog.get("expectedTotalTasks") == 22
     packs = catalog.get("packs") or []
-    assert len(packs) == 18
+    assert len(packs) == 22
 
     role_counts: dict[str, int] = {}
     pack_dirs: dict[str, Path] = {}
@@ -1051,7 +1051,7 @@ def test_t3_16_clean_baseline_fast_validator_and_18_scenarios() -> None:
         rel_path = CONTENT_DIR / str(entry["path"])
         pack_dirs[str(entry["stableKey"])] = rel_path.parent
 
-    assert role_counts == {"interviewer": 6, "customer-liaison": 6, "project-manager": 6}
+    assert role_counts == {"interviewer": 9, "customer-liaison": 7, "project-manager": 6}
 
     form_a_codes = _extract_bound_indicators(load_assembled_pack(pack_dirs["i01"])) | _extract_bound_indicators(
         load_assembled_pack(pack_dirs["c01"])

@@ -21,7 +21,7 @@ BUILD_SCHEMA = {
     "0.5.0": PRACTICE, "0.5.1": PATCH,
     **dict.fromkeys(("0.5.2", "0.5.3", "0.5.4", "0.5.5", "0.5.6", "0.5.7", "0.5.8", "0.5.9"), COMPARISON),
     **dict.fromkeys(("0.6.0", "0.6.1", "0.6.2", "0.6.3"), GROWTH),
-    **dict.fromkeys(("0.6.4", "0.6.5", "0.6.6", "0.6.7"), SCHEMA),
+    **dict.fromkeys(("0.6.4", "0.6.5", "0.6.6", "0.6.7", "0.6.8", "0.6.9", "0.7.0", "0.7.1", "0.7.2"), SCHEMA),
 }
 BUILDS = tuple(BUILD_SCHEMA)
 # Keep these closed vocabularies in sync with the standalone HTML (checked by unittest).

@@ -15,7 +15,7 @@ import blind_rating
 import expert_forms
 import expert_review
 
-RELEASE = "CareerSim-0.6.7"
+RELEASE = "CareerSim-0.7.2"
 MSI = RELEASE + "-windows-x64-zh-CN.msi"
 NSIS = RELEASE + "-windows-x64-setup.exe"
 SOURCES = (
@@ -24,6 +24,7 @@ SOURCES = (
     "docs/修复与验收-0.1.2.md", "docs/发布与验收-0.1.3.md",
     "qa/ACCEPTANCE.md", "qa/STABILIZATION-v0.1.1.md", "qa/verify_msi_startup.py", "research/HANDOFF.md",
     "docs/releases/pilot-feedback.md", "docs/releases/study-check.md",
+    "docs/releases/roadmap-068-072.md", "docs/review-0.6.7.md",
     "docs/chatgpt-and-feedback.md", "docs/delivery-and-study.md", "docs/roadmap-acceptance.md",
     "docs/ai-and-scoring.md", "docs/domain-and-api.md", "docs/releases/chatgpt-windows-check.md",
     "research/expert_review.py", "research/test_expert_review.py", "research/expert_comparison.html",
@@ -107,7 +108,7 @@ article{{display:flex;flex-direction:column;align-items:flex-start;gap:10px}}
 .box p+p,.box details+p{{margin-top:10px}} .box summary{{color:var(--accent);font-weight:bold}}
 article p{{margin-bottom:12px}} .picker{{margin-top:auto;text-decoration:none}}
 </style></head><body>
-<header><div class="bar"><div class="identity">雏雁计划<span>v0.6.7</span></div><span class="tag">Windows x64 · 验收材料第 {4 if organizer else 2} 版</span></div></header>
+<header><div class="bar"><div class="identity">雏雁计划<span>v0.7.2</span></div><span class="tag">Windows x64 · 验收材料第 {4 if organizer else 2} 版</span></div></header>
 <main><div class="title"><h1>{title}</h1><a href="安装包-SHA256.txt">安装包校验值</a></div>
 <div class="notice">{note}</div><div class="grid">{items}</div>
 <div class="box">{extra}</div></main><footer>用新版 Edge 或 Chrome 打开。此页面不会上传文件，也不会自动启动桌面应用。</footer></body></html>
@@ -189,7 +190,7 @@ def build(release: Path, out: Path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--release", required=True, type=Path, help="存放 0.6.7 安装包和 SHA256SUMS.txt 的目录")
+    parser.add_argument("--release", required=True, type=Path, help="存放 0.7.2 安装包和 SHA256SUMS.txt 的目录")
     parser.add_argument("--out", required=True, type=Path, help="新建的输出目录")
     args = parser.parse_args()
     build(args.release, args.out)

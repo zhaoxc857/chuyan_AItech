@@ -1,4 +1,4 @@
-"""Tier 1 Feature Coverage: F08 (18-Scenario Library & Form A/B) & F09 (Weak-Point -> Targeted Practice)."""
+"""Tier 1 Feature Coverage: F08 (22-Scenario Library & Form A/B) & F09 (Weak-Point -> Targeted Practice)."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def _reachable_bound_indicators(pack: dict[str, Any]) -> set[str]:
 
 
 # ---------------------------------------------------------------------------
-# F08: 4 + 14 18-Scenario Content Library
+# F08: 22-Scenario Content Library (4 reserved + 18 practice)
 # ---------------------------------------------------------------------------
 
 
@@ -95,21 +95,21 @@ def _reachable_bound_indicators(pack: dict[str, Any]) -> set[str]:
 @pytest.mark.feature("F08")
 @pytest.mark.postgres
 @pytest.mark.slow
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 @pytest.mark.requires_capability("has_pg_binaries")
-def test_t1_f08_01_catalog_publishes_all_18_scenarios(
+def test_t1_f08_01_catalog_publishes_all_22_scenarios(
     repo_root: Path,
     pg_instance: IsolatedPostgres,
     app_server_factory: Any,
     api_client_factory: Any,
 ) -> None:
-    """T1-F08-01: Catalog publishes all 18 scenarios (3 roles x 6 = 18) in content/catalog.json and GET /api/v1/scenarios."""
+    """T1-F08-01: Catalog publishes all 22 scenarios (9 + 7 + 6) in content/catalog.json and GET /api/v1/scenarios."""
     catalog = json.loads((repo_root / "content" / "catalog.json").read_text(encoding="utf-8"))
-    assert catalog["expectedTotalTasks"] == 18
-    assert catalog["expectedRoleCounts"] == {"interviewer": 6, "customer-liaison": 6, "project-manager": 6}
+    assert catalog["expectedTotalTasks"] == 22
+    assert catalog["expectedRoleCounts"] == {"interviewer": 9, "customer-liaison": 7, "project-manager": 6}
     packs = catalog["packs"]
-    assert len(packs) == 18
-    assert all(p.get("status", "published") == "published" for p in packs)
+    assert len(packs) == 22
+    assert all(p.get("status") == "published" for p in packs)
 
     db_url = pg_instance.create_database(f"f08_01_{uuid.uuid4().hex[:8]}", seed_mode="all")
     srv = app_server_factory().start_api_worker(database_url=db_url, provider_mode="mock")
@@ -120,19 +120,27 @@ def test_t1_f08_01_catalog_publishes_all_18_scenarios(
     assert st == 200 and isinstance(body, dict)
     assert body.get("nextCursor") is None
     items = body["items"]
-    assert len(items) == 18
+    assert len(items) == 22
 
     expected_keys = (
-        {f"i0{n}" for n in range(1, 7)}
-        | {f"c0{n}" for n in range(1, 7)}
+        {f"i0{n}" for n in range(1, 10)}
+        | {f"c0{n}" for n in range(1, 8)}
         | {f"p0{n}" for n in range(1, 7)}
     )
+    assert {p["stableKey"] for p in packs} == expected_keys
     assert {item["scenarioStableKey"] for item in items} == expected_keys
+
+    # Exercise the real default page size as well as the complete list above.
+    st, _, first = client.request("GET", "/api/v1/scenarios")
+    assert st == 200 and len(first["items"]) == 20 and first["nextCursor"]
+    st, _, last = client.request("GET", f"/api/v1/scenarios?cursor={first['nextCursor']}")
+    assert st == 200 and len(last["items"]) == 2 and last.get("nextCursor") is None
+    assert first["items"] + last["items"] == items
 
 
 @pytest.mark.tier1
 @pytest.mark.feature("F08")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 def test_t1_f08_02_form_a_covers_all_18_indicators(repo_root: Path) -> None:
     """T1-F08-02: Form A (I01 + C01-v4) union of bound and main-path-reachable indicators covers all 18 D1.1..D6.3."""
     packs = _load_catalog_packs(repo_root)
@@ -144,7 +152,7 @@ def test_t1_f08_02_form_a_covers_all_18_indicators(repo_root: Path) -> None:
 
 @pytest.mark.tier1
 @pytest.mark.feature("F08")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 def test_t1_f08_03_form_b_covers_all_18_indicators(repo_root: Path) -> None:
     """T1-F08-03: Form B (I02 + P01) union of bound and main-path-reachable indicators covers all 18 D1.1..D6.3."""
     packs = _load_catalog_packs(repo_root)
@@ -157,13 +165,13 @@ def test_t1_f08_03_form_b_covers_all_18_indicators(repo_root: Path) -> None:
 @pytest.mark.feature("F08")
 @pytest.mark.postgres
 @pytest.mark.slow
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 @pytest.mark.requires_capability("has_pg_binaries")
-def test_t1_f08_04_idempotent_bootstrap_across_18_packs(
+def test_t1_f08_04_idempotent_bootstrap_across_22_packs(
     repo_root: Path,
     pg_instance: IsolatedPostgres,
 ) -> None:
-    """T1-F08-04: Running python -m career_sim.cli bootstrap twice on a fresh DB seeds all 18 packs idempotently."""
+    """T1-F08-04: Running python -m career_sim.cli bootstrap twice on a fresh DB seeds all 22 packs idempotently."""
     db_url = pg_instance.create_database(
         f"f08_04_{uuid.uuid4().hex[:8]}",
         migrate=False,
@@ -200,28 +208,28 @@ def test_t1_f08_04_idempotent_bootstrap_across_18_packs(
             distinct_pub = conn.execute(
                 "SELECT count(DISTINCT stable_key) FROM releases WHERE release_status = 'published'"
             ).fetchone()[0]
-        assert total_pub == 18 and distinct_pub == 18
+        assert total_pub == 22 and distinct_pub == 22
 
 
 @pytest.mark.tier1
 @pytest.mark.feature("F08")
 @pytest.mark.postgres
 @pytest.mark.slow
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 @pytest.mark.requires_capability("has_pg_binaries")
-def test_t1_f08_05_all_18_scenarios_playable_end_to_end(
+def test_t1_f08_05_all_22_scenarios_playable_end_to_end(
     pg_instance: IsolatedPostgres,
     app_server_factory: Any,
     api_client_factory: Any,
 ) -> None:
-    """T1-F08-05: All 18 published scenarios execute end-to-end with Mock providers to REPORT_READY (quality=complete) without hidden-ref leaks."""
+    """T1-F08-05: All 22 published scenarios execute end-to-end with Mock providers to REPORT_READY (quality=complete) without hidden-ref leaks."""
     db_url = pg_instance.create_database(f"f08_05_{uuid.uuid4().hex[:8]}", seed_mode="all")
     srv = app_server_factory().start_api_worker(database_url=db_url, provider_mode="mock")
     client: ApiClient = api_client_factory(srv.base_url)
     register_and_consent(client, "f08_05", "training_notice", "text_egress")
 
     st, _, catalog_resp = client.request("GET", "/api/v1/scenarios?limit=50")
-    assert st == 200 and len(catalog_resp["items"]) == 18
+    assert st == 200 and len(catalog_resp["items"]) == 22 and catalog_resp.get("nextCursor") is None
 
     for item in catalog_resp["items"]:
         key = item["scenarioStableKey"]
@@ -262,7 +270,7 @@ def _ensure_ui_out(repo_root: Path) -> Path:
 @pytest.mark.postgres
 @pytest.mark.slow
 @pytest.mark.requires_capability("has_weak_point_linkage")
-@pytest.mark.requires_capability("has_18_scenarios")
+@pytest.mark.requires_capability("has_22_scenarios")
 @pytest.mark.requires_capability("has_openai_providers")
 @pytest.mark.requires_capability("has_pg_binaries")
 def test_t1_f09_01_weak_dimension_recommends_published_catalog_scenarios(

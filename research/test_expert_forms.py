@@ -39,8 +39,8 @@ class FormsTest(unittest.TestCase):
             html=file.read_text("utf8")
             self.assertIn("演练专用",html)
             self.assertIn("C01.D1.1",html)
-            self.assertEqual(html.count("<section id="),18)
-            self.assertEqual(html.count("<article id="),204)
+            self.assertEqual(html.count("<section id="),22)
+            self.assertEqual(html.count("<article id="),248)
             self.assertNotIn("permissions.csv",html)
             for seat in ["E01","E02","E03"]:
                 self.assertEqual(seat in html,seat==file.stem)

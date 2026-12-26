@@ -630,10 +630,10 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
 
   const inCatalog = await waitFor(
     cdp,
-    `location.pathname.startsWith('/catalog') && document.body.innerText.includes('共 18 个已发布任务')`,
+    `location.pathname.startsWith('/catalog') && document.body.innerText.includes('共 22 个已发布任务')`,
     { timeout },
   )
-  check('registered_landed_catalog_18', Boolean(inCatalog))
+  check('registered_landed_catalog_22', Boolean(inCatalog))
   badResponses.length = 0
 
   // 2. Keyboard-only consent switches on /account
@@ -671,37 +671,40 @@ async function runT407(opts, { cdp, answers, checks, consoleErrors, badResponses
     assert.equal(cmd.action, 'continue_to_catalog', `Unexpected handshake 1 cmd: ${line}`)
   }
 
-  // 3. Keyboard browse 18-scenario catalog + role filter + role="status" announcement
+  // 3. Keyboard browse 22-scenario catalog + role filter + role="status" announcement
   const catNavHit = await tabUntil(cdp, '任务库', { maxTabs: 80 })
   check('tab_nav_catalog', Boolean(catNavHit), catNavHit?.descriptor ?? '')
   await key(cdp, 'Enter')
-  await waitFor(cdp, `location.pathname.startsWith('/catalog') && document.body.innerText.includes('共 18 个已发布任务')`, { timeout })
+  await waitFor(cdp, `location.pathname.startsWith('/catalog') && document.body.innerText.includes('共 22 个已发布任务')`, { timeout })
 
   const liCount = await evaluate(cdp, `document.querySelectorAll('main ul > li').length`)
-  check('catalog_18_cards_rendered', Number(liCount) === 18, `count=${liCount}`)
+  check('catalog_22_cards_rendered', Number(liCount) === 22, `count=${liCount}`)
 
   const selHit = await tabUntil(cdp, '@@select:按角色筛选@@', { maxTabs: 40 })
   check('tab_role_filter_select', Boolean(selHit), selHit?.descriptor ?? '')
-  await key(cdp, 'ArrowDown')
-  const filtered = await waitFor(
-    cdp,
-    `(() => {
-      const sel = document.querySelector('select');
-      return !!sel && sel.value !== 'all' && document.querySelectorAll('main ul > li').length === 6;
-    })()`,
-    { timeout: 10000 },
-  )
-  check('role_filter_narrowed_to_6', Boolean(filtered))
-  await key(cdp, 'ArrowUp')
+  const roleCounts = { 面试官: 9, 客户方对接人: 7, 项目经理: 6 }
+  const roles = await evaluate(cdp, `Array.from(document.activeElement.options).slice(1).map(o => o.value)`)
+  assert.deepEqual([...roles].sort(), Object.keys(roleCounts).sort())
+  for (const role of roles) {
+    await key(cdp, 'ArrowDown')
+    const filtered = await waitFor(
+      cdp,
+      `document.activeElement.value === ${JSON.stringify(role)} &&
+       document.querySelectorAll('main ul > li').length === ${roleCounts[role]}`,
+      { timeout: 10000 },
+    )
+    check(`role_filter_narrowed_to_${roleCounts[role]}`, Boolean(filtered), role)
+  }
+  for (const _role of roles) await key(cdp, 'ArrowUp')
   const resetAll = await waitFor(
     cdp,
     `(() => {
       const sel = document.querySelector('select');
-      return !!sel && sel.value === 'all' && document.querySelectorAll('main ul > li').length === 18;
+      return !!sel && sel.value === 'all' && document.querySelectorAll('main ul > li').length === 22;
     })()`,
     { timeout: 10000 },
   )
-  check('role_filter_reset_to_18', Boolean(resetAll))
+  check('role_filter_reset_to_22', Boolean(resetAll))
 
   const filterLog = await evaluate(cdp, `JSON.parse(sessionStorage.getItem('__qaStatusLog') || '[]')`)
   check(
