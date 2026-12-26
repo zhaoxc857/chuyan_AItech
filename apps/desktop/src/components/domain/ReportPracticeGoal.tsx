@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/Button";
 import { ErrorAlert } from "@/components/ui/ErrorAlert";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { hasBehaviorMatch } from "@/lib/behavior-comparison";
+import { practiceDay } from "@/lib/practice-notes";
 import { CRITERION_NAMES, DIMENSIONS, PRACTICE_TIPS } from "@/lib/practice-tips";
-import { matchReportPracticeGoals, type MatchedPracticeGoal } from "@/lib/training-home";
+import { matchReportPracticeGoals, nextMidnight, watchPracticeDeadline, type MatchedPracticeGoal } from "@/lib/training-home";
 import { auth } from "@/stores/auth";
 
 export interface ReportPracticeGoalProps {
@@ -21,7 +22,7 @@ type GoalState =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; goals: MatchedPracticeGoal[] };
+  | { status: "ready"; goals: MatchedPracticeGoal[]; checkedAt: Date };
 
 function ReportPracticeGoalPanel({
   owner,
@@ -47,24 +48,18 @@ function ReportPracticeGoalPanel({
   // 已展开的目标到期后自动移出显示，不在界面保留过期计划。
   useEffect(() => {
     if (state.status !== "ready" || !state.goals.length) return;
-    const stop = Math.min(...state.goals.map(goal => Date.parse(goal.expiresAt)));
-    if (!Number.isFinite(stop)) return;
-    const prune = () => {
-      const now = Date.now();
-      if (now < stop) return;
+    const midnight = state.goals.some(goal => goal.dayLabel === "明日复练")
+      ? nextMidnight(state.checkedAt) : Infinity;
+    const stop = Math.min(midnight, ...state.goals.map(goal => Date.parse(goal.expiresAt)));
+    return watchPracticeDeadline(stop, () => {
+      const checkedAt = new Date();
       setState(previous => {
-        if (previous.status !== "ready") return previous;
-        const remaining = previous.goals.filter(goal => Date.parse(goal.expiresAt) > now);
-        return remaining.length === previous.goals.length ? previous : { status: "ready", goals: remaining };
+        if (previous !== state) return previous;
+        const goals = state.goals.filter(goal => Date.parse(goal.expiresAt) > checkedAt.getTime())
+          .map(goal => ({ ...goal, dayLabel: practiceDay(goal, checkedAt) }));
+        return { status: "ready", goals, checkedAt };
       });
-    };
-    const delay = Math.min(Math.max(0, stop - Date.now()), 2147483000);
-    const timer = setTimeout(prune, delay + 50);
-    document.addEventListener("visibilitychange", prune);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", prune);
-    };
+    });
   }, [state]);
 
   function close(restoreFocus = false) {
@@ -95,8 +90,9 @@ function ReportPracticeGoalPanel({
         return;
       }
       // 立即筛出当前场次与题目的精确配对，并丢弃所有草稿正文。
-      const goals = matchReportPracticeGoals(items, sessionId, scenarioStableKey, new Date(), hasBehaviorMatch);
-      setState({ status: "ready", goals });
+      const checkedAt = new Date();
+      const goals = matchReportPracticeGoals(items, sessionId, scenarioStableKey, checkedAt, hasBehaviorMatch);
+      setState({ status: "ready", goals, checkedAt });
     } catch {
       if (!controller.signal.aborted && request.current === controller) {
         setState({ status: "error" });

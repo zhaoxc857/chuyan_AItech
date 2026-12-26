@@ -53,6 +53,33 @@ export type TrainingSessions = Awaited<ReturnType<typeof loadTrainingSessions>>;
 type Mode = "external" | "simulated";
 const localDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 
+export function nextMidnight(today: Date): number {
+  const tomorrow = new Date(today);
+  return tomorrow.setHours(24, 0, 0, 0);
+}
+
+/** 30 天保留期可能超出单次定时上限。提前唤醒时继续等待，恢复可见时立即校时。 */
+export function watchPracticeDeadline(deadline: number, refresh: () => void) {
+  let timer: ReturnType<typeof setTimeout>;
+  function cancel() {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", check);
+  }
+  function check() {
+    clearTimeout(timer);
+    const remaining = deadline - Date.now();
+    if (remaining > 0) {
+      timer = setTimeout(check, Math.min(remaining, 2_147_483_647));
+    } else {
+      cancel();
+      refresh();
+    }
+  }
+  document.addEventListener("visibilitychange", check);
+  check();
+  return cancel;
+}
+
 /** 只数练习次数。按报告生成时的本地日期归档，跨月、跨年和夏令时都以日历为准。 */
 export function trainingActivity(progress: ProgressResponse, now = new Date()) {
   const days = Array.from({ length: 7 }, (_, index) => ({
@@ -115,39 +142,50 @@ export type TrainingFocus = NonNullable<ReturnType<typeof nextFocus>>;
 
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-function hasValidNoteIdentity(note: PracticeNote, today: Date): boolean {
-  const expires = Date.parse(note.expiresAt);
+function isIdentifier(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.trim() === value;
+}
+
+function hasValidNoteIdentity(note: PracticeNote): boolean {
   return (
-    Number.isFinite(expires) &&
-    expires > today.getTime() &&
-    Boolean(note.sessionId?.trim()) &&
-    Boolean(note.scenarioStableKey?.trim()) &&
+    isIdentifier(note?.sessionId) &&
+    isIdentifier(note.scenarioStableKey) &&
+    typeof note.utteranceId === "string" &&
     /^answer-(?:0[1-9]|[1-9][0-9])$/.test(note.utteranceId) &&
+    typeof note.criterionCode === "string" &&
     Object.hasOwn(PRACTICE_TIPS, note.criterionCode)
   );
+}
+
+function isCurrentNote(note: PracticeNote, today: Date): boolean {
+  return hasValidNoteIdentity(note) &&
+    typeof note.expiresAt === "string" && Date.parse(note.expiresAt) > today.getTime() &&
+    typeof note.updatedAt === "string" && Number.isFinite(Date.parse(note.updatedAt)) &&
+    (note.draft == null || typeof note.draft === "string");
 }
 
 /** 有效且已加入复练计划的本机记录。原题可是普通模式保留卷，指标须属于公开口径。 */
 export function isValidPracticePlan(note: PracticeNote, today: Date): boolean {
   return (
-    note.planned === true &&
+    note?.planned === true &&
+    typeof note.createdAt === "string" &&
     Number.isFinite(Date.parse(note.createdAt)) &&
-    hasValidNoteIdentity(note, today)
+    isCurrentNote(note, today)
   );
 }
 
 /** 有效但未加入复练计划的本机草稿。 */
 export function isValidPracticeDraft(note: PracticeNote, today: Date): boolean {
   return (
-    note.planned !== true &&
-    Boolean(note.draft) &&
-    hasValidNoteIdentity(note, today)
+    note?.planned === false &&
+    typeof note.draft === "string" && Boolean(note.draft.trim()) &&
+    isCurrentNote(note, today)
   );
 }
 
 /** 换题推荐仅接受非保留卷且不同于原题的日常题；缺失或无效时返回 null。 */
 export function validNextScenarioKey(note: Pick<PracticeNote, "scenarioStableKey" | "nextScenarioKey">): string | null {
-  if (typeof note.nextScenarioKey !== "string") return null;
+  if (typeof note.nextScenarioKey !== "string" || !isIdentifier(note.scenarioStableKey)) return null;
   const key = note.nextScenarioKey.trim();
   if (!key || studyForm(key) || key.toLowerCase() === note.scenarioStableKey.trim().toLowerCase()) {
     return null;
@@ -171,19 +209,17 @@ export function swapScenarioLabel(scenarioKey: string): string {
 type MatchedNote = PracticeNote & { comparisonSessionId: string; comparisonScenarioKey: string };
 export type BehaviorMatchCheck = (note: PracticeNote) => note is MatchedNote;
 
-function defaultBehaviorMatch(note: PracticeNote): note is MatchedNote {
+/** 保留原话核验入口的配对检查，先排除空白、同题和保留卷等不可用标识。 */
+export function hasValidBehaviorMatch(note: PracticeNote, isMatched?: BehaviorMatchCheck): note is MatchedNote {
   return (
-    note.planned === true &&
-    Object.hasOwn(PRACTICE_TIPS, note.criterionCode) &&
-    /^answer-[0-9]{2}$/.test(note.utteranceId) &&
-    Boolean(note.sessionId) &&
-    Boolean(note.scenarioStableKey) &&
-    Boolean(note.comparisonSessionId) &&
+    note?.planned === true &&
+    hasValidNoteIdentity(note) &&
+    isIdentifier(note.comparisonSessionId) &&
     note.comparisonSessionId !== note.sessionId &&
-    typeof note.comparisonScenarioKey === "string" &&
-    Boolean(note.comparisonScenarioKey.trim()) &&
+    isIdentifier(note.comparisonScenarioKey) &&
     !studyForm(note.comparisonScenarioKey) &&
-    note.comparisonScenarioKey.toLowerCase() !== note.scenarioStableKey.toLowerCase()
+    note.comparisonScenarioKey.toLowerCase() !== note.scenarioStableKey.toLowerCase() &&
+    (!isMatched || isMatched(note))
   );
 }
 
@@ -192,10 +228,10 @@ export function comparePracticePlans(
   a: PracticeNote,
   b: PracticeNote,
   today: Date,
-  isMatched: BehaviorMatchCheck = defaultBehaviorMatch,
+  isMatched?: BehaviorMatchCheck,
 ): number {
   const dayRank = (note: PracticeNote) => (practiceDay(note, today) === "今天复练" ? 0 : 1);
-  const matchRank = (note: PracticeNote) => (isMatched(note) ? 0 : 1);
+  const matchRank = (note: PracticeNote) => (hasValidBehaviorMatch(note, isMatched) ? 0 : 1);
   return (
     dayRank(a) - dayRank(b) ||
     matchRank(a) - matchRank(b) ||
@@ -209,7 +245,7 @@ export function comparePracticePlans(
 export function sortPracticePlans(
   notes: readonly PracticeNote[],
   today: Date,
-  isMatched: BehaviorMatchCheck = defaultBehaviorMatch,
+  isMatched?: BehaviorMatchCheck,
 ): PracticeNote[] {
   return notes
     .filter(note => isValidPracticePlan(note, today))
@@ -224,6 +260,7 @@ export interface MatchedPracticeGoal {
   comparisonSessionId: string;
   comparisonScenarioKey: string;
   dayLabel: string;
+  createdAt: string;
   expiresAt: string;
 }
 
@@ -233,14 +270,14 @@ export function matchReportPracticeGoals(
   sessionId: string,
   scenarioStableKey: string,
   today: Date = new Date(),
-  isMatched: BehaviorMatchCheck = defaultBehaviorMatch,
+  isMatched?: BehaviorMatchCheck,
 ): MatchedPracticeGoal[] {
   const currentSession = sessionId.trim();
   const currentScenario = scenarioStableKey.trim().toLowerCase();
   if (!currentSession || !currentScenario) return [];
   return sortPracticePlans(notes, today, isMatched)
     .filter((note): note is MatchedNote =>
-      isMatched(note) &&
+      hasValidBehaviorMatch(note, isMatched) &&
       note.comparisonSessionId === currentSession &&
       note.comparisonScenarioKey.trim().toLowerCase() === currentScenario)
     .map(note => ({
@@ -251,6 +288,7 @@ export function matchReportPracticeGoals(
       comparisonSessionId: note.comparisonSessionId,
       comparisonScenarioKey: note.comparisonScenarioKey.trim(),
       dayLabel: practiceDay(note, today),
+      createdAt: note.createdAt,
       expiresAt: note.expiresAt,
     }));
 }
@@ -364,13 +402,13 @@ export function selectHomeAction(input: HomeActionInput): HomePrimaryAction {
     return { kind: "loading", source: "notebook" };
   }
   const notesToday = notebook.data?.today ?? fallbackToday;
-  const isMatched = input.isMatched ?? defaultBehaviorMatch;
+  const isMatched = input.isMatched;
   const plans = notebook.enabled && notebook.data ? sortPracticePlans(notebook.data.items, notesToday, isMatched) : [];
   const primaryPlan = plans[0];
   if (primaryPlan) {
     const dayLabel = practiceDay(primaryPlan, notesToday);
     const reviewHref = noteLink(primaryPlan);
-    if (isMatched(primaryPlan)) {
+    if (hasValidBehaviorMatch(primaryPlan, isMatched)) {
       return {
         kind: "plan",
         priority: 3,

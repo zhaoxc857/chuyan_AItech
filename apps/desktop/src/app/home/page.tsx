@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/api/client";
 import { BehaviorComparison } from "@/components/domain/BehaviorComparison";
 import { PracticeNotebook, useLocalOwner, usePracticeNotes, type PracticeNotesState } from "@/components/domain/PracticeNotes";
@@ -21,14 +21,17 @@ import { CRITERION_NAMES, DIMENSIONS, PRACTICE_TIPS } from "@/lib/practice-tips"
 import {
   loadTrainingSessions,
   nextFocus,
+  nextMidnight,
   pendingSessionLabel,
   selectHomeAction,
   trainingActivity,
+  watchPracticeDeadline,
   type HomePrimaryAction,
   type TrainingActivity,
   type TrainingSessions,
 } from "@/lib/training-home";
 import { useAuth } from "@/stores/auth";
+import { useSettings } from "@/lib/settings";
 import type { ProgressResponse } from "@/types/models";
 import { formatDateTime } from "@/utils/time";
 
@@ -353,7 +356,9 @@ function TrainingHomeView({
   owner: string | null;
   notebook: PracticeNotesState | null;
 }) {
-  const activity = useMemo(() => progress.data && trainingActivity(progress.data), [progress.data]);
+  const [today, setToday] = useState(() => new Date());
+  useEffect(() => watchPracticeDeadline(nextMidnight(today), () => setToday(new Date())), [today]);
+  const activity = useMemo(() => progress.data && trainingActivity(progress.data, today), [progress.data, today]);
   const action = useMemo(() => selectHomeAction({
     sessions,
     progress,
@@ -376,7 +381,7 @@ function TrainingHomeView({
           variant="secondary"
           icon={<IconRefresh size={16} />}
           disabled={sessions.loading || progress.loading || Boolean(notebook?.loading)}
-          onClick={() => { sessions.reload(); progress.reload(); notebook?.reload(); }}
+          onClick={() => { setToday(new Date()); sessions.reload(); progress.reload(); notebook?.reload(); }}
         >
           刷新
         </Button>
@@ -446,8 +451,10 @@ function StandardTrainingHome() {
 export default function HomePage() {
   const { principal } = useAuth();
   const owner = useLocalOwner();
+  const { mode, apiBaseUrl } = useSettings();
   if (!principal) return null;
+  const scope = JSON.stringify([mode, apiBaseUrl, principal.kind, principal.id]);
   return owner
-    ? <LocalTrainingHome key={principal.id + ":" + owner} owner={owner} />
-    : <StandardTrainingHome key={principal.id} />;
+    ? <LocalTrainingHome key={scope} owner={owner} />
+    : <StandardTrainingHome key={scope} />;
 }

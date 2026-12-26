@@ -6,6 +6,7 @@ import { Button, type ButtonSize, type ButtonVariant } from "@/components/ui/But
 import { ErrorAlert } from "@/components/ui/ErrorAlert";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { hasBehaviorMatch, readBehaviorComparison, type BehaviorEvidence } from "@/lib/behavior-comparison";
+import { hasValidBehaviorMatch, watchPracticeDeadline } from "@/lib/training-home";
 import type { PracticeNote } from "@/lib/practice-notes";
 import { CRITERION_NAMES, PRACTICE_TIPS } from "@/lib/practice-tips";
 import { useSettings } from "@/lib/settings";
@@ -76,21 +77,11 @@ function BehaviorComparisonPanel({
   // 已展开或加载中时，如果记录到期，立即隐藏双侧内容并允许重试/刷新。
   useEffect(() => {
     if (state === "closed" || state === "error") return;
-    const expiry = Date.parse(note.expiresAt);
-    const expireNow = () => {
-      if (!Number.isFinite(expiry) || Date.now() >= expiry) {
-        request.current?.abort();
-        request.current = null;
-        setState("error");
-      }
-    };
-    const delay = Number.isFinite(expiry) ? Math.min(Math.max(0, expiry - Date.now()), 2147483000) : 0;
-    const timer = setTimeout(expireNow, delay + 50);
-    document.addEventListener("visibilitychange", expireNow);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", expireNow);
-    };
+    return watchPracticeDeadline(Date.parse(note.expiresAt), () => {
+      request.current?.abort();
+      request.current = null;
+      setState("error");
+    });
   }, [note.expiresAt, state]);
 
   function close(restoreFocus = false) {
@@ -185,13 +176,15 @@ export function BehaviorComparison({ note, owner, variant = "secondary", size = 
     principal.id !== owner ||
     mode !== "live" ||
     !canManageModelConnection() ||
-    !hasBehaviorMatch(note)
+    !hasValidBehaviorMatch(note, hasBehaviorMatch)
   ) {
     return null;
   }
   const identity = JSON.stringify([
     owner,
     note.sessionId,
+    note.scenarioStableKey,
+    note.createdAt,
     note.utteranceId,
     note.criterionCode,
     note.comparisonSessionId,

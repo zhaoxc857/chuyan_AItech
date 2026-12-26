@@ -278,6 +278,16 @@ test("BehaviorComparison 组件默认收起、展开显示同一项自检、失�
   render();
   assert.match(textContent(tree), /答1.*答2/);
 
+  currentNote = { ...fixture.note, scenarioStableKey: "c03" };
+  render();
+  assert.doesNotMatch(textContent(tree), /答1|答2/, "原题变更后须重新核验两侧引文");
+  for (const patch of [{ comparisonScenarioKey: " I01 " }, { comparisonSessionId: " " }, { utteranceId: "answer-00" }]) {
+    currentNote = { ...fixture.note, ...patch };
+    render();
+    assert.deepEqual(tree, []);
+  }
+  currentNote = { ...fixture.note };
+
   // 6. 切换账号或退出本机模式后立即隐藏两侧
   principal = { id: "other", kind: "account" };
   render();

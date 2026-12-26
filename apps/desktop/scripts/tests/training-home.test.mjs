@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
+import * as React from "react";
+import { createPageDriver, textContent } from "./page-driver.mjs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { behaviorFixture } from "./behavior-fixture.mjs";
 import { createSourceLoader } from "./load-source.mjs";
@@ -157,6 +159,18 @@ function makePlan(overrides = {}) {
     ...overrides,
   };
 }
+
+test("损坏的本机记录不能中断训练中心、显示空草稿或压过可用计划", () => {
+  const invalid = [
+    makePlan({ scenarioStableKey: 42 }), makePlan({ sessionId: {} }),
+    makePlan({ planned: false, draft: null }), makePlan({ utteranceId: "answer-00" }),
+  ];
+  const valid = makePlan({ comparisonScenarioKey: " I01 ", comparisonSessionId: "later" });
+  assert.deepEqual(sortPracticePlans([...invalid, valid], now), [valid]);
+  const html = renderHome(ready({ partial: false }), recommended, localAccount, notes(...invalid, valid));
+  assert.doesNotMatch(html, /对照换题原话|本机草稿|ANSWER-00/);
+  assert.match(html, /换题练习 · P04/);
+});
 
 test("多计划无副作用稳定排序：今日优先于明日、组内配对优先、创建时间升序、场次/发言/指标兜底", () => {
   const todayMatchedOld = makePlan({
@@ -359,6 +373,70 @@ function primaryAction(html) {
   assert.equal(buttons.length, 1, "只突出当前最优先的操作");
   return buttons[0];
 }
+
+test("同 ID 切换账号类型、服务地址或模式时不复用上个训练中心的会话", () => {
+  const driver = createPageDriver();
+  const principal = { id: "same-id", kind: "guest" };
+  const settings = { mode: "live", apiBaseUrl: "/api/v1" };
+  let calls = 0;
+  let active;
+  const load = createSourceLoader({ mocks: {
+    react: { ...React, ...driver.hooks },
+    "@/components/shell/AppShell": { AppShell: ({ children }) => children },
+    "@/components/shell/PageHeader": { PageHeader: () => null },
+    "@/stores/auth": { useAuth: () => ({ principal }) },
+    "@/api/client": { api: {}, canManageModelConnection: () => false },
+    "@/lib/settings": { useSettings: () => settings },
+    "@/hooks/useAsyncResource": { useAsyncResource: () => {
+      const next = calls++ % 2 ? ready(progress()) : ready({ active, partial: false });
+      return driver.hooks.useState(next)[0];
+    } },
+    "next/link": ({ children, ...rest }) => createElement("a", rest, children),
+  } });
+  const Page = load("app/home/page.tsx").default;
+  for (const [name, change] of [
+    ["访客场次", () => {}],
+    ["正式场次", () => { principal.kind = "account"; }],
+    ["另一服务", () => { settings.apiBaseUrl = "/other"; }],
+    ["离线演示", () => { settings.mode = "mock"; }],
+  ]) {
+    change();
+    active = session(name, "OPEN", -1);
+    assert.ok(textContent(driver.render(Page)).includes(name), name);
+  }
+});
+
+test("无复练计划时训练中心跨午夜也会刷新七日统计，不重发请求", t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: new Date(2026, 0, 3, 23, 59).getTime() });
+  const previous = globalThis.document;
+  globalThis.document = new EventTarget();
+  t.after(() => {
+    if (previous) globalThis.document = previous;
+    else delete globalThis.document;
+  });
+  const effects = [];
+  const driver = createPageDriver();
+  const growth = ready(progress([group("v1", "external", point("earliest", -6))]));
+  const resources = [ready({ partial: false }), growth];
+  let calls = 0;
+  const load = createSourceLoader({ mocks: {
+    react: { ...React, ...driver.hooks, useEffect: effect => effects.push(effect) },
+    "@/components/shell/AppShell": { AppShell: ({ children }) => children },
+    "@/components/shell/PageHeader": { PageHeader: () => null },
+    "@/stores/auth": { useAuth: () => ({ principal: { id: "guest", kind: "guest" } }) },
+    "@/api/client": { api: {}, canManageModelConnection: () => false },
+    "@/lib/settings": { useSettings: () => ({ mode: "live" }) },
+    "@/hooks/useAsyncResource": { useAsyncResource: () => resources[calls++ % 2] },
+    "next/link": ({ children, ...rest }) => createElement("a", rest, children),
+  } });
+  const Page = load("app/home/page.tsx").default;
+  assert.match(textContent(driver.render(Page)), /外部评审1 次/);
+  const clean = effects.map(run => run());
+  assert.ok(clean.some(dispose => typeof dispose === "function"), "应注册日期刷新");
+  t.mock.timers.tick(61000);
+  assert.match(textContent(driver.render(Page)), /外部评审0 次/);
+  clean.forEach(dispose => dispose?.());
+});
 
 test("优先续练、再处理评分，保存的目标与专项仍可从统计前进入", () => {
   const pending = session("submitted", "SUBMITTED", -1);

@@ -116,6 +116,10 @@ test("PracticeNotebook 共享单次读取、不泄露草稿正文、保留完成
   assert.match(textContent(tree), /本机记录已变化或过期/);
   assert.doesNotMatch(textContent(tree), /status-412|private-local-draft/);
   assert.ok(buttons().find(b => textContent(b) === "重新读取"));
+
+  principal.id = "different-user";
+  render();
+  assert.deepEqual(tree, [], "当前账号不应展示旧账号提供的计划与链接");
 });
 
 test("NoteEditor 保持原调用兼容，仅在主动预览确认后才展示草稿正文", () => {
@@ -148,9 +152,21 @@ test("NoteEditor 保持原调用兼容，仅在主动预览确认后才展示草
   findNodes(tree, n => n.type === "button" && textContent(n) === "本机草稿与复练")[0].props.onClick({});
   tree = driver.render(() => React.createElement(NoteEditor, props));
   assert.doesNotMatch(JSON.stringify(tree), /private-local-draft/, "展开编辑区未点预览前不渲染草稿正文");
+  for (const action of ["更新本机草稿", "删除本机草稿"]) {
+    findNodes(tree, n => n.type === "button" && textContent(n) === action)[0].props.onClick({});
+    tree = driver.render(() => React.createElement(NoteEditor, props));
+    assert.doesNotMatch(JSON.stringify(tree), /private-local-draft/, action + "不能替代主动预览");
+  }
   findNodes(tree, n => n.type === "button" && textContent(n) === "预览并恢复")[0].props.onClick({});
   tree = driver.render(() => React.createElement(NoteEditor, props));
   assert.match(textContent(tree), /private-local-draft/, "显式点击预览并恢复后才展示正文");
+  fixtureNote.draft = "refreshed-private-draft";
+  fixtureNote.updatedAt = "2026-01-03T11:00:00Z";
+  tree = driver.render(() => React.createElement(NoteEditor, props));
+  assert.doesNotMatch(textContent(tree), /refreshed-private-draft|确认恢复/, "自动刷新后不能沿用上一版预览");
+  principal = { id: "another-owner", kind: "account" };
+  tree = driver.render(() => React.createElement(NoteEditor, props));
+  assert.doesNotMatch(textContent(tree), /预览并恢复/, "切换账号后须重新展开");
 
   // 非本机/模拟模式隐藏
   mode = "mock";
@@ -180,6 +196,60 @@ test("matchReportPracticeGoals 精确按场次与换题匹配有效计划，排�
   assert.deepEqual(matchReportPracticeGoals(items, "original", "c01", today), []);
   assert.deepEqual(matchReportPracticeGoals(items, "later", "c01", today), []);
   assert.deepEqual(matchReportPracticeGoals(items, "earlier", "p04", today), []);
+});
+
+test("含空格的保留卷和同题配对不能绕过报告核对", () => {
+  const { note } = behaviorFixture();
+  const today = new Date("2026-01-03T13:00:00Z");
+  for (const key of ["I01", "p04"]) {
+    const changed = { ...note, scenarioStableKey: "p04", comparisonScenarioKey: " " + key + " " };
+    assert.deepEqual(matchReportPracticeGoals([changed], "later", key, today), []);
+  }
+});
+
+test("报告核对持续展开时跨日更新，到 30 天有效期自动隐藏，期间不额外读取", async t => {
+  const start = new Date(2026, 11, 31, 23, 59);
+  const end = new Date(2027, 0, 30, 23, 59);
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: start.getTime() });
+  const previous = globalThis.document;
+  globalThis.document = new EventTarget();
+  t.after(() => {
+    if (previous) globalThis.document = previous;
+    else delete globalThis.document;
+  });
+  const note = {
+    ...behaviorFixture().note, createdAt: start.toISOString(), updatedAt: start.toISOString(), expiresAt: end.toISOString(),
+  };
+  const driver = createPageDriver();
+  let reads = 0;
+  const effects = [];
+  const load = createSourceLoader({ mocks: {
+    react: { ...React, ...driver.hooks, useEffect: effect => effects.push(effect) },
+    "@/api/client": { canManageModelConnection: () => true, api: {
+      listPracticeNotes: async () => { reads++; return { items: [note] }; },
+    } },
+    "@/stores/auth": { auth: { getPrincipal: () => ({ id: "owner", kind: "account" }) } },
+    "@/components/domain/PracticeNotes": { useLocalOwner: () => "owner" },
+    "next/link": ({ children, ...rest }) => React.createElement("a", rest, children),
+  } });
+  const { ReportPracticeGoal } = load("components/domain/ReportPracticeGoal.tsx");
+  const render = () => {
+    effects.length = 0;
+    return driver.render(() => React.createElement(ReportPracticeGoal, { sessionId: "later", scenarioStableKey: "p04" }));
+  };
+  findNodes(render(), n => n.type === "button")[0].props.onClick({});
+  await nextTurn();
+  assert.match(textContent(render()), /明日复练/);
+  const clean = effects.map(run => run());
+  t.mock.timers.tick(61_000);
+  assert.match(textContent(render()), /今天复练/);
+  clean.forEach(dispose => dispose?.());
+  const finish = effects.map(run => run());
+  t.mock.timers.tick(2_147_483_647);
+  t.mock.timers.tick(end.getTime() - Date.now() + 100);
+  assert.doesNotMatch(textContent(render()), /D6\.3/);
+  assert.equal(reads, 1);
+  finish.forEach(dispose => dispose?.());
 });
 
 test("ReportPracticeGoal 仅对合格本机账号展示，点击后按需读取、不漏草稿、不自动完成计划且切换账号场次清空", async () => {

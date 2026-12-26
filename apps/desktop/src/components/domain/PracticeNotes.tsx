@@ -10,7 +10,10 @@ import { hasBehaviorMatch } from "@/lib/behavior-comparison";
 import { noteEdit, noteLink, practiceDay, sameSource, type NoteInput, type NoteSource, type PracticeNote } from "@/lib/practice-notes";
 import { CRITERION_NAMES, DIMENSIONS, PRACTICE_TIPS } from "@/lib/practice-tips";
 import { useSettings } from "@/lib/settings";
-import { isValidPracticePlan, sortPracticePlans, swapScenarioLabel, validNextScenarioKey } from "@/lib/training-home";
+import {
+  hasValidBehaviorMatch, isValidPracticeDraft, isValidPracticePlan, nextMidnight,
+  sortPracticePlans, swapScenarioLabel, validNextScenarioKey, watchPracticeDeadline,
+} from "@/lib/training-home";
 import { auth, useAuth } from "@/stores/auth";
 import { BehaviorComparison } from "./BehaviorComparison";
 
@@ -38,14 +41,19 @@ export function useLocalOwner(): string | null {
   return principal.id;
 }
 
+function stillLocal(owner: string) {
+  const current = auth.getPrincipal();
+  return current?.kind === "account" && current.id === owner && canManageModelConnection();
+}
+
 export function usePracticeNotes(owner: string): PracticeNotesState {
   const { data, error, loading, reload } = useAsyncResource(async () => {
     const { items } = await api.listPracticeNotes(owner);
-    if (auth.getPrincipal()?.id !== owner || !canManageModelConnection()) {
+    if (!stillLocal(owner)) {
       throw new Error("本机账号状态已变化");
     }
     const today = new Date();
-    return { items: items.filter(note => Date.parse(note.expiresAt) > today.getTime()), today };
+    return { items: items.filter(note => isValidPracticePlan(note, today) || isValidPracticeDraft(note, today)), today };
   }, [owner]);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -55,25 +63,19 @@ export function usePracticeNotes(owner: string): PracticeNotesState {
   useEffect(() => {
     if (!data?.items.length) return;
     // 日期或到期时间变化时重新读取，隐藏窗口恢复后也不展示已失效的记录。
-    const tomorrow = new Date(data.today);
-    tomorrow.setHours(24, 0, 0, 0);
-    const stop = Math.min(tomorrow.getTime(), ...data.items.map(note => Date.parse(note.expiresAt)));
-    if (!Number.isFinite(stop)) return;
-    const wake = () => { if (Date.now() >= stop) reload(); };
-    const timer = setTimeout(reload, Math.max(0, stop - Date.now()) + 100);
-    document.addEventListener("visibilitychange", wake);
-    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", wake); };
+    const stop = Math.min(nextMidnight(data.today), ...data.items.map(note => Date.parse(note.expiresAt)));
+    return watchPracticeDeadline(stop, reload);
   }, [data, reload]);
 
   async function save(input: NoteInput, message: string) {
-    if (sending.current || auth.getPrincipal()?.id !== owner || loading || error) return;
+    if (sending.current || !stillLocal(owner) || loading || error || stale) return;
     const controller = new AbortController();
     sending.current = controller;
     setSaving(true);
     setFeedback("");
     try {
       await api.savePracticeNote(input, owner, controller.signal);
-      if (controller.signal.aborted || auth.getPrincipal()?.id !== owner) return;
+      if (controller.signal.aborted || !stillLocal(owner)) return;
       setFeedback(message);
       reload();
     } catch (err) {
@@ -113,9 +115,10 @@ interface EditorProps {
 
 function LocalEditor({ owner, source, draft, over, onRestore }: EditorProps & { owner: string }) {
   const { data, save, disabled, status } = usePracticeNotes(owner);
-  const [confirm, setConfirm] = useState<"restore" | "erase" | "save" | null>(null);
+  const [pending, setConfirm] = useState<{ action: "restore" | "erase" | "save"; updatedAt: string } | null>(null);
   const note = data?.items.find(item => sameSource(item, source));
   const stored = note?.draft;
+  const confirm = pending && pending.updatedAt === note?.updatedAt ? pending.action : null;
   const write = (action: "plan" | "save" | "erase", message: string) => {
     setConfirm(null);
     void save(noteEdit(source, note, action, draft), message);
@@ -128,24 +131,26 @@ function LocalEditor({ owner, source, draft, over, onRestore }: EditorProps & { 
         {dateFormat.format(new Date(note.expiresAt))} 到期</p>}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" disabled={disabled || !ready} onClick={() => stored ?
-          setConfirm("save") : write("save", "草稿已保存到本机。")}>{stored ? "更新本机草稿" : "保存到本机"}</Button>
+          setConfirm({ action: "save", updatedAt: note.updatedAt }) : write("save", "草稿已保存到本机。")}>{stored ? "更新本机草稿" : "保存到本机"}</Button>
         <Button size="sm" variant="secondary" disabled={disabled} onClick={() => write("plan",
           note?.planned ? "已移出复练计划。" : "已加入复练计划，可从训练中心继续。")}>
           {note?.planned ? "移出复练计划" : "加入明日复练"}
         </Button>
         {stored && <>
-          <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setConfirm("restore")}>预览并恢复</Button>
-          <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setConfirm("erase")}>删除本机草稿</Button>
+          <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setConfirm({ action: "restore", updatedAt: note.updatedAt })}>预览并恢复</Button>
+          <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setConfirm({ action: "erase", updatedAt: note.updatedAt })}>删除本机草稿</Button>
         </>}
       </div>
       {stored && confirm && !disabled && <div className="space-y-2">
-        <blockquote className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-sunken p-3 text-ink [overflow-wrap:anywhere]">{stored}</blockquote>
+        {confirm === "restore" && (
+          <blockquote className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-sunken p-3 text-ink [overflow-wrap:anywhere]">{stored}</blockquote>
+        )}
         <p>{confirm === "restore" ? "将替换编辑框中的新稿，不会发送给 AI。" : confirm === "save"
-          ? "用当前新稿覆盖上面的本机草稿？" : "删除上面的草稿，保留编辑框和已有计划？"}</p>
+          ? "用当前新稿覆盖本机草稿？" : "删除本机草稿，保留编辑框和已有计划？"}</p>
         <div className="flex gap-2">
           <Button size="sm" variant={confirm === "erase" ? "danger" : "primary"}
             disabled={confirm === "save" && !ready} onClick={() => {
-              if (Date.parse(note.expiresAt) <= Date.now() || auth.getPrincipal()?.id !== owner) return;
+              if (Date.parse(note.expiresAt) <= Date.now() || !stillLocal(owner)) return;
               if (confirm === "restore") { onRestore(stored); setConfirm(null); }
               else write(confirm, confirm === "save" ? "已更新本机草稿。" : "已删除本机草稿。");
             }}>{confirm === "restore" ? "确认恢复" : confirm === "save" ? "确认覆盖" : "确认删除草稿"}</Button>
@@ -159,11 +164,14 @@ function LocalEditor({ owner, source, draft, over, onRestore }: EditorProps & { 
 
 export function NoteEditor(props: EditorProps) {
   const owner = useLocalOwner();
+  return owner ? <OwnedNoteEditor key={JSON.stringify([owner, props.source])} owner={owner} {...props} /> : null;
+}
+
+function OwnedNoteEditor(props: EditorProps & { owner: string }) {
   const [open, setOpen] = useState(false);
-  if (!owner) return null;
   return <>
     <Button size="sm" variant="secondary" aria-expanded={open} onClick={() => setOpen(!open)}>本机草稿与复练</Button>
-    {open && <LocalEditor key={JSON.stringify([owner, props.source])} owner={owner} {...props} />}
+    {open && <LocalEditor {...props} />}
   </>;
 }
 
@@ -176,15 +184,10 @@ interface PracticeListProps {
 function PracticeList({ owner, notes, featuredCompareKey }: PracticeListProps) {
   const { data, status, save, disabled, reload } = notes;
   const [remove, setRemove] = useState("");
-  const activeItems = data
-    ? data.items.filter(item =>
-        Date.parse(item.expiresAt) > data.today.getTime() && Object.hasOwn(PRACTICE_TIPS, item.criterionCode))
-    : [];
-  if (data && !activeItems.length) return <>{status}</>;
-
-  const plannedItems = data ? sortPracticePlans(activeItems, data.today, hasBehaviorMatch) : [];
-  const otherItems = data ? activeItems.filter(item => !isValidPracticePlan(item, data.today)) : [];
+  const plannedItems = data ? sortPracticePlans(data.items, data.today, hasBehaviorMatch) : [];
+  const otherItems = data ? data.items.filter(item => isValidPracticeDraft(item, data.today)) : [];
   const ordered = [...plannedItems, ...otherItems];
+  if (data && !ordered.length) return <>{status}</>;
 
   return (
     <Card className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
@@ -196,6 +199,7 @@ function PracticeList({ owner, notes, featuredCompareKey }: PracticeListProps) {
       </div>
       {ordered.map(item => {
         const href = noteLink(item);
+        const version = JSON.stringify([href, item.updatedAt]);
         const target = validNextScenarioKey(item);
         const isPlanned = data ? isValidPracticePlan(item, data.today) : false;
         const dayText = isPlanned && data ? practiceDay(item, data.today) : "本机草稿";
@@ -223,8 +227,8 @@ function PracticeList({ owner, notes, featuredCompareKey }: PracticeListProps) {
                 <Button size="sm" variant="secondary" disabled={disabled}
                   onClick={() => void save(noteEdit(item, item, "plan", ""), "已移出计划，已有草稿会保留。")}>完成复练</Button>
               )}
-              {remove !== href ? (
-                <Button size="sm" variant="ghost" onClick={() => setRemove(href)}>移除记录</Button>
+              {remove !== version ? (
+                <Button size="sm" variant="ghost" onClick={() => setRemove(version)}>移除记录</Button>
               ) : (
                 <>
                   <Button size="sm" variant="danger" disabled={disabled} onClick={() => {
@@ -234,7 +238,7 @@ function PracticeList({ owner, notes, featuredCompareKey }: PracticeListProps) {
                 </>
               )}
             </div>
-            {!disabled && hasBehaviorMatch(item) && featuredCompareKey !== href && (
+            {!disabled && hasValidBehaviorMatch(item, hasBehaviorMatch) && featuredCompareKey !== href && (
               <BehaviorComparison
                 key={JSON.stringify([owner, item.updatedAt, item.comparisonSessionId])}
                 note={item}
@@ -263,7 +267,8 @@ export interface PracticeNotebookProps {
 export function PracticeNotebook({ owner, notes, featuredCompareKey }: PracticeNotebookProps = {}) {
   const localOwner = useLocalOwner();
   if (owner && notes) {
-    return <PracticeList owner={owner} notes={notes} featuredCompareKey={featuredCompareKey} />;
+    if (owner !== localOwner) return null;
+    return <PracticeList key={owner} owner={owner} notes={notes} featuredCompareKey={featuredCompareKey} />;
   }
   return localOwner ? <OwnedPracticeNotebook key={localOwner} owner={localOwner} featuredCompareKey={featuredCompareKey} /> : null;
 }
