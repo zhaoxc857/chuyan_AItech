@@ -905,3 +905,444 @@ test("真实 Chrome / React：单独存目标、保存、换轮、预览恢复�
   assert.deepEqual(writes.map(i => [i.draft, i.planned]), [[null, true], [draft, true], [null, true], [null, false]]);
   assert.deepEqual(errors.map(String), []);
 });
+
+test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME、360px 与边界隔离", { timeout: 120000 }, async (t) => {
+  const { cdp, origin, errors } = await openStaticBrowser(t, "report");
+  const wait = (predicate, label) => waitFor(predicate, label, errors);
+  const visible = (text) => evaluate(cdp, textExpression(text));
+  await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+
+  const makeM1Data = (mutate = () => {}) => {
+    const sid = "m1-retry-session-01";
+    const rid = "m1-retry-report-01";
+    const rel = "rel-c01-m1";
+    const confirmedAt = "2026-12-10T09:00:00Z";
+    const t1Text = "我来协调。\n📆周四交付。";
+    const t2Text = "先评估成本，再确定工期。";
+    const t3Text = "没有被评分引用的第三次回答。";
+    const t1 = {
+      turnId: "m1-t1", ordinal: 1, state: "COMPLETE", modality: "text", roleMode: "model", phaseCode: "impact_ack",
+      question: { text: "怎么安排交付？" },
+      actorSource: "mock",
+      roleReply: { text: "请补充工期和备选安排。", source: "role_model" },
+      studentAnswer: { utteranceId: "m1-a1", confirmedAt, text: t1Text, source: "typed", segments: [{ segmentId: "s1", text: t1Text }] },
+      createdAt: "2026-12-10T08:55:00Z",
+    };
+    const t2 = {
+      turnId: "m1-t2", ordinal: 2, state: "COMPLETE", modality: "text", roleMode: "model", phaseCode: "options_compare",
+      question: { text: "工期受什么影响？" },
+      actorSource: "mock",
+      roleReply: { text: "还有其他备选方案吗？", source: "role_model" },
+      studentAnswer: { utteranceId: "m1-a2", confirmedAt, text: t2Text, source: "typed", segments: [{ segmentId: "s1", text: t2Text }] },
+      createdAt: "2026-12-10T08:57:00Z",
+    };
+    const t3 = {
+      turnId: "m1-t3", ordinal: 3, state: "COMPLETE", modality: "text", roleMode: "model", phaseCode: "next_update",
+      question: { text: "还有要补充的吗？" },
+      actorSource: "mock",
+      roleReply: { text: "本次练习结束。", source: "role_model" },
+      studentAnswer: { utteranceId: "m1-a3", confirmedAt, text: t3Text, source: "typed", segments: [{ segmentId: "s1", text: t3Text }] },
+      createdAt: "2026-12-10T08:59:00Z",
+    };
+    const discarded = { ...t3, turnId: "m1-t4", ordinal: 4, state: "DISCARDED" };
+    // 故意乱序排列 recentTurns（第 2 轮在前、第 1 轮在后），检验不按数组下标取轮次。
+    const session = {
+      schemaVersion: "1.0.0",
+      sessionId: sid,
+      principalKind: "account",
+      scenarioStableKey: "c01",
+      scenarioTitle: "向客户解释项目延期",
+      releaseId: rel,
+      state: "REPORT_READY",
+      revision: 8,
+      modality: "text",
+      phaseCode: "next_update",
+      quality: "complete",
+      controlledMode: false,
+      studyArm: null,
+      timepoint: null,
+      formId: null,
+      allowedActions: ["view_report", "export_report"],
+      recentTurns: [t2, t1, discarded, t3],
+      report: { available: true, quality: "complete", reportId: rid },
+      createdAt: "2026-12-10T08:54:00Z",
+      updatedAt: confirmedAt,
+    };
+    const makeDetail = (turn) => ({
+      turnId: turn.turnId,
+      sessionId: sid,
+      ordinal: turn.ordinal,
+      state: "COMPLETE",
+      modality: turn.modality,
+      roleMode: turn.roleMode,
+      phaseCode: turn.phaseCode,
+      question: { text: turn.question.text, source: "model" },
+      utterances: [{
+        ...turn.studentAnswer,
+        role: "student",
+        confirmed: true,
+        createdAt: confirmedAt,
+        segments: [{ segmentId: "s1", text: turn.studentAnswer.text, startCp: 0, endCp: [...turn.studentAnswer.text].length }],
+      }],
+      asrDraft: null,
+      failure: null,
+      allowedActions: [],
+      revision: 8,
+      statusUrl: `/api/v1/sessions/${sid}/turns/${turn.turnId}`,
+      createdAt: turn.createdAt,
+      updatedAt: confirmedAt,
+    });
+    const details = [makeDetail(t2), makeDetail(t1), makeDetail(t3)];
+    const report = {
+      schemaVersion: "1.0.0",
+      reportId: rid,
+      sessionId: sid,
+      scenarioStableKey: "c01",
+      scenarioTitle: "向客户解释项目延期",
+      releaseId: rel,
+      state: "REPORT_READY",
+      quality: "complete",
+      overallScore: 68.0,
+      overallScoreDisplay: "68.0",
+      summary: "M1 合成验收报告",
+      notice: "本报告仅描述本次任务中的可观察行为，不推断人格、潜力、健康状态或岗位录用概率。",
+      dimensions: [
+        { code: "D1", name: "表达结构", status: "observed", score: 85.0, weight: 0.5, criteria: ["D1.1"], observedCriteria: 1 },
+        { code: "D4", name: "方案解决", status: "observed", score: 50.0, weight: 0.5, criteria: ["D4.2"], observedCriteria: 1 },
+      ],
+      criteria: [
+        {
+          code: "D1.1", status: "observed", level: 4,
+          evidence: [{ utteranceId: "m1-a1", segmentId: "s1", quote: "周四交付", startCp: [..."我来协调。\n📆"].length, endCp: [..."我来协调。\n📆周四交付"].length }],
+          finding: "先给结论并点出时间。", action: "保持清晰结论。", example: "周四交付核心流程。",
+        },
+        {
+          code: "D4.2", status: "observed", level: 3,
+          evidence: [{ utteranceId: "m1-a2", segmentId: "s1", quote: "先评估成本", startCp: 0, endCp: [..."先评估成本"].length }],
+          finding: "方案对比维度不足。", action: "补齐备选方案与取舍依据。", example: "对比方案 A 与方案 B 的工期与成本。",
+        },
+      ],
+      coverage: { completedTurns: 3, maxCompletedTurns: 8, boundCriteria: 2, observedCriteria: 2, notObservedCriteria: 0, notApplicableCriteria: 0 },
+      comparisonKey: { providerProfileId: "plan", scorerPolicyVersion: "1.0.0", scriptFallbackUsed: false },
+      generatedBy: { judgeProvider: "chatgpt-plan", judgeModelId: "m1-review-demo", providerProfileId: "plan" },
+      generatedAt: confirmedAt,
+    };
+    mutate({ session, report, details, turns: { t1, t2, t3 } });
+    return { session, report, details };
+  };
+
+  let state;
+  const fulfill = (requestId, body, code = 200) => cdp.send("Fetch.fulfillRequest", {
+    requestId, responseCode: code,
+    responseHeaders: [{ name: "Content-Type", value: "application/json; charset=utf-8" }],
+    ...(code === 204 ? {} : { body: Buffer.from(JSON.stringify(body)).toString("base64") }),
+  });
+
+  cdp.on("Fetch.requestPaused", async ({ requestId, request }) => {
+    const url = new URL(request.url);
+    if (url.origin !== origin) {
+      errors.push(`拒绝外部请求：${url.origin}`);
+      return cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
+    }
+    if (!url.pathname.startsWith("/api/")) {
+      assert.ok(["GET", "HEAD"].includes(request.method));
+      return cdp.send("Fetch.continueRequest", { requestId });
+    }
+    state.requests.push(`${request.method} ${url.pathname}`);
+    if (url.pathname === "/api/v1/me") {
+      return fulfill(requestId, state.principal);
+    }
+    if (url.pathname === "/api/v1/auth/csrf") {
+      assert.equal(state.allowAuthSwitch, true, "普通重答路径禁止请求 CSRF");
+      return fulfill(requestId, { csrfToken: "m1-switch-csrf", headerName: "X-CSRF-Token" });
+    }
+    if (url.pathname === "/api/v1/auth/logout" && request.method === "POST") {
+      assert.equal(state.allowAuthSwitch, true, "普通重答路径禁止退出请求");
+      state.principal = null;
+      return fulfill(requestId, undefined, 204);
+    }
+    if (url.pathname === "/api/v1/auth/login" && request.method === "POST") {
+      assert.equal(state.allowAuthSwitch, true, "普通重答路径禁止登录请求");
+      state.principal = state.nextPrincipal;
+      return fulfill(requestId, state.nextPrincipal);
+    }
+    assert.equal(request.method, "GET", `单轮重答仅允许既有只读请求，收到：${request.method} ${url.pathname}`);
+    if (url.pathname === progressPath) {
+      return fulfill(requestId, { baseline: null, series: [], incomparable: [], recommendations: [], notice: "" });
+    }
+    if (url.pathname === `/api/v1/sessions/${state.data.session.sessionId}/report`) {
+      return fulfill(requestId, state.data.report);
+    }
+    if (url.pathname === `/api/v1/sessions/${state.data.session.sessionId}`) {
+      return fulfill(requestId, state.data.session);
+    }
+    const detail = state.data.details.find((item) => item.statusUrl === url.pathname);
+    assert.ok(detail, `收到非预期 API 请求：${url.pathname}`);
+    return fulfill(requestId, detail);
+  });
+  await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+
+  const principalA = {
+    id: "aaaa1111-1111-4111-8111-111111111111", kind: "account", handle: "synthetic-m1-a",
+    state: "active", statusUrl: "/api/v1/me", consents: [],
+    retention: { profileDays: 180, guestHours: 24, noticeVersion: "1.0.0" },
+    deletion: { requested: false, state: null, requestedAt: null },
+  };
+  const principalB = { ...principalA, id: "bbbb2222-2222-4222-8222-222222222222", handle: "synthetic-m1-b" };
+
+  async function key(keyName, code, virtualKeyCode, modifiers = 0) {
+    const text = code === "Enter" ? "\r" : code === "Space" ? " " : "";
+    await cdp.send("Input.dispatchKeyEvent", {
+      type: text && modifiers === 0 ? "keyDown" : "rawKeyDown",
+      key: keyName, code, windowsVirtualKeyCode: virtualKeyCode, modifiers,
+      ...(text && modifiers === 0 ? { text, unmodifiedText: text } : {}),
+    });
+    await cdp.send("Input.dispatchKeyEvent", {
+      type: "keyUp", key: keyName, code, windowsVirtualKeyCode: virtualKeyCode, modifiers,
+    });
+  }
+
+  async function clickButton(label, rootSelector = "document") {
+    const expr = `([...(${rootSelector}).querySelectorAll('button')].find(node => node.textContent.trim() === ${JSON.stringify(label)}))`;
+    await wait(() => evaluate(cdp, `Boolean((${expr}) && !(${expr}).disabled && (${expr}).getClientRects().length)`), `可点击按钮：${label}`);
+    const point = await evaluate(cdp, `(() => {
+      const node = ${expr};
+      node.scrollIntoView({ block: 'center' });
+      const box = node.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    })()`);
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", button: "left", clickCount: 1, ...point });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", button: "left", clickCount: 1, ...point });
+  }
+
+  async function setDialogTextarea(value) {
+    await evaluate(cdp, `(() => {
+      const el = document.querySelector('[role="dialog"] textarea');
+      if (!el) throw new Error('missing dialog textarea');
+      el.focus();
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, ${JSON.stringify(value)});
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+  }
+
+  async function loadReport(data, principal = principalA) {
+    state = { data, principal, nextPrincipal: principalB, allowAuthSwitch: false, requests: [] };
+    await cdp.send("Page.navigate", { url: `${origin}/report/?session=${encodeURIComponent(data.session.sessionId)}` });
+    await wait(() => visible(data.report.summary), "加载 M1 报告正文");
+    await wait(async () => !(await evaluate(cdp, "document.body.innerText.includes('正在加载作答原文…')")), "等待原文校验完成");
+    await wait(() => evaluate(cdp, "Boolean(document.getElementById('report-rounds'))"), "逐轮复盘已挂载");
+    await sleep(200);
+  }
+
+  await t.test("乱序回执：首屏重点/可保留 + 点击重答第 2 轮完整流程、焦点、IME、360px 与零外发", async () => {
+    const data = makeM1Data();
+    await loadReport(data);
+
+    const conclusion = await evaluate(cdp, "document.querySelector('section[aria-labelledby=report-conclusion]').innerText");
+    assert.match(conclusion, /先练「方案解决」.*对比可行备选.*第 2 轮/s);
+    assert.match(conclusion, /先评估成本/);
+    assert.match(conclusion, /从对方的角度想.*方案/s);
+    assert.match(conclusion, /值得保留.*先给结论.*第 1 轮.*周四交付/s);
+    assert.match(conclusion, /重答第 2 轮/);
+    assert.doesNotMatch(conclusion, /重答第 1 轮/);
+    assert.equal(await visible("核对本次复练目标"), false, "M1 不挂载 renderGoal");
+    assert.equal(await visible("口述练习"), false, "M1 不挂载 renderVoice");
+
+    // 先在逐轮复盘录入一段本地改写草稿，验证重答流程不会破坏既有改写草稿
+    await evaluate(cdp, "[...document.querySelectorAll('#report-rounds button')].find(b => b.textContent.trim() === '动手改写').click()");
+    await wait(() => evaluate(cdp, "Boolean(document.querySelector('#report-rounds textarea'))"), "改写编辑器已打开");
+    const rewriteDraft = "本地改写草稿保留校验：周四先交付核心流程。";
+    await evaluate(cdp, `(() => {
+      const el = document.querySelector('#report-rounds textarea');
+      el.focus();
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, ${JSON.stringify(rewriteDraft)});
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+
+    const requestsBefore = [...state.requests];
+    const storageBefore = await evaluate(cdp, "({ local: JSON.stringify(localStorage), session: JSON.stringify(sessionStorage) })");
+
+    // 一次点击首屏「重答第 2 轮」
+    await clickButton("重答第 2 轮", "document.querySelector('section[aria-labelledby=report-conclusion]')");
+    await wait(() => evaluate(cdp, "Boolean(document.querySelector('[role=dialog] textarea'))"), "打开重答第 2 轮弹窗");
+    await wait(() => evaluate(cdp, "document.activeElement === document.querySelector('[role=dialog] textarea')"), "打开后初始焦点落入输入框");
+
+    // 盲答初态不渲染原答/提示/自检/口述，遮罩不透明覆盖底层原答
+    const initialDialog = await evaluate(cdp, "document.querySelector('[role=dialog]').innerText");
+    assert.match(initialDialog, /重答第 2 轮.*工期受什么影响？/s);
+    assert.doesNotMatch(initialDialog, /先评估成本|再确定工期|除了这个做法还有别的方案吗|重答自检|口述练习/);
+    const scrimOpaque = await evaluate(cdp, `(() => {
+      const scrim = document.querySelector('.cs-dialog-scrim');
+      const bg = getComputedStyle(scrim).backgroundColor;
+      const canvas = getComputedStyle(document.body).backgroundColor;
+      return { bg, canvas, same: bg === canvas && !bg.startsWith('rgba(') };
+    })()`);
+    assert.equal(scrimOpaque.same, true, `盲答遮罩应为不透明画布色：${JSON.stringify(scrimOpaque)}`);
+
+    // Tab / Shift+Tab 焦点陷阱停留在弹窗内
+    await key("Tab", "Tab", 9, 8); // Shift+Tab 回到关闭按钮
+    assert.equal(await evaluate(cdp, "document.querySelector('[role=dialog]').contains(document.activeElement)"), true);
+    await key("Tab", "Tab", 9, 8); // Shift+Tab 循环至弹窗最后一个可用控件
+    assert.equal(await evaluate(cdp, "document.querySelector('[role=dialog]').contains(document.activeElement)"), true);
+    await key("Tab", "Tab", 9, 0); // Tab 回到首控件
+    assert.equal(await evaluate(cdp, "document.querySelector('[role=dialog]').contains(document.activeElement)"), true);
+
+    // 按需展开提示：显示听者问句，不泄露原答
+    await clickButton("给我提示", "document.querySelector('[role=dialog]')");
+    await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]').innerText.includes('除了这个做法还有别的方案吗')"), "展示听者问句");
+    assert.doesNotMatch(await evaluate(cdp, "document.querySelector('[role=dialog]').innerText"), /先评估成本|再确定工期/);
+
+    // 空白、零宽字符、纯标点禁交
+    for (const invalid of ["   ", "\u200B\u200D", "，。！？"]) {
+      await setDialogTextarea(invalid);
+      assert.equal(await evaluate(cdp, "[...document.querySelectorAll('[role=dialog] button')].find(b => b.textContent.trim() === '对照原回答').disabled"), true, `无效输入禁交：${JSON.stringify(invalid)}`);
+    }
+
+    // 1501 个 𠮷 禁交且不截断，1500 个 𠮷 允许对照
+    await setDialogTextarea("𠮷".repeat(1501));
+    await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]').innerText.includes('1501/1500 · 超出上限')"), "1501 码点超限");
+    assert.equal(await evaluate(cdp, "document.querySelector('[role=dialog] textarea').value.length"), 3002, "不截断代理对输入");
+    assert.equal(await evaluate(cdp, "[...document.querySelectorAll('[role=dialog] button')].find(b => b.textContent.trim() === '对照原回答').disabled"), true);
+
+    await setDialogTextarea("𠮷".repeat(1500));
+    await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]').innerText.includes('1500/1500 · 已达上限')"), "1500 码点达上限可用");
+    assert.equal(await evaluate(cdp, "[...document.querySelectorAll('[role=dialog] button')].find(b => b.textContent.trim() === '对照原回答').disabled"), false);
+
+    // 仅改标点不开放自检，继续编辑留稿藏原答
+    await setDialogTextarea("先评估成本，再确定工期！");
+    await clickButton("对照原回答", "document.querySelector('[role=dialog]')");
+    await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]').innerText.includes('只改了空格、标点等格式')"), "仅格式差异提示");
+    assert.doesNotMatch(await evaluate(cdp, "document.querySelector('[role=dialog]').innerText"), /重答自检/);
+    await clickButton("继续编辑", "document.querySelector('[role=dialog]')");
+    await wait(() => evaluate(cdp, "document.querySelector('[role=dialog] textarea')?.value === '先评估成本，再确定工期！'"), "继续编辑保留原草稿");
+
+    // 中文输入法组合态下 Ctrl+Enter 不误提交，组字结束后 Ctrl+Enter 正常提交
+    const substantive = "方案A本周四先上核心功能，方案B下周一全量交付；按风险和工期比较，我建议先走方案A并周五复盘。";
+    await setDialogTextarea(substantive);
+    await evaluate(cdp, `document.querySelector('[role=dialog] textarea').dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: 'fangan' }))`);
+    await key("Enter", "Enter", 13, 2); // Ctrl+Enter during IME composition
+    await sleep(150);
+    assert.equal(await evaluate(cdp, "Boolean(document.querySelector('[role=dialog] textarea'))"), true, "IME 组合态不得误提交");
+    await evaluate(cdp, `document.querySelector('[role=dialog] textarea').dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '方案' }))`);
+    await key("Enter", "Enter", 13, 2); // Ctrl+Enter after IME composition ends
+    await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]').innerText.includes('重答自检')"), "实质改写后开放重答自检");
+    await wait(() => evaluate(cdp, "document.activeElement?.textContent?.trim() === '原回答'"), "进入对照后焦点落至原回答标题");
+    assert.match(await evaluate(cdp, "document.querySelector('[role=dialog]').innerText"), /先评估成本，再确定工期。/);
+    assert.ok(await evaluate(cdp, "Boolean(document.querySelector('[role=dialog] ins'))"));
+
+    // 逐项勾选 D4.2 自检，全勾后仅中性复盘不宣称进步
+    const checkCount = await evaluate(cdp, "document.querySelectorAll('[role=dialog] input[type=checkbox]').length");
+    assert.equal(checkCount, 3);
+    for (let i = 0; i < checkCount; i++) {
+      await evaluate(cdp, `document.querySelectorAll('[role=dialog] input[type=checkbox]')[${i}].click()`);
+    }
+    await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]').innerText.includes('再看一遍问题，想想对方听完后还需要追问什么')"), "全部勾选后保持中性引导");
+    assert.doesNotMatch(await evaluate(cdp, "document.querySelector('[role=dialog]').innerText"), /已提升|进步明显|通过评分/);
+
+    // 360px 窄屏检查：无横向溢出、对照区上下堆叠
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(120);
+    const narrow = await evaluate(cdp, `(() => {
+      const dialog = document.querySelector('[role=dialog]');
+      const blocks = dialog.querySelectorAll('blockquote');
+      const b0 = blocks[0].getBoundingClientRect();
+      const b1 = blocks[1].getBoundingClientRect();
+      return {
+        noOverflow: dialog.scrollWidth <= dialog.clientWidth + 1 && dialog.getBoundingClientRect().right <= window.innerWidth + 1,
+        stacked: b0.bottom <= b1.top + 1,
+      };
+    })()`);
+    assert.deepEqual(narrow, { noOverflow: true, stacked: true }, "360px 窄屏弹窗无溢出且上下对照");
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+
+    // 再答一次全清草稿、提示与自检
+    await clickButton("再答一次", "document.querySelector('[role=dialog]')");
+    await wait(() => evaluate(cdp, "document.querySelector('[role=dialog] textarea')?.value === ''"), "再答一次清空输入框");
+    assert.doesNotMatch(await evaluate(cdp, "document.querySelector('[role=dialog]').innerText"), /除了这个做法还有别的方案吗|重答自检/);
+
+    // Escape 关闭并恢复焦点到「重答第 2 轮」按钮
+    await key("Escape", "Escape", 27);
+    await wait(() => evaluate(cdp, "!document.querySelector('[role=dialog]')"), "Escape 关闭弹窗");
+    await wait(() => evaluate(cdp, "document.activeElement?.textContent?.trim() === '重答第 2 轮'"), "关闭后焦点恢复至触发按钮");
+
+    // 逐轮复盘点击「脱稿重答」打开第 1 轮，关闭后原改写草稿与原综合分不变
+    await clickButton("脱稿重答", "document.getElementById('report-rounds')");
+    await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]')?.innerText.includes('重答第 1 轮')"), "逐轮打开第 1 轮重答");
+    assert.match(await evaluate(cdp, "document.querySelector('[role=dialog]').innerText"), /怎么安排交付？/);
+    await key("Escape", "Escape", 27);
+    await wait(() => evaluate(cdp, "!document.querySelector('[role=dialog]')"), "Escape 关闭逐轮重答");
+    assert.equal(await evaluate(cdp, "document.querySelector('#report-rounds textarea').value"), rewriteDraft, "重答不得改动原有改写草稿");
+    assert.equal(await visible("68.0"), true, "原报告综合分不变");
+
+    // 整个重答流程零新增网络请求、零存储写入
+    await sleep(300);
+    assert.deepEqual(state.requests, requestsBefore, "重答全流程额外业务请求必须为 0");
+    const storageAfter = await evaluate(cdp, "({ local: JSON.stringify(localStorage), session: JSON.stringify(sessionStorage) })");
+    assert.deepEqual(storageAfter, storageBefore, "重答全流程禁止写入任何本地存储");
+  });
+
+  await t.test("跨轮弱项（第 1、2 轮）：首屏分别提供两轮重答入口且互不串题", async () => {
+    const data = makeM1Data(({ report }) => {
+      report.criteria[1].evidence.push(...report.criteria[0].evidence);
+    });
+    await loadReport(data);
+    const conclusion = await evaluate(cdp, "document.querySelector('section[aria-labelledby=report-conclusion]').innerText");
+    assert.match(conclusion, /涉及多轮.*重答第 1 轮.*重答第 2 轮/s);
+    const requestsBefore = [...state.requests];
+
+    await clickButton("重答第 1 轮", "document.querySelector('section[aria-labelledby=report-conclusion]')");
+    await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]')?.innerText.includes('怎么安排交付？')"), "第 1 轮原题");
+    await key("Escape", "Escape", 27);
+    await wait(() => evaluate(cdp, "!document.querySelector('[role=dialog]')"), "关闭第 1 轮");
+
+    await clickButton("重答第 2 轮", "document.querySelector('section[aria-labelledby=report-conclusion]')");
+    await wait(() => evaluate(cdp, "document.querySelector('[role=dialog]')?.innerText.includes('工期受什么影响？')"), "第 2 轮原题");
+    await key("Escape", "Escape", 27);
+    await wait(() => evaluate(cdp, "!document.querySelector('[role=dialog]')"), "关闭第 2 轮");
+    assert.deepEqual(state.requests, requestsBefore);
+  });
+
+  for (const [label, mutate, expectKeepable] of [
+    ["错引码点偏移", ({ report }) => { report.criteria[1].evidence[0].startCp = 1; }, true],
+    ["受控模式", ({ session }) => { session.controlledMode = true; }, true],
+    ["缺少 controlledMode 属性", ({ session }) => { delete session.controlledMode; }, true],
+    ["后测 T4 施测记录", ({ session }) => { session.timepoint = "T4"; }, true],
+  ]) {
+    await t.test(`${label}：拒绝开放该重答入口与听者判断，保留主报告与可核验表现`, async () => {
+      const data = makeM1Data(mutate);
+      await loadReport(data);
+      const conclusion = await evaluate(cdp, "document.querySelector('section[aria-labelledby=report-conclusion]').innerText");
+      assert.doesNotMatch(conclusion, /重答第|从对方的角度想/);
+      assert.equal(conclusion.includes("值得保留"), expectKeepable);
+      if (label !== "错引码点偏移") {
+        assert.equal(await evaluate(cdp, "document.getElementById('report-rounds').innerText.includes('脱稿重答')"), false);
+      }
+      assert.equal(await visible("68.0"), true);
+    });
+  }
+
+  await t.test("换账号隔离：账号 A 输入重答草稿后切换至账号 B，不自动重开且无任何草稿残留", async () => {
+    const data = makeM1Data();
+    await loadReport(data, principalA);
+    await clickButton("重答第 2 轮", "document.querySelector('section[aria-labelledby=report-conclusion]')");
+    await wait(() => evaluate(cdp, "Boolean(document.querySelector('[role=dialog] textarea'))"), "账号 A 打开重答");
+    await setDialogTextarea("账号A专属敏感草稿内容");
+    assert.equal(await evaluate(cdp, "document.querySelector('[role=dialog] textarea').value"), "账号A专属敏感草稿内容");
+
+    // 切换至账号 B 重新访问同一报告页
+    state.principal = principalB;
+    await cdp.send("Page.navigate", { url: `${origin}/report/?session=${encodeURIComponent(data.session.sessionId)}` });
+    await wait(() => visible(data.report.summary), "账号 B 加载报告");
+    await wait(() => evaluate(cdp, "document.querySelector('section[aria-labelledby=report-conclusion]').innerText.includes('重答第 2 轮')"), "账号 B 报告就绪");
+    assert.equal(await evaluate(cdp, "Boolean(document.querySelector('[role=dialog]'))"), false, "切换账号后不自动打开旧弹窗");
+    assert.equal(await visible("账号A专属敏感草稿内容"), false, "页面不得残留账号 A 草稿");
+
+    await clickButton("重答第 2 轮", "document.querySelector('section[aria-labelledby=report-conclusion]')");
+    await wait(() => evaluate(cdp, "Boolean(document.querySelector('[role=dialog] textarea'))"), "账号 B 打开全新重答");
+    assert.equal(await evaluate(cdp, "document.querySelector('[role=dialog] textarea').value"), "", "账号 B 打开后草稿为空");
+    await key("Escape", "Escape", 27);
+    await wait(() => evaluate(cdp, "!document.querySelector('[role=dialog]')"), "关闭弹窗");
+  });
+
+  assert.deepEqual(errors.map(String), []);
+});

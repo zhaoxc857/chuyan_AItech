@@ -23,6 +23,7 @@ import { checkResearchConsent, hasResearchConsent, receiptErrorMessage } from "@
 import { CriterionCard } from "@/components/domain/CriterionCard";
 import { plainFeedback, ReportFinding } from "@/components/domain/ReportFinding";
 import { RoundReview } from "@/components/domain/RoundReview";
+import { RoundRetry } from "@/components/domain/RoundRetry";
 import { DimensionTable, dimensionScoreText } from "@/components/domain/DimensionTable";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -970,5 +971,21 @@ export default function ReportPage(): React.JSX.Element {
 
 function ReportContent(): React.JSX.Element {
   const params = useSearchParams();
-  return <ReportBody sessionId={params.get("session")} utterance={params.get("utterance")} criterion={params.get("criterion")} />;
+  return (
+    <ReportBody
+      sessionId={params.get("session")}
+      utterance={params.get("utterance")}
+      criterion={params.get("criterion")}
+      renderRetry={(target, onClose) => (
+        <RoundRetry
+          ordinal={target.ordinal}
+          question={target.question}
+          original={target.original}
+          criterionCode={target.criterionCode}
+          coach={coachFor(target.criterionCode)}
+          onClose={onClose}
+        />
+      )}
+    />
+  );
 }

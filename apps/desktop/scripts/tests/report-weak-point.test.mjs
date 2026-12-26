@@ -35,15 +35,22 @@ function makeBaseReport(overrides = {}) {
   };
 }
 
-function setupReportPage({ report, progressResource, session, api, sources, sourceState, renderCards = false }) {
+function setupReportPage({ report, progressResource, session, api, sources, sourceState, renderCards = false, authState, reportState }) {
   const driver = createPageDriver();
   let loadEvidence;
   let idCounter = 0;
+  const current = reportState ?? {
+    sessionId: report.sessionId,
+    report,
+    sources: sources ?? (session ? { meta: session, utterances: [] } : null),
+    sourceState,
+  };
   const loadSource = createSourceLoader({
     mocks: {
       ...(api ? { "@/api/client": { api, ApiError: class extends Error {} } } : {}),
+      ...(authState ? { "@/stores/auth": { useAuth: () => ({ principal: authState.principal }) } } : {}),
       react: { ...React, ...driver.hooks, useMemo: (fn) => fn(), useId: () => `select-id-${++idCounter}` },
-      "next/navigation": { useSearchParams: () => new URLSearchParams({ session: report.sessionId }) },
+      "next/navigation": { useSearchParams: () => new URLSearchParams({ session: current.sessionId }) },
       "@/components/shell/AppShell": {
         AppShell: ({ header, children }) => React.createElement("div", null, header, React.createElement("main", null, children)),
       },
@@ -54,14 +61,25 @@ function setupReportPage({ report, progressResource, session, api, sources, sour
       "@/components/domain/RewritePractice": {
         RewritePractice: ({ original }) => React.createElement("div", { "data-original": original }, "动手改写"),
       },
-      "@/components/ui/Dialog": { Dialog: () => null },
+      "@/components/ui/Dialog": {
+        Dialog: ({ open, title, onClose, children, footer }) => (open
+          ? React.createElement(
+            "div",
+            { role: "dialog", "aria-modal": "true", "aria-label": title },
+            React.createElement("h2", null, title),
+            React.createElement("button", { type: "button", "aria-label": "关闭对话框", onClick: onClose }, "关闭"),
+            children,
+            footer,
+          )
+          : null),
+      },
       "@/components/ui/LinkButton": { LinkButton: ({ href, children }) => React.createElement("a", { href }, children) },
       "@/hooks/useAsyncResource": {
         useAsyncResource: (_load, deps) => {
           if (deps[0] === "progress") return progressResource;
-          if (deps[0] === report.sessionId) return { data: report, loading: false, error: null, reload: () => {} };
+          if (deps[0] === current.sessionId) return { data: current.report, loading: false, error: null, reload: () => {} };
           loadEvidence = _load;
-          return { data: sources ?? (session ? { meta: session, utterances: [] } : null), loading: false, error: null, reload: () => {}, ...sourceState };
+          return { data: current.sources, loading: false, error: null, reload: () => {}, ...current.sourceState };
         },
       },
       "@/lib/announcer": { announce: () => {} },
@@ -134,6 +152,7 @@ async function roundReviewFixture(change = () => {}) {
   const button = (n) => findNodes(section(), (node) => node.type === "button" && textContent(node) === "第 " + n + " 轮")[0];
   return {
     requested, turns, details, report, session, sources, button, text: () => textContent(section()),
+    render: () => view.render(),
     conclusion: () => textContent(findNodes(view.render(), (node) => node.props["aria-labelledby"] === "report-conclusion")),
     sourceSummary: () => textContent(findNodes(view.render(), (node) =>
       node.type === "details" && textContent(node).includes("评分来源与报告编号"))),
@@ -141,16 +160,16 @@ async function roundReviewFixture(change = () => {}) {
   };
 }
 
-test("报告第一屏重点指向有证据的第二轮，标出另一指标的可保留原话，未装配时不渲染无效重答按钮", async () => {
+test("报告第一屏重点指向有证据的第二轮，标出另一指标的可保留原话，M1 装配后提供真实重答入口", async () => {
   const view = await roundReviewFixture();
   const conclusion = view.conclusion();
   assert.match(conclusion, /先练「方案对比」.*对比可行备选.*第 2 轮/s);
   assert.match(conclusion, /先评估成本/);
   assert.match(conclusion, /从对方的角度想.*方案/s);
+  assert.match(conclusion, /重答第 2 轮/);
+  assert.doesNotMatch(conclusion, /重答第 1 轮/);
   assert.match(conclusion, /值得保留.*先给结论.*第 1 轮.*周四交付/s);
-  // B 独立交付未接通 C 前不渲染占位重答按钮
-  assert.doesNotMatch(conclusion, /重答第/);
-  assert.doesNotMatch(view.text(), /脱稿重答/);
+  assert.match(view.text(), /脱稿重答/);
 });
 
 test("受控、缺少明确场次属性、错引、未确认和问题错位都不显示听者判断或重答入口，并保留能核验的内容", async () => {
@@ -180,17 +199,123 @@ test("受控、缺少明确场次属性、错引、未确认和问题错位都�
   }
 });
 
-test("点评跨轮时标注涉及多轮，跨轮引用不全时隐藏该指标的整场听者判断", async () => {
+test("点评跨轮时标注涉及多轮并提供各轮重答入口，跨轮引用不全时隐藏该指标的整场听者判断", async () => {
   const valid = await roundReviewFixture(({ report }) => {
     report.criteria[1].evidence.push(...report.criteria[0].evidence);
   });
-  assert.match(valid.conclusion(), /涉及多轮.*第 1 轮.*周四交付.*第 2 轮.*先评估成本.*从对方的角度想/s);
+  assert.match(valid.conclusion(), /涉及多轮.*第 1 轮.*周四交付.*第 2 轮.*先评估成本.*从对方的角度想.*重答第 1 轮.*重答第 2 轮/s);
+
+  const findButton = (tree, label) => findNodes(Array.isArray(tree) ? tree : [tree], (n) => n.type === "button" && textContent(n) === label)[0];
+  const findDialog = (tree) => findNodes(Array.isArray(tree) ? tree : [tree], (n) => n.props.role === "dialog")[0];
+  findButton(valid.render(), "重答第 1 轮").props.onClick();
+  let dialog = findDialog(valid.render());
+  assert.ok(dialog, "跨轮点击重答第 1 轮应打开真实弹窗");
+  assert.match(textContent(dialog), /重答第 1 轮.*怎么安排交付？/s);
+  assert.doesNotMatch(textContent(dialog), /我来协调|周四交付|口述练习/);
+  findNodes([dialog], (n) => n.type === "button" && n.props["aria-label"] === "关闭对话框")[0].props.onClick();
+  assert.equal(findDialog(valid.render()), undefined);
+
+  findButton(valid.render(), "重答第 2 轮").props.onClick();
+  dialog = findDialog(valid.render());
+  assert.ok(dialog, "跨轮点击重答第 2 轮应打开真实弹窗");
+  assert.match(textContent(dialog), /重答第 2 轮.*工期受什么影响？/s);
+  assert.doesNotMatch(textContent(dialog), /先评估成本|怎么安排交付|口述练习/);
 
   const incomplete = await roundReviewFixture(({ report }) => {
     report.criteria[1].evidence.push({ ...report.criteria[0].evidence[0], startCp: 8 });
   });
   assert.doesNotMatch(incomplete.conclusion(), /涉及多轮|从对方的角度想|重答第/);
   assert.match(incomplete.conclusion(), /值得保留.*先给结论.*周四交付/s);
+});
+
+test("M1 整页点击重答与脱稿重答挂载真实 RoundRetry，关闭、切账号、切报告与证据失效均立刻清理且不重开", async () => {
+  const first = await roundReviewFixture();
+  const second = await roundReviewFixture(({ report, session, details }) => {
+    report.sessionId = "s-weak-2";
+    report.reportId = "r-weak-2";
+    session.sessionId = "s-weak-2";
+    session.report.reportId = "r-weak-2";
+    for (const detail of details) detail.sessionId = "s-weak-2";
+  });
+  const authState = { principal: { id: "acc-1", kind: "account", handle: "user-1", consents: [] } };
+  const reportState = { sessionId: first.report.sessionId, report: first.report, sources: first.sources, sourceState: undefined };
+  const view = setupReportPage({ report: first.report, progressResource: { data: null }, authState, reportState });
+
+  const renderTree = () => view.render();
+  const nodesOf = (root, predicate) => findNodes(Array.isArray(root) ? root : [root], predicate);
+  const dialogOf = (tree) => nodesOf(tree, (n) => n.props.role === "dialog")[0];
+  const buttonOf = (tree, label) => nodesOf(tree, (n) => n.type === "button" && textContent(n) === label)[0];
+
+  // M1 不接入 renderGoal 与 renderVoice
+  assert.doesNotMatch(textContent(renderTree()), /核对本次复练目标|口述练习/);
+
+  // 1. 首屏点击「重答第 2 轮」：盲答初态不渲染原答、按需提示、实质改写后开放 D4.2 自检
+  buttonOf(renderTree(), "重答第 2 轮").props.onClick();
+  let tree = renderTree();
+  let dialog = dialogOf(tree);
+  assert.ok(dialog, "点击重答第 2 轮应真实挂载 RoundRetry");
+  assert.match(textContent(dialog), /重答第 2 轮.*工期受什么影响？/s);
+  assert.doesNotMatch(textContent(dialog), /先评估成本|再确定工期|除了这个做法还有别的方案吗|口述练习/);
+
+  buttonOf(dialog, "给我提示").props.onClick();
+  dialog = dialogOf(renderTree());
+  assert.match(textContent(dialog), /除了这个做法还有别的方案吗/);
+  assert.doesNotMatch(textContent(dialog), /先评估成本，再确定工期。/);
+
+  const textarea = nodesOf(dialog, (n) => n.type === "textarea")[0];
+  textarea.props.onChange({ target: { value: "方案A先控成本周四交付，方案B延后两天保完整范围，我建议方案A。" } });
+  dialog = dialogOf(renderTree());
+  buttonOf(dialog, "对照原回答").props.onClick();
+  dialog = dialogOf(renderTree());
+  assert.match(textContent(dialog), /原回答.*先评估成本，再确定工期。.*重答自检.*备选方案/s);
+
+  // 关闭弹窗并重开：不残留草稿与提示
+  nodesOf(dialog, (n) => n.type === "button" && n.props["aria-label"] === "关闭对话框")[0].props.onClick();
+  assert.equal(dialogOf(renderTree()), undefined);
+  buttonOf(renderTree(), "重答第 2 轮").props.onClick();
+  dialog = dialogOf(renderTree());
+  assert.equal(nodesOf(dialog, (n) => n.type === "textarea")[0].props.value, "");
+  assert.doesNotMatch(textContent(dialog), /除了这个做法还有别的方案吗/);
+
+  // 2. 切换账号：弹窗立即卸载；切回原账号不自动重开
+  nodesOf(dialog, (n) => n.type === "textarea")[0].props.onChange({ target: { value: "账号1临时重答草稿" } });
+  authState.principal = { id: "acc-2", kind: "account", handle: "user-2", consents: [] };
+  assert.equal(dialogOf(renderTree()), undefined, "切换账号后弹窗必须立即卸载");
+  authState.principal = { id: "acc-1", kind: "account", handle: "user-1", consents: [] };
+  assert.equal(dialogOf(renderTree()), undefined, "切回原账号后不得自动重开旧弹窗");
+
+  // 3. 逐轮复盘点击「脱稿重答」打开第 1 轮（D1.1），随后切换报告立刻卸载且切回不重开
+  buttonOf(renderTree(), "脱稿重答").props.onClick();
+  dialog = dialogOf(renderTree());
+  assert.ok(dialog, "逐轮复盘点击脱稿重答应挂载第 1 轮 RoundRetry");
+  assert.match(textContent(dialog), /重答第 1 轮.*怎么安排交付？/s);
+  buttonOf(dialog, "给我提示").props.onClick();
+  dialog = dialogOf(renderTree());
+  assert.match(textContent(dialog), /你最想让我先记住的结论是什么/);
+
+  reportState.sessionId = second.report.sessionId;
+  reportState.report = second.report;
+  reportState.sources = second.sources;
+  assert.equal(dialogOf(renderTree()), undefined, "切换报告后弹窗必须立即卸载");
+  reportState.sessionId = first.report.sessionId;
+  reportState.report = first.report;
+  reportState.sources = first.sources;
+  assert.equal(dialogOf(renderTree()), undefined, "切回原报告后不得自动重开旧弹窗");
+
+  // 4. 证据失效：打开第 2 轮后使第 2 轮证据失配，弹窗立刻卸载且恢复后不自动重开
+  buttonOf(renderTree(), "重答第 2 轮").props.onClick();
+  assert.ok(dialogOf(renderTree()));
+  const savedStart = first.report.criteria[1].evidence[0].startCp;
+  first.report.criteria[1].evidence[0].startCp = 1;
+  assert.equal(dialogOf(renderTree()), undefined, "目标证据失效后弹窗必须立即卸载");
+  first.report.criteria[1].evidence[0].startCp = savedStart;
+  assert.equal(dialogOf(renderTree()), undefined, "证据恢复后不得自动重开旧弹窗");
+
+  // 5. 原分数与改写原答保持不变
+  tree = renderTree();
+  assert.match(textContent(tree), /68\.0/);
+  const rounds = findNodes(tree, (n) => n.props.id === "report-rounds");
+  assert.equal(findNodes(rounds, (n) => n.props["data-original"] != null)[0]?.props["data-original"], first.turns[0].studentAnswer.text);
 });
 
 test("RoundReview 仅在提供 onRetry 且存在已核验目标时展示脱稿重答并回传准确目标", async () => {
