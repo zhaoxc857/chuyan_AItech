@@ -107,6 +107,8 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
   const mountedRef = useRef(true);
   const opGenRef = useRef(0);
   const playGenRef = useRef(0);
+  const playPendingRef = useRef(false);
+  const pendingFocusStartRef = useRef(false);
   const startingRef = useRef(false);
   const activeAttemptRef = useRef<RecorderAttempt | null>(null);
   const clipUrlRef = useRef<string | null>(null);
@@ -120,6 +122,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
 
   const stopAndDetachAudio = useCallback(() => {
     playGenRef.current += 1;
+    playPendingRef.current = false;
     const elements = [audioRef.current, fallbackAudioRef.current];
     fallbackAudioRef.current = null;
     for (const el of elements) {
@@ -170,6 +173,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
     (updateState: boolean) => {
       opGenRef.current += 1;
       startingRef.current = false;
+      pendingFocusStartRef.current = false;
       const attempt = activeAttemptRef.current;
       activeAttemptRef.current = null;
       if (attempt) {
@@ -196,6 +200,14 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
       teardownAll(false);
     };
   }, [teardownAll]);
+
+  // 删除录音回到空闲态后，待「开始录音」按钮完成挂载再将键盘焦点移回该按钮。
+  useEffect(() => {
+    if (phase === "idle" && pendingFocusStartRef.current) {
+      pendingFocusStartRef.current = false;
+      startButtonRef.current?.focus();
+    }
+  }, [phase]);
 
   // Escape 时同步取消当前录音或试听并释放资源，不拦截外层 Dialog 的关闭与焦点归还。
   useEffect(() => {
@@ -252,6 +264,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
 
   const beginRecording = useCallback(async () => {
     if (startingRef.current || activeAttemptRef.current) return;
+    pendingFocusStartRef.current = false;
     clearClip(true);
     const myGen = ++opGenRef.current;
     startingRef.current = true;
@@ -325,6 +338,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
 
     if (playing) {
       playGenRef.current += 1;
+      playPendingRef.current = false;
       try {
         target?.pause();
       } catch {
@@ -333,6 +347,8 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
       setPlaying(false);
       return;
     }
+
+    if (playPendingRef.current) return;
 
     if (!target && typeof Audio === "function") {
       const created = new Audio(clip.url);
@@ -349,6 +365,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
       };
       created.onerror = () => {
         if (mountedRef.current && clipUrlRef.current === clip.url) {
+          playPendingRef.current = false;
           setPlaying(false);
           setError("当前无法播放这段录音，可尝试重录或返回文字回答。");
         }
@@ -367,8 +384,12 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
     try {
       const result = target.play();
       if (result && typeof result.then === "function") {
+        playPendingRef.current = true;
         void result.then(
           () => {
+            if (myPlayGen === playGenRef.current) {
+              playPendingRef.current = false;
+            }
             if (myPlayGen !== playGenRef.current || !mountedRef.current || clipUrlRef.current !== clip.url) {
               try {
                 target?.pause();
@@ -380,6 +401,9 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
             setPlaying(true);
           },
           () => {
+            if (myPlayGen === playGenRef.current) {
+              playPendingRef.current = false;
+            }
             if (myPlayGen !== playGenRef.current || !mountedRef.current || clipUrlRef.current !== clip.url) {
               return;
             }
@@ -391,6 +415,9 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
         setPlaying(true);
       }
     } catch {
+      if (myPlayGen === playGenRef.current) {
+        playPendingRef.current = false;
+      }
       if (myPlayGen === playGenRef.current && mountedRef.current) {
         setPlaying(false);
         setError("当前无法播放这段录音，可尝试重录或返回文字回答。");
@@ -401,12 +428,12 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
   const handleDelete = useCallback(() => {
     if (startingRef.current || activeAttemptRef.current) return;
     opGenRef.current += 1;
+    pendingFocusStartRef.current = true;
     clearClip(true);
     setElapsedMs(0);
     setStopNotice("已删除本机临时录音。");
     setError(null);
     setPhase("idle");
-    startButtonRef.current?.focus();
   }, [clearClip]);
 
   const handleBack = useCallback(() => {
@@ -508,6 +535,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
               }}
               onError={() => {
                 if (mountedRef.current && clipUrlRef.current === clip.url) {
+                  playPendingRef.current = false;
                   setPlaying(false);
                   setError("当前无法播放这段录音，可尝试重录或返回文字回答。");
                 }

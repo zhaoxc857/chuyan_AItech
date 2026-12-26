@@ -278,30 +278,58 @@ function mountRetryVoice(t, options = {}) {
 
   const { RetryVoice } = load("components/domain/RetryVoice.tsx");
   const audioNodeElements = new Map();
+  const focusedLabels = [];
+  const trackedRefs = new Set();
 
-  function getTree() {
-    const raw = driver.flush();
-    const tree = expandLite(raw);
-    const audioNodes = findNodes(tree, (n) => n.type === "audio");
-    for (const node of audioNodes) {
-      const src = node.props.src;
-      if (src && node.props.ref && typeof node.props.ref === "object") {
-        let el = audioNodeElements.get(src);
-        if (!el) {
-          el = createFakeAudioElement(src, audioTracker);
-          audioNodeElements.set(src, el);
+  function syncDomRefs(rawElement) {
+    const tree = expandLite(rawElement);
+    const activeRefs = new Set();
+    for (const node of findNodes(tree, (n) => n.props?.ref && typeof n.props.ref === "object")) {
+      const refObj = node.props.ref;
+      activeRefs.add(refObj);
+      trackedRefs.add(refObj);
+      if (node.type === "audio") {
+        const src = node.props.src;
+        if (src) {
+          let el = audioNodeElements.get(src);
+          if (!el) {
+            el = createFakeAudioElement(src, audioTracker);
+            audioNodeElements.set(src, el);
+          }
+          el.onplay = () => { node.props.onPlay?.(); driver.flush(); };
+          el.onpause = () => { node.props.onPause?.(); driver.flush(); };
+          el.onended = () => { node.props.onEnded?.(); driver.flush(); };
+          el.onerror = () => { node.props.onError?.(); driver.flush(); };
+          refObj.current = el;
         }
-        el.onplay = () => { node.props.onPlay?.(); driver.flush(); };
-        el.onpause = () => { node.props.onPause?.(); driver.flush(); };
-        el.onended = () => { node.props.onEnded?.(); driver.flush(); };
-        el.onerror = () => { node.props.onError?.(); driver.flush(); };
-        node.props.ref.current = el;
+      } else {
+        const label = textContent(node).trim();
+        refObj.current = {
+          tag: node.type,
+          label,
+          focus() { focusedLabels.push(label); },
+        };
+      }
+    }
+    // 卸载的节点 ref 必须清空为 null，真实模拟 React DOM ref 生命周期。
+    for (const refObj of trackedRefs) {
+      if (!activeRefs.has(refObj)) {
+        refObj.current = null;
       }
     }
     return tree;
   }
 
-  driver.mount(() => RetryVoice({ onBack }));
+  function getTree() {
+    const raw = driver.flush();
+    return syncDomRefs(raw);
+  }
+
+  driver.mount(() => {
+    const el = RetryVoice({ onBack });
+    syncDomRefs(el);
+    return el;
+  });
   t.after(() => {
     driver.unmount();
     Date.now = origDateNow;
@@ -346,6 +374,7 @@ function mountRetryVoice(t, options = {}) {
     revokedUrls,
     urlBlobs,
     intervals,
+    focusedLabels,
     getTree,
     text: () => textContent(getTree()),
     buttons,
@@ -657,14 +686,37 @@ test("RetryVoice：异常停止、快速连点防并行录制、重录先停播�
     view.networkAndPersistenceZero();
   });
 
-  await t.test("播放失败降级为提示且卸载/删除后迟到 play() 不更新状态", async (st) => {
+  await t.test("播放失败降级为提示，快速连点试听不触发自暂停或误报错，删除后焦点回到开始录音且迟到 play() 不更新状态", async (st) => {
     const view = mountRetryVoice(st);
+    assert.deepEqual(view.focusedLabels, ["本机口述练习"], "挂载时焦点应进入口述标题");
     view.click("开始录音");
     await view.settle();
     view.feedSamples(0.8, 0.2);
     view.click("停止录音");
     await view.settle();
 
+    // 1) 延迟 play() 未决期间快速连点「试听」三次 -> 只发起 1 次 play()，不自暂停、不报假错误
+    view.audioTracker.deferPlay = true;
+    const playBtn = view.button("试听");
+    assert.ok(playBtn);
+    playBtn.props.onClick({ preventDefault() {} });
+    playBtn.props.onClick({ preventDefault() {} });
+    playBtn.props.onClick({ preventDefault() {} });
+    assert.equal(view.audioTracker.playCalls, 1, "play() 未决期间快速连点试听只允许调用 1 次 play()");
+    assert.equal(view.audioTracker.pendingPlays.length, 1);
+    const firstPending = view.audioTracker.pendingPlays[0];
+    firstPending.el.paused = false;
+    firstPending.resolve();
+    await view.settle();
+    assert.equal(firstPending.el.pauseCalls, 0, "快速连点试听不得触发自暂停");
+    assert.equal(findNodes(view.getTree(), (n) => n.props?.role === "alert").length, 0, "不得弹出虚假播放失败提示");
+    assert.ok(view.button("暂停试听"));
+    view.click("暂停试听");
+    await view.settle();
+    assert.ok(view.button("试听"));
+
+    // 2) 播放失败降级为可继续操作的提示
+    view.audioTracker.deferPlay = false;
     view.audioTracker.failNextPlay = true;
     view.click("试听");
     await view.settle();
@@ -672,12 +724,18 @@ test("RetryVoice：异常停止、快速连点防并行录制、重录先停播�
     assert.ok(alertNode);
     assert.match(textContent(alertNode), /播放|重录|文字/);
 
-    // 延迟 play() 期间点击删除，迟到 resolve 必须暂停并忽略
+    // 3) 延迟 play() 期间点击删除 -> 迟到 resolve 必须暂停并忽略，且删除后键盘焦点移回「开始录音」
     view.audioTracker.deferPlay = true;
     view.click("试听");
-    assert.equal(view.audioTracker.pendingPlays.length, 1);
+    assert.equal(view.audioTracker.pendingPlays.length, 2);
+    const focusCountBeforeDelete = view.focusedLabels.length;
     view.click("删除录音");
-    const pending = view.audioTracker.pendingPlays[0];
+    assert.equal(
+      view.focusedLabels[focusCountBeforeDelete],
+      "开始录音",
+      "删除录音切回空闲态并挂载「开始录音」按钮后，键盘焦点必须落回「开始录音」",
+    );
+    const pending = view.audioTracker.pendingPlays[1];
     pending.resolve();
     await view.settle();
     assert.equal(pending.el.paused, true);
