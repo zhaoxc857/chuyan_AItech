@@ -15,7 +15,15 @@ const user = {
   consents: ["training_notice", "text_egress"].map(purpose => ({ purpose, granted: true })),
 };
 
-function practice() {
+class MockApiError extends Error {
+  constructor(status, code, message = "错误") {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function practice(options = {}) {
   const driver = createPageDriver();
   const calls = [];
   const state = {
@@ -38,13 +46,14 @@ function practice() {
   };
   const load = createSourceLoader({ mocks: {
     react: { ...React, ...driver.hooks },
-    "@/api/client": { api, ApiError: class extends Error {}, canManageModelConnection: () => state.local },
+    "@/api/client": { api, ApiError: MockApiError, canManageModelConnection: () => state.local },
     "@/lib/settings": { useSettings: () => ({ mode: state.mode }) },
     "@/stores/auth": { useAuth: () => ({ principal: state.user }), auth: { getPrincipal: () => state.user } },
   } });
   const { CareerFollowup } = load("components/domain/CareerFollowup.tsx");
   const render = () => driver.render(() => React.createElement(CareerFollowup, {
-    skill: state.skill, key: state.user.id + state.skill,
+    skill: state.skill,
+    ...(options.stableKey ? {} : { key: state.user.id + state.skill }),
   }));
   const nodes = type => findNodes(render(), n => n.type === type);
   const button = label => {
@@ -52,15 +61,27 @@ function practice() {
     assert.equal(matches.length, 1, label);
     return matches[0].props;
   };
+  const buttons = label => nodes("button").filter(n => textContent(n) === label).map(n => n.props);
   const click = label => button(label).onClick({ preventDefault() {} });
   const type = (value, field = "textarea") => nodes(field)[0].props.onChange({ target: { value } });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {
-    state, calls, nodes, button, click, type, settle,
+    state, calls, nodes, button, buttons, click, type, settle,
     text: () => textContent(render()),
     accept: () => nodes("input")[0].props.onChange({ target: { checked: true } }),
     async preview() { click("预览发送内容"); await settle(); },
     async send() { this.accept(); click("确认发送并追问"); await settle(); },
+    async finishThreeRounds(answers = ["我们完成了数据核对。", "准确率提高了很多。", "遇到异常再沟通。"]) {
+      click("开启 AI 追问");
+      type("我参与了订单核对项目。");
+      for (let step = 0; step < 3; step++) {
+        if (step) type(answers[step - 1]);
+        await this.preview();
+        await this.send();
+      }
+      type(answers[2]);
+      click("完成并回顾");
+    },
   };
 }
 
@@ -77,7 +98,7 @@ test("岗位追问只开放给本机已授权账号，手动预览前没有任�
   assert.equal(p.nodes("input")[0].props.value, "SQL");
   assert.equal(p.nodes("textarea")[0].props.value, "");
   assert.equal(p.nodes("textarea")[0].props.autoComplete, "off");
-  for (const invalid of ["", "　 ", "🙂".repeat(601)]) {
+  for (const invalid of ["", "　 ", "\u200B\uFEFF", "🙂".repeat(601)]) {
     p.type(invalid);
     assert.equal(p.button("预览发送内容").disabled, true);
   }
@@ -162,7 +183,7 @@ test("拒绝陌生接口、未核实型号、错误计划和错轮回复，不�
   assert.ok(p.calls.every(call => call === "plan"));
   p.state.plan = { planId: "b".repeat(64), careerFollowupPlanId: planId, actor: chat };
   for (const patch of [{ modelId: "other" }, { provider: deepseek.provider }, { step: 2 },
-    { question: " " }, { question: "字".repeat(401) }, null]) {
+    { question: " " }, { question: "\u200B" }, { question: "字".repeat(401) }, null]) {
     p.state.reply = () => {
       if (!patch) throw new Error("private-token");
       return { ...chat, step: 1, question: "错误问题", ...patch };
@@ -196,4 +217,156 @@ test("停止等待后丢弃迟到结果，重新预览才能发送，账号切�
   await p.settle();
   assert.doesNotMatch(p.text(), /确认发送并追问|旧结果/);
   assert.equal(p.calls.length, 3);
+});
+
+test("三轮问答回顾明确标注本地自检来源，不定级不背书，支持自选局部重练、新旧对照与防串稿", async () => {
+  const p = practice();
+  const originalAnswers = [
+    "我们完成了数据核对。",
+    "准确率提高了很多。",
+    "遇到异常再沟通。",
+  ];
+  await p.finishThreeRounds(originalAnswers);
+  const callsBeforePractice = p.calls.length;
+  assert.equal(callsBeforePractice, 6); // 3x plan + 3x careerFollowup
+
+  const reviewText = p.text();
+  assert.match(reviewText, /三轮问答回顾/);
+  assert.match(reviewText, /本地.*自检.*非 AI/);
+  assert.match(reviewText, /其中哪一步是你亲手完成的/);
+  assert.match(reviewText, /别人能去哪里核实.*当时拿什么作比较/);
+  assert.match(reviewText, /什么情况会触发调整.*谁来处理/);
+  assert.doesNotMatch(reviewText, /得分|分数|评级|定级为|录用率|录用概率|百分位|已证实真实/);
+  for (let i = 0; i < 3; i++) {
+    assert.ok(reviewText.includes("请举例说明 " + i));
+    assert.ok(reviewText.includes(originalAnswers[i]));
+  }
+
+  // 三项均有“还想补充”入口
+  const triggers = p.buttons("还想补充");
+  assert.equal(triggers.length, 3);
+
+  // 选中第 1 轮，验证复用第 1 轮真问题、原答只读、空白与超长不可提交
+  triggers[0].onClick({ preventDefault() {} });
+  assert.match(p.text(), /局部重练.*第 1 轮.*个人贡献/);
+  assert.ok(p.text().includes("请举例说明 0"));
+  assert.ok(p.text().includes(originalAnswers[0]));
+  for (const invalid of ["", "  \n　", "\u200B\uFEFF", "……", "🙂".repeat(601)]) {
+    p.type(invalid);
+    assert.equal(p.button("完成并对照").disabled, true);
+  }
+  p.type("🙂".repeat(599) + "答");
+  assert.equal(p.button("完成并对照").disabled, false);
+
+  // 未提交前写草稿并直接切换到第 2 轮，必须防串稿
+  p.type("仅第1轮未提交草稿");
+  const nextTriggers = p.buttons("还想补充");
+  assert.equal(nextTriggers.length, 2); // 第 2、3 轮仍为“还想补充”
+  nextTriggers[0].onClick({ preventDefault() {} });
+  assert.match(p.text(), /局部重练.*第 2 轮.*证据/);
+  assert.ok(p.text().includes("请举例说明 1"));
+  assert.equal(p.nodes("textarea")[0].props.value, "");
+  assert.ok(!p.text().includes("仅第1轮未提交草稿"));
+
+  // 中文输入法合成态和长按不触发提交，Ctrl+Enter 可完成并对照
+  const improved = "对比上周订单台账，我抽样核对 20 条退款记录，差错率从 12% 降到 3%。";
+  p.type(improved);
+  const key = props => p.nodes("textarea")[0].props.onKeyDown({
+    key: "Enter", ctrlKey: true, nativeEvent: {}, preventDefault() {}, ...props,
+  });
+  key({ nativeEvent: { isComposing: true } });
+  key({ keyCode: 229 });
+  key({ repeat: true });
+  assert.equal(p.nodes("textarea").length, 1);
+  key({});
+
+  // 完成后新旧对照，原答只读未改，不写回历史、不发第 4 轮请求
+  const compareText = p.text();
+  assert.match(compareText, /局部重练对照.*第 2 轮.*证据/);
+  assert.ok(compareText.includes(originalAnswers[1]));
+  assert.ok(compareText.includes(improved));
+  assert.equal(p.calls.length, callsBeforePractice);
+
+  // 切换到第 3 轮时第 2 轮补练不串入第 3 轮输入框
+  p.buttons("还想补充")[1].onClick({ preventDefault() {} });
+  assert.match(p.text(), /局部重练.*第 3 轮.*例外情形/);
+  assert.equal(p.nodes("textarea")[0].props.value, "");
+  // 空白补练可放弃
+  p.type("准备放弃的草稿");
+  p.click("放弃补充");
+  assert.equal(p.nodes("textarea").length, 0);
+  assert.ok(!p.text().includes("准备放弃的草稿"));
+
+  // 可回看第 2 轮补练、继续修改、放弃本次修改，以及放弃本轮补练
+  p.click("查看补充对照");
+  assert.ok(p.text().includes(improved));
+  p.click("继续修改");
+  assert.equal(p.nodes("textarea")[0].props.value, improved);
+  p.type("未保存的新改稿");
+  p.click("放弃本次修改");
+  assert.ok(p.text().includes(improved));
+  assert.ok(!p.text().includes("未保存的新改稿"));
+
+  // 提交与原答相同的内容给出中性提醒
+  p.click("继续修改");
+  p.type(originalAnswers[1]);
+  p.click("完成并对照");
+  assert.match(p.text(), /完全相同|未变/);
+
+  // 放弃本轮补练后恢复初始状态，原回答完好无损
+  p.click("放弃本轮补练");
+  assert.equal(p.buttons("还想补充").length, 3);
+  assert.ok(p.text().includes(originalAnswers[1]));
+
+  // 全程零额外网络请求，退出清空全部内容
+  assert.equal(p.calls.length, callsBeforePractice);
+  p.click("退出并清空追问");
+  assert.ok(!p.text().includes(originalAnswers[0]));
+  assert.equal(p.calls.length, callsBeforePractice);
+});
+
+test("请求超时、授权撤回、账号或技能变更均可安全退出或重新预览，不自动重发也不残留状态", async () => {
+  const p = practice({ stableKey: true });
+  p.click("开启 AI 追问");
+  p.type("我负责核对订单。");
+
+  // 1) 超时错误：保留输入，提示可能已产生用量且未自动重发，可重新预览
+  await p.preview();
+  p.state.reply = () => Promise.reject(new DOMException("timeout", "TimeoutError"));
+  await p.send();
+  assert.match(p.text(), /超时/);
+  assert.match(p.text(), /可能已产生用量/);
+  assert.equal(p.nodes("textarea")[0].props.value, "我负责核对订单。");
+  assert.equal(p.button("预览发送内容").disabled, false);
+
+  // 2) CONSENT_REQUIRED 与 STALE_REVISION
+  await p.preview();
+  p.state.reply = () => Promise.reject(new MockApiError(403, "CONSENT_REQUIRED"));
+  await p.send();
+  assert.match(p.text(), /授权.*可能已产生用量/s);
+
+  await p.preview();
+  p.state.reply = () => Promise.reject(new MockApiError(409, "STALE_REVISION"));
+  await p.send();
+  assert.match(p.text(), /已变更.*重新预览.*可能已产生用量/s);
+
+  // 3) 即使父组件未换 key，撤回授权后再次授权也不会自动重新打开或保留旧草稿
+  p.state.user = { ...user, consents: [user.consents[0]] };
+  assert.doesNotMatch(p.text(), /我负责核对订单|退出并清空追问/);
+  p.state.user = user;
+  assert.match(p.text(), /开启 AI 追问/);
+  assert.doesNotMatch(p.text(), /我负责核对订单/);
+
+  // 4) 切换账号或切换技能（即便未换外层 key）也会立即清空追问
+  p.click("开启 AI 追问");
+  p.type("另一段私密草稿");
+  p.state.user = { ...user, id: "account-2" };
+  assert.match(p.text(), /开启 AI 追问/);
+  assert.doesNotMatch(p.text(), /另一段私密草稿/);
+
+  p.click("开启 AI 追问");
+  p.type("技能A草稿");
+  p.state.skill = "Excel";
+  assert.match(p.text(), /开启 AI 追问/);
+  assert.doesNotMatch(p.text(), /技能A草稿/);
 });

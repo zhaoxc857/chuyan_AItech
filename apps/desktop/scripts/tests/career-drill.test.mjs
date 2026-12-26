@@ -258,3 +258,74 @@ test("中文输入法合成与长按不会跳轮，Ctrl+Enter 可进入下一轮
   drill.render();
   assert.ok(drill.text().includes(focus.followUp));
 });
+
+test("三轮追问本地自检覆盖个人贡献、证据与例外情形，识别分工模糊与重复原答，不评分不定级", () => {
+  const { analyzeFollowupReview, analyzeFollowupRound } = createSourceLoader()("lib/career-drill.ts");
+
+  const weak = analyzeFollowupReview([
+    "我们完成了数据核对。",
+    "准确率提高了很多。",
+    "遇到异常再沟通。",
+  ]);
+  assert.equal(weak.length, 3);
+  assert.deepEqual(weak.map(item => [item.step, item.topic]), [
+    [1, "个人贡献"],
+    [2, "证据"],
+    [3, "例外情形"],
+  ]);
+  assert.equal(weak[0].excerpt, null);
+  assert.equal(weak[0].teamOnly, true);
+  assert.match(weak[0].question, /哪一步是你亲手完成的/);
+  assert.match(weak[0].hint, /不把团队成绩归给个人/);
+  assert.equal(weak[1].excerpt, null);
+  assert.match(weak[1].question, /去哪里核实.*拿什么作比较/);
+  assert.match(weak[1].hint, /不(?:要)?编造?数据/);
+  assert.equal(weak[2].excerpt, null);
+  assert.match(weak[2].question, /什么情况会触发调整.*谁来处理/);
+  assert.match(weak[2].hint, /不再发给模型/);
+
+  // 多人分工模糊、旁观与否定不能算明确个人贡献
+  for (const ambiguous of [
+    "我和同事一起核对了订单。",
+    "团队共同完成了退款复盘。",
+    "我看到同事编写了核对脚本。",
+    "我没有参与订单核对。",
+  ]) {
+    const item = analyzeFollowupRound(1, ambiguous);
+    assert.equal(item.excerpt, null, ambiguous);
+  }
+  assert.equal(analyzeFollowupRound(1, "我和同事一起核对了订单。").teamOnly, true);
+  assert.equal(analyzeFollowupRound(1, "我看到同事编写了核对脚本。").teamOnly, false);
+
+  // 具体自检线索能原话摘录，仍不做能力定级或真实性背书
+  const strong = analyzeFollowupReview([
+    "我独立编写了 SQL 核对脚本，先按订单号去重。",
+    "对比上周退款台账，抽样核对 20 条，差错率从 12% 降到 3%。",
+    "如果退款金额超过 500 元，先暂停结算并由我转交财务复核。",
+  ]);
+  assert.ok(strong[0].excerpt && strong[0].excerpt.includes("核对脚本"));
+  assert.equal(strong[0].teamOnly, false);
+  assert.ok(strong[1].excerpt);
+  assert.match(strong[1].status, /不代表.*真实性/);
+  assert.ok(strong[2].excerpt);
+
+  // 否定证据与否定例外不应误判为有效线索
+  assert.equal(analyzeFollowupRound(2, "没有核实过数据，也未做前后对比。").excerpt, null);
+  assert.equal(analyzeFollowupRound(3, "没遇到过异常情况，没有特殊处理。").excerpt, null);
+
+  // 同句重复识别（忽略空格与标点）
+  const repeated = analyzeFollowupReview([
+    "我独立核对了异常订单。",
+    "我独立核对了异常订单！ ",
+    "遇到异常再沟通。",
+  ]);
+  assert.equal(repeated[0].duplicateOf, null);
+  assert.equal(repeated[1].duplicateOf, 1);
+  assert.equal(repeated[2].duplicateOf, null);
+
+  // 绝不出现打分、定级或录用背书文案
+  const allCopy = [...weak, ...strong, ...repeated]
+    .map(item => `${item.status} ${item.question} ${item.hint}`)
+    .join(" ");
+  assert.doesNotMatch(allCopy, /得分|分数|评级|定级为|录用率|录用概率|百分位|真实可靠|已证实真实/);
+});

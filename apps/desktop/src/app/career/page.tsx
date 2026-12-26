@@ -168,7 +168,7 @@ function CareerWorkspace() {
         </Card>
       ) : active && (
         <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(15rem,0.8fr)_minmax(0,2fr)]">
-          <Card>
+          <Card className="min-w-0">
             <h3 className="text-h3 font-semibold text-ink">岗位要求</h3>
             <p className="mt-1 text-help text-ink-soft">找到 {answered} 项简历依据，{results.length - answered} 项待核对</p>
             <div className="mt-4 flex gap-1" aria-hidden="true">
@@ -210,8 +210,8 @@ function CareerWorkspace() {
             {results.map((focus,i) => (
               <div hidden={index !== i} key={i}><CareerDrill focus={focus} /></div>
             ))}
-            <p className="text-help text-ink-soft">切换要求会保留两轮专项演练。编辑资料、刷新或离开将清空本页练习。</p>
-            <CareerFollowup key={index} skill={active.label} />
+            <p className="text-help text-ink-soft">切换要求会保留两轮专项演练，并清空 AI 追问。编辑资料、换账号、刷新或离开将清空本页练习。</p>
+            <CareerFollowup key={`${index}:${active.label}`} skill={active.label} />
           </div>
         </div>
       )}
