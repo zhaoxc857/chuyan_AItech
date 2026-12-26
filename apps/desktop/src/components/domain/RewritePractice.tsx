@@ -1,11 +1,11 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { NoteEditor } from "./PracticeNotes";
 import { RewriteReview, type ReviewContext } from "./RewriteReview";
 import { IconCheck, IconDown } from "@/components/ui/icons";
-import { ANSWER_CODE_POINT_LIMIT, countCodePoints } from "@/lib/answer-counter";
+import { ANSWER_CODE_POINT_LIMIT, countCodePoints, hasVisibleText } from "@/lib/answer-counter";
 import { compareRewrite } from "@/lib/rewrite-diff";
 import { coachFor } from "@/lib/training-coach";
 
@@ -45,6 +45,7 @@ interface RewritePracticeProps {
 export function RewritePractice({ original, target, review, source, resume }: RewritePracticeProps): React.JSX.Element {
   const id = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
+  const feedback = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(!!resume);
   const [draft, setDraft] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
@@ -56,6 +57,13 @@ export function RewritePractice({ original, target, review, source, resume }: Re
   const next = checks.find((_, i) => !checked[i]);
   const count = countCodePoints(draft);
   const over = count > ANSWER_CODE_POINT_LIMIT;
+  const visibleDraft = hasVisibleText(draft);
+
+  useEffect(() => {
+    if (!comparison || !feedback.current) return;
+    feedback.current.focus({ preventScroll: true });
+    feedback.current.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [comparison]);
 
   function edit(text: string): void {
     setDraft(text);
@@ -106,7 +114,7 @@ export function RewritePractice({ original, target, review, source, resume }: Re
                 <textarea
                   id={`${id}-draft`} ref={editor} rows={5} value={draft}
                   autoComplete="off" spellCheck={false}
-                  aria-invalid={over || undefined}
+                  aria-invalid={over || (count > 0 && !visibleDraft) || undefined}
                   aria-describedby={`${id}-hint ${id}-count ${id}-feedback` + (target ? ` ${id}-target` : "")}
                   onChange={e => edit(e.target.value)}
                   placeholder={target ? "对照本轮目标，试着换一种说法…" : "挑一句改写，补上具体做法和理由…"}
@@ -115,7 +123,7 @@ export function RewritePractice({ original, target, review, source, resume }: Re
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="primary" disabled={!draft.trim() || over} onClick={() => {
+              <Button size="sm" variant="primary" disabled={!visibleDraft || over} onClick={() => {
                 setConfirmClear(false);
                 setComparison(compareRewrite(original, draft));
               }}>
@@ -137,8 +145,9 @@ export function RewritePractice({ original, target, review, source, resume }: Re
             </div>
             {source && target && <NoteEditor source={{...source, criterionCode: target.code}} draft={draft}
               over={over} onRestore={replaceDraft} />}
-            <div id={`${id}-feedback`} role="status" aria-atomic="true">
+            <div ref={feedback} id={`${id}-feedback`} role="status" aria-atomic="true" tabIndex={-1} className="scroll-mt-24">
               {over && <span className="text-danger">请精简 {count - ANSWER_CODE_POINT_LIMIT} 个字后再对照，新稿未被截断。</span>}
+              {!over && count > 0 && !visibleDraft && <span className="text-danger">请输入可见的改写内容。</span>}
               {comparison?.kind === "long" && "原话超过对照长度上限，可以直接对照两份文字。"}
               {comparison?.kind === "empty" && "先写一句具体的回答。"}
               {comparison?.kind === "unchanged" && "新稿与原话相同。试着把一句笼统的表述改成具体做法。"}

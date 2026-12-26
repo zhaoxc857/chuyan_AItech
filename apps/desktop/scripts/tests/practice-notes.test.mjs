@@ -106,6 +106,7 @@ test("PracticeNotebook 共享单次读取、不泄露草稿正文、保留完成
   assert.equal(savedInputs.length, 1);
   assert.equal(savedInputs[0].planned, false);
   assert.equal(savedInputs[0].draft, "private-local-draft");
+  assert.match(textContent(tree), /已完成复练.*保留/);
   assert.equal(reloadCount, 1);
 
   // 412 版本冲突提示重新读取，不泄露内部错误
@@ -152,6 +153,11 @@ test("NoteEditor 保持原调用兼容，仅在主动预览确认后才展示草
   findNodes(tree, n => n.type === "button" && textContent(n) === "本机草稿与复练")[0].props.onClick({});
   tree = driver.render(() => React.createElement(NoteEditor, props));
   assert.doesNotMatch(JSON.stringify(tree), /private-local-draft/, "展开编辑区未点预览前不渲染草稿正文");
+  props.draft = "\u200b";
+  tree = driver.render(() => React.createElement(NoteEditor, props));
+  assert.equal(findNodes(tree, n => n.type === "button" && textContent(n) === "更新本机草稿")[0].props.disabled, true);
+  props.draft = "新改写内容";
+  tree = driver.render(() => React.createElement(NoteEditor, props));
   for (const action of ["更新本机草稿", "删除本机草稿"]) {
     findNodes(tree, n => n.type === "button" && textContent(n) === action)[0].props.onClick({});
     tree = driver.render(() => React.createElement(NoteEditor, props));

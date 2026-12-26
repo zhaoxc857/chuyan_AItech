@@ -107,14 +107,28 @@ function ReportFallback(): React.JSX.Element {
   );
 }
 
-// 历史模拟报告把量规描述写在引号中。只在展示时识别旧模板，原始报告仍用于下载与校验。
+// 只在展示时识别模拟评审的固定模板，原始报告仍用于下载与校验。
 function reportForDisplay(report: Report): Report {
   const source = report.generatedBy;
-  if (source?.judgeProvider !== "mock" || !/^mock-judge-demo-v[2-5]$/u.test(source.judgeModelId ?? "")) {
-    return report;
-  }
+  const browserSample = source?.providerProfileId === "mock-poc-01" && source.judgeModelId === "mock-judge-a-v1" &&
+    (source.judgeProvider === undefined || source.judgeProvider === "mock");
+  if (source?.judgeProvider !== "mock" && !browserSample) return report;
+  const legacyDemo = /^mock-judge-demo-v[2-5]$/u.test(source.judgeModelId ?? "");
   const criteria = report.criteria.map(row => {
+    if (browserSample && row.status === "observed" && row.evidence?.length &&
+        Object.hasOwn(CRITERION_NAMES, row.code) && row.finding === `本项演示如何评价「${CRITERION_NAMES[row.code]}」。`) {
+      return { ...row, finding: `本项演示使用固定等级。请对照原话，自行核对这项能力（${CRITERION_NAMES[row.code]}）。` };
+    }
+    if (source.judgeProvider !== "mock") return row;
+    if (row.status === "not_observed" && row.note === "mock judge：未找到可核对的作应答证据。") {
+      return { ...row, note: "模拟评审没有找到可用来判断这一项的原话。" };
+    }
     if (row.status !== "observed" || !row.evidence?.length || !row.finding) return row;
+    if (row.finding === `mock judge：${row.code} 在已确认作答中有可定位证据。`) {
+      const name = Object.hasOwn(CRITERION_NAMES, row.code) ? CRITERION_NAMES[row.code] : "这项指标";
+      return { ...row, finding: `模拟评审标出了相关原话。请对照当时的提问，看看自己是否做到了${name}。` };
+    }
+    if (!legacyDemo) return row;
     const match = /^离线演示在第 ([1-8]) 轮匹配到「([\p{Script=Han}、]{1,64})」的文字线索。$/u.exec(row.finding);
     return match ? { ...row, finding: `第 ${match[1]} 轮的作答中可见与${match[2]}相关的表达。` } : row;
   });
@@ -387,6 +401,9 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
   );
   const hasWeak = weakDimensions.length > 0 || weakCriteria.length > 0;
   const hasNotObserved = notObservedDimensions.length > 0 || notObserved.length > 0;
+  const resumeTarget = utterance && criterion
+    ? findRetryTarget(retryTargets, { sessionId: report.sessionId, utteranceId: utterance, criterionCode: criterion })
+    : null;
 
   const activeRetryTarget = renderRetry && retrySelection &&
     retrySelection.scope === retryScope &&
@@ -459,6 +476,12 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
     ? (featured === focusCriterion ? focusRounds : (verifiedByCode.get(featured.code) ?? []))
     : [];
   const featuredMultiTurn = featuredRounds.length > 1;
+  const consolidationTargets = !hasWeak && !hasNotObserved && observed.every(row => row.level === 4 || row.level === 5)
+    ? retryTargets.filter(target => featuredRounds.some(round =>
+      round.target.criterionCode === target.criterionCode && round.target.utteranceId === target.utteranceId &&
+      round.target.ordinal === target.ordinal))
+    : [];
+  const featuredTargets = consolidationTargets.length ? consolidationTargets : focusTargets;
   const focusCoach = featured && featured === focusCriterion && focusTargets.length > 0
     ? coachFor(featured.code)
     : null;
@@ -610,9 +633,12 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
                   <strong className="mr-2 font-semibold text-ink">{featuredMultiTurn ? "整场改写参考" : "改写参考"}</strong>{plainFeedback(featured.example)}
                 </p>
               ) : null}
-              {renderRetry && focusTargets.length > 0 ? (
+              {renderRetry && featuredTargets.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {focusTargets.map((target, index) => (
+                  {consolidationTargets.length > 0 && (
+                    <span className="text-help text-ink-soft">巩固练习 · 不看原答，试着用自己的话再说一次。</span>
+                  )}
+                  {featuredTargets.map((target, index) => (
                     <Button
                       key={`${target.utteranceId}:${target.criterionCode}`}
                       size="sm"
@@ -703,7 +729,7 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
 
       <RoundReview
         key={JSON.stringify([principalKey, report.sessionId, utterance, criterion])}
-        resumeUtterance={utterance} resumeCriterion={criterion}
+        resumeUtterance={resumeTarget?.utteranceId} resumeCriterion={resumeTarget?.criterionCode}
         report={report}
         turns={sourceData?.completed ?? []}
         details={sourceData?.details ?? []}
@@ -711,6 +737,7 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
         allowRewrite={meta?.controlledMode === false}
         simulated={Boolean(simulated)}
         retryTargets={retryTargets}
+        consolidationTarget={consolidationTargets[0]}
         onRetry={renderRetry ? openRetry : undefined}
       />
 

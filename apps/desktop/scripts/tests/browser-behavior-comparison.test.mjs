@@ -163,6 +163,32 @@ test("稳定首屏只读 1 次本机计划、展开前跨场原话 0 次；取�
   assert.equal(await run("document.activeElement?.textContent?.trim()"), open, "收起后焦点回到触发按钮");
   assert.doesNotMatch(await run("document.body.textContent"), /我稍后跟进|核对验收单/);
 
+  // 用户在视口下沿展开时，让收起按钮和对照开头一起可见。
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 440, deviceScaleFactor: 1, mobile: true });
+  const trigger = "(" + buttonExpression(open) + ")";
+  await run(trigger + ".scrollIntoView({ block: 'end' })");
+  await press(open);
+  await wait(textExpression("查看换题报告"), "窄屏再次核验完成");
+  await sleep(100);
+  assert.equal(await run("document.activeElement?.textContent?.trim()"), "收起换题对照");
+  assert.ok(await run("document.activeElement.getBoundingClientRect().top >= 0"));
+  assert.ok(await run(panel + ".firstElementChild.getBoundingClientRect().bottom <= innerHeight"), "展开后应看见自检问题");
+  await press("收起换题对照");
+
+  // 读取期间切换焦点，回包不能把用户拉回已离开的对照区域。
+  holdLaterReport = true;
+  const delayed = new Promise(resolve => { laterReportPaused = resolve; });
+  await press(open);
+  await delayed;
+  const refresh = "(" + buttonExpression("刷新") + ")";
+  await run(refresh + ".focus()");
+  releaseLaterReport();
+  await wait(textExpression("查看换题报告"), "移焦后完成核验");
+  await sleep(100);
+  assert.equal(await run("document.activeElement === " + refresh), true);
+  assert.ok(await run(refresh + ".getBoundingClientRect().top >= 0 && " + refresh + ".getBoundingClientRect().bottom <= innerHeight"));
+  await press("收起换题对照");
+
   // 移除计划后保留草稿且不再出现换题对照，不新增跨场读取
   const readsBeforeUnplan = reads.length;
   note.planned = false;

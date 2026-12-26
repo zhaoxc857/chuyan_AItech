@@ -65,6 +65,18 @@ function BehaviorComparisonPanel({
   const [state, setState] = useState<State>("closed");
   const request = useRef<AbortController | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const comparisonRef = useRef<HTMLDivElement | null>(null);
+
+  // 在视口下沿展开时，保留收起入口并露出对照开头。等待期间移焦或滚离后不再定位。
+  useEffect(() => {
+    const trigger = triggerRef.current;
+    const comparison = comparisonRef.current;
+    if (!request.current || state === "closed" || !trigger || !comparison || document.activeElement !== trigger) return;
+    const { top, bottom } = comparison.getBoundingClientRect();
+    if (top > 0 && top < window.innerHeight && bottom > window.innerHeight) {
+      comparison.scrollIntoView({ block: "start", inline: "nearest" });
+    }
+  }, [state]);
 
   // 卸载时中止在途请求并丢弃迟到回执。
   useEffect(() => {
@@ -92,6 +104,8 @@ function BehaviorComparisonPanel({
   }
 
   async function open() {
+    // 重试按钮随后会卸载，先把焦点留在可操作的收起按钮。
+    triggerRef.current?.focus({ preventScroll: true });
     request.current?.abort();
     const expiry = Date.parse(note.expiresAt);
     if (!Number.isFinite(expiry) || Date.now() >= expiry) {
@@ -126,7 +140,7 @@ function BehaviorComparisonPanel({
   const openLabel = "对照换题原话 · " + note.comparisonScenarioKey.trim().toUpperCase();
 
   return (
-    <div className="min-w-0 print:hidden" onKeyDown={onKeyDown}>
+    <div ref={comparisonRef} className="min-w-0 scroll-mt-4 print:hidden" onKeyDown={onKeyDown}>
       <Button
         ref={triggerRef}
         size={size}

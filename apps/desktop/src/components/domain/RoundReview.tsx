@@ -1,7 +1,7 @@
 "use client";
 
 import { PRACTICE_TIPS } from "@/lib/practice-tips";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RewritePractice } from "@/components/domain/RewritePractice";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -22,6 +22,7 @@ interface RoundReviewProps {
   resumeCriterion?: string | null;
   simulated: boolean;
   retryTargets?: readonly RetryTarget[];
+  consolidationTarget?: RetryTarget;
   onRetry?: (target: RetryTarget) => void;
 }
 
@@ -52,8 +53,8 @@ function feedbackFor(turn: TurnSummary, detail: TurnDetail | undefined, report: 
   return { items, unverified };
 }
 
-function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, resumeCriterion, retryTargets, onRetry }: Pick<RoundReviewProps,
-  "report" | "turns" | "allowRewrite" | "simulated" | "resumeCriterion" | "retryTargets" | "onRetry"> & { turn: TurnSummary; detail?: TurnDetail }) {
+function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, resumeCriterion, retryTargets, consolidationTarget, onRetry }: Pick<RoundReviewProps,
+  "report" | "turns" | "allowRewrite" | "simulated" | "resumeCriterion" | "retryTargets" | "consolidationTarget" | "onRetry"> & { turn: TurnSummary; detail?: TurnDetail }) {
   const { principal } = useAuth();
   const answer = turn.studentAnswer?.confirmedAt && turn.studentAnswer.text.trim() ? turn.studentAnswer : null;
   const issue = actorIssueMessage(turn);
@@ -65,7 +66,6 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
   // 单项复评由服务端核对最低等级且有建议的弱项。其他指标仅本地自练。
   const weak = available.find(({ criterion }) =>
     [1, 2, 3].includes(criterion.level ?? 0) && criterion.action?.trim());
-  const focus = available.find(({ criterion }) => criterion.code === chosen) ?? weak;
   const roundTargets = answer && retryTargets?.length
     ? retryTargets.filter(
       (target) =>
@@ -74,6 +74,12 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
         target.ordinal === turn.ordinal,
     )
     : [];
+  // 首次进入时与本轮重答对齐；手动选择通用自检（空字符串）后保留选择。
+  const initialTarget = consolidationTarget && chosen == null
+    ? roundTargets.find(target => target.criterionCode === consolidationTarget.criterionCode) ?? roundTargets[0]
+    : undefined;
+  const focus = available.find(({ criterion }) => criterion.code === chosen) ?? weak ??
+    available.find(({ criterion }) => criterion.code === initialTarget?.criterionCode);
   // 当前改写指标的证据不完整时，不能偷偷换到另一项。
   const roundRetryTarget = focus
     ? roundTargets.find((target) => target.criterionCode === focus.criterion.code)
@@ -189,13 +195,28 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
   );
 }
 
-export function RoundReview({ report, turns, details, loading, allowRewrite, simulated, resumeUtterance, resumeCriterion, retryTargets, onRetry }: RoundReviewProps) {
+export function RoundReview({ report, turns, details, loading, allowRewrite, simulated, resumeUtterance, resumeCriterion, retryTargets, consolidationTarget, onRetry }: RoundReviewProps) {
   const [selected, setSelected] = useState<string | null>(null);
+  const rounds = useRef<HTMLElement>(null);
+  const located = useRef(false);
+  const preferredUtterance = resumeUtterance || consolidationTarget?.utteranceId;
   const active = turns.find((turn) => turn.turnId === selected)
-    ?? (resumeUtterance ? turns.find(turn => turn.studentAnswer?.utteranceId === resumeUtterance) : undefined) ?? turns[0];
+    ?? (preferredUtterance ? turns.find(turn => turn.studentAnswer?.utteranceId === preferredUtterance) : undefined)
+    ?? turns[0];
+  // 异步加载后浏览器不会重试片段定位。只在首次就绪时定位，保留用户已移走的焦点。
+  useEffect(() => {
+    if (located.current || selected || !resumeCriterion || !resumeUtterance ||
+      active?.studentAnswer?.utteranceId !== resumeUtterance) return;
+    const editor = rounds.current?.querySelector<HTMLTextAreaElement>("textarea");
+    if (!editor) return;
+    located.current = true;
+    if (document.activeElement !== document.body && document.activeElement !== rounds.current) return;
+    editor.focus({ preventScroll: true });
+    editor.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [active, resumeCriterion, resumeUtterance, selected]);
   const disputed = report.criteria.some(c => c.status === "not_observed" && c.notObservedReason === "rater_disagreement");
   return (
-    <section id="report-rounds" aria-labelledby="rounds-title">
+    <section ref={rounds} id="report-rounds" aria-labelledby="rounds-title">
       <h2 id="rounds-title" className="text-h2 font-semibold text-ink">逐轮复盘</h2>
       {disputed && (
         <p className="mt-2 text-help text-ink-soft">
@@ -217,7 +238,7 @@ export function RoundReview({ report, turns, details, loading, allowRewrite, sim
             <RoundContent key={active.turnId} turns={turns} turn={active} report={report} simulated={simulated}
               resumeCriterion={active.studentAnswer?.utteranceId === resumeUtterance ? resumeCriterion : null}
               detail={details.find((turn) => turn.turnId === active.turnId)} allowRewrite={allowRewrite}
-              retryTargets={retryTargets} onRetry={onRetry} />
+              retryTargets={retryTargets} consolidationTarget={consolidationTarget} onRetry={onRetry} />
           </>
         ) : (
           <p className="text-body text-ink-soft" aria-busy={loading}>{loading ? "正在读取本次问答…" : "暂时没有可复盘的已完成轮次。"}</p>

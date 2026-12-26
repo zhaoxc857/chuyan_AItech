@@ -836,6 +836,7 @@ test("真实 Chrome / React：单独存目标、保存、换轮、预览恢复�
   const path = "/api/v1/me/practice-notes";
   const records = [];
   const writes = [];
+  let reads = 0;
   const csrf = "notes-test-csrf";
   const replies = new Map([
     ["/api/v1/me", { id: "notes-owner", kind: "account", handle: "synthetic", consents: [],
@@ -851,6 +852,7 @@ test("真实 Chrome / React：单独存目标、保存、换轮、预览恢复�
     if (!url.pathname.startsWith("/api/")) return cdp.send("Fetch.continueRequest", { requestId });
     if (url.pathname === path) assert.equal(new Headers(request.headers).get("X-Expected-Principal"), "notes-owner");
     if (request.method === "GET") {
+      if (url.pathname === path) reads++;
       assert.ok(replies.has(url.pathname), url.pathname);
       return cdp.send("Fetch.fulfillRequest", {
         requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }],
@@ -881,10 +883,25 @@ test("真实 Chrome / React：单独存目标、保存、换轮、预览恢复�
   const area = "document.querySelector('#report-rounds textarea')";
   const draft = "我先找客户确认最晚的交付时间。";
   const url = origin + "/report/?session=" + data.session.sessionId + "&utterance=answer-03&criterion=D2.2#report-rounds";
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 740, deviceScaleFactor: 1, mobile: false });
   await cdp.send("Page.navigate", { url });
   await wait(() => evaluate(cdp, "!!" + area), "直达已核对的原话和指标");
-  await evaluate(cdp, area + ".focus()");
+  const inView = expr => evaluate(cdp, `(() => {
+    const el = ${expr};
+    const box = el?.getBoundingClientRect();
+    return !!box && box.top >= 0 && box.bottom <= innerHeight;
+  })()`);
+  await wait(() => evaluate(cdp, "document.activeElement === " + area), "异步深链首次定位到本轮空白新稿");
+  assert.ok(await inView(area));
+  assert.ok(await inView(buttonExpression("本机草稿与复练")));
+  assert.equal(await evaluate(cdp, area + ".value"), "");
+  assert.equal(reads, 0, "深链不自动读取草稿");
   await cdp.send("Input.insertText", { text: draft });
+  await press("查看改动");
+  await wait(() => evaluate(cdp, "document.activeElement.matches('#report-rounds [role=status]') && document.activeElement.innerText.includes('改动对照')"), "对照结果获得焦点");
+  assert.ok(await inView("document.activeElement"));
+  assert.ok(await inView("document.querySelector('#report-rounds ins')"));
+  assert.equal(reads, 0);
   await press("本机草稿与复练");
   await press("加入明日复练");
   await wait(() => evaluate(cdp, textExpression("移出复练计划")), "目标独立保存");
@@ -893,6 +910,7 @@ test("真实 Chrome / React：单独存目标、保存、换轮、预览恢复�
   await wait(() => evaluate(cdp, textExpression("预览并恢复")), "已保存新稿");
   await press("第 1 轮");
   await press("第 3 轮");
+  assert.equal(await evaluate(cdp, "document.activeElement === " + area), false, "切回同轮不重复抢焦点");
   await press("本机草稿与复练");
   await press("预览并恢复");
   assert.equal(await evaluate(cdp, area + ".value"), "");

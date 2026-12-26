@@ -753,6 +753,78 @@ test("RetryVoice：异常停止、快速连点防并行录制、重录先停播�
   });
 });
 
+test("RetryVoice：切到后台暂停试听，保留进度和音频，回到前台须主动继续", async (t) => {
+  const view = mountRetryVoice(t);
+  view.click("开始录音");
+  await view.settle();
+  view.feedSamples(8);
+  view.click("停止录音");
+  await view.settle();
+  view.click("试听");
+  await view.settle();
+  const audio = view.audioTracker.elements[0];
+  audio.currentTime = 3;
+  view.docTarget.visibilityState = "hidden";
+  view.docTarget.dispatchEvent(new Event("visibilitychange"));
+  await view.settle();
+  assert.equal(audio.paused, true);
+  assert.ok(view.button("试听"));
+  assert.match(view.text(), /试听已暂停/);
+  assert.equal(view.revokedUrls.length, 0);
+  view.docTarget.visibilityState = "visible";
+  view.docTarget.dispatchEvent(new Event("visibilitychange"));
+  await view.settle();
+  assert.equal(audio.playCalls, 1);
+  assert.equal(audio.currentTime, 3);
+  view.click("试听");
+  await view.settle();
+  assert.ok(view.button("暂停试听"));
+  assert.doesNotMatch(view.text(), /试听已暂停/);
+  view.networkAndPersistenceZero();
+});
+
+test("RetryVoice：准备播放时切后台，迟到的播放回执和原生播放事件不会恢复试听", async (t) => {
+  const view = mountRetryVoice(t);
+  view.click("开始录音");
+  await view.settle();
+  view.feedSamples();
+  view.click("停止录音");
+  await view.settle();
+  view.audioTracker.deferPlay = true;
+  view.click("试听");
+  const { el, resolve } = view.audioTracker.pendingPlays[0];
+  view.docTarget.visibilityState = "hidden";
+  view.docTarget.dispatchEvent(new Event("visibilitychange"));
+  assert.ok(el.pauseCalls > 0);
+  el.paused = false;
+  el.onplay();
+  resolve();
+  await view.settle();
+  assert.equal(el.paused, true);
+  assert.ok(view.button("试听"));
+  assert.doesNotMatch(view.text(), /播放失败/);
+});
+
+test("RetryVoice：试听故障只提示播放异常，保留已录片段并允许重试", async (t) => {
+  const view = mountRetryVoice(t);
+  view.click("开始录音");
+  await view.settle();
+  view.feedSamples();
+  view.click("停止录音");
+  await view.settle();
+  assert.match(view.text(), /重录.*清除/);
+  view.audioTracker.failNextPlay = true;
+  view.click("试听");
+  await view.settle();
+  assert.match(view.text(), /试听失败/);
+  assert.doesNotMatch(view.text(), /未能完成本机录音|可试听|录音已就绪/);
+  assert.equal(view.revokedUrls.length, 0);
+  view.click("试听");
+  await view.settle();
+  assert.doesNotMatch(view.text(), /试听失败/);
+  assert.ok(view.button("暂停试听"));
+});
+
 test("RetryVoice：试听中直接卸载时，解绑 DOM ref 前就要停播、解除音源并释放 URL", async (t) => {
   const view = mountRetryVoice(t);
   view.click("开始录音");

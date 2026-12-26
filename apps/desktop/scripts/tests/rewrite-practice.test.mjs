@@ -38,6 +38,17 @@ function practice(original = "我会及时处理。", review, service = {}) {
   };
 }
 
+test("纯不可见新稿不能查看改动，保留含组合表情的原文", () => {
+  const page = practice();
+  page.click("动手改写");
+  page.type("\u200b\ufeff");
+  assert.equal(page.button("查看改动").disabled, true);
+  assert.match(page.text(), /请输入可见/);
+  page.type(" 👩‍💻\n");
+  assert.equal(page.button("查看改动").disabled, false);
+  assert.equal(page.nodes("textarea")[0].props.value, " 👩‍💻\n");
+});
+
 function roundFixture() {
   const turns = ["收到。", "我会确认。"].map((text, i) => ({
     turnId: `t${i}`, ordinal: i + 1, question: { text: "你提到的订单项目如何验收？" },

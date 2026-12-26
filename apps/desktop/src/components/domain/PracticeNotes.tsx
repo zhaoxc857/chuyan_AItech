@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { hasBehaviorMatch } from "@/lib/behavior-comparison";
+import { hasVisibleText } from "@/lib/answer-counter";
 import { noteEdit, noteLink, practiceDay, sameSource, type NoteInput, type NoteSource, type PracticeNote } from "@/lib/practice-notes";
 import { CRITERION_NAMES, DIMENSIONS, PRACTICE_TIPS } from "@/lib/practice-tips";
 import { useSettings } from "@/lib/settings";
@@ -123,7 +124,7 @@ function LocalEditor({ owner, source, draft, over, onRestore }: EditorProps & { 
     setConfirm(null);
     void save(noteEdit(source, note, action, draft), message);
   };
-  const ready = !!draft.trim() && !over && draft !== stored;
+  const ready = hasVisibleText(draft) && !over && draft !== stored;
   return (
     <div aria-label="本机草稿与复练计划" role="group" className="space-y-2 rounded-lg border border-line p-3">
       <p>仅当前账号可见，最后一次保存后保留 30 天。加入计划只记目标，不会保存正在编辑的文字。</p>
@@ -225,7 +226,8 @@ function PracticeList({ owner, notes, featuredCompareKey }: PracticeListProps) {
               <LinkButton size="sm" variant="secondary" href={href}>回到原话{item.draft && "与草稿"}</LinkButton>
               {isPlanned && (
                 <Button size="sm" variant="secondary" disabled={disabled}
-                  onClick={() => void save(noteEdit(item, item, "plan", ""), "已移出计划，已有草稿会保留。")}>完成复练</Button>
+                  onClick={() => void save(noteEdit(item, item, "plan", ""),
+                    item.draft ? "已完成复练，已保留本机草稿。" : "已完成复练，已从计划中移除。")}>完成复练</Button>
               )}
               {remove !== version ? (
                 <Button size="sm" variant="ghost" onClick={() => setRemove(version)}>移除记录</Button>

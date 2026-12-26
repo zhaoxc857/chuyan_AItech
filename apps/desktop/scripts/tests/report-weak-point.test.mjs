@@ -59,7 +59,9 @@ function setupReportPage({ report, progressResource, session, api, sources, sour
       "@/components/domain/charts/DimensionRadar": { DimensionRadar: () => null },
       ...(!renderCards ? { "@/components/domain/CriterionCard": { CriterionCard: () => null } } : {}),
       "@/components/domain/RewritePractice": {
-        RewritePractice: ({ original }) => React.createElement("div", { "data-original": original }, "动手改写"),
+        RewritePractice: ({ original, target, review, resume }) => React.createElement("div", {
+          "data-original": original, "data-target": target?.code, "data-review": Boolean(review), "data-resume": resume,
+        }, "动手改写"),
       },
       "@/components/ui/Dialog": {
         Dialog: ({ open, title, onClose, children, footer }) => (open
@@ -177,6 +179,64 @@ test("报告第一屏重点指向有证据的第二轮，标出另一指标的�
   assert.match(view.text(), /脱稿重答/);
 });
 
+function allStrong({ report }) {
+  report.criteria[1].level = 4;
+  report.dimensions[1].score = 85;
+}
+
+test("全强项只为首屏已核验指标提供巩固入口，复盘预选同项且可切回通用自检", async () => {
+  const view = await roundReviewFixture(allStrong);
+  assert.match(view.conclusion(), /巩固.*重答第 1 轮/s);
+  assert.doesNotMatch(view.conclusion(), /薄弱|重答第 2 轮|从对方的角度想/);
+  const rewrite = () => findNodes(view.render(), node => node.props["data-original"] != null)[0].props;
+  const select = () => findNodes(view.render(), node => node.type === "select" && textContent(node).includes("通用自检"))[0];
+  assert.equal(select().props.value, "D1.1");
+  assert.equal(rewrite()["data-target"], "D1.1");
+  assert.equal(rewrite()["data-review"], false);
+  select().props.onChange({ target: { value: "" } });
+  assert.equal(select().props.value, "");
+  assert.equal(rewrite()["data-target"], undefined);
+  view.button(2).props.onClick();
+  assert.equal(rewrite()["data-target"], "D4.2");
+  findNodes(view.render(), node => node.type === "button" && textContent(node) === "重答第 1 轮")[0].props.onClick();
+  const dialog = textContent(findNodes(view.render(), node => node.props.role === "dialog"));
+  assert.match(dialog, /重答第 1 轮.*怎么安排交付？/s);
+  assert.doesNotMatch(dialog, /周四交付|工期受什么影响/);
+});
+
+test("全强项受控、所有引文错位或有未定级指标时不新增巩固入口", async () => {
+  for (const change of [
+    ({ session }) => { session.controlledMode = true; },
+    ({ report }) => { for (const item of report.criteria) item.evidence[0].startCp += 1; },
+    ({ report }) => { report.criteria[1] = { code: "D4.2", status: "not_observed", notObservedReason: "rater_disagreement" }; },
+  ]) {
+    const view = await roundReviewFixture(args => { allStrong(args); change(args); });
+    assert.doesNotMatch(view.conclusion(), /巩固|重答第/);
+    assert.equal(findNodes(view.render(), n => Boolean(n.props["data-target"])).length, 0);
+  }
+});
+
+test("只替换本机模拟评审精确模板，逐轮、首屏和明细一致，原报告及真实评语保留", async () => {
+  const template = "mock judge：D1.1 在已确认作答中有可定位证据。";
+  const view = await roundReviewFixture(({ report }) => {
+    report.generatedBy.judgeProvider = "mock";
+    report.criteria[0].finding = template;
+    report.criteria[1].finding = "mock judge：D4.2 在已确认作答中有可定位证据。";
+    allStrong({ report });
+  });
+  assert.doesNotMatch(textContent(view.render()), /mock judge/);
+  assert.match(view.conclusion(), /模拟评审.*先给结论/s);
+  assert.match(view.text(), /模拟评审.*先给结论/s);
+  assert.equal(view.report.criteria[0].finding, template);
+  for (const [provider, finding] of [["chatgpt-plan", template], ["mock", template + "请补上时间。"]]) {
+    const real = await roundReviewFixture(({ report }) => {
+      report.generatedBy.judgeProvider = provider;
+      report.criteria[0].finding = finding;
+    });
+    assert.ok(real.text().includes(finding));
+  }
+});
+
 test("两轮请求互换了合法详情时不按返回编号重新拼接成可重答原话", async () => {
   const view = await roundReviewFixture(({ details }) => {
     [details[0], details[1]] = [details[1], details[0]];
@@ -257,6 +317,25 @@ test("点评跨轮时标注涉及多轮并提供各轮重答入口，跨轮引�
   assert.doesNotMatch(incomplete.conclusion(), /先评估成本|方案比较不足|补齐对比维度/);
   assert.match(incomplete.conclusion(), /评语待核对/);
   assert.match(incomplete.conclusion(), /值得保留.*先给结论.*周四交付/s);
+});
+
+test("回到原话与草稿仅在轮次和指标完整核验后打开改写，部分引文或受控场次不直达", async () => {
+  const fixture = await roundReviewFixture();
+  const reportState = {
+    sessionId: fixture.report.sessionId, report: fixture.report, sources: null,
+    resume: { utterance: "a1", criterion: "D4.2" },
+  };
+  const view = setupReportPage({ reportState, progressResource: { data: null } });
+  const resumed = () => findNodes(view.render(), node => node.props["data-resume"]);
+  assert.equal(resumed().length, 0);
+  reportState.sources = fixture.sources;
+  assert.equal(resumed()[0].props["data-original"], fixture.turns[1].studentAnswer.text);
+  assert.equal(resumed()[0].props["data-target"], "D4.2");
+  reportState.sources.session.studyArm = "control";
+  assert.equal(resumed().length, 0);
+  reportState.sources.session.studyArm = null;
+  fixture.report.criteria[1].evidence.push({ ...fixture.report.criteria[0].evidence[0], quote: "错引" });
+  assert.equal(resumed().length, 0);
 });
 
 test("同页切换账号不能复用原报告，切换回看定位不能保留重答或重开旧稿", async () => {
@@ -928,6 +1007,30 @@ test("同一指标引用多轮时只展示本轮已核引文并引导查看整�
   });
   assert.match(view.text(), /周四交付.*引用了多轮.*整场点评/s);
   assert.doesNotMatch(view.text(), /先评估成本|涉及工期因素/);
+});
+
+test("浏览器演示的固定量规名不误报为用户原话，只接受来源、指标和模板全部匹配的评语", () => {
+  const template = "本项演示如何评价「对比可行备选」。";
+  const display = (overrides = {}, finding = template) => {
+    const report = makeBaseReport({ generatedBy: {
+      providerProfileId: "mock-poc-01", judgeModelId: "mock-judge-a-v1", ...overrides,
+    } });
+    Object.assign(report.criteria[1], { finding,
+      evidence: [{ quote: "周四可以吗？", utteranceId: "a1", segmentId: "s1" }] });
+    const before = structuredClone(report);
+    const view = setupReportPage({ report, progressResource: { data: null }, renderCards: true });
+    assert.deepEqual(report, before);
+    return view.text;
+  };
+  for (const props of [{}, { judgeProvider: "mock" }]) {
+    assert.doesNotMatch(display(props), /评语待核对/);
+    assert.match(display(props), /本项演示.*对比可行备选/);
+  }
+  for (const props of [{ judgeProvider: "openai-compatible" }, { providerProfileId: "other" }, { judgeModelId: "other" }]) {
+    assert.match(display(props), /评语待核对/);
+  }
+  assert.match(display({}, "本项演示如何评价「先给结论」。"), /评语待核对/);
+  assert.match(display({}, template + "你说「准时交付」。"), /评语待核对/);
 });
 
 test("历史模拟量规名只在已知模板中按指标展示，不改写存档或跳过真实引文核对", () => {

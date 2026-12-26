@@ -19,6 +19,8 @@ export interface RetryVoiceProps {
 
 type VoicePhase = "idle" | "requesting" | "recording" | "stopping" | "ready";
 
+const BACKGROUND_PAUSE = "切到后台后，试听已暂停。点击「试听」可从暂停处继续。";
+
 interface LocalVoiceClip {
   url: string;
   durationMs: number;
@@ -214,6 +216,24 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
     };
   }, [teardownAll]);
 
+  // 暂停而不释放临时音频，回到前台由学生决定何时继续播放。
+  const pauseForBackground = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || document.visibilityState !== "hidden") return;
+    if (audio.paused && !playing && !playPendingRef.current) return;
+    playGenRef.current += 1;
+    playPendingRef.current = false;
+    audio.pause();
+    setPlaying(false);
+    setStopNotice(BACKGROUND_PAUSE);
+  }, [playing]);
+
+  useEffect(() => {
+    if (phase !== "ready") return;
+    document.addEventListener("visibilitychange", pauseForBackground);
+    return () => document.removeEventListener("visibilitychange", pauseForBackground);
+  }, [phase, pauseForBackground]);
+
   const settleClip = useCallback(
     (attempt: RecorderAttempt, recorded: RecordedAudio, notice: string) => {
       if (attempt.settled || !mountedRef.current || opGenRef.current !== attempt.gen) return;
@@ -318,7 +338,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
     setPhase("stopping");
     try {
       const recorded = await attempt.recorder.stop();
-      settleClip(attempt, recorded, "录音已就绪，仅暂存在本页内存中，不上传、不保存。");
+      settleClip(attempt, recorded, "");
     } catch (cause) {
       settleError(attempt, cause);
     }
@@ -326,6 +346,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
 
   const handleTogglePlay = useCallback(() => {
     if (!clip?.url || startingRef.current || activeAttemptRef.current) return;
+    if (document.visibilityState === "hidden") return;
     const target = audioRef.current;
 
     if (playing) {
@@ -349,6 +370,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
 
     const myPlayGen = ++playGenRef.current;
     setError(null);
+    setStopNotice("");
     try {
       const result = target.play();
       if (result && typeof result.then === "function") {
@@ -358,7 +380,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
             if (myPlayGen === playGenRef.current) {
               playPendingRef.current = false;
             }
-            if (!mountedRef.current || clipUrlRef.current !== clip.url) {
+            if (!mountedRef.current || clipUrlRef.current !== clip.url || document.visibilityState === "hidden") {
               try {
                 target.pause();
               } catch {
@@ -421,7 +443,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
       : phase === "requesting"
         ? "info"
         : phase === "ready"
-          ? "primary"
+          ? error ? "warning" : "primary"
           : "neutral";
   const badgeText =
     phase === "recording"
@@ -431,7 +453,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
         : phase === "stopping"
           ? "整理中"
           : phase === "ready"
-            ? "可试听"
+            ? error ? "已录制" : playing ? "试听中" : "可试听"
             : "仅本机内存 · 120 秒";
 
   return (
@@ -453,8 +475,9 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
       </div>
 
       <p className="text-help text-ink-soft">
-        点击「开始录音」后才会申请麦克风。本机临时录音仅暂存在当前页面内存中，最长{" "}
-        {AUDIO_MAX_SECONDS} 秒，不上传、不保存、不转写，也不计入评分；返回文字或关闭窗口会立即清除。
+        {phase === "ready"
+          ? "录音仅供本机试听，不上传、不转写。重录、返回文字或关闭窗口都会清除这段录音。"
+          : <>点击「开始录音」后才会申请麦克风。最长 {AUDIO_MAX_SECONDS} 秒，仅在本机临时使用，不上传、不保存、不转写，也不计入评分。返回文字或关闭窗口会立即清除。</>}
       </p>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -480,7 +503,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
         </p>
       ) : null}
 
-      {stopNotice && phase !== "recording" && phase !== "requesting" && phase !== "stopping" ? (
+      {stopNotice && !error && (phase === "idle" || phase === "ready") ? (
         <p role="status" className="text-help text-ink">
           {stopNotice}
         </p>
@@ -497,6 +520,11 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
           className="w-full"
           onPlay={() => {
             if (mountedRef.current && clipUrlRef.current === clip.url) {
+              if (document.visibilityState === "hidden") {
+                pauseForBackground();
+                return;
+              }
+              setStopNotice("");
               setError(null);
               setPlaying(true);
             }
@@ -513,7 +541,7 @@ export function RetryVoice({ onBack }: RetryVoiceProps): React.JSX.Element {
       ) : null}
 
       {error ? (
-        <Notice variant="danger" assertive title="未能完成本机录音">
+        <Notice variant="danger" assertive title={phase === "ready" ? "试听失败" : "未能完成本机录音"}>
           {error}
         </Notice>
       ) : null}
