@@ -12,8 +12,9 @@ from career_sim.content_path import default_content_dir
 from career_sim.domain.models import Turn
 from career_sim.domain.session_rules import Question, plan_question
 from career_sim.providers.base import ActorRequest, ConfirmedAnswer
+from career_sim.providers.dialogue import follow_up
 from career_sim.providers.mock import MockActorProvider
-from career_sim.providers.openai_compatible import OpenAIActorProvider
+from career_sim.providers.openai_compatible import ChatGPTActorProvider, OpenAIActorProvider
 from career_sim.usecases.release_content import build_actor_request
 
 
@@ -145,6 +146,255 @@ def test_real_pack_preserves_planned_question_and_limits_personalization(pack, m
     assert sent["probeCandidates"] == [planned[1].probe_key]
     assert "rubric" not in sent and "approvedReferenceFacts" not in sent
     assert MockActorProvider().generate(request).reply.endswith(planned[1].text)
+
+
+def _sent_via(monkeypatch, request, channel, *, window=8):
+    """按模拟 ChatGPT 或模拟 DeepSeek 真实载荷格式采集外发上下文。"""
+    if channel == "chatgpt":
+        actor = ChatGPTActorProvider(model_id="gpt-plan-test", token="unit-test-token", timeout_ms=3000)
+        actor.max_history_turns = window
+    else:
+        actor = OpenAIActorProvider(
+            base_url="https://api.deepseek.com", model_id="deepseek-flash", api_key="unit-test-key",
+            max_history_turns=window,
+        )
+    captured = {}
+
+    def dispatch(*, body, **_kwargs):
+        wire = json.loads(body)
+        if channel == "chatgpt":
+            captured["system"] = wire["input"][0]["content"]
+            captured["context"] = json.loads(wire["input"][1]["content"])
+            reply_payload = {
+                "reply": (
+                    "谢谢你的说明，本次交流到此结束。"
+                    if request.closing
+                    else (request.prewritten_text or "") + (request.probe_text or "")
+                ),
+                "suggestedProbeKey": None if request.closing else (
+                    request.probe_candidates[0] if request.probe_candidates else None
+                ),
+            }
+            event = {
+                "type": "response.completed",
+                "response": {
+                    "status": "completed",
+                    "output": [{
+                        "type": "message",
+                        "role": "assistant",
+                        "content": [{"type": "output_text", "text": json.dumps(reply_payload, ensure_ascii=False)}],
+                    }],
+                    "usage": {"input_tokens": 32, "output_tokens": 16},
+                },
+            }
+            raw = f"event: response.completed\ndata: {json.dumps(event, ensure_ascii=False)}\n\n".encode()
+            return 200, raw, 1
+        captured["system"] = wire["messages"][0]["content"]
+        captured["context"] = json.loads(wire["messages"][1]["content"])
+        reply_payload = {
+            "reply": (
+                "谢谢你的说明，本次交流到此结束。"
+                if request.closing
+                else (request.prewritten_text or "") + (request.probe_text or "")
+            ),
+            "suggestedProbeKey": None if request.closing else (
+                request.probe_candidates[0] if request.probe_candidates else None
+            ),
+        }
+        raw = json.dumps({
+            "choices": [{
+                "message": {"role": "assistant", "content": json.dumps(reply_payload, ensure_ascii=False)},
+                "finish_reason": "stop",
+            }]
+        }, ensure_ascii=False).encode()
+        return 200, raw, 1
+
+    monkeypatch.setattr("career_sim.providers.openai_compatible._dispatch_request", dispatch)
+    actor.generate(request)
+    return captured["system"], captured["context"]
+
+
+def _journey(contracts, key, *texts, controlled=False):
+    """与正式会话一致，下一轮使用上一次实际展示的角色回复，含阶段披露。"""
+    root = default_content_dir()
+    assert root is not None
+    pack, validation = load_and_validate_pack(root / key / f"release.{key}.json", contracts)
+    assert validation.ok
+    turns, answers, requests = [], [], []
+    question = pack.opening["roleText"]
+    actor = MockActorProvider()
+    for n, text in enumerate(texts, 1):
+        phase, planned = plan_question(pack, turns)
+        turn = Turn(phase_code=phase, probe_key=planned.probe_key, question_text=question)
+        turns.append(turn)
+        answers.append(ConfirmedAnswer(
+            f"u{n}", n, text, (("s1", text),), question=question, probe_key=turn.probe_key,
+        ))
+        request = build_actor_request(
+            pack, turn=turn, answers=answers, request_key=f"r{n}",
+            next_question=plan_question(pack, turns), controlled_mode=controlled,
+        )
+        requests.append(request)
+        question = actor.generate(request).reply
+    return requests
+
+
+@pytest.fixture(scope="module")
+def store(contracts):
+    return _journey(contracts, "c07", *("每人三分钟。",) * 8)
+
+
+def test_store_time_conflict_only_after_disclosure_and_before_closing(store, monkeypatch):
+    actor = MockActorProvider()
+    for request in (*store[:6], store[7]):
+        assert follow_up(request, request.confirmed_answers) is None
+        for channel in ("chatgpt", "deepseek"):
+            assert "followUp" not in _sent_via(monkeypatch, request, channel)[1]
+    assert "10分钟" not in actor.generate(store[4]).reply
+    assert actor.generate(store[5]).reply.startswith("又有变化，店长只给10分钟，不能拖班。")
+    request = store[6]
+    assert request.probe_candidates == ("probe.store.followup",)
+    reply = actor.generate(request)
+    bridge = reply.reply.removesuffix(request.probe_text)
+    assert "每人三分钟" in bridge and "十分钟" in bridge
+    assert "？" not in bridge and "?" not in bridge and reply.reply.endswith(request.probe_text)
+    assert reply.suggested_probe_key == "probe.store.followup"
+    for channel in ("chatgpt", "deepseek"):
+        _, sent = _sent_via(monkeypatch, request, channel)
+        assert set(sent["followUp"]) == {"focus", "answerNumbers"}
+        assert sent["followUp"]["answerNumbers"] == [7]
+        assert sent["probeCandidates"] == ["probe.store.followup"]
+        assert sent["maxReplyChars"] == request.max_reply_chars
+        assert sent["nextQuestion"] == request.probe_text
+    closing_reply = actor.generate(store[7])
+    assert closing_reply.suggested_probe_key is None and "？" not in closing_reply.reply
+
+
+@pytest.mark.parametrize("answer", [
+    "我安排四人轮流上机，每人３分钟。", "四人各用3分钟独立操作。",
+    "每个人上机三分钟。", "四位新人依次上机，每人 3 分钟。",
+    "只有一台训练机，我安排四人轮流上机，每人三分钟。",
+])
+def test_store_uses_latest_assignment_only(store, monkeypatch, answer):
+    request = store[6]
+    answers = (*request.confirmed_answers[:-1], answer)
+    focus = follow_up(request, answers)
+    assert focus and "每人三分钟" in focus.bridge and "十分钟" in focus.bridge and focus.answer_numbers == (7,)
+    updated = replace(request, confirmed_answers=answers)
+    reply = MockActorProvider().generate(updated)
+    assert reply.reply.endswith(request.probe_text) and reply.suggested_probe_key == "probe.store.followup"
+    for channel in ("chatgpt", "deepseek"):
+        _, sent = _sent_via(monkeypatch, updated, channel)
+        assert sent["followUp"]["answerNumbers"] == [7]
+        assert set(sent["followUp"]) == {"focus", "answerNumbers"}
+
+
+@pytest.mark.parametrize("answer", [
+    "每人三分钟可以吗？", "如果每人三分钟，就会超时。", "如果每人三分钟呢",
+    "没法安排每人三分钟。", "每人三分钟。更正，改为两分钟。",
+    "原计划每人3分钟，现在按每人2分钟。", "之前三分钟，现在两分钟。",
+    "先让两人练，每人3分钟。", "只有两人上机，每人三分钟。", "只有两人上机。",
+    "每人3分钟一起在纸上练。", "一起在纸上练。", "每人3分钟以内。", "每人2、3分钟。",
+    "每人13分钟。", "每人十三分钟。", "每人3.5分钟。", "每人2-3分钟。",
+    "每人3分钟不够。", "改为每人两分钟。", "分组同时练，每人三分钟。",
+    "分两组同时练。", "每组三分钟。", "演示三分钟。",
+    "只有一台训练机，原本每人三分钟，现在改为两分钟。",
+])
+def test_store_does_not_reuse_old_plan_or_infer_uncertain_schedule(store, monkeypatch, answer):
+    request = store[6]
+    answers = (*request.confirmed_answers[:-1], answer)
+    assert follow_up(request, answers) is None
+    updated = replace(request, confirmed_answers=answers)
+    assert MockActorProvider().generate(updated).reply == request.probe_text
+    for channel in ("chatgpt", "deepseek"):
+        assert "followUp" not in _sent_via(monkeypatch, updated, channel)[1]
+
+
+def test_store_needs_actual_disclosures_and_room_for_original_question(store, monkeypatch):
+    request = store[6]
+    actor = MockActorProvider()
+    first = actor.generate(request).reply
+    assert "每人三分钟" in first and "十分钟" in first
+    for guarded in (
+        replace(request, controlled_mode=True),
+        replace(request, allowed_facts=()),
+        replace(request, presented_questions=(*request.presented_questions[:-1], "怎么排？")),
+        replace(request, presented_questions=(
+            *request.presented_questions[:4], "怎么保证每个人亲手试？", *request.presented_questions[5:],
+        )),
+        replace(request, presented_questions=("打算怎么带他们练？", *request.presented_questions[1:])),
+        replace(request, presented_questions=(
+            *request.presented_questions[:5], first, request.presented_questions[6],
+        )),
+        replace(request, max_reply_chars=len(request.probe_text)),
+        replace(request, probe_candidates=("fallback.store.4",)),
+    ):
+        assert follow_up(guarded, guarded.confirmed_answers) is None
+        assert actor.generate(guarded).reply == request.probe_text
+        for channel in ("chatgpt", "deepseek"):
+            assert "followUp" not in _sent_via(monkeypatch, guarded, channel)[1]
+    prewritten = replace(request, prewritten_text="店里临时调整了班次。")
+    assert follow_up(prewritten, prewritten.confirmed_answers) is None
+    for channel in ("chatgpt", "deepseek"):
+        assert "followUp" not in _sent_via(monkeypatch, prewritten, channel)[1]
+        assert "followUp" not in _sent_via(monkeypatch, request, channel, window=1)[1]
+        assert "followUp" not in _sent_via(monkeypatch, request, channel, window=3)[1]
+
+
+@pytest.mark.parametrize("answer", [
+    "我们完成了对账系统的改造。", "团队一起开发了批量核对脚本。", "我们把查询耗时降低了30%。",
+])
+def test_intern_interviewer_clarifies_team_outcome_without_attributing_it(contracts, monkeypatch, answer):
+    request, = _journey(contracts, "i01", answer)
+    assert request.probe_candidates == ("probe.intern.summary",)
+    reply = MockActorProvider().generate(request)
+    bridge = reply.reply.removesuffix(request.probe_text)
+    assert reply.reply.endswith(request.probe_text) and "团队" in bridge and "你" in bridge
+    assert "？" not in bridge and "?" not in bridge and "30%" not in bridge
+    assert reply.suggested_probe_key == "probe.intern.summary"
+    for channel in ("chatgpt", "deepseek"):
+        _, sent = _sent_via(monkeypatch, request, channel)
+        assert set(sent["followUp"]) == {"focus", "answerNumbers"}
+        assert sent["followUp"]["answerNumbers"] == [1]
+        assert sent["probeCandidates"] == ["probe.intern.summary"]
+        assert sent["maxReplyChars"] == request.max_reply_chars
+        assert sent["nextQuestion"] == request.probe_text
+        assert "30%" not in str(sent["followUp"])
+    controlled, = _journey(contracts, "i01", answer, controlled=True)
+    assert MockActorProvider().generate(controlled).reply == request.probe_text
+    for channel in ("chatgpt", "deepseek"):
+        assert "followUp" not in _sent_via(monkeypatch, controlled, channel)[1]
+    for guarded in (
+        replace(request, presented_questions=(reply.reply,)),
+        replace(request, presented_questions=()),
+        replace(request, max_reply_chars=len(request.probe_text)),
+        replace(request, probe_candidates=("fallback.intern.scope",)),
+        replace(request, prewritten_text="先确认团队规模。"),
+        replace(request, closing=True, probe_text=None),
+    ):
+        assert follow_up(guarded, guarded.confirmed_answers) is None
+        for channel in ("chatgpt", "deepseek"):
+            assert "followUp" not in _sent_via(monkeypatch, guarded, channel)[1]
+    second_turn = _journey(contracts, "i01", answer, answer)[1]
+    assert second_turn.probe_candidates == ("probe.intern.criteria",)
+    assert follow_up(second_turn, second_turn.confirmed_answers) is None
+
+
+@pytest.mark.parametrize("answer", [
+    "我们完成了对账改造，我负责回归测试。", "我们完成了改造，我负责测试。",
+    "我们完成了对账改造，我在其中负责回归测试。", "我们完成了对账改造，我本人编写了脚本。",
+    "我们完成了对账改造，脚本由我编写。", "团队还没完成改造。",
+    "我们没把查询耗时降低30%。", "我们完成了改造吗？", "如果我们完成了改造，就会移交。",
+    "我们完成了改造。更正，是同事独立做的。", "我们完成了改造，另一组负责验收。",
+    "另一组负责验收。", "其他组完成了我们项目的改造。", "我们人很多，第三方模块完成了上线。",
+    "我们计划优化对账。", "我们人很多。", "我负责优化对账。",
+])
+def test_interviewer_does_not_guess_individual_role(contracts, monkeypatch, answer):
+    request, = _journey(contracts, "i01", answer)
+    assert follow_up(request, request.confirmed_answers) is None
+    assert MockActorProvider().generate(request).reply == request.probe_text
+    for channel in ("chatgpt", "deepseek"):
+        assert "followUp" not in _sent_via(monkeypatch, request, channel)[1]
 
 
 @pytest.mark.parametrize(("scenario", "key", "positive", "unrelated", "neutral"), [

@@ -56,6 +56,139 @@ _EVENT = re.compile(r"交付|提交|上线|验收|同步|回复|反馈|复核|�
 _NONCOMMITMENT = re.compile(r"如果|假如|倘若|一旦|可能|预计|假设|原定|之前|改到|改为|调整|待确认|不|未|取消|能否|是否")
 _SOURCE = re.compile(r"日志|工单|截图|报告|报表|台账|记录|清单|监控|编号|样本")
 
+_STORE_FOUR = re.compile(r"[4四][位名个]?(?:新?店员|新人)")
+_STORE_ONE_MACHINE = re.compile(r"(?:只有|仅有?)[1一]台训练机")
+_STORE_TEN_MIN = re.compile(r"(?:只给|只有|仅有?|限[定用]?|缩(?:短|为|到)|压缩(?:为|到)?)(?:10|十)分钟")
+_STORE_THREE_MIN = re.compile(
+    r"(?:每(?:个人|人|(?:位|名)(?:新?店员|新人)?|个(?:新?店员|新人))"
+    r"|(?:[4四][位名个]?(?:新?店员|新人|人)|大家|全员|新人|店员)各自?)"
+    r"(?:轮流|依次|逐一|独立|独自|亲手|上机|操作|练习?|实操|试用?|做|用|给|留|安排|分配|预留|占|花){0,6}"
+    r"(?<![\d一二两三四五六七八九十百千./~～\-—到至、或])(?:3|三)"
+    r"(?![\d一二两三四五六七八九十百千./~～\-—到至、或])分钟(?!以?[内下]|左右)"
+)
+_STORE_UNCERTAIN = re.compile(
+    r"\?|吗$|呢$|能否|是否|可否|行不行|可不可以|(?:可以|行|好|成|能|对)(?:吗|么)|"
+    r"如果|假如|假设|假定|倘若|若是|若能|要是|万一|一旦|除非|比如|例如|待确认|不确定|可能|也许|或许|"
+    r"没法|无法|不能|不可|不应|不要|不用|不必|不安排|不选|不再|不是|并非|没有|没必要|"
+    r"取消|删掉|放弃|不行|不够|超时|超了|来不及|排不下|放不下|行不通|太长|太多|超支|超出|压缩掉|去掉|"
+    r"原计划|原定|原先|原本|原来|本来|之前|此前|早先|起初|最初|刚才|上一版|旧方案|"
+    r"不超过|最多|至多|不到|少于|低于|小于|以内|以下|封顶|上限|控制(?:在|到)|大约|大概|约|左右|"
+    r"(?:把|将|从).{0,8}(?:3|三)分钟.{0,6}(?:改|缩|压|调|减|降)|"
+    r"有人(?:说|提议|建议)|别人(?:说|提议)|店长说"
+)
+_STORE_HARD_CORRECTION = re.compile(r"更正|纠正|说错|口误|改口")
+_STORE_LATER_OVERRIDE = re.compile(
+    r"改为|改成|改按|改用|调整(?:为|成|到)|缩短(?:为|成|到)|压缩(?:为|成|到)|降为|降到|缩到|"
+    r"现在(?:按|用|改|是|每人|[12一两二])|换成|算了|不对|取消|删掉|"
+    r"没法|无法|不能|不可|不行|不够|超时|超了|来不及|排不下|放不下|行不通"
+)
+_STORE_NON_EXCLUSIVE = re.compile(
+    r"同时|一起|并行|同步练|分组|分[两二2]组|两两|结对|两台|多台|手机|电脑|"
+    r"纸上|纸面|书面|口头|不上机|不用训练机|"
+    r"(?<![\d一二两三四五六七八九十])[123一二两三][位名个]?(?:新?店员|新人|人)|"
+    r"(?:先练|只练|只有|先安排|只安排)[123一二两三][位名个]|"
+    r"只(?:让|派|练|安排|上机|留|有)(?:部分|少数|一半|半数|个别|几(?:位|名|个)?(?:新?店员|新人|人))|"
+    r"部分(?:人|新人|店员)|少数(?:人|新人|店员)|先让[123一二两三]|一半|半数|"
+    r"其余.{0,4}(?:看|观摩|补练|下次|不练)|剩下.{0,4}(?:看|观摩|补练|下次|不练)"
+)
+
+_INTERN_TEAM = re.compile(r"我们(?:小组|团队|组|一起|几个|大家)?|团队|全组|小组")
+_INTERN_OUTCOME = re.compile(
+    r"(?:完成|实现|开发|改造|优化|重构|搭建|上线|交付|落地|解决|推进|做好|做完|编写|设计|研发|提升|提高|降低|减少|缩短|提速)了?"
+    r"(?:.{0,12}(?:改造|优化|重构|系统|脚本|模块|服务|功能|接口|项目|流程|工具|对账|查询|核对|跑批|耗时|时长|性能|效率|延迟|差错率|错误率|成本|吞吐|上线|交付|[%％]|成|倍))"
+    r"|(?:把|将).{1,12}(?:降低|减少|缩短|提升|提高|优化|压缩|降到|降了|降至|提速|改造|重构|解决|完成)"
+    r"|(?:完成|实现|上线|交付|落地)了?(?:改造|优化|重构|开发|项目|任务)"
+)
+_INTERN_PERSONAL = re.compile(
+    r"(?:^|[,。;!?\n]|其中|主要|具体|而|但|不过|另外|同时)(?:我(?!们)|本人|个人|自己)"
+    r"(?:在[^,。;!?\n]{0,6})?(?:主要|独立|单独|亲自|独自|自己|本人|个人|具体|专门|只|仅|偏重|重点)?"
+    r"(?:负责|承担|主导|做|写|开发|编写|实现|优化|改造|重构|测试|验收|核对|排查|修复|维护|搭建|设计|处理|完成|跟进|梳理|参与)"
+    r"|(?:是|由)我(?!们)(?:主要|独立|单独|亲自|独自|自己|本人|个人|具体|来)?"
+    r"(?:负责|承担|主导|做|写|开发|编写|实现|优化|改造|重构|测试|验收|核对|排查|修复|维护|搭建|设计|处理|完成|跟进)"
+    r"|我(?!们)的(?:分工|职责|工作|部分|任务|模块)"
+)
+_INTERN_OTHER_SPLIT = re.compile(
+    r"(?:另一组|其他组|别的组|兄弟团队|其他团队|别的团队|外部团队|对方团队|"
+    r"其余(?:同事|同学|人|成员|几人|几位)|其他(?:同事|同学|人|成员)|同事|队友|组员|上游|下游|测试组|前端|后端同学|别人)"
+    r".{0,4}(?:负责|承担|主导|独立|开发|编写|测试|验收|处理|维护|完成|做)"
+    r"|是(?:同事|队友|组员|别人|另一组|其他组|其他团队)"
+)
+_INTERN_NON_FACT = re.compile(
+    r"\?|吗$|呢$|能否|是否|可否|"
+    r"如果|假如|假设|假定|倘若|若是|若能|要是|万一|一旦|除非|比如|例如|"
+    r"没(?:有|能|把|做|写|降|提|改|优|完|上|达)|未(?:能|曾|把|做|写|降|提|改|优|完|上|达)|"
+    r"还没|尚未|并未|并非|不是|不做|不再|"
+    r"计划|打算|准备|希望|想要|预计|目标|拟|即将|将会|准备做|正在|"
+    r"更正|纠正|说错|口误|改口"
+)
+
+
+def _compact(text: str) -> str:
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text))
+
+
+def _has_store_context(texts: tuple[str, ...]) -> bool:
+    joined = _compact("\n".join(texts))
+    return bool(
+        _STORE_FOUR.search(joined)
+        and _STORE_ONE_MACHINE.search(joined)
+        and _STORE_TEN_MIN.search(joined)
+    )
+
+
+def _store_time_conflict(
+    request: ActorRequest, answers: tuple[str, ...], visible_questions: tuple[str, ...],
+) -> FollowUp | None:
+    """C07 已公开 4 人、1 台训练机和 10 分钟限制后，仅核对当前答中明确排出的每人三分钟。"""
+    if request.probe_candidates != ("probe.store.followup",):
+        return None
+    if not (_has_store_context(request.allowed_facts) and _has_store_context(visible_questions)):
+        return None
+    latest = _compact(answers[-1])
+    if _STORE_HARD_CORRECTION.search(latest) or _STORE_NON_EXCLUSIVE.search(latest):
+        return None
+    sentences = [part for part in re.split(r"[。;!\n]+", latest) if part]
+    for idx, sentence in enumerate(sentences):
+        match = _STORE_THREE_MIN.search(sentence)
+        if not match or _STORE_UNCERTAIN.search(sentence):
+            continue
+        trailing = "。".join((sentence[match.end():], *sentences[idx + 1:]))
+        if _STORE_LATER_OVERRIDE.search(trailing):
+            return None
+        return FollowUp(
+            "核对训练时长",
+            "四位新人共用一台训练机，每人三分钟就会超过十分钟。",
+            (len(answers),),
+        )
+    return None
+
+
+def _intern_team_outcome(
+    request: ActorRequest, answers: tuple[str, ...], visible_questions: tuple[str, ...],
+) -> FollowUp | None:
+    """I01 首答只汇报团队成果而未交代个人分工时，把话题带回个人职责边界。"""
+    probe_text = request.probe_text or ""
+    if (request.probe_candidates != ("probe.intern.summary",)
+            or not visible_questions
+            or "个人" not in probe_text
+            or "团队" not in probe_text):
+        return None
+    if any(_INTERN_PERSONAL.search(_compact(answer)) for answer in answers):
+        return None
+    latest = _compact(answers[-1])
+    if _INTERN_NON_FACT.search(latest) or _INTERN_OTHER_SPLIT.search(latest):
+        return None
+    clauses = [part for part in re.split(r"[,。;!\n]+", latest) if part]
+    for clause in clauses:
+        team = _INTERN_TEAM.search(clause)
+        if team and _INTERN_OUTCOME.search(clause, team.end()):
+            return FollowUp(
+                "区分个人分工",
+                "你刚才提到的是团队整体成果，我想先分清你在其中的具体分工。",
+                (len(answers),),
+            )
+    return None
+
 
 def _dated_event(answer: str) -> tuple[str, str] | None:
     """保守识别单项、明确的星期承诺。对象或限定词不同就不视为同一事项。"""
@@ -122,8 +255,13 @@ def follow_up(request: ActorRequest, answers: tuple[str, ...]) -> FollowUp | Non
     if (not answers or not request.probe_text or request.controlled_mode or request.closing
             or request.prewritten_text or any(key.startswith("fallback.") for key in request.probe_candidates)):
         return None
-    focus = _focus(request.probe_text, answers)
+    visible_questions = request.presented_questions[-len(answers):]
+    focus = (
+        _store_time_conflict(request, answers, visible_questions)
+        or _intern_team_outcome(request, answers, visible_questions)
+        or _focus(request.probe_text, answers)
+    )
     if (focus is None or len(focus.bridge) + len(request.probe_text) > request.max_reply_chars
-            or any(focus.bridge in question for question in request.presented_questions[-len(answers):])):
+            or any(focus.bridge in question for question in visible_questions)):
         return None
     return focus
