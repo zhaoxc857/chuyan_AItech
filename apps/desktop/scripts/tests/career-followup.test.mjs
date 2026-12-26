@@ -116,6 +116,45 @@ test("岗位追问只开放给本机已授权账号，手动预览前没有任�
   assert.deepEqual(p.calls, []);
 });
 
+for (const action of ["取消预览", "撤销勾选", "成功", "失败", "停止等待"]) {
+  test("旧的发送确认在" + action + "后失效，不得重复报送或扣费", async () => {
+    const p = practice();
+    p.click("开启 AI 追问");
+    p.type("我核对过账单。");
+    await p.preview();
+    p.accept();
+    const submit = p.button("确认发送并追问").onClick;
+    if (action === "取消预览") p.click("返回修改");
+    else if (action === "撤销勾选") p.nodes("input")[0].props.onChange({ target: { checked: false } });
+    else {
+      if (action === "失败") p.state.reply = () => { throw new Error("offline"); };
+      if (action === "停止等待") p.state.reply = () => new Promise(() => {});
+      submit({});
+      if (action === "停止等待") p.click(action);
+      await p.settle();
+    }
+    const count = p.calls.length;
+    submit({});
+    await p.settle();
+    assert.equal(p.calls.length, count);
+  });
+}
+
+test("服务端以 PROVIDER_UNAVAILABLE 携带 timeout 详情时提示可能产生用量，不回显内部错误", async () => {
+  const p = practice();
+  p.click("开启 AI 追问");
+  p.type("测试脱敏经历");
+  p.state.reply = () => {
+    throw Object.assign(new MockApiError(503, "PROVIDER_UNAVAILABLE", "private-detail"),
+      { details: [{ field: "provider", issue: "timeout" }] });
+  };
+  await p.preview();
+  await p.send();
+  assert.match(p.text(), /超时.*可能已产生用量.*未自动重发/);
+  assert.doesNotMatch(p.text(), /private-detail/);
+  assert.equal(p.calls.length, 2);
+});
+
 test("每轮重新读取对话模型、预览本次发送全文并确认用量，末轮回答只参与本页回顾", async () => {
   for (const actor of [chat, deepseek]) {
     const p = practice();

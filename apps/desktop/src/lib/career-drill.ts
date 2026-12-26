@@ -62,6 +62,9 @@ const exceptionActionPattern =
   /(?:暂停|回滚|降级|升级|转交|复核|核查|核对|补录|切换|改用|人工|逐条确认|单独复核|止损|兜底|重跑|重试|隔离|标记|排查|拦截|冻结|回退|重新校验|二次确认|先.{1,12}?再|由(?:我|本人|负责人|主管|组长|值班|研发|客服|财务|运营|产品|同学|同事|接口人))/u;
 
 const exceptionNegationPattern = /(?:没遇到|未遇到|没有例外|无例外|从未遇到|没有特殊处理)/u;
+const deniedAction = /(?:没|未|无法|并不|不曾|不(?:是|由|会|能|负责|参与|需要|打算|准备|再|做|去|想|用|应))/u;
+const sharedAction = /(?:我(?!们)|本人)(?:和|与|跟|同).{1,10}?(?:共同|一起|一同|合作|协作|联合)/u;
+const indirectAction = /(?:我(?!们)|本人).{0,6}?(?:看着|看到|听说|旁观|目睹|让|要求|委托|请|交给|安排).{1,12}(?:负责|主导|完成|核对|复核|编写|处理|整理|分析|开发|设计)/u;
 
 function normalizeContent(answer: string): string {
   return answer.normalize().replace(/[\s\p{P}\p{Cf}]/gu, "");
@@ -111,11 +114,15 @@ export function analyzeFollowupRound(
     let sawTeamOrShared = false;
     for (const clause of answer.split(/[，,。！？；;\n]/u)) {
       const actor = contributionActor(clause);
+      if (sharedAction.test(clause)) {
+        sawTeamOrShared = true;
+        continue;
+      }
       if (actor === "team" || actor === "shared") sawTeamOrShared = true;
       const match = followupContributionPattern.exec(clause);
       if (!match) continue;
       const end = match.index + match[0].length;
-      if (/(?:没|未|不会|无法|并不|不曾)/u.test(clause.slice(Math.max(0, match.index - 5), end))) continue;
+      if (deniedAction.test(clause.slice(0, end)) || indirectAction.test(clause)) continue;
       if (actor === "self") {
         found = sliceExcerpt(clause, match.index);
         break;
@@ -147,7 +154,8 @@ export function analyzeFollowupRound(
       const match = followupEvidencePattern.exec(clause);
       if (!match) continue;
       const end = match.index + match[0].length;
-      if (/(?:没|未|无|不会|无法|并不|不曾)/u.test(clause.slice(Math.max(0, match.index - 6), end))) continue;
+      const claim = clause.slice(0, end);
+      if (deniedAction.test(claim) || claim.includes("无")) continue;
       found = sliceExcerpt(clause, match.index);
       break;
     }
@@ -173,11 +181,14 @@ export function analyzeFollowupRound(
     const trimmed = sentence.trim();
     if (!trimmed || exceptionNegationPattern.test(trimmed)) continue;
     const trigger = exceptionTriggerPattern.exec(trimmed);
-    const handling = exceptionActionPattern.exec(trimmed);
-    if (trigger && handling) {
-      found = sliceExcerpt(trimmed, Math.min(trigger.index, handling.index));
+    if (!trigger) continue;
+    for (const clause of trimmed.split(/[，,]/u)) {
+      const handling = exceptionActionPattern.exec(clause);
+      if (!handling || /(?:没有?|未曾?|无法|不(?:会|能|要|需|再|用)?)\s*$/u.test(clause.slice(0, handling.index))) continue;
+      found = sliceExcerpt(trimmed, Math.min(trigger.index, trimmed.indexOf(clause) + handling.index));
       break;
     }
+    if (found) break;
   }
   return {
     step: 3,

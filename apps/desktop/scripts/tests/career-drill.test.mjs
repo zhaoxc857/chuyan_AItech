@@ -116,11 +116,14 @@ test("旁观同事操作不能填补个人行动，后续本人操作与共同�
 
 test("岗位页将团队线索列为待核对，进入练习时再核实本人分工", t => {
   const driver = createPageDriver();
+  const principal = { id: "owner", kind: "account" };
+  const settings = { mode: "live", apiBaseUrl: "/api/v1" };
   const load = createSourceLoader({ mocks: {
     react: { ...React, ...driver.hooks },
     "@/components/shell/AppShell": { AppShell: ({ children }) => children },
     "@/components/shell/PageHeader": { PageHeader: () => null },
-    "@/stores/auth": { useAuth: () => ({ principal: null }) },
+    "@/stores/auth": { useAuth: () => ({ principal }) },
+    "@/lib/settings": { useSettings: () => settings },
     "@/api/client": { api: {}, canManageModelConnection: () => false },
     "@/components/ui/Dialog": { Dialog: () => null },
     "@/components/ui/LinkButton": { LinkButton: ({ children }) => children },
@@ -145,6 +148,17 @@ test("岗位页将团队线索列为待核对，进入练习时再核实本人�
   assert.doesNotMatch(overview, /有依据/);
   click("开始专项演练");
   assert.match(textContent(render()), /团队用 SQL 核对订单.*(?:本人|你个人|你自己)/);
+  for (const change of [
+    () => { principal.kind = "guest"; },
+    () => { settings.mode = "mock"; },
+    () => { settings.apiBaseUrl = "https://new.invalid/api/v1"; },
+  ]) {
+    change();
+    assert.doesNotMatch(textContent(render()), /团队用 SQL 核对订单/);
+    const resume = findNodes(render(), n => n.props.id === "resume")[0];
+    assert.equal(resume.props.value, "", "相同账号 ID 在访客、模拟或另一服务中不复用简历");
+    resume.props.onChange({ target: { value: quote } });
+  }
 });
 
 test("对照只摘录实际回答，时间或普通数字不当作结果，重复回答不宣称进步", () => {
@@ -257,6 +271,19 @@ test("中文输入法合成与长按不会跳轮，Ctrl+Enter 可进入下一轮
   key({});
   drill.render();
   assert.ok(drill.text().includes(focus.followUp));
+});
+
+test("三轮自检对明确否定、旁观、委派及具名多人协作均不摘为个人行动或有效线索", () => {
+  const { analyzeFollowupRound } = createSourceLoader()("lib/career-drill.ts");
+  for (const text of ["我不负责数据核对。", "不是我核对了数据。", "我只是看着团队完成了数据核对。",
+    "我跟小王一起核对了数据。", "我让团队负责数据核对。"]) {
+    assert.equal(analyzeFollowupRound(1, text).excerpt, null, text);
+  }
+  assert.equal(analyzeFollowupRound(1, "我跟小王一起核对了数据。").teamOnly, true);
+  assert.equal(analyzeFollowupRound(2, "我没法找到任何可供核验的订单台账。").excerpt, null);
+  assert.equal(analyzeFollowupRound(3, "出现故障时没有回滚也没有复核。").excerpt, null);
+  assert.match(analyzeFollowupRound(3, "如果系统报错，我不会回滚，会先暂停操作。").excerpt, /暂停/);
+  assert.match(analyzeFollowupRound(1, "我不负责原表，但我独立编写了核对脚本。").excerpt, /编写/);
 });
 
 test("三轮追问本地自检覆盖个人贡献、证据与例外情形，识别分工模糊与重复原答，不评分不定级", () => {

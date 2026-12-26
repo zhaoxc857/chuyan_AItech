@@ -13,6 +13,7 @@ import { CareerFollowup } from "@/components/domain/CareerFollowup";
 import { IconCareer } from "@/components/ui/icons";
 import { type CareerFocus, matchCareer } from "@/lib/career-match";
 import { RESUME_ACCEPT, RESUME_FILE_HINT, readResumeFile } from "@/lib/resume-file";
+import { useSettings } from "@/lib/settings";
 import { useAuth } from "@/stores/auth";
 
 const SAMPLE = {
@@ -226,10 +227,11 @@ function CareerWorkspace() {
 
 export default function CareerPage() {
   const { principal } = useAuth();
+  const { mode, apiBaseUrl } = useSettings();
   return (
     <AppShell header={<PageHeader title="岗位训练" subtitle="把招聘要求变成可以练习的面试问题。"
       breadcrumb={[{ label: "任务库", href: "/catalog" }, { label: "岗位训练" }]} />}>
-      <CareerWorkspace key={principal?.id} />
+      <CareerWorkspace key={JSON.stringify([mode, apiBaseUrl, principal?.kind, principal?.id])} />
     </AppShell>
   );
 }

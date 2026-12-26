@@ -52,7 +52,9 @@ function isTimeoutError(error: unknown): boolean {
   if (error instanceof DOMException && error.name === "TimeoutError") return true;
   if (error instanceof ApiError) {
     return error.status === 408 || error.status === 504 ||
-      (typeof error.code === "string" && /TIMEOUT/i.test(error.code));
+      (typeof error.code === "string" && /TIMEOUT/i.test(error.code)) ||
+      (error.code === "PROVIDER_UNAVAILABLE" && Array.isArray(error.details) &&
+        error.details.some(detail => detail?.field === "provider" && detail.issue === "timeout"));
   }
   return false;
 }
@@ -521,6 +523,14 @@ function FollowupReview({
 
 function SendPreview({ data, cancel, send }: { data: Preview; cancel: () => void; send: () => void }) {
   const [accepted, setAccepted] = useState(false);
+  // 每次勾选只对本次预览有效。发送前同步消费，不能用旧按钮回调再次触发计费请求。
+  const consent = useRef<Preview | null>(null);
+  useEffect(() => () => { consent.current = null; }, []);
+  function confirmOnce() {
+    if (!accepted || consent.current !== data) return;
+    consent.current = null;
+    send();
+  }
   const chatgpt = data.provider === "chatgpt-plan";
   return (
     <div className="min-w-0 space-y-3">
@@ -537,12 +547,15 @@ function SendPreview({ data, cancel, send }: { data: Preview; cancel: () => void
       </dl>
       <label className="flex items-start gap-2 text-ink">
         <input type="checkbox" checked={accepted} autoComplete="off" className="mt-1 shrink-0"
-          onChange={event => setAccepted(event.target.checked)} />
+          onChange={event => {
+            consent.current = event.target.checked ? data : null;
+            setAccepted(event.target.checked);
+          }} />
         <span>我已核对并脱敏，同意本次发送以上内容，{chatgpt ? "消耗 ChatGPT 套餐额度或积分。" : "支付 DeepSeek API 费用。"}</span>
       </label>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="primary" disabled={!accepted} onClick={() => { if (accepted) send(); }}>确认发送并追问</Button>
-        <Button size="sm" variant="ghost" onClick={cancel}>返回修改</Button>
+        <Button size="sm" variant="primary" disabled={!accepted} onClick={confirmOnce}>确认发送并追问</Button>
+        <Button size="sm" variant="ghost" onClick={() => { consent.current = null; cancel(); }}>返回修改</Button>
       </div>
     </div>
   );
