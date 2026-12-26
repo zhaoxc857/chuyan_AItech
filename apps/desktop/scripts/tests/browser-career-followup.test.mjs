@@ -175,8 +175,14 @@ for (const config of ACTORS) {
     assert.ok(await run("document.documentElement.scrollWidth <= 360"));
 
     // 局部重练：先点第 1 轮写未提交草稿，再切换到第 2 轮防串稿
+    const inView = `(() => {
+      const rect = document.activeElement.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= innerHeight;
+    })()`;
+    await run(`document.querySelectorAll('${SECTION} ol button')[0].focus()`);
     await run(`document.querySelectorAll('${SECTION} ol button')[0].click()`);
     await wait(textExpression("局部重练 · 第 1 轮"), "打开第 1 轮局部重练");
+    await wait(`document.activeElement.matches("h5") && ${inView}`, "第一轮补练标题获得焦点且在当前视口内");
     assert.equal(await run(`(${buttonExpression("完成并对照")}).disabled`), true);
     await fill(`${SECTION} textarea`, "draft-leak-r1 未提交草稿");
 
@@ -185,6 +191,10 @@ for (const config of ACTORS) {
     assert.equal(await run(`document.querySelector('${SECTION} textarea').value`), "");
     assert.equal(await run(textExpression("draft-leak-r1")), false);
     assert.ok(await run("document.documentElement.scrollWidth <= 360"));
+    await run(`document.querySelectorAll('${SECTION} ol button')[0].click()`);
+    await wait(`document.querySelector('${SECTION} textarea')?.value === "draft-leak-r1 未提交草稿"`, "同一要求切回原轮恢复补练草稿");
+    await run(`document.querySelectorAll('${SECTION} ol button')[1].click()`);
+    await wait(`document.querySelector('${SECTION} textarea')?.value === ""`, "回到另一轮不带入第一轮草稿");
 
     const supplement = "local-practice-secret 对比上周订单台账，我抽样核对 20 条退款记录，差错率从 12% 降到 3%。🙂";
     await fill(`${SECTION} textarea`, supplement);
@@ -208,6 +218,7 @@ for (const config of ACTORS) {
     await press("返回回顾", SECTION);
     await wait(`!document.body.innerText.includes("局部重练对照")`, "收起对照回三轮回顾");
     assert.equal(await run("document.activeElement?.textContent?.trim()"), "查看补充对照");
+    assert.ok(await run(inView), "回到原轮时按钮应在屏内");
 
     await press("查看补充对照", SECTION);
     await wait(textExpression("局部重练对照 · 第 2 轮"), "再次回看对照");

@@ -258,6 +258,38 @@ test("停止等待后丢弃迟到结果，重新预览才能发送，账号切�
   assert.equal(p.calls.length, 3);
 });
 
+test("补练同一要求的不同轮次分别保留草稿，放弃仅清空当前轮，退出追问后全部清空", async () => {
+  const p = practice();
+  await p.finishThreeRounds(["我们做了复核。", "结果有变化。", "有异常就汇报。"]);
+  const before = p.calls.length;
+  const openFirstOther = () => p.buttons("还想补充")[0].onClick({});
+  const draft = () => p.nodes("textarea")[0].props.value;
+  openFirstOther();
+  p.type("我核对了重复记录。");
+  openFirstOther();
+  assert.equal(draft(), "");
+  p.type("参考每周退款表。");
+  openFirstOther();
+  assert.equal(draft(), "我核对了重复记录。");
+  p.click("放弃补充");
+  openFirstOther();
+  assert.equal(draft(), "");
+  openFirstOther();
+  assert.equal(draft(), "参考每周退款表。");
+  p.click("完成并对照");
+  p.click("继续修改");
+  p.type("参考首周退款明细。");
+  openFirstOther();
+  p.click("查看补充对照");
+  assert.equal(draft(), "参考首周退款明细。");
+  p.click("放弃本次修改");
+  assert.ok(p.text().includes("参考每周退款表。"));
+  assert.ok(!p.text().includes("参考首周退款明细。"));
+  p.click("退出并清空追问");
+  assert.equal(p.nodes("textarea").length, 0);
+  assert.equal(p.calls.length, before);
+});
+
 test("三轮问答回顾明确标注本地自检来源，不定级不背书，支持自选局部重练、新旧对照与防串稿", async () => {
   const p = practice();
   const originalAnswers = [

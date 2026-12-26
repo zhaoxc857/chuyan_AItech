@@ -50,8 +50,17 @@ function CareerWorkspace() {
   const active = results[index];
   const quote = active?.evidence ?? active?.teamContext;
 
-  function focusTitle() {
-    requestAnimationFrame(() => heading.current?.focus());
+  function focusTitle(target: "page" | "requirement" = "page") {
+    const doc = heading.current?.ownerDocument;
+    if (!doc) return;
+    const previous = doc.activeElement;
+    requestAnimationFrame(() => {
+      // 本帧内用户可能已经转到下一控件。只有原控件卸载回到页面或焦点未动时才定位。
+      const current = doc.activeElement;
+      const returnedToBody = current === doc.body && !previous?.isConnected;
+      if (!heading.current || (current !== previous && !returnedToBody)) return;
+      (target === "requirement" ? doc.getElementById("career-focus") : heading.current)?.focus();
+    });
   }
   function changeResume(text: string) {
     revision.current++;
@@ -180,7 +189,7 @@ function CareerWorkspace() {
                 <button key={i} aria-pressed={index === i}
                   className={"flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-body " +
                     (index === i ? "border-primary bg-primary-tint text-primary-on-tint" : "border-line text-ink hover:border-primary")}
-                  onClick={() => {setIndex(i); requestAnimationFrame(() => document.getElementById("career-focus")?.focus());}}>
+                  onClick={() => {setIndex(i); focusTitle("requirement");}}>
                   <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{item.label}</span>
                   <span className="shrink-0 text-help">{item.evidence ? "有依据" : "待核对"}</span>
                 </button>

@@ -132,7 +132,7 @@ function Interview({ accountId, skill }: { accountId: string; skill: string }) {
 
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
-    title.current?.focus({ preventScroll: true });
+    title.current?.focus();
   }, [questions.length, done, state.kind]);
 
   function sameAccount() {
@@ -255,7 +255,12 @@ function FollowupReview({
   const checks = useMemo(() => analyzeFollowupReview(answers), [answers]);
   const [selected, setSelected] = useState<number | null>(null);
   const [editingPractice, setEditingPractice] = useState(false);
-  const [draft, setDraft] = useState("");
+  // 每轮只读原答、完成的对照和未提交修改分别保留。整个回顾随追问一起卸载。
+  const [drafts, setDrafts] = useState<Partial<Record<number, string>>>({});
+  const draft = selected === null ? "" : drafts[selected] ?? "";
+  function setDraft(value?: string) {
+    if (selected !== null) setDrafts(previous => ({ ...previous, [selected]: value }));
+  }
   const [practiced, setPracticed] = useState<Partial<Record<number, string>>>({});
   const practiceHeading = useRef<HTMLHeadingElement>(null);
   const triggerRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -263,9 +268,9 @@ function FollowupReview({
 
   useEffect(() => {
     if (selected !== null) {
-      practiceHeading.current?.focus({ preventScroll: true });
+      practiceHeading.current?.focus();
     } else if (focusReturn.current !== null) {
-      triggerRefs.current[focusReturn.current]?.focus({ preventScroll: true });
+      triggerRefs.current[focusReturn.current]?.focus();
       focusReturn.current = null;
     }
   }, [selected, editingPractice]);
@@ -291,22 +296,21 @@ function FollowupReview({
     const existing = practiced[index];
     focusReturn.current = null;
     setSelected(index);
-    setDraft("");
-    setEditingPractice(!existing);
+    setEditingPractice(drafts[index] !== undefined || !existing);
   }
 
   function submitPractice() {
     if (selected === null || !practiceValid) return;
     const cleaned = draft.trim();
     setPracticed(prev => ({ ...prev, [selected]: cleaned }));
-    setDraft("");
+    setDraft();
     setEditingPractice(false);
   }
 
   function closePractice() {
     if (selected === null) return;
     focusReturn.current = selected;
-    setDraft("");
+    setDraft();
     setEditingPractice(false);
     setSelected(null);
   }
@@ -314,7 +318,7 @@ function FollowupReview({
   function abandonEdit() {
     if (selected === null) return;
     if (practiced[selected]) {
-      setDraft("");
+      setDraft();
       setEditingPractice(false);
       return;
     }
@@ -336,7 +340,7 @@ function FollowupReview({
       delete next[closing];
       return next;
     });
-    setDraft("");
+    setDraft();
     setEditingPractice(false);
     setSelected(null);
   }
@@ -364,6 +368,7 @@ function FollowupReview({
                   <strong className="text-ink">{item.step} · {check.topic}</strong>
                   <ModelBadge model={item} />
                   {hasPractice && <Badge variant="success">已本页补练</Badge>}
+                  {!isCurrent && drafts[i] !== undefined && <Badge variant="neutral">有未完成的补充</Badge>}
                 </div>
                 <Button
                   ref={node => { triggerRefs.current[i] = node; }}
@@ -372,7 +377,7 @@ function FollowupReview({
                   aria-pressed={isCurrent}
                   aria-label={`第 ${item.step} 轮 ${check.topic}：${isCurrent ? "正在补练" : hasPractice ? "查看补充对照" : "还想补充"}`}
                   onClick={() => {
-                    if (isCurrent) practiceHeading.current?.focus({ preventScroll: true });
+                    if (isCurrent) practiceHeading.current?.focus();
                     else selectRound(i);
                   }}
                 >
@@ -417,7 +422,7 @@ function FollowupReview({
             <Badge variant="neutral">本地自检 · 非 AI · 不再外发</Badge>
           </div>
           <p>
-            原回答保持只读，补练内容仅存于本页独立状态，不会写回已发送历史，也不会发起第 4 轮请求。
+            切换轮次会保留各轮草稿，退出追问即清空。原回答保持只读，补练内容仅留在本页，不会发起第 4 轮请求。
           </p>
 
           {editingPractice ? (

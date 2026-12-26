@@ -22,6 +22,19 @@ function installLocalOnlyFetch(cdp, origin, errors) {
   });
 }
 
+// 岗位页在下一帧把焦点交给新标题。等待该交互完成，避免同一帧内连续模拟切换、输入和重练。
+async function waitForAnalysis(cdp, errors) {
+  await waitFor(() => evaluate(cdp, 'document.activeElement?.matches("main h2") && document.activeElement.innerText.includes("选择一个面试重点")'),
+    "分析后聚焦面试重点", errors);
+}
+
+async function selectRequirement(cdp, errors, index) {
+  const button = index == null ? 'document.querySelector("#career-options button[aria-pressed=false]")'
+    : `document.querySelectorAll("#career-options button")[${index}]`;
+  await evaluate(cdp, `(() => { const target = ${button}; target.focus(); target.click(); })()`);
+  await waitFor(() => evaluate(cdp, 'document.activeElement?.id === "career-focus"'), "切换要求后聚焦当前能力项", errors);
+}
+
 test("岗位训练全程在本机完成，切换能力项隔离且可恢复，窄屏可用", { timeout: 60000 }, async (t) => {
   const { cdp, origin, errors } = await openStaticBrowser(t, "career");
   const wait = (f, label) => waitFor(f, label, errors);
@@ -37,6 +50,7 @@ test("岗位训练全程在本机完成，切换能力项隔离且可恢复，�
   await cdp.send("Page.navigate", { url: origin + "/career/" });
   await press("试用示例");
   await press("分析岗位要求");
+  await waitForAnalysis(cdp, errors);
   await wait(() => visible("简历依据"), "匹配明细");
   const count = await evaluate(cdp, 'document.querySelectorAll("#career-options button").length');
   assert.ok(count >= 2);
@@ -57,15 +71,33 @@ test("岗位训练全程在本机完成，切换能力项隔离且可恢复，�
   assert.ok(await evaluate(cdp, "document.documentElement.scrollWidth<=360"));
 
   // 切到另一项：隔离不串稿
-  await evaluate(cdp, 'document.querySelector("#career-options button[aria-pressed=false]").click()');
+  await selectRequirement(cdp, errors);
   await wait(() => visible("开始专项演练"), "另一能力项");
   assert.equal(await visible("proof-private"), false);
 
   // 切回原项：两轮专项演练仍保留且可恢复
-  await evaluate(cdp, `document.querySelectorAll("#career-options button")[${initialIndex}].click()`);
+  await selectRequirement(cdp, errors, initialIndex);
   await wait(() => visible("两轮对照"), "切回恢复两轮专项");
   assert.equal(await visible("proof-private"), true);
   assert.ok(await evaluate(cdp, "document.documentElement.scrollWidth<=360"));
+
+  // 从对照底部重练，以及只写有第一轮草稿时重练，都应返回可见的首轮题目。
+  for (const firstDraft of [false, true]) {
+    if (firstDraft) {
+      await evaluate(cdp, 'document.querySelector("main textarea").focus()');
+      await cdp.send("Input.insertText", { text: "待重新整理的说明" });
+    }
+    await press("重新练习");
+    await wait(() => visible("确认重练"), "展示重练确认");
+    await evaluate(cdp, '[...document.querySelectorAll("button")].find(b => b.innerText === "确认重练").focus()');
+    await press("确认重练");
+    await wait(() => evaluate(cdp, 'document.querySelector("main textarea")?.value === ""'), "重练清空回答");
+    await wait(() => evaluate(cdp, `(() => {
+      const title = document.activeElement;
+      const rect = title.getBoundingClientRect();
+      return title.matches("h4") && title.innerText.includes("第 1 轮") && rect.top >= 0 && rect.bottom <= innerHeight;
+    })()`), "重新练习后首轮标题在屏内且持有焦点");
+  }
 
   await press("清空资料");
   await press("确认清空");
@@ -98,12 +130,22 @@ test("无匹配依据、多人分工模糊与同句重复在 360px 窄屏清晰�
   await fill("#resume", "我们团队用 SQL 核对了订单，没有写过其他工具。");
   await fill("#job", "熟悉 SQL 和 Python，能够独立整理业务报表。");
   await press("分析岗位要求");
+  await waitForAnalysis(cdp, errors);
   await wait(() => visible("团队线索，个人分工待核对"), "团队分工待核对");
   assert.ok(await visible("0 项简历依据，2 项待核对"));
   assert.ok(await evaluate(cdp, "document.documentElement.scrollWidth<=360"));
 
   // 切到无匹配依据的 Python 项并做两轮重复回答
-  await evaluate(cdp, 'document.querySelector("#career-options button[aria-pressed=false]").click()');
+  const retainedFocus = await evaluate(cdp, `new Promise(resolve => {
+    const from = document.querySelector("#career-options button[aria-pressed=true]");
+    const next = document.querySelector("#career-options button[aria-pressed=false]");
+    next.focus();
+    next.click();
+    // 下一帧到来前用户已将焦点移回上一项，不应被延迟的标题定位拉走。
+    from.focus();
+    requestAnimationFrame(() => resolve(document.activeElement === from));
+  })`);
+  assert.ok(retainedFocus, "切换要求的延迟定位不能抢走后续焦点");
   await wait(() => visible("暂未找到直接描述"), "无匹配依据提示");
   await press("开始专项演练");
   for (const label of ["回答第 1 轮", "查看练习反馈"]) {

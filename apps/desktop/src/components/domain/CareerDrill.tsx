@@ -25,7 +25,7 @@ export function CareerDrill({ focus }: { focus: CareerFocus }): React.JSX.Elemen
   const guide = useMemo(() => analyzeDrill(answers[0] ?? ""), [answers]);
 
   useEffect(() => {
-    if (open) title.current?.focus({ preventScroll: true });
+    if (open) title.current?.focus();
   }, [open, step]);
 
   function advance(): void {
@@ -111,6 +111,8 @@ export function CareerDrill({ focus }: { focus: CareerFocus }): React.JSX.Elemen
                   <>
                     <span role="status" className="text-help text-ink-soft">重练会清空本项回答和草稿，无法恢复。</span>
                     <Button variant="danger" size="sm" onClick={() => {
+                      // 只有首轮草稿时，重练不会改变轮次，确认按钮卸载前先交还焦点。
+                      if (step === 0) title.current?.focus();
                       setAnswers([]);
                       setDraft("");
                       setResetting(false);
