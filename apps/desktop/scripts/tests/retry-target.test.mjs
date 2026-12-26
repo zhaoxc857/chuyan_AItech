@@ -385,6 +385,27 @@ test("重点排序优先有匹配推荐且有真实核验引文的弱项，可�
   assert.equal(selectKeepableHighlight(report, sources, "D4.2"), null);
 });
 
+test("只允许明确同一题目、同一轮次且无矛盾的学生发言进入重答", () => {
+  for (const [label, mutate] of [
+    ["题面相同但探针不同", (turn, detail) => { turn.question.probeKey = "x"; detail.question.probeKey = "y"; }],
+    ["另有一条学生原答", (_, detail) => detail.utterances.push({ ...detail.utterances[0], utteranceId: "other" })],
+    ["两侧都缺作答方式", (turn, detail) => { delete turn.modality; delete detail.modality; }],
+    ["跨阶段错配", (turn, detail) => { detail.phaseCode = turn.phaseCode + "-other"; }],
+  ]) {
+    const { report, sources, turn2 } = makeFixture();
+    mutate(turn2, sources.details[0]);
+    assert.deepEqual(buildRetryTargets(report, sources).map(t => t.criterionCode), ["D1.1"], label);
+  }
+});
+
+test("维度都未形成可排序分数时，先练已核验且等级更低的行为", () => {
+  const { report, sources } = makeFixture();
+  report.dimensions.forEach(d => { d.score = null; d.status = "not_observed"; });
+  report.criteria[0].level = 3;
+  report.criteria[1].level = 2;
+  assert.equal(selectFocusPlan(report, null, sources).focusCriterion.code, "D4.2");
+});
+
 test("findRetryTarget 严格按场次、发言与指标重新核对目标，失效后返回 null", () => {
   const { report, sources } = makeFixture();
   const targets = buildRetryTargets(report, sources);

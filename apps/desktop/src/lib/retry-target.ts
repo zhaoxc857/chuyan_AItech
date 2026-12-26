@@ -1,5 +1,6 @@
 import { resolveSource } from "@/lib/answer-evidence";
 import { CRITERION_NAMES } from "@/lib/practice-tips";
+import { studyForm } from "@/lib/study-use";
 import type {
   CriterionReceipt,
   DimensionResult,
@@ -196,14 +197,13 @@ function verifyTurnAndDetail(
     detail.ordinal !== turn.ordinal ||
     detail.state !== "COMPLETE" ||
     typeof detail.question?.text !== "string" ||
-    detail.question.text !== turn.question.text
+    detail.question.text !== turn.question.text ||
+    (turn.question.probeKey != null && detail.question.probeKey != null && detail.question.probeKey !== turn.question.probeKey) ||
+    (turn.phaseCode != null && detail.phaseCode != null && detail.phaseCode !== turn.phaseCode) ||
+    (turn.modality !== "text" && turn.modality !== "voice") ||
+    detail.modality !== turn.modality
   ) {
     return null;
-  }
-  if (turn.modality != null || detail.modality != null) {
-    if ((turn.modality !== "text" && turn.modality !== "voice") || detail.modality !== turn.modality) {
-      return null;
-    }
   }
   if (turn.createdAt != null && detail.createdAt != null && !sameTime(turn.createdAt, detail.createdAt)) {
     return null;
@@ -212,7 +212,7 @@ function verifyTurnAndDetail(
   const matchedUtterances = Array.isArray(detail.utterances)
     ? detail.utterances.filter((item) => item.utteranceId === utteranceId)
     : [];
-  if (matchedUtterances.length !== 1) return null;
+  if (matchedUtterances.length !== 1 || detail.utterances.filter(item => item.role === "student").length !== 1) return null;
   const student = matchedUtterances[0];
   if (
     student.role !== "student" ||
@@ -412,7 +412,7 @@ export function selectFocusPlan(
     const dimRank = new Map(weakDimensions.map((d, index) => [d.code, index]));
     const criterionRank = new Map(report.criteria.map((c, index) => [c.code, index]));
     const sorted = [...verifiedWeak].sort((a, b) => {
-      const dimDiff = (dimRank.get(a.code.split(".")[0]) ?? Infinity) - (dimRank.get(b.code.split(".")[0]) ?? Infinity);
+      const dimDiff = (dimRank.get(a.code.split(".")[0]) ?? dimRank.size) - (dimRank.get(b.code.split(".")[0]) ?? dimRank.size);
       if (dimDiff !== 0) return dimDiff;
       const levelDiff = (a.level ?? Infinity) - (b.level ?? Infinity);
       if (levelDiff !== 0) return levelDiff;
@@ -428,11 +428,11 @@ export function selectFocusPlan(
       weakCriteria.find((c) => c.code.split(".")[0] === fallback);
   }
 
-  const targetKey = matchedRec
-    ? matchedRec.scenarioStableKeys.find((key) => key !== report.scenarioStableKey) ??
-      matchedRec.scenarioStableKeys[0] ??
-      null
-    : null;
+  // 旧服务或旧回执也可能给出本题或保留卷。原题回看有独立入口。
+  const currentKey = report.scenarioStableKey?.trim().toLowerCase();
+  const targetKey = matchedRec?.scenarioStableKeys?.find(key =>
+    nonEmpty(key) && key.trim().toLowerCase() !== currentKey && !studyForm(key.trim())
+  )?.trim() ?? null;
   const fallbackDim = focusCriterion?.code.split(".")[0] ?? matchedRec?.dimensionCode ?? [...weakDimCodes][0] ?? "";
   const focusDimension = report.dimensions.find((d) => d.code === fallbackDim);
   const focusTargets = ordinaryReport && focusCriterion

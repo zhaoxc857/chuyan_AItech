@@ -74,11 +74,10 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
         target.ordinal === turn.ordinal,
     )
     : [];
-  const roundRetryTarget =
-    (focus ? roundTargets.find((target) => target.criterionCode === focus.criterion.code) : undefined) ??
-    items.map(({ criterion }) => roundTargets.find((target) => target.criterionCode === criterion.code)).find(Boolean) ??
-    roundTargets[0] ??
-    null;
+  // 当前改写指标的证据不完整时，不能偷偷换到另一项。
+  const roundRetryTarget = focus
+    ? roundTargets.find((target) => target.criterionCode === focus.criterion.code)
+    : roundTargets[0];
   return (
     <div className="mt-5 grid min-w-0 gap-5 break-words lg:grid-cols-2">
       <div className="min-w-0 space-y-3">
