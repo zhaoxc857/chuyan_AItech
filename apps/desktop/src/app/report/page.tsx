@@ -23,6 +23,7 @@ import { checkResearchConsent, hasResearchConsent, receiptErrorMessage } from "@
 import { CriterionCard } from "@/components/domain/CriterionCard";
 import { plainFeedback, ReportFinding } from "@/components/domain/ReportFinding";
 import { ReportPracticeGoal } from "@/components/domain/ReportPracticeGoal";
+import { RetryVoice } from "@/components/domain/RetryVoice";
 import { RoundReview } from "@/components/domain/RoundReview";
 import { RoundRetry } from "@/components/domain/RoundRetry";
 import { DimensionTable, dimensionScoreText } from "@/components/domain/DimensionTable";
@@ -985,6 +986,7 @@ function ReportContent(): React.JSX.Element {
           criterionCode={target.criterionCode}
           coach={coachFor(target.criterionCode)}
           onClose={onClose}
+          renderVoice={(onBack) => <RetryVoice onBack={onBack} />}
         />
       )}
       renderGoal={(sessionId, scenarioStableKey) => (

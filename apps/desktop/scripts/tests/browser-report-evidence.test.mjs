@@ -1146,7 +1146,7 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
     assert.match(conclusion, /重答第 2 轮/);
     assert.doesNotMatch(conclusion, /重答第 1 轮/);
     assert.equal(await visible("核对本次复练目标"), true, "M2 已挂载 renderGoal 且默认不拉取计划");
-    assert.equal(await visible("口述练习"), false, "M2 仍不挂载 renderVoice");
+    assert.equal(await visible("口述练习"), false, "未打开重答弹窗时不显示口述练习");
 
     // 先在逐轮复盘录入一段本地改写草稿，验证重答流程不会破坏既有改写草稿
     await evaluate(cdp, "[...document.querySelectorAll('#report-rounds button')].find(b => b.textContent.trim() === '动手改写').click()");
@@ -1167,10 +1167,10 @@ test("真实 Chrome / React：M1 单轮重答完整流程、键盘焦点、IME�
     await wait(() => evaluate(cdp, "Boolean(document.querySelector('[role=dialog] textarea'))"), "打开重答第 2 轮弹窗");
     await wait(() => evaluate(cdp, "document.activeElement === document.querySelector('[role=dialog] textarea')"), "打开后初始焦点落入输入框");
 
-    // 盲答初态不渲染原答/提示/自检/口述，遮罩不透明覆盖底层原答
+    // 盲答初态不渲染原答/提示/自检（M3 提供口述练习入口但不提前进入录音），遮罩不透明覆盖底层原答
     const initialDialog = await evaluate(cdp, "document.querySelector('[role=dialog]').innerText");
-    assert.match(initialDialog, /重答第 2 轮.*工期受什么影响？/s);
-    assert.doesNotMatch(initialDialog, /先评估成本|再确定工期|除了这个做法还有别的方案吗|重答自检|口述练习/);
+    assert.match(initialDialog, /重答第 2 轮.*工期受什么影响？.*口述练习/s);
+    assert.doesNotMatch(initialDialog, /先评估成本|再确定工期|除了这个做法还有别的方案吗|重答自检|开始录音/);
     const scrimOpaque = await evaluate(cdp, `(() => {
       const scrim = document.querySelector('.cs-dialog-scrim');
       const bg = getComputedStyle(scrim).backgroundColor;
@@ -1514,7 +1514,7 @@ test("真实 Chrome / React：M2 报告页换题复练目标核对、精准放�
     ];
     await openReport(data, { notes });
     assert.equal(await visible("核对本次复练目标"), true);
-    assert.equal(await visible("口述练习"), false, "M2 不挂载 renderVoice");
+    assert.equal(await visible("口述练习"), false, "未打开重答弹窗时不显示口述练习");
     assert.equal(state.requests.filter((p) => p === notesPath).length, 0, "报告页默认不得新增计划请求");
 
     state.allowNotes = true;

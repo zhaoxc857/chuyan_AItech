@@ -211,7 +211,8 @@ test("点评跨轮时标注涉及多轮并提供各轮重答入口，跨轮引�
   let dialog = findDialog(valid.render());
   assert.ok(dialog, "跨轮点击重答第 1 轮应打开真实弹窗");
   assert.match(textContent(dialog), /重答第 1 轮.*怎么安排交付？/s);
-  assert.doesNotMatch(textContent(dialog), /我来协调|周四交付|口述练习/);
+  assert.doesNotMatch(textContent(dialog), /我来协调|周四交付|开始录音/);
+  assert.match(textContent(dialog), /口述练习/);
   findNodes([dialog], (n) => n.type === "button" && n.props["aria-label"] === "关闭对话框")[0].props.onClick();
   assert.equal(findDialog(valid.render()), undefined);
 
@@ -219,7 +220,8 @@ test("点评跨轮时标注涉及多轮并提供各轮重答入口，跨轮引�
   dialog = findDialog(valid.render());
   assert.ok(dialog, "跨轮点击重答第 2 轮应打开真实弹窗");
   assert.match(textContent(dialog), /重答第 2 轮.*工期受什么影响？/s);
-  assert.doesNotMatch(textContent(dialog), /先评估成本|怎么安排交付|口述练习/);
+  assert.doesNotMatch(textContent(dialog), /先评估成本|怎么安排交付|开始录音/);
+  assert.match(textContent(dialog), /口述练习/);
 
   const incomplete = await roundReviewFixture(({ report }) => {
     report.criteria[1].evidence.push({ ...report.criteria[0].evidence[0], startCp: 8 });
@@ -246,16 +248,29 @@ test("M1 整页点击重答与脱稿重答挂载真实 RoundRetry，关闭、切
   const dialogOf = (tree) => nodesOf(tree, (n) => n.props.role === "dialog")[0];
   const buttonOf = (tree, label) => nodesOf(tree, (n) => n.type === "button" && textContent(n) === label)[0];
 
-  // M2 仍不接入 renderVoice；mock 模式下 ReportPracticeGoal 也不显示
+  // 未打开重答弹窗时不显示口述练习；mock 模式下 ReportPracticeGoal 也不显示
   assert.doesNotMatch(textContent(renderTree()), /核对本次复练目标|口述练习/);
 
-  // 1. 首屏点击「重答第 2 轮」：盲答初态不渲染原答、按需提示、实质改写后开放 D4.2 自检
+  // 1. 首屏点击「重答第 2 轮」：盲答初态不渲染原答、提供口述练习入口、按需提示、实质改写后开放 D4.2 自检
   buttonOf(renderTree(), "重答第 2 轮").props.onClick();
   let tree = renderTree();
   let dialog = dialogOf(tree);
   assert.ok(dialog, "点击重答第 2 轮应真实挂载 RoundRetry");
   assert.match(textContent(dialog), /重答第 2 轮.*工期受什么影响？/s);
-  assert.doesNotMatch(textContent(dialog), /先评估成本|再确定工期|除了这个做法还有别的方案吗|口述练习/);
+  assert.match(textContent(dialog), /口述练习/);
+  assert.doesNotMatch(textContent(dialog), /先评估成本|再确定工期|除了这个做法还有别的方案吗|开始录音/);
+
+  // M3：在文字草稿输入后切换到真实 RetryVoice，返回文字时卸载口述并完整保留文字草稿
+  nodesOf(dialog, (n) => n.type === "textarea")[0].props.onChange({ target: { value: "切口述前已写好的文字草稿" } });
+  dialog = dialogOf(renderTree());
+  buttonOf(dialog, "口述练习").props.onClick();
+  dialog = dialogOf(renderTree());
+  assert.match(textContent(dialog), /工期受什么影响？.*本机口述练习.*仅本机内存 · 120 秒.*开始录音/s);
+  assert.doesNotMatch(textContent(dialog), /先评估成本|再确定工期/);
+  buttonOf(dialog, "返回文字").props.onClick();
+  dialog = dialogOf(renderTree());
+  assert.doesNotMatch(textContent(dialog), /本机口述练习|开始录音/);
+  assert.equal(nodesOf(dialog, (n) => n.type === "textarea")[0].props.value, "切口述前已写好的文字草稿");
 
   buttonOf(dialog, "给我提示").props.onClick();
   dialog = dialogOf(renderTree());
@@ -375,7 +390,7 @@ test("M2 报告页接入 ReportPracticeGoal：默认零请求、主动核对剥�
   const nodesOf = (root, predicate) => findNodes(Array.isArray(root) ? root : [root], predicate);
   const buttonOf = (tree, label) => nodesOf(tree, (n) => n.type === "button" && textContent(n) === label)[0];
 
-  // 默认加载普通有效报告：显示入口但 0 请求，且不泄露草稿、不挂载口述入口
+  // 默认加载普通有效报告：显示入口但 0 请求，且不泄露草稿、未开重答弹窗时不显示口述入口
   let tree = view.render();
   assert.ok(buttonOf(tree, "核对本次复练目标"), "无弱项普通报告也应提供复练目标核对入口");
   assert.equal(listCalls.length, 0, "默认加载报告不得主动拉取本机计划");
