@@ -96,12 +96,19 @@ async function roundReviewFixture(change = () => {}) {
     studentAnswer: { utteranceId: "a" + i, confirmedAt, text, source: "typed", segments: [{ segmentId: "s", text }] },
   }));
   const session = {
-    sessionId: report.sessionId, controlledMode: false, recentTurns: [
+    sessionId: report.sessionId,
+    state: "REPORT_READY",
+    scenarioStableKey: report.scenarioStableKey,
+    releaseId: report.releaseId,
+    report: { available: true, quality: report.quality, reportId: report.reportId },
+    controlledMode: false,
+    recentTurns: [
       turns[1], turns[0], turns[2], { ...turns[2], state: "DISCARDED", turnId: "t3", ordinal: 4 },
     ],
   };
   const details = turns.map((turn) => ({
     turnId: turn.turnId, sessionId: report.sessionId, ordinal: turn.ordinal, state: "COMPLETE",
+    modality: turn.modality, question: { text: turn.question.text },
     utterances: [{ ...turn.studentAnswer, role: "student", confirmed: true }],
   }));
   report.criteria[0].evidence = [{ utteranceId: "a0", segmentId: "s", quote: "周四交付", startCp: 7, endCp: 11 }];
@@ -126,12 +133,221 @@ async function roundReviewFixture(change = () => {}) {
   };
   const button = (n) => findNodes(section(), (node) => node.type === "button" && textContent(node) === "第 " + n + " 轮")[0];
   return {
-    requested, turns, button, text: () => textContent(section()),
+    requested, turns, details, report, session, sources, button, text: () => textContent(section()),
+    conclusion: () => textContent(findNodes(view.render(), (node) => node.props["aria-labelledby"] === "report-conclusion")),
     sourceSummary: () => textContent(findNodes(view.render(), (node) =>
       node.type === "details" && textContent(node).includes("评分来源与报告编号"))),
     original: () => findNodes(section(), (n) => n.props["data-original"] != null)[0]?.props["data-original"],
   };
 }
+
+test("报告第一屏重点指向有证据的第二轮，标出另一指标的可保留原话，未装配时不渲染无效重答按钮", async () => {
+  const view = await roundReviewFixture();
+  const conclusion = view.conclusion();
+  assert.match(conclusion, /先练「方案对比」.*对比可行备选.*第 2 轮/s);
+  assert.match(conclusion, /先评估成本/);
+  assert.match(conclusion, /从对方的角度想.*方案/s);
+  assert.match(conclusion, /值得保留.*先给结论.*第 1 轮.*周四交付/s);
+  // B 独立交付未接通 C 前不渲染占位重答按钮
+  assert.doesNotMatch(conclusion, /重答第/);
+  assert.doesNotMatch(view.text(), /脱稿重答/);
+});
+
+test("受控、缺少明确场次属性、错引、未确认和问题错位都不显示听者判断或重答入口，并保留能核验的内容", async () => {
+  const round2Only = [
+    ({ report }) => { report.criteria[1].evidence[0].startCp = 1; },
+    ({ details }) => { details[1].utterances[0].confirmed = false; },
+    ({ details }) => { details[1].question = { text: "其他问题" }; },
+    ({ turns }) => { turns[1].question.text = ""; },
+    ({ details }) => { details[1].modality = "voice"; },
+  ];
+  const sessionWide = [
+    ({ session }) => { session.controlledMode = true; },
+    ({ session }) => { delete session.controlledMode; },
+    ({ session }) => { session.timepoint = "T4"; },
+    ({ session }) => { session.report.available = false; },
+  ];
+  for (const change of [...sessionWide, ...round2Only]) {
+    const view = await roundReviewFixture(change);
+    assert.doesNotMatch(view.conclusion(), /重答第|从对方的角度想/);
+    view.button(2).props.onClick();
+    assert.doesNotMatch(view.text(), /脱稿重答/);
+  }
+  // 仅第二轮失配时，第一轮已核验的可保留表现仍正常显示
+  for (const change of round2Only) {
+    const view = await roundReviewFixture(change);
+    assert.match(view.conclusion(), /值得保留.*先给结论.*周四交付/s);
+  }
+});
+
+test("点评跨轮时标注涉及多轮，跨轮引用不全时隐藏该指标的整场听者判断", async () => {
+  const valid = await roundReviewFixture(({ report }) => {
+    report.criteria[1].evidence.push(...report.criteria[0].evidence);
+  });
+  assert.match(valid.conclusion(), /涉及多轮.*第 1 轮.*周四交付.*第 2 轮.*先评估成本.*从对方的角度想/s);
+
+  const incomplete = await roundReviewFixture(({ report }) => {
+    report.criteria[1].evidence.push({ ...report.criteria[0].evidence[0], startCp: 8 });
+  });
+  assert.doesNotMatch(incomplete.conclusion(), /涉及多轮|从对方的角度想|重答第/);
+  assert.match(incomplete.conclusion(), /值得保留.*先给结论.*周四交付/s);
+});
+
+test("RoundReview 仅在提供 onRetry 且存在已核验目标时展示脱稿重答并回传准确目标", async () => {
+  const fixture = await roundReviewFixture();
+  const load = createSourceLoader({
+    mocks: {
+      "@/components/domain/RewritePractice": {
+        RewritePractice: () => React.createElement("div", null, "动手改写"),
+      },
+    },
+  });
+  const { buildRetryTargets } = load("lib/retry-target.ts");
+  const retryTargets = buildRetryTargets(fixture.report, fixture.sources);
+  assert.equal(retryTargets.length, 2);
+
+  const mountRoundReview = (extraProps) => {
+    const driver = createPageDriver();
+    const scopedLoad = createSourceLoader({
+      mocks: {
+        react: { ...React, ...driver.hooks },
+        "@/stores/auth": { useAuth: () => ({ principal: null }) },
+        "@/components/domain/RewritePractice": {
+          RewritePractice: () => React.createElement("div", null, "动手改写"),
+        },
+      },
+    });
+    const { RoundReview } = scopedLoad("components/domain/RoundReview.tsx");
+    let tree;
+    const render = () => {
+      tree = driver.render(() => React.createElement(RoundReview, {
+        report: fixture.report,
+        turns: fixture.sources.completed,
+        details: fixture.sources.details,
+        loading: false,
+        allowRewrite: true,
+        simulated: false,
+        retryTargets,
+        ...extraProps,
+      }));
+    };
+    render();
+    const button = (label) => findNodes(tree, (n) => n.type === "button" && textContent(n) === label)[0];
+    return {
+      text: () => textContent(tree),
+      button,
+      click(label) {
+        const node = button(label);
+        assert.ok(node, `应存在按钮：${label}`);
+        node.props.onClick();
+        render();
+      },
+    };
+  };
+
+  // 未传 onRetry 时不显示占位按钮
+  const unwired = mountRoundReview({});
+  assert.doesNotMatch(unwired.text(), /脱稿重答/);
+
+  // 传入 onRetry 后第 1、2 轮各回传对应轮次的已核目标，无引用的第 3 轮隐藏入口
+  const opened = [];
+  const wired = mountRoundReview({ onRetry: (target) => opened.push(target) });
+  assert.match(wired.text(), /脱稿重答/);
+  wired.click("脱稿重答");
+  assert.deepEqual(opened[0], {
+    sessionId: fixture.report.sessionId,
+    utteranceId: "a0",
+    ordinal: 1,
+    question: "怎么安排交付？",
+    original: "我来协调。\n📆周四交付。",
+    criterionCode: "D1.1",
+  });
+  wired.click("第 2 轮");
+  wired.click("脱稿重答");
+  assert.deepEqual(opened[1], {
+    sessionId: fixture.report.sessionId,
+    utteranceId: "a1",
+    ordinal: 2,
+    question: "工期受什么影响？",
+    original: "先评估成本，再确定工期。",
+    criterionCode: "D4.2",
+  });
+  wired.click("第 3 轮");
+  assert.doesNotMatch(wired.text(), /脱稿重答/);
+
+  // 受控模式（allowRewrite: false）隐藏入口
+  const controlled = mountRoundReview({ allowRewrite: false, onRetry: () => {} });
+  assert.doesNotMatch(controlled.text(), /脱稿重答/);
+});
+
+test("RoundReview 同轮多个已核验指标切换改写指标后，脱稿重答回传切换后的目标", async () => {
+  const fixture = await roundReviewFixture(({ report }) => {
+    report.criteria[1].evidence = [
+      { utteranceId: "a0", segmentId: "s", quote: "周四交付", startCp: 7, endCp: 11 },
+    ];
+  });
+  const driver = createPageDriver();
+  const scopedLoad = createSourceLoader({
+    mocks: {
+      react: { ...React, ...driver.hooks },
+      "@/stores/auth": { useAuth: () => ({ principal: null }) },
+      "@/components/domain/RewritePractice": {
+        RewritePractice: () => React.createElement("div", null, "动手改写"),
+      },
+    },
+  });
+  const { buildRetryTargets } = scopedLoad("lib/retry-target.ts");
+  const { RoundReview } = scopedLoad("components/domain/RoundReview.tsx");
+  const retryTargets = buildRetryTargets(fixture.report, fixture.sources);
+  const opened = [];
+  let tree;
+  const render = () => {
+    tree = driver.render(() => React.createElement(RoundReview, {
+      report: fixture.report,
+      turns: fixture.sources.completed,
+      details: fixture.sources.details,
+      loading: false,
+      allowRewrite: true,
+      simulated: false,
+      retryTargets,
+      onRetry: (target) => opened.push(target),
+    }));
+  };
+  render();
+  findNodes(tree, (n) => n.type === "button" && textContent(n) === "脱稿重答")[0].props.onClick();
+  assert.equal(opened[0].criterionCode, "D4.2");
+  findNodes(tree, (n) => n.type === "select")[0].props.onChange({ target: { value: "D1.1" } });
+  render();
+  findNodes(tree, (n) => n.type === "button" && textContent(n) === "脱稿重答")[0].props.onClick();
+  assert.equal(opened[1].criterionCode, "D1.1");
+});
+
+test("载入失败、只读历史、评审分歧与冲突时保留主报告和重试入口，不显示无依据听者判断", async () => {
+  const fixture = await roundReviewFixture();
+  const failed = setupReportPage({
+    report: fixture.report,
+    progressResource: { data: null },
+    sourceState: { error: new Error("network"), loading: false, reload: () => {} },
+  });
+  assert.match(failed.text, /练习详情加载失败/);
+  assert.match(failed.text, /先练「方案对比」/);
+  assert.doesNotMatch(failed.text, /从对方的角度想|值得保留|重答第|脱稿重答/);
+
+  const missingTurns = setupReportPage({
+    report: fixture.report,
+    progressResource: { data: null },
+    sources: { ...fixture.sources, missingTurns: true },
+  });
+  assert.match(missingTurns.text, /作答原文加载失败/);
+  assert.doesNotMatch(missingTurns.text, /从对方的角度想|值得保留|重答第|脱稿重答/);
+
+  const conflict = await roundReviewFixture(({ report }) => {
+    report.criteria[1].finding = "承诺‘明天全量交付’与题设冲突。";
+  });
+  assert.match(conflict.conclusion(), /评语待核对/);
+  assert.doesNotMatch(conflict.conclusion(), /从对方的角度想|重答第/);
+  assert.match(conflict.conclusion(), /值得保留.*先给结论.*周四交付/s);
+});
 
 test("对话来源按已完成轮次归并，优先标明预设降级，缺失轮次不套用提交配置", async () => {
   const view = await roundReviewFixture(({ report, turns }) => {

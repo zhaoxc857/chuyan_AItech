@@ -543,6 +543,57 @@ test("改写区默认折叠，使用本轮原话起稿，折叠保留新稿，�
   assert.doesNotMatch(page.text(), /回电|及时处理/);
 });
 
+test("改写按指标核对限制条件，不复用无关的通用动作提示", () => {
+  const page = practice(undefined, roundFixture());
+  page.click("动手改写");
+  page.type("请问最晚要在几点前交付？");
+  page.click("查看改动");
+  assert.match(page.text(), /我先问清了影响承诺的限制/);
+  assert.doesNotMatch(page.text(), /我解释了这样做的原因/);
+});
+
+test("公开的每个行为都有听者问题与独立自检", () => {
+  const load = createSourceLoader({});
+  const { CRITERION_NAMES } = load("lib/practice-tips.ts");
+  const { coachFor } = load("lib/training-coach.ts");
+  const prompts = new Set();
+  for (const code of Object.keys(CRITERION_NAMES)) {
+    const { listener, checks } = coachFor(code);
+    assert.match(listener, /？$/);
+    assert.ok(checks.length >= 2 && checks.length <= 3 && checks.every(({ label, prompt }) => label && prompt));
+    prompts.add(listener);
+  }
+  assert.equal(prompts.size, 18);
+  assert.deepEqual(coachFor("__proto__"), coachFor("unknown"));
+  assert.match(coachFor("D4.2").listener, /方案/);
+  assert.ok(coachFor("D4.2").checks.some(({ label, prompt }) => /相同标准|比较/.test(label + prompt)));
+  const d62 = coachFor("D6.2").checks.map(({ label, prompt }) => label + prompt).join(" ");
+  assert.match(d62, /负责|谁/);
+  assert.match(d62, /时间|期限/);
+  assert.match(d62, /交付/);
+});
+
+test("切换改写指标时更新自检并清空已勾选项，保留当前新稿", () => {
+  const data = roundFixture();
+  const ref = data.report.criteria[0].evidence[0];
+  data.report.criteria.push({
+    code: "D6.2", level: 3, status: "observed", evidence: [ref], action: "说明负责人与交付时间。",
+  });
+  const page = practice(undefined, data);
+  page.click("动手改写");
+  page.type("请问最晚在周四几点前由我发给您？");
+  page.click("查看改动");
+  assert.match(page.text(), /我先问清了影响承诺的限制/);
+  page.check(0);
+  assert.equal(page.nodes("input")[0].props.checked, true);
+  page.nodes("select")[0].props.onChange({ target: { value: "D6.2" } });
+  page.render();
+  assert.equal(page.nodes("textarea")[0].props.value, "请问最晚在周四几点前由我发给您？");
+  assert.doesNotMatch(page.text(), /我先问清了影响承诺的限制/);
+  assert.match(page.text(), /负责|截止时间/);
+  assert.ok(page.nodes("input").every((node) => !node.props.checked));
+});
+
 test("空白、原话、只改标点都不给出改善判断或自检进度", () => {
   const page = practice();
   page.click("动手改写");

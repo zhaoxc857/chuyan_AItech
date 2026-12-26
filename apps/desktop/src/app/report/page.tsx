@@ -1,10 +1,13 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Fragment, Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { announce } from "@/lib/announcer";
 import { judgeSource, publicModelLabel, summarizeReplySources, usesLocalEvidenceFilter } from "@/lib/actor-source";
+import { CRITERION_NAMES, PRACTICE_TIPS } from "@/lib/practice-tips";
+import { findRetryTarget, selectFocusPlan, selectKeepableHighlight, type RetryTarget } from "@/lib/retry-target";
 import { growthUse, studyForm, studyUse } from "@/lib/study-use";
+import { coachFor } from "@/lib/training-coach";
 import { downloadJsonFile, downloadJsonText, jsonSaveError, jsonSaveMessage, researchReceiptFilename } from "@/lib/download";
 import { useAsyncResource } from "@/hooks/useAsyncResource";
 import { ApiError, api } from "@/api/client";
@@ -143,7 +146,23 @@ const CRITERION_COLUMNS: Array<Column<CriterionReceipt>> = [
   },
 ];
 
-function ReportBody({ sessionId, utterance, criterion }: { sessionId: string | null; utterance?: string | null; criterion?: string | null }): React.JSX.Element {
+interface ReportBodyProps {
+  sessionId: string | null;
+  utterance?: string | null;
+  criterion?: string | null;
+  renderRetry?: (target: RetryTarget, onClose: () => void) => React.ReactNode;
+  renderGoal?: (sessionId: string, scenarioStableKey: string) => React.ReactNode;
+}
+
+type RetrySelection = {
+  scope: string;
+  principalId: string;
+  sessionId: string;
+  utteranceId: string;
+  criterionCode: string;
+};
+
+function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }: ReportBodyProps): React.JSX.Element {
   const { data, loading, error, reload } = useAsyncResource(
     () => (sessionId ? api.report(sessionId) : Promise.resolve(null)),
     [sessionId],
@@ -167,6 +186,17 @@ function ReportBody({ sessionId, utterance, criterion }: { sessionId: string | n
       timepoint: session.timepoint ?? null,
       formId: session.formId ?? null,
     };
+    const sessionMeta = {
+      sessionId: session.sessionId,
+      state: session.state,
+      scenarioStableKey: session.scenarioStableKey,
+      releaseId: session.releaseId,
+      report: session.report,
+      controlledMode: session.controlledMode,
+      studyArm: session.studyArm ?? null,
+      timepoint: session.timepoint ?? null,
+      formId: session.formId ?? null,
+    };
     const completed = session.recentTurns.filter((turn) => turn.state === "COMPLETE")
       .sort((left, right) => left.ordinal - right.ordinal);
     const turnIds = session.recentTurns
@@ -183,7 +213,7 @@ function ReportBody({ sessionId, utterance, criterion }: { sessionId: string | n
       if (!answer?.confirmedAt) return [];
       return turn.utterances.filter(item => item.utteranceId === answer.utteranceId && item.text === answer.text);
     });
-    return { meta, completed, details, missingTurns: !turns, utterances };
+    return { meta, session: sessionMeta, completed, details, missingTurns: !turns, utterances };
   }, [data]);
   const sourceData = sources.data?.meta?.sessionId === data?.sessionId ? sources.data : null;
   const meta = sourceData?.meta ?? null;
@@ -194,6 +224,12 @@ function ReportBody({ sessionId, utterance, criterion }: { sessionId: string | n
   const [receiptExporting, setReceiptExporting] = useState(false);
   const [receiptError, setReceiptError] = useState<unknown>(null);
   const { principal } = useAuth();
+  const principalKey = principal?.id ?? "";
+  const retryScope = `${principalKey}\0${sessionId ?? ""}`;
+  const [retrySelection, setRetrySelection] = useState<RetrySelection | null>(null);
+  if (retrySelection && retrySelection.scope !== retryScope) {
+    setRetrySelection(null);
+  }
   const researchGranted = hasResearchConsent(principal, receiptError);
   const [receiptStatus, setReceiptStatus] = useState<string | null>(null);
   const [studyPseudonym, setStudyPseudonym] = useState("");
@@ -318,40 +354,54 @@ function ReportBody({ sessionId, utterance, criterion }: { sessionId: string | n
       ? (rawProgress as ProgressResponse)
       : null;
 
-  const weakDimensions = report.dimensions
-    .filter((d) => d.status === "observed" && typeof d.score === "number" && d.score < 75)
-    .sort((a, b) => (a.score ?? 100) - (b.score ?? 100));
-  const weakCriteria = observed.filter(
-    (criterion) => typeof criterion.level === "number" && criterion.level <= 3,
-  );
+  const currentReportMatch = Boolean(sessionId && report.sessionId === sessionId);
+  const trainingSources = currentReportMatch && !sources.loading && !sources.error ? sourceData : null;
+  const focusPlan = selectFocusPlan(report, progressData, trainingSources);
+  const {
+    ordinaryReport,
+    verifiedByCode,
+    retryTargets,
+    weakDimensions,
+    weakCriteria,
+    targetKey,
+    fallbackDim,
+    focusDimension,
+    focusCriterion,
+    focusTargets,
+    focusRounds,
+  } = focusPlan;
   const notObservedDimensions = report.dimensions.filter(
     (dimension) => dimension.status === "not_observed",
   );
   const hasWeak = weakDimensions.length > 0 || weakCriteria.length > 0;
   const hasNotObserved = notObservedDimensions.length > 0 || notObserved.length > 0;
 
-  const weakDimCodes = new Set<string>([
-    ...weakDimensions.map((d) => d.code),
-    ...weakCriteria.map((c) => c.code.slice(0, 2)),
-  ]);
-  const availableRecs = (progressData?.recommendations ?? []).filter(
-    (item) => item.status === "available",
-  );
-  // 具体指标的改法只能配同一指标的题。没有对应任务时保留按维度选题入口。
-  const matchedRec = availableRecs.find(({ dimensionCode, criterionCode }) => {
-    if (!dimensionCode || !weakDimCodes.has(dimensionCode)) return false;
-    const targets = weakCriteria.filter(c => c.code.startsWith(dimensionCode + "."));
-    return !targets.length || targets.some(c => c.code === criterionCode);
-  });
-  const targetKey = matchedRec
-    ? matchedRec.scenarioStableKeys.find((key) => key !== report.scenarioStableKey) ??
-      matchedRec.scenarioStableKeys[0] ??
-      null
+  const activeRetryTarget = renderRetry && retrySelection &&
+    retrySelection.scope === retryScope &&
+    retrySelection.principalId === principalKey &&
+    retrySelection.sessionId === report.sessionId
+    ? findRetryTarget(retryTargets, retrySelection)
     : null;
-  const fallbackDim = matchedRec?.dimensionCode ?? [...weakDimCodes][0] ?? "";
-  const focusDimension = report.dimensions.find((d) => d.code === fallbackDim);
-  const focusCriterion = weakCriteria.find((c) => c.code === matchedRec?.criterionCode)
-    ?? weakCriteria.find((c) => c.code.split(".")[0] === fallbackDim);
+  if (retrySelection && !activeRetryTarget) {
+    setRetrySelection(null);
+  }
+
+  function openRetry(target: RetryTarget): void {
+    if (!renderRetry) return;
+    const verified = findRetryTarget(retryTargets, target);
+    if (!verified) return;
+    setRetrySelection({
+      scope: retryScope,
+      principalId: principalKey,
+      sessionId: verified.sessionId,
+      utteranceId: verified.utteranceId,
+      criterionCode: verified.criterionCode,
+    });
+  }
+
+  function closeRetry(): void {
+    setRetrySelection(null);
+  }
   // 分歧、证据不足和没有考察机会可能同时发生，不能用第一条原因解释整份报告。
   const pending = new Map<PendingReason, string[]>();
   for (const item of notObserved.length ? notObserved : notObservedDimensions) {
@@ -384,6 +434,22 @@ function ReportBody({ sessionId, utterance, criterion }: { sessionId: string | n
   const featuredDimension = featured
     ? report.dimensions.find((d) => d.code === featured.code.split(".")[0])
     : undefined;
+  const featuredName = featured && Object.hasOwn(CRITERION_NAMES, featured.code)
+    ? CRITERION_NAMES[featured.code]
+    : null;
+  const featuredRounds = featured
+    ? (featured === focusCriterion ? focusRounds : (verifiedByCode.get(featured.code) ?? []))
+    : [];
+  const featuredMultiTurn = featuredRounds.length > 1;
+  const focusCoach = featured && featured === focusCriterion && focusTargets.length > 0
+    ? coachFor(featured.code)
+    : null;
+  const featuredAction = featured?.action?.trim()
+    ? plainFeedback(featured.action)
+    : featured && Object.hasOwn(PRACTICE_TIPS, featured.code)
+      ? PRACTICE_TIPS[featured.code]
+      : null;
+  const keepable = selectKeepableHighlight(report, trainingSources, featured?.code, verifiedByCode);
 
   return (
     <div className="max-w-content space-y-section">
@@ -461,22 +527,54 @@ function ReportBody({ sessionId, utterance, criterion }: { sessionId: string | n
                 {featured?.level != null ? (
                   <Badge variant="accent">{featured.code} · {featured.level} 级</Badge>
                 ) : null}
+                {featuredName ? (
+                  <span className="text-help font-medium text-ink">{featuredName}</span>
+                ) : null}
+                {featuredRounds.length > 0 ? (
+                  <span className="text-help text-ink-soft">
+                    {featuredMultiTurn
+                      ? `涉及多轮（第 ${featuredRounds.map((round) => round.target.ordinal).join("、")} 轮）`
+                      : `第 ${featuredRounds[0].target.ordinal} 轮`}
+                  </span>
+                ) : null}
               </div>
-              {featured?.evidence?.[0]?.quote ? (
-                <blockquote className="border-l-2 border-primary pl-3 text-body text-ink">
+              {featuredRounds.length > 0 ? (
+                <div className="space-y-2">
+                  {featuredRounds.map((round) => (
+                    <div key={`${round.target.utteranceId}:${round.target.ordinal}`} className="space-y-1.5">
+                      {round.quotes.map((ref, index) => (
+                        <blockquote
+                          key={`${ref.startCp}:${ref.endCp}:${index}`}
+                          className="whitespace-pre-wrap border-l-2 border-primary pl-3 text-body text-ink [overflow-wrap:anywhere]"
+                        >
+                          <span className="mb-1 block text-help text-ink-soft">第 {round.target.ordinal} 轮原话</span>
+                          {ref.quote}
+                        </blockquote>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ) : featured?.evidence?.[0]?.quote ? (
+                <blockquote className="whitespace-pre-wrap border-l-2 border-primary pl-3 text-body text-ink [overflow-wrap:anywhere]">
                   <span className="mb-1 block text-help text-ink-soft">报告中的引文</span>
                   {featured.evidence[0].quote}
                 </blockquote>
               ) : null}
+              {focusCoach ? (
+                <p className="text-body text-ink">
+                  <strong className="mr-2 font-semibold text-ink">从对方的角度想</strong>
+                  {focusCoach.listener}
+                </p>
+              ) : null}
               {featured?.finding ? (
                 <p className="text-body text-ink-soft">
                   <ReportFinding finding={featured.finding} evidence={featured.evidence} action={featured.action} turns={sourceData?.completed}
-                    label={externalJudge ? "AI 评语" : "观察结果"} />
+                    label={featuredMultiTurn ? (externalJudge ? "整场 AI 评语" : "整场观察结果") : (externalJudge ? "AI 评语" : "观察结果")} />
                 </p>
               ) : null}
               <p className="text-body text-ink-soft">
                 <strong className="mr-2 font-semibold text-ink">{(disputes || conflicts) && !hasWeak ? "回看建议" : "下次试试"}</strong>
-                {featured?.action ? plainFeedback(featured.action) : (hasWeak
+                {featuredAction ?? (hasWeak
                   ? "重读这一项的作答，补上一句具体做法，再说明你为什么这样选。"
                   : hasNotObserved || !observed.length
                     ? followUp(missingReason)
@@ -484,8 +582,22 @@ function ReportBody({ sessionId, utterance, criterion }: { sessionId: string | n
               </p>
               {featured?.example ? (
                 <p className="text-body text-ink-soft">
-                  <strong className="mr-2 font-semibold text-ink">改写参考</strong>{plainFeedback(featured.example)}
+                  <strong className="mr-2 font-semibold text-ink">{featuredMultiTurn ? "整场改写参考" : "改写参考"}</strong>{plainFeedback(featured.example)}
                 </p>
+              ) : null}
+              {renderRetry && focusTargets.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {focusTargets.map((target, index) => (
+                    <Button
+                      key={`${target.utteranceId}:${target.criterionCode}`}
+                      size="sm"
+                      variant={index === 0 ? "primary" : "secondary"}
+                      onClick={() => openRetry(target)}
+                    >
+                      重答第 {target.ordinal} 轮
+                    </Button>
+                  ))}
+                </div>
               ) : null}
               <div className="flex flex-wrap gap-4 text-help font-medium text-primary underline">
                 <a href="#report-rounds">逐轮复盘</a>
@@ -493,6 +605,29 @@ function ReportBody({ sessionId, utterance, criterion }: { sessionId: string | n
                 <a href="#report-action">查看下一步建议</a>
               </div>
             </div>
+            {keepable ? (
+              <div className="mt-4 space-y-2 rounded-md border border-line bg-surface p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-help font-semibold text-ink">值得保留</h3>
+                  <Badge variant="success">{keepable.code} · {keepable.level} 级</Badge>
+                  <span className="text-help font-medium text-ink">{keepable.name}</span>
+                  <span className="text-help text-ink-soft">
+                    {keepable.multiTurn
+                      ? `涉及多轮（第 ${keepable.ordinals.join("、")} 轮）`
+                      : `第 ${keepable.ordinals[0]} 轮`}
+                  </span>
+                </div>
+                {keepable.quotes.map((item, index) => (
+                  <blockquote
+                    key={`${item.ordinal}:${item.startCp}:${item.endCp}:${index}`}
+                    className="whitespace-pre-wrap border-l-2 border-success pl-3 text-body text-ink [overflow-wrap:anywhere]"
+                  >
+                    {keepable.multiTurn ? <span className="mr-2 text-help text-ink-soft">第 {item.ordinal} 轮</span> : null}
+                    “{item.quote}”
+                  </blockquote>
+                ))}
+              </div>
+            ) : null}
             {growthNote && <p className="mt-3 text-help text-ink-soft">{growthNote}</p>}
             {meta?.controlledMode ? (
               <p className="mt-3 text-help text-ink-soft"><strong>研究用途</strong>　{researchNote}</p>
@@ -535,8 +670,14 @@ function ReportBody({ sessionId, utterance, criterion }: { sessionId: string | n
         </div>
       </section>
 
+      {ordinaryReport && renderGoal ? (
+        <Fragment key={JSON.stringify([principalKey, report.sessionId, report.scenarioStableKey])}>
+          {renderGoal(report.sessionId, report.scenarioStableKey)}
+        </Fragment>
+      ) : null}
+
       <RoundReview
-        key={JSON.stringify([report.sessionId, utterance, criterion])}
+        key={JSON.stringify([principalKey, report.sessionId, utterance, criterion])}
         resumeUtterance={utterance} resumeCriterion={criterion}
         report={report}
         turns={sourceData?.completed ?? []}
@@ -544,6 +685,8 @@ function ReportBody({ sessionId, utterance, criterion }: { sessionId: string | n
         loading={sources.loading}
         allowRewrite={meta?.controlledMode === false}
         simulated={Boolean(simulated)}
+        retryTargets={retryTargets}
+        onRetry={renderRetry ? openRetry : undefined}
       />
 
       {/* 证据 */}
@@ -797,6 +940,12 @@ function ReportBody({ sessionId, utterance, criterion }: { sessionId: string | n
           ) : null}
         </div>
       </Dialog>
+
+      {activeRetryTarget && renderRetry ? (
+        <Fragment key={JSON.stringify([principalKey, activeRetryTarget.sessionId, activeRetryTarget.utteranceId, activeRetryTarget.criterionCode])}>
+          {renderRetry(activeRetryTarget, closeRetry)}
+        </Fragment>
+      ) : null}
     </div>
   );
 }

@@ -7,12 +7,7 @@ import { RewriteReview, type ReviewContext } from "./RewriteReview";
 import { IconCheck, IconDown } from "@/components/ui/icons";
 import { ANSWER_CODE_POINT_LIMIT, countCodePoints } from "@/lib/answer-counter";
 import { compareRewrite } from "@/lib/rewrite-diff";
-
-const checks = [
-  { label: "我说清了自己会做什么", prompt: "把“我会处理”换成一个具体动作，写出你会先找谁、做什么。" },
-  { label: "我解释了这样做的原因", prompt: "补一句“我这样做是因为……”，点出当时的限制或风险。" },
-  { label: "我说明了如何确认结果", prompt: "说清你会在什么时候、用什么证据确认问题已经解决。" },
-];
+import { coachFor } from "@/lib/training-coach";
 
 function SentenceCheck({ draft, targetId }: { draft: string; targetId: string }) {
   const [selected, setSelected] = useState<number | null>(null);
@@ -54,7 +49,10 @@ export function RewritePractice({ original, target, review, source, resume }: Re
   const [draft, setDraft] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const [comparison, setComparison] = useState<ReturnType<typeof compareRewrite> | null>(null);
-  const [checked, setChecked] = useState<boolean[]>([]);
+  const checkScope = target?.code ?? "";
+  const { checks } = coachFor(checkScope);
+  const [checkedState, setCheckedState] = useState<{ scope: string; values: boolean[] }>({ scope: checkScope, values: [] });
+  const checked = checkedState.scope === checkScope ? checkedState.values : [];
   const next = checks.find((_, i) => !checked[i]);
   const count = countCodePoints(draft);
   const over = count > ANSWER_CODE_POINT_LIMIT;
@@ -63,7 +61,7 @@ export function RewritePractice({ original, target, review, source, resume }: Re
     setDraft(text);
     setConfirmClear(false);
     setComparison(null);
-    setChecked([]);
+    setCheckedState({ scope: checkScope, values: [] });
   }
 
   function replaceDraft(text: string): void {
@@ -168,11 +166,14 @@ export function RewritePractice({ original, target, review, source, resume }: Re
                 <fieldset className="min-w-0">
                   <legend className="mb-1 font-semibold text-ink">改写自检</legend>
                   {checks.map((item, i) => (
-                    <label key={item.label} className="flex min-h-9 cursor-pointer items-center gap-2 py-1">
+                    <label key={`${checkScope}:${item.label}`} className="flex min-h-9 cursor-pointer items-center gap-2 py-1">
                       <input type="checkbox" checked={!!checked[i]} className="size-4 shrink-0 accent-primary"
                         onChange={e => {
                           const value = e.target.checked;
-                          setChecked(previous => checks.map((_, index) => index === i ? value : !!previous[index]));
+                          setCheckedState(previous => {
+                            const base = previous.scope === checkScope ? previous.values : [];
+                            return { scope: checkScope, values: checks.map((_, index) => index === i ? value : !!base[index]) };
+                          });
                         }} />
                       {item.label}
                     </label>
