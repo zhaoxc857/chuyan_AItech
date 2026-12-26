@@ -1,10 +1,10 @@
 # AI 职业情境模拟与能力诊断平台
 
-> 面向在校大学生的**纯桌面端、无服务器**职业情境训练与能力诊断原型（`v0.6.9`）。平台以「角色卡 + 任务脚本 + 行为量表 + 原文证据锚定」为核心架构，将开放式模拟对话约束为可重复、可量化、可追溯的职业能力训练闭环。平台定位为**训练与教学辅助工具**，不用于招聘筛选、心理测评、人员排名或自动淘汰决策。
+> 面向在校大学生的**纯桌面端、无服务器**职业情境训练与能力诊断原型（`v0.7.0`）。平台以「角色卡 + 任务脚本 + 行为量表 + 原文证据锚定」为核心架构，将开放式模拟对话约束为可重复、可量化、可追溯的职业能力训练闭环。平台定位为**训练与教学辅助工具**，不用于招聘筛选、心理测评、人员排名或自动淘汰决策。
 
 ---
 
-**当前版本 v0.6.9 · Windows x64 · 源码开发版**
+**当前版本 v0.7.0 · Windows x64 · 源码开发版**
 
 上次安装包 `CareerSim-0.6.7-windows-x64-zh-CN.msi` 包含 Windows 启动、ChatGPT 订阅连接与 AI 评审修复。请先在 [版本清单](VERSION.md) 核对 SHA-256。本地构建未签名。
 
@@ -87,7 +87,7 @@ pnpm --dir apps/desktop dev
 ### 2. 单独启动后端（无桌面壳，本地 PostgreSQL）
 
 ```bash
-# 初始化迁移（0001 -> 0007）并导入全部 18 套发布任务包（幂等）
+# 初始化迁移（0001 -> 0008）并导入全部 18 套发布任务包（幂等）
 cd services/platform
 PLATFORM_DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5432/career_sim" \
   PLATFORM_CONTRACTS_DIR="$PWD/../../contracts" \
@@ -109,7 +109,7 @@ PLATFORM_DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5432/car
 ### 3. 构建 Windows 完整桌面安装包（冻结后端 + 内嵌 PostgreSQL + Tauri）
 
 ```bash
-# 第一步：构建冻结 Python 后端（内嵌 PostgreSQL 16.4、18 套内容包、契约与 0001..0007 迁移）
+# 第一步：构建冻结 Python 后端（内嵌 PostgreSQL 16.4、18 套内容包、契约与 0001..0008 迁移）
 python services/platform/packaging/build.py --clean
 
 # 第二步：校验后端新鲜度并打包 Windows 安装包（.exe / .msi / -setup.exe）
@@ -137,7 +137,7 @@ pnpm --dir apps/desktop desktop:build
 | 目录 | 说明 |
 | :--- | :--- |
 | [`apps/desktop/`](apps/desktop/) | Next.js 16 + React 19 + Tailwind CSS 4 前端与 Tauri 2 Windows 桌面壳（含 3 槽位 BYOK、录音/转写确认、声学观察卡、受控施测与离线回执导出） |
-| [`services/platform/`](services/platform/) | FastAPI 模块化单体（API / Worker 同包双入口）、27 张表、Alembic 迁移 `0001→0007`、`ProviderResolver`、OpenAI 兼容 Actor/Judge/ASR 适配器、桌面监督器与 PyInstaller 打包脚本 |
+| [`services/platform/`](services/platform/) | FastAPI 模块化单体（API / Worker 同包双入口）、28 张表、Alembic 迁移 `0001→0008`、`ProviderResolver`、OpenAI 兼容 Actor/Judge/ASR 适配器、桌面监督器与 PyInstaller 打包脚本 |
 | [`contracts/`](contracts/) | OpenAPI 3.1 规范（`openapi/v1.json`）、12 份 JSON Schema、枚举基线、golden fixtures 与契约校验器（43 项检查） |
 | [`content/`](content/) | 「4 + 14」18 套结构化情境任务发布包（`I01–I06, C01-v4, C02–C06, P01–P06`）、162 组合成样例、230 条负例与秒级校验器 |
 | [`research/`](research/) | 纯标准库离线研究工具链：回执防篡改校验与导入（`receipt_importer.py`）、双盲评分包生成与对账（`blind_packet.py`）、完整统计推断与汇总（`metrics.py` / `study_summary.py`）及 196 项回归测试（**不含任何真人研究数据**） |

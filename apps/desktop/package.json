@@ -1,6 +1,6 @@
 {
   "name": "@career-sim/desktop",
-  "version": "0.6.9",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "AI 职业情境模拟与能力诊断平台 · 桌面端 UI（Next.js 16 + React 19 + Tailwind CSS 4，静态导出供 Tauri 2 同源服务）",
@@ -11,7 +11,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "check:contrast": "node scripts/check-contrast.mjs",
-    "test:ui": "node --test scripts/tests/history-session-navigation.test.mjs scripts/tests/download.test.mjs scripts/tests/export-pages.test.mjs scripts/tests/practice-recovery.test.mjs scripts/tests/polling-lifecycle.test.mjs scripts/tests/client-csrf-lifecycle.test.mjs scripts/tests/chatgpt-settings.test.mjs scripts/tests/voice-practice-flow.test.mjs scripts/tests/report-weak-point.test.mjs scripts/tests/controlled-receipt.test.mjs scripts/tests/backend-freshness.test.mjs scripts/tests/tts-and-r2-ui.test.mjs scripts/tests/growth-insights.test.mjs scripts/tests/training-home.test.mjs scripts/tests/resume-file.test.mjs scripts/tests/career-match.test.mjs scripts/tests/career-drill.test.mjs scripts/tests/rewrite-practice.test.mjs",
+    "test:ui": "node --test scripts/tests/career-followup.test.mjs scripts/tests/practice-notes.test.mjs scripts/tests/history-session-navigation.test.mjs scripts/tests/download.test.mjs scripts/tests/export-pages.test.mjs scripts/tests/practice-recovery.test.mjs scripts/tests/polling-lifecycle.test.mjs scripts/tests/client-csrf-lifecycle.test.mjs scripts/tests/chatgpt-settings.test.mjs scripts/tests/voice-practice-flow.test.mjs scripts/tests/report-weak-point.test.mjs scripts/tests/controlled-receipt.test.mjs scripts/tests/backend-freshness.test.mjs scripts/tests/tts-and-r2-ui.test.mjs scripts/tests/growth-insights.test.mjs scripts/tests/training-home.test.mjs scripts/tests/resume-file.test.mjs scripts/tests/career-match.test.mjs scripts/tests/career-drill.test.mjs scripts/tests/rewrite-practice.test.mjs",
     "test:browser:practice": "pnpm build && node --test scripts/tests/browser-practice-recovery.test.mjs",
     "test:browser:report": "pnpm build && node --test scripts/tests/browser-report-export.test.mjs",
     "test:browser:evidence": "pnpm build && node --test scripts/tests/browser-report-evidence.test.mjs",
