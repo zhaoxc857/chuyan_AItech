@@ -203,6 +203,7 @@ def measurements(sqlite_session, contracts):
         day, key="c01", *, levels=None, fmt="ref-v4", profile_id=None, model="qwen3.5:4b",
         actual=None, policy="1.0.0", simulated=False, modality="text", fallback=False,
         partial=False, cleared=False, legacy=False, review_protocol=None, external_provider="openai-compatible",
+        controlled=False,
     ):
         if key not in packs:
             packs[key] = _seed_scenario(db, contracts, key)
@@ -211,7 +212,7 @@ def measurements(sqlite_session, contracts):
         now = datetime(2026, 12, 1, tzinfo=UTC) + timedelta(days=day)
         training = TrainingSession(
             principal_id=owner, release_id=release.id, state="REPORT_READY",
-            modality=modality, phase_code="opening", report_ready_at=now,
+            modality=modality, phase_code="opening", report_ready_at=now, controlled_mode=controlled,
         )
         db.add(training)
         db.flush()
@@ -366,12 +367,36 @@ def test_cloud_protocol_separates_series_and_cross_task_recommendations(measurem
     assert [item["criterionCode"] for item in read()["recommendations"]] == ["D5.1"]
     rev1 = [add(day, review_protocol="rev-v1", levels={"D1.1": 1}, **base) for day in (4, 5)]
     rev2 = [add(day, review_protocol="rev-v2", levels={"D2.2": 1}, **base) for day in (6, 7)]
-    current = [add(day, review_protocol="rev-v3", **base) for day in (8, 9)]
+    rev3 = [add(day, review_protocol="rev-v3", levels={"D5.1": 1}, **base) for day in (8, 9)]
+    rev4 = [add(day, review_protocol="rev-v4", **base) for day in (10, 11)]
+    current = [add(day, review_protocol="rev-v5", **base) for day in (12, 13)]
     history = read()
     groups = [[p["sessionId"] for p in group["points"]] for group in history["series"]]
-    assert sorted(groups) == sorted([[old], [later], [other_task], rev1, rev2, current])
+    assert sorted(groups) == sorted([[old], [later], [other_task], rev1, rev2, rev3, rev4, current])
     assert history["recommendations"] == []
     assert read(other_task)["recommendations"][0]["criterionCode"] == "D5.1"
+
+
+@pytest.mark.parametrize("profile", [
+    {"simulated": True, "model": "mock-judge-demo-v7"},
+    {"fmt": None, "profile_id": "byok-deepseek-json-v1-claims-v1", "model": "deepseek-v4-pro",
+     "review_protocol": "rev-v5"},
+])
+def test_controlled_and_practice_results_keep_separate_series_and_recommendations(measurements, profile):
+    add, read = measurements
+    practice = add(1, **profile)
+    original = read()["series"][0]["seriesId"]
+    controlled = [add(day, controlled=True, levels={"D5.1": 1}, **profile) for day in (2, 3)]
+    other_task = add(4, "p02", controlled=True, levels={"D5.1": 1}, **profile)
+    assert read(other_task)["recommendations"][0]["criterionCode"] == "D5.1"
+    latest = add(5, cleared=True, **profile)
+    history = read()
+    series = {s["seriesId"]: [p["sessionId"] for p in s["points"]] for s in history["series"]}
+    assert series[original] == [practice, latest]
+    single = read(controlled[0], report_only=True)
+    assert series[single["series"][0]["seriesId"]] == controlled
+    assert single["recommendations"][0]["criterionCode"] == "D5.1"
+    assert history["recommendations"] == []
 
 
 def test_legacy_local_review_format_keeps_matching_reports_comparable(measurements):
@@ -405,9 +430,9 @@ def test_recommendations_keep_task_scores_distinct_and_rotate_all_visible_tasks(
 
 def test_simulated_history_uses_latest_model_and_same_task_version(measurements):
     add, read = measurements
-    add(1, simulated=True, model="demo-v4", levels={"D2.2": 1})
-    add(2, simulated=True, model="demo-v5", legacy=True, levels={"D1.1": 1})
-    add(3, simulated=True, model="demo-v5", levels={"D5.1": 2})
+    add(1, simulated=True, model="mock-judge-demo-v6", levels={"D2.2": 1})
+    add(2, simulated=True, model="mock-judge-demo-v7", legacy=True, levels={"D1.1": 1})
+    add(3, simulated=True, model="mock-judge-demo-v7", levels={"D5.1": 2})
     result = read()
     assert result["baseline"] is None
     assert len(result["series"]) == 3

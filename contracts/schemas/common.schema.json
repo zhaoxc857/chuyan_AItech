@@ -5,6 +5,16 @@
   "description": "契约共用的标识、版本、时间、文本与统一错误体定义。枚举值统一在 ../enums.json 维护，本文件只做引用，避免两处漂移。",
   "type": "object",
   "$defs": {
+    "ConversationEnd": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason", "turn", "message"],
+      "properties": {
+        "reason": { "type": "string", "enum": ["repeated_hostility"] },
+        "turn": { "type": "integer", "minimum": 1 },
+        "message": { "type": "string", "minLength": 1 }
+      }
+    },
     "Uuid": {
       "title": "UUID",
       "description": "对外 ID 一律 UUID 字符串（docs/domain-and-api.md §3）。",

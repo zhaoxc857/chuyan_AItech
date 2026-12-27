@@ -3603,6 +3603,16 @@
         "type": "string",
         "enum": ["deepseek_balance", "chatgpt_usage_limit", "chatgpt_usage_unavailable", "chatgpt_access", "api_access", "api_rate_limit", "unsupported", "connection_changed", "timeout", "service_unavailable", "invalid_output", "incomplete", "refused"]
       },
+      "ConversationEnd": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reason", "turn", "message"],
+        "properties": {
+          "reason": { "type": "string", "enum": ["repeated_hostility"] },
+          "turn": { "type": "integer", "minimum": 1 },
+          "message": { "type": "string", "minLength": 1 }
+        }
+      },
       "SessionDetail": {
         "title": "会话详情",
         "type": "object",
@@ -3709,6 +3719,7 @@
               "elapsedSeconds": { "type": "integer", "minimum": 0 }
             }
           },
+          "conversationEnd": { "$ref": "#/components/schemas/ConversationEnd" },
           "recentTurns": { "type": "array", "maxItems": 8, "items": { "$ref": "#/components/schemas/TurnSummary" } },
           "latestRoleMode": { "$ref": "#/components/schemas/RoleMode" },
           "consent": {
@@ -4037,6 +4048,7 @@
           "criteria": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/CriterionReceipt" } },
           "coverage": { "$ref": "#/components/schemas/Coverage" },
           "comparisonKey": { "$ref": "#/components/schemas/ComparisonKey" },
+          "conversationEnd": { "$ref": "#/components/schemas/ConversationEnd" },
           "generatedBy": { "$ref": "#/components/schemas/GeneratedBy" },
           "generatedAt": { "type": "string", "format": "date-time" },
           "notice": { "const": "本报告仅描述本次任务中的可观察行为，不推断人格、潜力、健康状态或岗位录用概率。" },
@@ -4142,10 +4154,15 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["samples", "primaryLevel", "resampleLevel", "delta", "agreement"],
+            "if": { "properties": { "primaryLevel": { "type": "null" } } },
+            "then": {
+              "required": ["adjudicationLevel"],
+              "properties": { "samples": { "const": 3 }, "resampleLevel": { "type": "integer" } }
+            },
             "properties": {
               "samples": { "enum": [2, 3] },
               "adjudicationLevel": { "type": "integer", "minimum": 1, "maximum": 5 },
-              "primaryLevel": { "type": "integer", "minimum": 1, "maximum": 5 },
+              "primaryLevel": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
               "resampleLevel": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
               "delta": { "type": "integer", "minimum": 0, "maximum": 4 },
               "agreement": { "enum": ["exact", "within_tolerance", "disagreement"] }

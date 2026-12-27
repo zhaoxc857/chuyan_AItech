@@ -3,9 +3,11 @@
 import { Fragment, Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { announce } from "@/lib/announcer";
+import { sessionEnding } from "@/lib/engagement";
+import { roleProfile } from "@/components/domain/RolePortrait";
 import { judgeSource, publicModelLabel, summarizeReplySources, usesLocalEvidenceFilter } from "@/lib/actor-source";
 import { CRITERION_NAMES, PRACTICE_TIPS } from "@/lib/practice-tips";
-import { findRetryTarget, selectFocusPlan, selectKeepableHighlight, type RetryTarget } from "@/lib/retry-target";
+import { findRetryTarget, isOrdinaryReport, selectFocusPlan, selectKeepableHighlight, type RetryTarget } from "@/lib/retry-target";
 import { growthUse, studyForm, studyUse } from "@/lib/study-use";
 import { apiMode, getApiBaseUrl } from "@/lib/settings";
 import { coachFor } from "@/lib/training-coach";
@@ -220,6 +222,7 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
     };
     const sessionMeta = {
       sessionId: session.sessionId,
+      conversationEnd: sessionEnding(session, data.conversationEnd),
       state: session.state,
       scenarioStableKey: session.scenarioStableKey,
       releaseId: session.releaseId,
@@ -407,6 +410,9 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
     focusTargets,
     focusRounds,
   } = focusPlan;
+  // 收场回执只依赖关联会话。个别评分引用未加载时仍可说明原因，重答与评分沿用完整核验。
+  const conversationEnd = trainingSources?.session?.conversationEnd &&
+    isOrdinaryReport(report, {session: trainingSources.session}) ? trainingSources.session.conversationEnd : undefined;
   const notObservedDimensions = report.dimensions.filter(
     (dimension) => dimension.status === "not_observed",
   );
@@ -456,8 +462,10 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
   const conflicts = pending.get("claim_conflict");
   const missingReason = disputes ? "rater_disagreement" : conflicts ? "claim_conflict" : pending.keys().next().value;
   // 早期服务对未计分状态一律提示缺少作答依据。仅在显示时避开与逐项记录冲突的兜底文案。
-  const outdatedSummary = (disputes || conflicts) && report.quality !== "complete" &&
-    /暂未找到足以评分的作答依据|部分维度因缺少可采信证据未计分/.test(report.summary ?? "");
+  const outdatedSummary = report.quality !== "complete" && (
+    (observed.length > 0 || disputes || conflicts) && report.summary?.includes("暂未找到足以评分的作答依据") ||
+    (disputes || conflicts) && report.summary?.includes("部分维度因缺少可采信证据未计分")
+  );
   const simulated = report.generatedBy?.judgeProvider === "mock" ||
     report.generatedBy?.providerProfileId?.startsWith("mock") ||
     report.comparisonKey.providerProfileId?.startsWith("mock");
@@ -514,6 +522,13 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
           </h2>
           <span className="text-body text-ink-soft">{report.scenarioTitle}</span>
         </div>
+        {conversationEnd && (
+          <Notice className="mt-4" variant="warning"
+            title={`第 ${conversationEnd.turn} 轮，${roleProfile(report.scenarioStableKey).label}提前结束了对话`}>
+            对方提醒后再次受到人身攻击，双方没能继续讨论原来的问题。评分只看已确认的作答，未进行的轮次不扣分。
+            <a href="#report-rounds" className="ml-2 font-medium underline">回看当时的原话，练习如何挽回</a>
+          </Notice>
+        )}
         <div className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <Card padded="roomy" className="min-w-0 break-words">
             {externalJudge ? (
@@ -524,8 +539,8 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
                 </div>
                 <p className="text-help text-ink-soft">
                   {filteredReview
-                    ? "本地文字规则先按指标从已确认的作答中筛选候选短引，再由模型判断。规则可能漏掉同义表达，模型也可能误解原意。请核对原话，结果仅供练习，不能用于正式评定。"
-                    : "AI 根据已确认的作答逐项评审。系统按任务量表汇总等级，分数只反映这次练习。"}
+                    ? "本地文字规则按指标筛选候选短引，再由模型判断。优点和不足都能作为评分依据。规则可能漏掉同义表达，模型也可能误解原意。请核对原话，结果仅供练习，不能用于正式评定。"
+                    : "AI 根据已确认的作答逐项评审。原话中体现的优点和不足都能作为评分依据，缺少依据的指标不打分。"}
                 </p>
               </div>
             ) : (
@@ -548,7 +563,9 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
                   </p>
                 ) : (
                   <p className="mt-1 text-h2 font-semibold text-ink">
-                    {report.quality === "partial" ? "仅显示部分维度分" : "暂不评分"}
+                    {report.quality === "partial" ? "仅显示部分维度分" :
+                      observed.length ? "已评单项，未生成综合分" :
+                      conversationEnd ? "证据不足，未生成综合分" : "暂不评分"}
                   </p>
                 )}
               </div>
@@ -572,7 +589,8 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
             <div className="mt-5 space-y-3 rounded-md border border-line bg-sunken p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-h3 font-semibold text-ink">
-                  {hasWeak ? `先练「${focusDimension?.name ?? fallbackDim}」` :
+                  {conversationEnd && !observed.length ? "先练习修复对话" :
+                    hasWeak ? `先练「${focusDimension?.name ?? fallbackDim}」` :
                     disputes || conflicts ? "先核对原话" :
                     hasNotObserved || !observed.length ? "先补充作答" :
                       featuredDimension ? `回看「${featuredDimension.name}」` : "换个情境再试试"}
@@ -644,7 +662,8 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
                 </p>
               ) : <p className="text-body text-ink-soft">
                 <strong className="mr-2 font-semibold text-ink">{(disputes || conflicts) && !hasWeak ? "回看建议" : "下次试试"}</strong>
-                {featuredAction ?? (hasWeak
+                {conversationEnd && !observed.length ? "先为伤人的话道歉，再讲清你具体不同意哪一点，以及接下来愿意做什么。" :
+                  featuredAction ?? (hasWeak
                   ? "重读这一项的作答，补上一句具体做法，再说明你为什么这样选。"
                   : hasNotObserved || !observed.length
                     ? followUp(missingReason)
@@ -759,7 +778,7 @@ function ReportBody({ sessionId, utterance, criterion, renderRetry, renderGoal }
         key={JSON.stringify([principalKey, report.sessionId, utterance, criterion, rewrite?.request])}
         focusRewrite={!!requestedRewrite} onDraftEditor={setDraftEditor}
         resumeUtterance={resumeTarget?.utteranceId} resumeCriterion={resumeTarget?.criterionCode}
-        report={report}
+        report={{ ...report, conversationEnd }}
         turns={sourceData?.completed ?? []}
         details={sourceData?.details ?? []}
         loading={sources.loading}

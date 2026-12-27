@@ -43,6 +43,7 @@ export function createSourceLoader({ mocks = {} } = {}) {
     const requirePackage = createRequire(filename);
     const requireSource = (specifier) => {
       if (Object.hasOwn(mocks, specifier)) return mocks[specifier];
+      if (specifier === "../../../../contracts/engagement.json") return requirePackage(specifier);
       if (specifier.startsWith("@/")) return loadSource(resolve(sourceRoot, specifier.slice(2)));
       if (specifier.startsWith(".")) return loadSource(resolve(dirname(filename), specifier));
       return requirePackage(specifier);

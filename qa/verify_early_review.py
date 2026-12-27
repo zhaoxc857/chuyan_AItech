@@ -126,7 +126,7 @@ def replay(client, inspect, row, model):
         qa.check(row["originalReportUnchanged"], "report_changed")
         by = report["generatedBy"]
         qa.check(by["judgeProvider"] == qa.PROVIDER and by["judgeModelId"] == model, "judge_mismatch")
-        qa.check(by["providerProfileId"] == "byok-openai-compatible-ref-v6", "review_profile_mismatch")
+        qa.check(by["providerProfileId"] == "byok-openai-compatible-ref-v7", "review_profile_mismatch")
         compare(report, answers, codes, row)
         qa.check(all(row["actorVerified"]) and by["actorProvider"] == qa.PROVIDER
                  and by["actorModelId"] == model and report["comparisonKey"]["scriptFallbackUsed"] is False,

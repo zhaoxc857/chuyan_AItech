@@ -22,6 +22,7 @@ function populateCompleteDist(distDir) {
   write("career-sim.exe", "MZ");
   write("alembic.ini", "[alembic]\n");
   write(path.join("contracts", "enums.json"), "{}");
+  write(path.join("contracts", "engagement.json"), readFileSync(path.join(repoRoot, "contracts", "engagement.json")));
   write(path.join("postgres", "bin", "initdb.exe"), "MZ");
 
   const catalogRaw = readFileSync(path.join(contentDir, "catalog.json"), "utf8");
@@ -81,6 +82,14 @@ test("checkBackendFreshness：完整产物含语音和 ChatGPT 登录组件，�
   const okRes = checkBackendFreshness(completeDir);
   assert.equal(okRes.ok, true, `unexpected issues: ${okRes.issues.join("; ")}`);
   assert.deepEqual(okRes.issues, []);
+
+  const rules = path.join(completeDir, "contracts", "engagement.json");
+  const current = readFileSync(rules);
+  rmSync(rules);
+  assert.ok(checkBackendFreshness(completeDir).issues.some(issue => issue.includes("engagement.json")));
+  writeFileSync(rules, "{}");
+  assert.ok(checkBackendFreshness(completeDir).issues.some(issue => issue.includes("engagement.json")));
+  writeFileSync(rules, current);
 
   // The catalog and manifest can still exist when a single new rubric is absent or stale.
   const pack = path.join(completeDir, "content", "i07");

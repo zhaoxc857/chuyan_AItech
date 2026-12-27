@@ -31,6 +31,7 @@ from career_sim.providers.base import (
 )
 from career_sim.providers.credentials import CredentialError
 from career_sim.providers.openai_compatible import (
+    ChatGPTActorProvider,
     OpenAIActorProvider,
     OpenAIAsrProvider,
     OpenAIConnectionTester,
@@ -254,6 +255,95 @@ def test_cloud_judge_requires_explicit_issued_codes_without_positional_guessing(
     assert len(prompts) == 3
 
 
+@pytest.mark.parametrize("source", ["subscription", "deepseek", "compatible"])
+def test_ordinary_review_distinguishes_negative_evidence_from_missing(monkeypatch, source):
+    from dataclasses import replace
+
+    from career_sim.providers.openai_compatible import ChatGPTJudgeProvider
+
+    model = "deepseek-flash" if source == "deepseek" else "stub-judge"
+    base_url = "https://api.deepseek.com" if source == "deepseek" else "https://compatible.example"
+    request = _judge_request(model_id=model)
+    provider = (ChatGPTJudgeProvider(model_id=model, token="opaque", timeout_ms=3000)
+                if source == "subscription" else
+                OpenAIJudgeProvider(model_id=model, base_url=base_url, api_key="fake"))
+    prompts = []
+
+    def complete(payload, timeout_ms):
+        messages = json.loads(payload)["messages"]
+        prompts.append(messages[0]["content"])
+        assert "tension" not in messages[1]["content"]
+        rows = [{"code": code, "status": "not_observed", "notObservedReason": "no_valid_evidence"}
+                for code in request.issued_criteria]
+        return json.dumps({"criteria": rows}), 10, 20, 5
+
+    monkeypatch.setattr(provider, "_complete", complete)
+    provider.review(request)
+    assert "正面证据" in prompts[0] and "负面证据" in prompts[0]
+    assert "1 或 2 级" in prompts[0] and "不必先" in prompts[0]
+    assert "连续只发标点" in prompts[0] and "合理拒绝" in prompts[0] and "补救" in prompts[0]
+    provider.review(replace(request, controlled_mode=True))
+    provider.review(replace(request, scenario_stable_key="rewrite"))
+    assert all("连续只发标点" not in prompt for prompt in prompts[1:])
+
+
+@pytest.mark.parametrize("model", ["qwen3.5:4b", "qwen3.5:9b"])
+def test_local_scoring_can_cite_a_pattern_of_avoidance_but_not_a_lone_question_mark(monkeypatch, model):
+    from dataclasses import replace
+
+    judge = OpenAIJudgeProvider(model_id=model, base_url="http://127.0.0.1:11434/v1", api_key="test",
+                                allow_local=True)
+    lines = ("我现在不想安排", "这你不生气？", "？", "？", "？")
+    answers = tuple(ConfirmedAnswer(f"a{i}", i, line, (("s1", line),)) for i, line in enumerate(lines, 1))
+    req = replace(_judge_request(model_id=model), scenario_stable_key="C02", confirmed_answers=answers,
+                  issued_criteria=("D5.1", "D2.2"),
+                  rubric={"D5.1": {"observable": "回应对方的关切"}, "D2.2": {"observable": "核实限制"}})
+    result = {"ref": "s5", "level": 1, "whyThisLevel": "连续用问号回应，客户仍不清楚能否推进。",
+              "nextAction": "解释暂时无法排期的原因。", "example": "我先核实范围再约时间。"}
+
+    def complete(payload, timeout_ms):
+        messages = json.loads(payload)["messages"]
+        assert "负面证据" in messages[0]["content"]
+        data = json.loads(messages[1]["content"])
+        assert "tension" not in data
+        if len(data["confirmedAnswers"]) == 1:
+            assert not data["candidateRefs"]["D5.1"]
+            return json.dumps({k: {"ref": "none"} for k in req.issued_criteria}), 5, 5, 1
+        assert data["candidateRefs"]["D5.1"] == ["s1", "s2", "s3", "s4", "s5"]
+        assert not data["candidateRefs"]["D2.2"]
+        return json.dumps({"D5.1": result, "D2.2": {"ref": "none"}}), 5, 5, 1
+
+    monkeypatch.setattr(judge, "_complete", complete)
+    communication, constraint = judge.review(req).criteria
+    assert communication.level == 1 and communication.finding == result["whyThisLevel"]
+    assert communication.evidence[0].quote == "？" and communication.evidence[0].utterance_id == "a5"
+    assert constraint.status == "not_observed" and constraint.level is None
+    assert judge.review(replace(req, confirmed_answers=answers[-1:])).criteria[0].level is None
+    result.update(level=4, whyThisLevel="主动回应了客户的关切。")
+    assert judge.review(req).criteria[0].level is None
+
+
+@pytest.mark.parametrize("base_url", ["https://api.deepseek.com", "https://compatible.example"])
+def test_cloud_cannot_use_only_avoidance_to_award_positive_grades(monkeypatch, base_url):
+    from dataclasses import replace
+
+    provider = OpenAIJudgeProvider(model_id="deepseek-flash", base_url=base_url, api_key="fake")
+    lines = ("我现在不想安排", "这你不生气？", "？")
+    answers = tuple(ConfirmedAnswer(f"a{i}", i, line, (("s1", line),)) for i, line in enumerate(lines, 1))
+    request = replace(_judge_request(model_id="deepseek-flash"), confirmed_answers=answers,
+                      issued_criteria=("D1.1", "D5.1"))
+    rows = [
+        {"code": code, "level": 3, "status": "observed", "finding": "已经回应关切。", "action": "说明细节。",
+         "example": "我来核对。", "evidence": [{"utteranceId": f"a{i}", "segmentId": "s1", "quote": lines[i-1]}]}
+        for i, code in enumerate(request.issued_criteria, 1)
+    ]
+    monkeypatch.setattr(provider, "_complete", lambda payload, timeout_ms: (json.dumps({"criteria": rows}), 1, 1, 1))
+    assert all(c.level is None for c in provider.review(request).criteria)
+    assert all(c.level == 3 for c in provider.review(replace(request, controlled_mode=True)).criteria)
+    rows[1].update(level=1, finding="没有正面接住对方的关切。")
+    assert provider.review(request).criteria[1].level == 1
+
+
 @pytest.mark.parametrize("field", ["snapshotId", "requestKey", "scenarioStableKey"])
 def test_judge_rejects_wrong_echoed_identity(monkeypatch, field):
     request = _judge_request()
@@ -308,8 +398,8 @@ def test_deepseek_freezes_protocol_for_new_evaluations_only(sqlite_session, pack
     })
     resolver = ProviderResolver(cfg)
     current = resolver.resolve_runtime_profile(sqlite_session, principal_id=None, pack=pack)
-    assert current["profileId"] == "http-deepseek-json-v1-claims-v1-rev-v3"
-    assert current["judge"]["reviewProtocol"] == "rev-v3"
+    assert current["profileId"] == "http-deepseek-json-v1-claims-v1-rev-v5"
+    assert current["judge"]["reviewProtocol"] == "rev-v5"
     assert current["judge"]["timeoutMs"] == 90000 and current["judge"]["maxOutputTokens"] == 4096
     assert current["actor"]["timeoutMs"] == 45000
     assert current["judge"]["textFormat"] == current["actor"]["textFormat"] == "deepseek-json-v1"
@@ -341,7 +431,15 @@ def test_deepseek_freezes_protocol_for_new_evaluations_only(sqlite_session, pack
             "judge": {**current["judge"], "reviewProtocol": "rev-v2"}}
     assert is_snapshot_profile_valid(rev2, pack.provider_profile)
     assert not is_snapshot_profile_valid({**current, "judge": rev2["judge"]}, pack.provider_profile)
-    for profile in (old, v1, previous, rev1, rev2):
+    rev3 = {**current, "profileId": "http-deepseek-json-v1-claims-v1-rev-v3",
+            "judge": {**current["judge"], "reviewProtocol": "rev-v3"}}
+    assert is_snapshot_profile_valid(rev3, pack.provider_profile)
+    assert not is_snapshot_profile_valid({**current, "judge": rev3["judge"]}, pack.provider_profile)
+    rev4 = {**current, "profileId": "http-deepseek-json-v1-claims-v1-rev-v4",
+            "judge": {**current["judge"], "reviewProtocol": "rev-v4"}}
+    assert is_snapshot_profile_valid(rev4, pack.provider_profile)
+    assert not is_snapshot_profile_valid({**current, "judge": rev4["judge"]}, pack.provider_profile)
+    for profile in (old, v1, previous, rev1, rev2, rev3, rev4):
         with pytest.raises(ProviderProfileDriftError, match="原云评审规则"):
             resolver.resolve_judge(sqlite_session, principal_id=None, pack=pack, profile=profile)
     _, judge, _ = resolver.resolve_judge(sqlite_session, principal_id=None, pack=pack, profile=current)
@@ -376,8 +474,10 @@ def test_local_judge_freezes_format_and_keeps_legacy_requests_separate(sqlite_se
     })
     resolver = ProviderResolver(settings)
     current = resolver.resolve_runtime_profile(sqlite_session, principal_id=None, pack=pack)
-    assert current["profileId"] == "http-openai-compatible-ref-v6"
-    assert current["judge"]["localReviewFormat"] == "ref-v6"
+    assert current["profileId"] == "http-openai-compatible-ref-v7"
+    assert current["judge"]["localReviewFormat"] == "ref-v7"
+    v6 = {**current, "profileId": "http-openai-compatible-ref-v6",
+          "judge": {**current["judge"], "localReviewFormat": "ref-v6"}}
     v5 = {**current, "profileId": "http-openai-compatible-ref-v5",
           "judge": {**current["judge"], "localReviewFormat": "ref-v5"}}
     v4 = {**current, "profileId": "http-openai-compatible-ref-v4",
@@ -389,9 +489,9 @@ def test_local_judge_freezes_format_and_keeps_legacy_requests_separate(sqlite_se
     previous = {**current, "profileId": "http-openai-compatible", "judge": dict(current["judge"])}
     previous["judge"].pop("localReviewFormat")
     req = _judge_request(model_id="qwen3.5:4b")
-    for profile, legacy in [(previous, True), (prior, False), (v3, False), (v4, False), (v5, False), (current, False)]:
+    for profile, legacy in [(previous, True), (prior, False), (v3, False), (v4, False), (v5, False), (v6, False), (current, False)]:
         _, judge, _ = resolver.resolve_judge(sqlite_session, principal_id=None, pack=pack, profile=profile)
-        def reply(payload, _timeout, old=legacy, latest=profile in (current, v5, v4, v3), filtered=profile in (current, v5, v4)):
+        def reply(payload, _timeout, old=legacy, latest=profile in (current, v6, v5, v4, v3), filtered=profile in (current, v6, v5, v4)):
             body = json.loads(payload)
             assert ("candidateRefs" in json.loads(body["messages"][1]["content"])) == filtered
             assert body["temperature"] == req.judge.temperature
@@ -413,7 +513,7 @@ def test_local_judge_freezes_format_and_keeps_legacy_requests_separate(sqlite_se
 
 
 @pytest.mark.parametrize("source", ["http", "byok"])
-@pytest.mark.parametrize("fmt", ["ref-v5", "ref-v6"])
+@pytest.mark.parametrize("fmt", ["ref-v5", "ref-v6", "ref-v7"])
 def test_new_local_grade_policy_requires_the_matching_frozen_provider(pack, source, fmt):
     from career_sim.providers.profiles import is_snapshot_profile_valid
 
@@ -451,22 +551,22 @@ def test_v6_finding_must_be_grounded_in_the_selected_excerpt(monkeypatch, findin
     ))
     response = {"D3.1": {"ref": "s1", "level": 2, "whyThisLevel": finding,
                          "nextAction": "核对延期影响。", "example": "我先查验收范围。"}}
-    for version in ("ref-v5", "ref-v6"):
+    for version in ("ref-v5", "ref-v6", "ref-v7"):
         judge = OpenAIJudgeProvider(model_id="qwen3.5:4b", base_url="http://127.0.0.1:11434/v1",
                                     api_key="test", allow_local=True, local_review_format=version)
         monkeypatch.setattr(judge, "_complete", lambda *_: (json.dumps(response), 5, 5, 1))
         item, = judge.review(req).criteria
-        if mismatched and version == "ref-v6":
+        if mismatched and version in ("ref-v6", "ref-v7"):
             assert item.status == "not_observed" and item.level is None and not item.evidence
             assert item.not_observed_reason == "no_valid_evidence" and "引文" in item.note
         else:
             assert item.status == "observed" and item.level == 2
             assert item.evidence[0].quote == first
-            if version == "ref-v6":
+            if version in ("ref-v6", "ref-v7"):
                 assert item.finding == finding.replace("**", "")
 
 
-@pytest.mark.parametrize("version", ["ref-v4", "ref-v5", "ref-v6"])
+@pytest.mark.parametrize("version", ["ref-v4", "ref-v5", "ref-v6", "ref-v7"])
 def test_intermediate_grade_hints_are_local_and_do_not_change_the_pack(pack, monkeypatch, version):
     from copy import deepcopy
     from dataclasses import replace
@@ -867,7 +967,61 @@ def test_actor_sends_paired_masked_dialogue_and_only_the_active_prompt():
         assert context["nextQuestion"] == request.probe_text
         assert "最早的问题" not in str(messages) and "更早的回答" not in str(messages)
         actor.generate(replace(request, controlled_mode=True))
-        assert "受控施测" in stub.requests[-1].json_body["messages"][0]["content"]
+        controlled_messages = stub.requests[-1].json_body["messages"]
+        assert "受控施测" in controlled_messages[0]["content"]
+        assert json.loads(controlled_messages[1]["content"])["phaseObjective"] == request.phase_objective
+
+
+@pytest.mark.parametrize("channel", ["deepseek", "chatgpt", "local"])
+def test_practice_actor_leaves_the_latest_exchange_in_focus_without_repeating_it(monkeypatch, channel):
+    """同题同历史，只改最新作答。核对实际发出的提示，不把模拟输出当模型表现。"""
+    from dataclasses import replace
+
+    if channel == "chatgpt":
+        actor = ChatGPTActorProvider(model_id="plan", token="offline-only", timeout_ms=3000)
+    elif channel == "local":
+        actor = OpenAIActorProvider(
+            base_url="http://127.0.0.1:11434/v1", model_id="qwen3.5:4b",
+            api_key="offline-only", allow_local=True,
+        )
+    else:
+        actor = OpenAIActorProvider(
+            base_url="https://api.deepseek.com", model_id="deepseek-flash", api_key="offline-only",
+        )
+    actor.max_history_turns = 2
+    req = replace(
+        _actor_request(), model_id=actor.model_id, prewritten_text=None,
+        phase_objective="把交付时间再问一遍。",
+        presented_questions=("窗外提问", "进度呢？", "你准备怎么安排？"),
+    )
+    calls = []
+
+    def complete(payload, _timeout):
+        body = json.loads(payload)
+        calls.append(body["messages"])
+        output = {"reply": "我还不清楚验收会受多大影响。"}
+        if channel == "local":
+            output = {"reply": "验收安排里还有哪一项需要我确认？"}
+        return json.dumps(output), 1, 1, 1
+
+    monkeypatch.setattr(actor, "_complete", complete)
+    for answer in ("您最在意哪个验收环节？", "我会先交付核心流程，其余的要等复测。"):
+        actor.generate(replace(req, confirmed_answers=("窗外作答", "联系 test@example.org", answer)))
+        system, user = (message["content"] for message in calls[-1])
+        context = json.loads(user)
+        assert req.phase_objective not in user and "窗外" not in user and "test@example.org" not in user
+        assert "澄清" in system and "具体" in system and answer not in system
+        assert user.count(answer) == user.count(req.presented_questions[-1]) == 1
+        if channel == "local":
+            assert tuple(context)[-2:] == ("latestQuestion", "latestAnswer")
+            assert context["latestAnswer"] == answer and context["nextQuestion"] == req.probe_text
+        else:
+            assert tuple(context)[-3:] == ("latestQuestion", "latestAnswer", "nextQuestion")
+            assert context["latestQuestion"] == "你准备怎么安排？"
+            assert context["priorTurns"] == [{"question": "进度呢？", "answer": "联系 " + "＊" * 16}]
+            assert context["latestAnswer"] == answer and context["nextQuestion"] == req.probe_text
+            assert "已经说清" in system and "不必逐字" in system
+    assert len(calls) == 2
 
 
 def test_external_actor_and_judge_mask_contacts_without_breaking_evidence():
@@ -1158,7 +1312,7 @@ def test_provider_resolver_modes_and_drift(sqlite_session, pack, monkeypatch, tm
     )
     http_resolver = ProviderResolver(http_settings)
     http_profile = http_resolver.resolve_runtime_profile(sqlite_session, principal_id=None, pack=pack)
-    assert http_profile["profileId"] == "http-openai-compatible-rev-v3"
+    assert http_profile["profileId"] == "http-openai-compatible-rev-v5"
     assert http_profile["source"] == "http"
     assert http_profile["actor"]["modelId"] == "actor-http"
     assert http_profile["judge"]["modelId"] == "judge-http"
@@ -1207,7 +1361,7 @@ def test_provider_resolver_modes_and_drift(sqlite_session, pack, monkeypatch, tm
     frozen = byok_resolver.resolve_runtime_profile(
         sqlite_session, principal_id=principal.id, pack=pack, require_asr=True
     )
-    assert frozen["profileId"] == "byok-openai-compatible-rev-v3"
+    assert frozen["profileId"] == "byok-openai-compatible-rev-v5"
     assert frozen["source"] == "byok"
     assert frozen["judge"]["modelId"] == "byok-judge-1"
 
@@ -1249,7 +1403,7 @@ def test_provider_resolver_modes_and_drift(sqlite_session, pack, monkeypatch, tm
     assert demo["status"] == "simulated"
     assert demo["profileId"] == "mock-poc-01"
     assert demo["asr"]["provider"] == "local-sherpa"
-    assert demo["judge"]["modelId"] == "mock-judge-demo-v6"
+    assert demo["judge"]["modelId"] == "mock-judge-demo-v8"
 
     # auto 模式混合：actor 走 BYOK，judge 回退到环境 HTTP 时不得误报漂移
     mixed_resolver = ProviderResolver(
@@ -1271,7 +1425,7 @@ def test_provider_resolver_modes_and_drift(sqlite_session, pack, monkeypatch, tm
     ).resolve_runtime_profile(sqlite_session, principal_id=principal.id, pack=pack)
     assert actor_only["actor"]["provider"] == "openai-compatible"
     assert actor_only["judge"]["provider"] == "mock"
-    assert actor_only["judge"]["modelId"] == "mock-judge-demo-v6"
+    assert actor_only["judge"]["modelId"] == "mock-judge-demo-v8"
     assert actor_only["profileId"] == "mock-poc-01"
     assert actor_only["status"] == "simulated"
     mixed_profile = mixed_resolver.resolve_runtime_profile(

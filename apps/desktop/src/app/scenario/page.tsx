@@ -259,6 +259,12 @@ function ScenarioBody({
           <p className="text-body text-ink-soft">
             完成 {scenario.minCompletedTurns} 轮后可以提交，最多练习 {scenario.maxCompletedTurns} 轮。
           </p>
+          {!controlledMode && (
+            <p className="mt-2 text-help text-ink-soft">
+              对方提醒后，若再次受到人身攻击，可能提前结束对话。已确认的回答会自动提交评分。
+              {sendsText && "如使用外部评审，将按你的授权发送内容，可能消耗额度。"}
+            </p>
+          )}
           <div className="mt-4 rounded-lg border border-line bg-surface p-4">
             {textPlan ? <TextPlanSummary plan={textPlan} /> : (
             <dl className="space-y-2 text-body" aria-live="polite">

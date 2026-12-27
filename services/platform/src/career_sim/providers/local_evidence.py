@@ -8,7 +8,9 @@ rubric. Candidates can come from any turn, including a spontaneous answer.
 from __future__ import annotations
 
 import re
+from collections import Counter
 
+from career_sim.domain.engagement import assess_dialogue
 from career_sim.providers.base import JudgeRequest
 
 # Only exclude a whole short reply if every clause is nonspecific. In particular
@@ -244,13 +246,51 @@ def _v6_matches(code: str, quote: str, direct: bool) -> bool:
     return bool(_RESPONSE.search(quote))
 
 
+# A targeted reply may express a judgement or choice without repeating any
+# words in the question. The model decides how that choice fits the rubric.
+_POSITION = re.compile(
+    r"(?:^|[，,；;])(?:我(?:们)?(?:也|根本|压根)?(?:觉得|认为|看|就|让|把|打算|准备|认定|没|不想|拒绝|懒得)"
+    r"|干脆|一律|照旧|只管|无需|不必|别).{2,}"
+)
+
+
+def _communication_refs(request: JudgeRequest, refs: dict[str, tuple[str, str, str]]) -> set[str]:
+    """Use complete masked turns for context. Keep individual excerpts as the only citable units."""
+    by_answer: dict[str, dict[str, str]] = {}
+    lengths: Counter[tuple[str, str]] = Counter()
+    for ref, (uid, segment, quote) in refs.items():
+        by_answer.setdefault(uid, {})[ref] = quote
+        lengths[uid, segment] += len(quote)
+    answers = sorted(request.confirmed_answers, key=lambda a: a.turn_ordinal)
+    excerpts = [by_answer.get(a.utterance_id, {}) for a in answers]
+    # Contact masking preserves lengths. A missing segment or chunk breaks
+    # the pattern. Two question marks in one answer only count as one turn.
+    lines = tuple(
+        "".join(parts.values()) if all(
+            lengths[a.utterance_id, key] == len(text) for key, text in a.segments
+        ) else ""
+        for a, parts in zip(answers, excerpts, strict=True)
+    )
+    candidates: set[str] = set()
+    for signal, parts in zip(assess_dialogue(lines), excerpts, strict=True):
+        if signal.kind in {"hostility", "dismissal"} or signal.streak > 1:
+            candidates.update(parts)
+        elif signal.kind == "repair":
+            candidates.update(ref for ref, quote in parts.items() if _RESPONSE.search(quote))
+    return candidates
+
+
 def candidate_refs(
     request: JudgeRequest, refs: dict[str, tuple[str, str, str]],
     *, review_format: str = "ref-v4",
 ) -> dict[str, list[str]]:
     """Keep only student excerpts. Unrecognised rubrics retain their original choices."""
     turns = {a.utterance_id: a.turn_ordinal for a in request.confirmed_answers}
-    generic = _generic_v6 if review_format == "ref-v6" else vague_reply
+    modern = review_format in ("ref-v6", "ref-v7")
+    flexible = review_format == "ref-v7" and not request.controlled_mode and request.scenario_stable_key != "rewrite"
+    dialogue = flexible and any(code in {"D5.1", "D5.2"} for code in request.issued_criteria)
+    responses = _communication_refs(request, refs) if dialogue else set()
+    generic = _generic_v6 if modern else vague_reply
     usable = {ref: (turns[uid], quote) for ref, (uid, _, quote) in refs.items() if not generic(quote)}
     candidates = {}
     for code in request.issued_criteria:
@@ -262,9 +302,12 @@ def candidate_refs(
             candidates[code] = [ref for ref, (_, quote) in usable.items() if _perspective(quote)]
             continue
         direct = request.opportunity_turns.get(code, ())
-        if review_format == "ref-v6":
+        if modern:
             candidates[code] = [
-                ref for ref, (turn, quote) in usable.items() if _v6_matches(code, quote, turn in direct)
+                ref for ref, (turn, quote) in usable.items()
+                if _v6_matches(code, quote, turn in direct)
+                or (ref in responses and (code == "D5.1" or (code == "D5.2" and turn > 1)))
+                or (flexible and turn in direct and _POSITION.search(quote) and not _CLARIFICATION.search(quote))
             ]
             continue
         candidates[code] = [

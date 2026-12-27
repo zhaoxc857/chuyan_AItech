@@ -1290,6 +1290,12 @@ export interface components {
         };
         /** @enum {string} */
         TextModelIssue: "deepseek_balance" | "chatgpt_usage_limit" | "chatgpt_usage_unavailable" | "chatgpt_access" | "api_access" | "api_rate_limit" | "unsupported" | "connection_changed" | "timeout" | "service_unavailable" | "invalid_output" | "incomplete" | "refused";
+        ConversationEnd: {
+            /** @enum {string} */
+            reason: "repeated_hostility";
+            turn: number;
+            message: string;
+        };
         /** 会话详情 */
         SessionDetail: {
             /** @constant */
@@ -1344,6 +1350,7 @@ export interface components {
                 plannedSamples: 2 | 3;
                 elapsedSeconds: number;
             };
+            conversationEnd?: components["schemas"]["ConversationEnd"];
             recentTurns: components["schemas"]["TurnSummary"][];
             latestRoleMode: components["schemas"]["RoleMode"];
             consent?: {
@@ -1564,6 +1571,7 @@ export interface components {
             criteria: components["schemas"]["CriterionReceipt"][];
             coverage: components["schemas"]["Coverage"];
             comparisonKey: components["schemas"]["ComparisonKey"];
+            conversationEnd?: components["schemas"]["ConversationEnd"];
             generatedBy: components["schemas"]["GeneratedBy"];
             /** Format: date-time */
             generatedAt: string;
@@ -1619,7 +1627,7 @@ export interface components {
                 /** @enum {unknown} */
                 samples: 2 | 3;
                 adjudicationLevel?: number;
-                primaryLevel: number;
+                primaryLevel: number | null;
                 resampleLevel: number | null;
                 delta: number;
                 /** @enum {unknown} */

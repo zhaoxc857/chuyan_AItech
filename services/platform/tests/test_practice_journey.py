@@ -218,7 +218,7 @@ def test_cloud_omitting_required_fact_keeps_it_in_fallback(
             assert worker.run_once() == 1
             detail = client.get(url).json()
             latest = detail["recentTurns"][-1]
-            assert len(prompts) == 7 and fact in prompts[-1]["presentedQuestions"][-1]
+            assert len(prompts) == 7 and fact in prompts[-1]["latestQuestion"]
             assert set(prompts[-1]["followUp"]) == {"focus", "answerNumbers"}
             assert prompts[-1]["followUp"]["answerNumbers"] == [7]
             assert prompts[-1]["probeCandidates"] == ["probe.store.followup"]

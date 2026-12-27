@@ -87,7 +87,7 @@ OUTCOMES = [
 def dispatch_env(sqlite_session_factory, pack, contracts):
     def create(
         kind, outcome="success", *, provider="synthetic-test", claim=True, confirmed_answer=True,
-        real_submission=False, prepare_release=None,
+        real_submission=False, prepare_release=None, answer=ANSWER,
     ):
         with sqlite_session_factory() as session:
             seeded = seed_release_pack(session, pack, contracts)
@@ -142,9 +142,9 @@ def dispatch_env(sqlite_session_factory, pack, contracts):
                     ordinal=1,
                     kind=UtteranceKind.STUDENT_CONFIRMED,
                     source=UtteranceSource.TYPED,
-                    text=ANSWER,
-                    text_digest=text_digest(ANSWER),
-                    segments=[segment.as_dict() for segment in segment_text(ANSWER)],
+                    text=answer,
+                    text_digest=text_digest(answer),
+                    segments=[segment.as_dict() for segment in segment_text(answer)],
                 ))
             payload = {"turnId": str(turn.id)}
             if kind == "asr":
@@ -387,6 +387,26 @@ def test_unchanged_consent_preserves_success_failure_and_fallback(
             )
             if succeeds:
                 assert sample.accepted_count > 0
+
+
+def test_actor_replay_after_saving_never_calls_provider_twice(dispatch_env):
+    env = dispatch_env("actor", "success")
+    _authorize(env)
+    assert env.handler(env.ctx).ok
+    assert env.handler(env.ctx).result == {"skipped": "turn_already_saved"}
+    assert len(env.adapter.calls) == 1
+
+
+@pytest.mark.parametrize("outcome", ["invalid_output", "invalid_reply"])
+def test_actor_fallback_reacts_to_question_mark_and_preserves_source(dispatch_env, outcome):
+    env = dispatch_env("actor", outcome, answer="？")
+    _authorize(env)
+    assert env.handler(env.ctx).ok
+    with env.factory() as session:
+        reply = session.scalar(select(Utterance).where(Utterance.kind == UtteranceKind.ROLE_REPLY))
+        assert reply.quality["actorSource"] == "script_fallback"
+        assert "不清楚" in reply.text and "生气" not in reply.text
+        assert reply.quality["nextQuestion"]["probeKey"] == env.adapter.calls[0].probe_candidates[0]
 
 
 @pytest.mark.parametrize("kind", HANDLERS)

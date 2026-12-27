@@ -179,6 +179,24 @@ function finishPractice(t, draft = "最后的回答", session = openSession) {
   return page;
 }
 
+test("主动结束回执先于末轮回执时，自动提交只执行一次，停止等待并保留原话进入报告", async t => {
+  const page = finishPractice(t, "你是傻子");
+  await page.settle();
+  const message = "您又骂人，今天就到这里。";
+  const ended = {
+    ...completedSession, controlledMode: false, state: "SUBMITTED", revision: 22,
+    allowedActions: ["view_status"], nextQuestion: undefined,
+    recentTurns: [{ ...finalTurn, studentAnswer: {text: "你是傻子"}, roleReply: {text: message} }],
+    conversationEnd: { reason: "repeated_hostility", turn: 3, message },
+  };
+  page.receive(ended);
+  assert.match(page.text(), /你是傻子.*您又骂人.*第 3 轮.*人身攻击.*自动提交评分.*评分进行中/s);
+  assert.doesNotMatch(page.text(), /正在回复|发送回答|结束并评分/);
+  page.receive({ ...ended, state: "REPORT_READY", revision: 23 });
+  assert.match(page.text(), /回看第 3 轮.*查看诊断报告/s);
+  assert.equal(page.writes().filter(r => r.path.endsWith("/submit")).length, 0);
+});
+
 test("提前结束：草稿默认保留，继续编辑不触发写入，放弃草稿仅提交已完成的快照", async (t) => {
   const page = finishPractice(t);
   assert.match(page.text(), /提前结束可能让部分能力缺少评估依据/);

@@ -14,7 +14,7 @@ export function publicModelLabel(value: unknown): string {
 export function usesLocalEvidenceFilter(report: Report): boolean {
   const source = report.generatedBy;
   return source?.judgeProvider === "openai-compatible" &&
-    /^(?:http|byok)-openai-compatible-ref-v[456]$/.test(source.providerProfileId ?? "");
+    /^(?:http|byok)-openai-compatible-ref-v[4-7]$/.test(source.providerProfileId ?? "");
 }
 
 /** 报告、逐轮复盘和两次对照必须使用同一条已冻结的评审来源。 */
@@ -23,7 +23,7 @@ export function judgeSource(report: Report): string {
   if (origin?.judgeProvider === "chatgpt-plan") return "ChatGPT 订阅评审";
   if (origin?.judgeProvider === "mock") return "本地模拟评审";
   if (origin?.judgeProvider !== "openai-compatible") return "评审来源未记录";
-  if (/^(?:byok|http)-(?:openai-compatible-deepseek-json-v1|deepseek-json-v1-claims-v1(?:-rev-v[123])?)$/.test(origin.providerProfileId ?? "")) {
+  if (/^(?:byok|http)-(?:openai-compatible-deepseek-json-v1|deepseek-json-v1-claims-v1(?:-rev-v[1-5])?)$/.test(origin.providerProfileId ?? "")) {
     return "DeepSeek API 评审";
   }
   return usesLocalEvidenceFilter(report) ? "本机 AI 评审" : "兼容接口评审";

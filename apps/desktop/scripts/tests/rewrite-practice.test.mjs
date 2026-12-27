@@ -64,6 +64,30 @@ function roundFixture() {
 }
 
 const plan = { planId: "a".repeat(64), provider: "chatgpt-plan", modelId: "example-mini" };
+
+test("主动结束时默认复盘触发轮次，量表证据不足也能看到作答、影响和补救", () => {
+  const review = roundFixture();
+  review.turns.forEach((t, i) => {
+    t.state = "COMPLETE";
+    t.studentAnswer.text = i ? "滚开！" : "你是傻子";
+  });
+  review.details = [];
+  review.report.criteria = [];
+  review.report.quality = "insufficient";
+  review.report.conversationEnd = { reason: "repeated_hostility", turn: 2, message: "这样没法谈，我先挂了。" };
+  const page = practice("", review);
+  assert.match(page.text(), /滚开！/);
+  assert.match(page.text(), /这样没法谈，我先挂了。/);
+  assert.match(page.text(), /1\s*\/\s*5/);
+  assert.match(page.text(), /本机自检.*不计入整场分数/);
+  assert.match(page.text(), /再次.*攻击/);
+  assert.match(page.text(), /抱歉.*验收/);
+  page.click("第 1 轮");
+  assert.match(page.text(), /你是傻子/);
+  assert.doesNotMatch(page.text(), /这样没法谈/);
+  const controlled = practice("", { ...review, allowRewrite: false });
+  assert.doesNotMatch(controlled.text(), /这样没法谈|本机自检|滚开/);
+});
 const reviewResult = { provider: plan.provider, modelId: plan.modelId, criterionCode: "D2.2", status: "observed",
   finding: "明确询问了验收责任人。", action: "再确认通过条件。", quote: "由谁验收" };
 const revised = "请问由谁验收？";

@@ -99,7 +99,7 @@ export function CriterionCard({
                     : "评分存在分歧"}
               </summary>
               <p className="mt-2 cs-numeric">
-                首次 {criterion.stability.primaryLevel} 级 ·{" "}
+                {criterion.stability.primaryLevel == null ? "首次未给出有效等级" : `首次 ${criterion.stability.primaryLevel} 级`} ·{" "}
                 {criterion.stability.resampleLevel == null ? "第二次未给出有效等级" : `第二次 ${criterion.stability.resampleLevel} 级`}
                 {criterion.stability.samples === 3 && criterion.stability.adjudicationLevel != null
                   ? ` · 追加复评 ${criterion.stability.adjudicationLevel} 级` : ""}

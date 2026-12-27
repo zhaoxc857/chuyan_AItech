@@ -195,6 +195,11 @@ class ActorRequest:
     closing: bool = False
     presented_questions: tuple[str, ...] = ()
     controlled_mode: bool = False
+    end_reason: str | None = None
+    boundary_warning: bool = False
+    boundary_pause: bool = False
+    # 仅供本机回放关系状态。上线前未实际示警的旧作答不能触发自动封存。
+    boundary_start: int = 0
 
     def context_payload(self) -> dict[str, Any]:
         """阶段上下文模板的取值（{role.name} {phase.code} … 的机读形式）。"""
@@ -283,6 +288,7 @@ class JudgeRequest:
     # 供服务端核对。缺键表示未知，空元组表示追问记录完整但未匹配。
     # 即使没有直接匹配，学生也可能主动提供有效证据。
     opportunity_turns: dict[str, tuple[int, ...]] = field(default_factory=dict, repr=False, compare=False)
+    controlled_mode: bool = False
 
 
 @dataclass

@@ -12,7 +12,8 @@ export interface DimensionTableProps {
 
 export function dimensionScoreText(row: DimensionResult): string {
   if (row.score !== null) return row.score.toFixed(1);
-  return row.notObservedReason === "rater_disagreement" ? "评分分歧，未计分" : "未观察到";
+  if (row.notObservedReason === "rater_disagreement") return "评分分歧，未计分";
+  return row.observedCriteria > 0 ? "仅单项等级" : "未观察到";
 }
 
 /**

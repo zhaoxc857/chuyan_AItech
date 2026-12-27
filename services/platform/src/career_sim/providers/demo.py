@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from career_sim.domain.engagement import is_direct_attack, only_avoidance
 from career_sim.providers.base import ConfirmedAnswer, JudgeCriterion, JudgeEvidence, JudgeRequest
 from career_sim.textutil import count_quote_occurrences
 
@@ -10,8 +11,13 @@ LEGACY_DEMO_MODEL = "mock-judge-demo-v2"
 PREVIOUS_DEMO_MODEL = "mock-judge-demo-v3"
 V4_DEMO_MODEL = "mock-judge-demo-v4"
 V5_DEMO_MODEL = "mock-judge-demo-v5"
-DEMO_MODEL = "mock-judge-demo-v6"
-DEMO_MODELS = (LEGACY_DEMO_MODEL, PREVIOUS_DEMO_MODEL, V4_DEMO_MODEL, V5_DEMO_MODEL, DEMO_MODEL)
+V6_DEMO_MODEL = "mock-judge-demo-v6"
+V7_DEMO_MODEL = "mock-judge-demo-v7"
+DEMO_MODEL = "mock-judge-demo-v8"
+_V6_AND_LATER = (V6_DEMO_MODEL, V7_DEMO_MODEL, DEMO_MODEL)
+_V5_AND_LATER = (V5_DEMO_MODEL, *_V6_AND_LATER)
+_V4_AND_LATER = (V4_DEMO_MODEL, *_V5_AND_LATER)
+DEMO_MODELS = (LEGACY_DEMO_MODEL, PREVIOUS_DEMO_MODEL, *_V4_AND_LATER)
 
 # 每条规则由必要的行为线索、可选的细化线索和一个练习建议组成。
 # 缺少必要线索就弃权。使用固定枚举的指标，不从用户文字构造规则。
@@ -257,11 +263,11 @@ _REJECT_ALTERNATIVES = re.compile(
 
 
 def _weak_behavior(code: str, text: str, *, model_id: str) -> tuple[int, str, str] | None:
-    if model_id in (V4_DEMO_MODEL, V5_DEMO_MODEL, DEMO_MODEL):
+    if model_id in _V4_AND_LATER:
         if re.search(r"(?:不可|不能|不该|不会|不应|不是|并不|反对|避免)(?:说|认为|让|再)?(?:不|没|无)|"
                      r"拒绝这样做|不要说|反面例子|并不同意|已经对照", text):
             return None
-        if model_id in (V5_DEMO_MODEL, DEMO_MODEL) and code in ("D4.1", "D4.2"):
+        if model_id in _V5_AND_LATER and code in ("D4.1", "D4.2"):
             if _AMBIGUOUS.search(text) or _QUALIFIED_DECISION.search(text):
                 return None
             if code == "D4.1":
@@ -458,10 +464,67 @@ def _opening_criterion(request: JudgeRequest) -> JudgeCriterion:
     )
 
 
+def _repeated_attack(request: JudgeRequest, code: str) -> JudgeCriterion | None:
+    """仅凭两条当事人原话核对再次攻击。不得依据角色语气或提前结束本身打分。"""
+    anchors = {k: request.rubric.get(k, {}).get("anchors", {}).get("1", "") for k in ("D5.1", "D5.2")}
+    if "对抗" in anchors["D5.1"]:
+        target = "D5.1"
+    elif "回避追问" in anchors["D5.2"]:
+        target = "D5.2"
+    else:
+        return None
+    if code != target:
+        return None
+    answers = request.confirmed_answers
+    attacks = [a for a in answers if is_direct_attack(a.text)]
+    if len(attacks) < 2 or attacks[-1] is not answers[-1]:
+        return None
+    evidence = []
+    for answer in attacks[-2:]:
+        part = next(((k, t) for k, t in answer.segments if is_direct_attack(t)), None)
+        if not part or len(part[1]) > request.max_quote_code_points:
+            return None
+        evidence.append(JudgeEvidence(answer.utterance_id, *part))
+    return JudgeCriterion(
+        code=code, status="observed", level=1, evidence=evidence,
+        finding=f"第 {attacks[-2].turn_ordinal} 轮和第 {attacks[-1].turn_ordinal} 轮都出现了人身攻击，"
+                "最后一句仍没说明你具体反对什么，对方很难接着谈。",
+        action="先收回针对人的评价，再说清分歧。可以不同意，也可以请对方解释问题。",
+        example="对不起，刚才那句话伤人了，我收回。我对这个前提有疑问，能先谈谈依据吗？",
+    )
+
+
+def _avoidance(request: JudgeRequest, *, legacy: bool) -> JudgeCriterion | None:
+    """只匹配明确允许以回避为负向证据的量规，混合表现留给原有逐句取证。"""
+    anchor = request.rubric.get("D5.1", {}).get("anchors", {}).get("1", "")
+    answers = request.confirmed_answers
+    if "回避" not in anchor or not only_avoidance(tuple(a.text for a in answers), legacy=legacy):
+        return None
+    evidence = []
+    for answer in (answers if len(answers) <= 3 else (*answers[:2], answers[-1])):
+        part = next(((k, t) for k, t in answer.segments if t.strip()), None)
+        if not part or len(part[1]) > request.max_quote_code_points:
+            return None
+        evidence.append(JudgeEvidence(answer.utterance_id, *part))
+    return JudgeCriterion(
+        code="D5.1", status="observed", level=1, evidence=evidence,
+        finding=("连续几轮都没有回应对方的关切，对方仍不知道你愿意处理什么。"
+                 if len(answers) > 1 else "这句回应把对方推开了，没有交代具体困难或可行的下一步。"),
+        action="先接住对方最在意的事，再说明限制，或问清一个具体问题。",
+        example="我还不能答应这个安排。您最希望我先解决哪一个问题？",
+    )
+
+
 def demo_criterion(request: JudgeRequest, code: str, *, model_id: str) -> JudgeCriterion:
     """只在同一条可定位的学生原文内查证，重复短引不用于判级。"""
+    if not request.controlled_mode and request.scenario_stable_key != "rewrite":
+        if model_id == DEMO_MODEL and code in ("D5.1", "D5.2") and (attack := _repeated_attack(request, code)):
+            return attack
+        if (model_id in (V7_DEMO_MODEL, DEMO_MODEL) and code == "D5.1"
+                and (avoidance := _avoidance(request, legacy=model_id == V7_DEMO_MODEL))):
+            return avoidance
     legacy = model_id == LEGACY_DEMO_MODEL
-    use_v4_rules = model_id in (V4_DEMO_MODEL, V5_DEMO_MODEL, DEMO_MODEL)
+    use_v4_rules = model_id in _V4_AND_LATER
     if use_v4_rules and code == "D1.1":
         return _opening_criterion(request)
     name = request.rubric.get(code, {}).get("description") or code
@@ -477,7 +540,7 @@ def demo_criterion(request: JudgeRequest, code: str, *, model_id: str) -> JudgeC
             if code == "D5.2" and index == 0:
                 continue
             for segment_id, text in answer.segments:
-                if model_id in (V5_DEMO_MODEL, DEMO_MODEL) and code in ("D4.1", "D4.2"):
+                if model_id in _V5_AND_LATER and code in ("D4.1", "D4.2"):
                     if _REPORTED_DECISION.search(text):
                         continue
                     # 明确撤回推责可以消除先前的反向证据，是否有正向证据仍要独立核对。
@@ -506,7 +569,7 @@ def demo_criterion(request: JudgeRequest, code: str, *, model_id: str) -> JudgeC
                         )
                     continue
                 quote = _locate(text, code, cue, request.max_quote_code_points, legacy)
-                if (not quote and model_id == DEMO_MODEL and code == "D6.2"
+                if (not quote and model_id in _V6_AND_LATER and code == "D6.2"
                         and not _AMBIGUOUS.search(text)):
                     quote = _locate(text, code, _DOCUMENT_COMMITMENT, request.max_quote_code_points, legacy)
                 if not quote:
@@ -520,7 +583,7 @@ def demo_criterion(request: JudgeRequest, code: str, *, model_id: str) -> JudgeC
                         evidence=[JudgeEvidence(answer.utterance_id, segment_id, quote)],
                         finding=(
                             f"第 {answer.turn_ordinal} 轮的作答中可见与{name}相关的表达。"
-                            if model_id == DEMO_MODEL else
+                            if model_id in _V6_AND_LATER else
                             f"离线演示在第 {answer.turn_ordinal} 轮匹配到「{name}」的文字线索。"
                         ),
                         action=action,

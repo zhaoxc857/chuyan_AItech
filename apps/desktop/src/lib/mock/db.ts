@@ -11,7 +11,7 @@
  * Mock 与真实后端的差异（README 已如实记录）：
  * - 口令明文存 localStorage（真实后端 Argon2id + 仅存哈希，永不明文）；
  * - 「会话 cookie」用 X-Mock-Session 头模拟（真实为 HttpOnly/Secure/SameSite=Lax）；
- * - 评分由脚本确定性生成：等级取自 golden 报告样例，证据锚定到当次作答句段；
+ * - 评分由脚本确定性生成：普通练习单独处理明确回避，其余等级取自 golden 报告样例；
  *   真实后端由独立 judge 流水线两次复采样产出。
  *
  * 移植自参考项目（Vue 版学生端，已下线）的 mock/db.ts（1:1）。t14 起注册开放，邀请码相关
@@ -22,6 +22,7 @@ import type {
   AllowedAction,
   ConfirmSource,
   ConsentPurpose,
+  EvidenceRef,
   Modality,
   PrincipalKind,
   Quality,
@@ -41,6 +42,7 @@ import type {
 import { NOTICE_VERSION, TEXT_MAX_CODEPOINTS } from "@/constants";
 import { randomId } from "@/utils/uuid";
 import { SIMULATED_ASR_NOTICE } from "@/lib/acoustic";
+import { assessDialogue, mockClientBoundary } from "@/lib/engagement";
 // 相对路径深度：本文件位于 apps/desktop/src/lib/mock/，上溯 5 层到仓库根，再进 contracts/fixtures。
 import releasePack from "../../../../../contracts/fixtures/c01-release-pack.json";
 import reportSampleRaw from "../../../../../contracts/fixtures/report-receipt-sample.json";
@@ -109,6 +111,7 @@ export interface MockSession {
   turnsInPhase: number;
   latestRoleMode: RoleMode;
   report: Report | null;
+  conversationEnd?: SessionDetail["conversationEnd"];
   snapshotId: string | null;
   /** 定时器：到点后 SUBMITTED → REPORT_READY / SCORE_FAILED（模拟 Worker 评审） */
   scoreReadyAt: number | null;
@@ -475,9 +478,79 @@ export function canSubmit(session: MockSession): boolean {
   return phaseOrder(session.phaseCode) >= EARLY_SUBMIT_FROM_ORDER;
 }
 
+function completedAnswer(turn: MockTurn) {
+  // 兼容只存已完成句段的旧演示样本。情绪判定另要求明确确认的原文。
+  return turn.utterances.find((u) => u.role === "student" && u.confirmed !== false);
+}
+
+function dialogueAnswers(session: MockSession, turns: MockTurn[]) {
+  if (session.controlledMode) return [];
+  return turns.map(t => {
+    const student = completedAnswer(t);
+    return student?.confirmed ? student.text : "";
+  });
+}
+
+// C01 的短追问仍沿用原考察点，不预设学员已给出方案或分工。
+const SHORT_PROBES: Record<string, string> = {
+  "probe.impact.scope": "延期两天，我的验收要跟着往后挪吗？",
+  "probe.impact.constraint": "您需要我确认哪个时间节点，才能判断影响？",
+  "probe.deadline.hard": "是截止时间没说清楚，还是试用范围需要确认？",
+  "probe.options.compare": "周五要试核心流程，还有哪些补救办法？",
+  "probe.options.owner": "至少告诉我，这件事谁来跟进？",
+  "probe.options.evidence": "现在有什么进度是我能核实的？",
+  "probe.update.cadence": "您最晚什么时候能给我个准信？",
+};
+
+function clientReply(session: MockSession, turns: MockTurn[], probe?: { probeKey: string; text: string }): string {
+  const answers = dialogueAnswers(session, turns);
+  const signals = assessDialogue(answers);
+  const {stage} = mockClientBoundary(answers);
+  const last = signals.at(-1);
+  const previous = signals.at(-2);
+  if (!probe) return last?.streak ? "我还没等到明确答复，今天先谈到这里。" : "谢谢您的说明，本次交流到此结束。";
+  if (!last) return probe.text;
+  const question = SHORT_PROBES[probe.probeKey] ?? probe.text;
+  if (stage === "warning") return "我来问的是延期怎么处理。您再这样骂人，我就不谈了。";
+  if (stage === "apology") return "您的道歉我听到了。刚才那句话我还是有点介意，您接着说吧。";
+  if (stage === "rebuilding") return "好，那我先等您落实。" + question;
+  if (stage === "guarded") {
+    if (last.kind === "deflection") return "我当然生气。您刚才那样说我，还指望我笑着跟您聊吗？";
+    if (last.kind === "punctuation") return previous?.kind === "punctuation"
+      ? "又一个问号。我需要的是一句解释，您刚才到底什么意思？"
+      : "我没看懂这个问号。您对刚才那句话就没什么要解释的吗？";
+    if (last.kind === "dismissal") return "您刚才那样说我，现在连谈都不愿意谈了？";
+    if (last.kind === "hostility") return "您这语气，我实在没法接。咱们能好好说话吗？";
+    return "刚才那句话让我挺难受的。我还是想听个准信。" + question;
+  }
+  if (!last.streak) {
+    if (last.kind === "boundary") return "我理解您的难处，咱们把能做的部分先说清楚。" + probe.text;
+    if (last.kind === "constructive") return "听您这么说，我放心了一些。" + probe.text;
+    if (previous?.tension && last.kind === "repair") {
+      return "好，谢谢您愿意继续谈。" + probe.text;
+    }
+    return probe.text;
+  }
+  if (last.kind === "hostility") return "这话让我很不舒服。请尊重彼此，我们就事论事。" + question;
+  if (last.kind === "dismissal") {
+    return (last.tension >= 3 ? "您一再推脱，我确实很失望。" : "听您这么说，我更着急了。") + question;
+  }
+  if (last.kind === "deflection") {
+    return (last.tension >= 2 ? "我确实有些生气，但我更担心上线。" : "我当然着急，我这边也得给团队一个交代。") + question;
+  }
+  if (previous?.kind !== "punctuation") return "我只看到了标点，没懂您的意思。" + question;
+  if (last.streak >= 5) {
+    if (probe.probeKey === "probe.update.cadence") return "我不能再这么等下去了。" + question;
+    return probe.probeKey === "probe.options.owner" ? question : "我还是没法向团队交代。" + question;
+  }
+  return "又只有标点，我有点失望。" + question;
+}
+
 /** 下一句角色发言（固定开场或下一个未答追问；故障固定追问在主线用尽后兜底）。 */
 export function nextQuestion(session: MockSession): { probeKey?: string; text: string } | null {
-  if (!completedTurnsOf(session).length) {
+  if (session.conversationEnd) return null;
+  const completed = completedTurnsOf(session);
+  if (!completed.length) {
     return { text: session.opening.roleText };
   }
   // 演示开关：强制本轮走故障降级分支（预审固定追问），见 fallbackEnabled 注释。
@@ -488,7 +561,7 @@ export function nextQuestion(session: MockSession): { probeKey?: string; text: s
   const phase = PHASES.find((p) => p.code === session.phaseCode);
   if (!phase) return null;
   const nextProbe = phase.probes.find((p) => !session.answeredProbes.includes(p.probeKey));
-  if (nextProbe) return { probeKey: nextProbe.probeKey, text: nextProbe.text };
+  if (nextProbe) return { probeKey: nextProbe.probeKey, text: clientReply(session, completed, nextProbe) };
   const advance = PHASE_ADVANCE[session.phaseCode];
   const fallback = FALLBACK_PROBES[session.phaseCode];
   if (fallback && !session.answeredProbes.includes(fallback.probeKey) && session.turnsInPhase < (advance?.fallbackAfterTurns ?? 2)) {
@@ -844,17 +917,29 @@ export function completeTurn(sessionId: string, turnId: string): void {
       }
     }
   }
+  const completed = completedTurnsOf(session);
+  const boundary = mockClientBoundary(dialogueAnswers(session, completed));
+  if (boundary.stage === "ended") {
+    session.conversationEnd = {
+      reason: "repeated_hostility", turn: turn.ordinal,
+      message: "我已经说过了，别再骂人。今天就谈到这儿，延期的事我会另找人对接。",
+    };
+  }
   const next = computeAllowedActions(session).includes("create_turn") ? nextQuestion(session) : null;
   const existingRoleIdx = turn.utterances.findIndex((u) => u.role === "role");
   const roleUtterance: MockUtterance = {
     utteranceId: `role-${pad2(turn.ordinal)}`,
     role: "role",
-    text: next?.text ?? "谢谢您的说明，本次交流到此结束。",
+    text: session.conversationEnd?.message ?? next?.text ?? clientReply(session, completed),
     source: turn.roleMode === "script_fallback" ? "role_script_fallback" : "role_model",
     createdAt: now,
   };
   if (existingRoleIdx >= 0) turn.utterances[existingRoleIdx] = roleUtterance;
   else turn.utterances.unshift(roleUtterance);
+  if (session.conversationEnd) {
+    submitSession(session);
+    return;
+  }
   session.revision += 1;
   session.updatedAt = nowIso();
   saveState();
@@ -960,22 +1045,57 @@ export function mockBindsCriterion(dimensionCode: string, criterionCode: string)
   return BOUND_BEHAVIORS.some(item => item.dimensionCode === dimensionCode && item.code === criterionCode);
 }
 
+function evidenceFor(turn: MockTurn): EvidenceRef[] {
+  const student = completedAnswer(turn);
+  const segment = student?.segments?.[0];
+  if (!student || !segment?.text) return [];
+  const points = Array.from(segment.text).slice(0, 120);
+  return [{
+    utteranceId: student.utteranceId, segmentId: segment.segmentId,
+    quote: points.join(""), startCp: 0, endCp: points.length,
+  }];
+}
+
 export function buildReport(session: MockSession): Report {
   const completed = completedTurnsOf(session);
-  const withAnswers = completed.filter((t) => t.utterances.some((u) => u.role === "student"));
+  const withAnswers = completed.filter(completedAnswer);
+  const answers = dialogueAnswers(session, withAnswers);
+  const signals = assessDialogue(answers);
+  const boundary = mockClientBoundary(answers);
+  const negative = new Set(withAnswers.filter((_, i) => signals[i]?.streak));
+  // 一次反问或单发标点还不足以判低分。补救或正常作答也会解除整场回避判定。
+  const onlyAvoidance = negative.size === withAnswers.length &&
+    (negative.size >= 2 || signals[0]?.kind === "dismissal" || signals[0]?.kind === "hostility");
 
   const criteria: Report["criteria"] = BOUND_BEHAVIORS.map((beh) => {
+    if (beh.code === "D5.1" && session.conversationEnd && boundary.stage === "ended") {
+      const evidence = withAnswers.filter((turn, i) => i === boundary.warnedAt || turn.ordinal === session.conversationEnd?.turn)
+        .flatMap(evidenceFor);
+      if (evidence.length === 2) return {
+        code: beh.code, status: "observed" as const, level: 1, evidence,
+        finding: "客户已经提醒过你，随后再次受到人身攻击。沟通中断，双方没能继续商量延期安排。",
+        action: "先为刚才的话道歉，说明分歧在哪里，再提出自己能负责的一步。",
+        example: "抱歉，我刚才不该骂人。验收时间我还不敢答应，我先核对进度，下午给您准信。",
+      };
+    }
+    if (beh.code === "D5.1" && onlyAvoidance) {
+      const evidence = withAnswers.filter((_, i) => i < 2 || i === withAnswers.length - 1).flatMap(evidenceFor);
+      if (evidence.length) return {
+        code: beh.code, status: "observed" as const, level: 1, evidence,
+        finding: withAnswers.length > 1
+          ? "连续几轮都没有回应客户对延期的担心，对方仍不知道验收该怎么安排。"
+          : "直接拒绝了客户的请求，没有回应延期对验收的影响。",
+        action: "先回应对方最担心的事，再确认一个会影响安排的时间点。",
+        example: "我理解您担心延期会耽误验收。您最晚哪天需要试用？我先核实哪些流程能按时交付。",
+      };
+    }
     const level = GOLDEN_LEVELS[beh.code];
-    const probeTurn = withAnswers.find((t) => t.question.probeKey && beh.probeKeys.includes(t.question.probeKey));
+    const probeTurns = withAnswers.filter((t) => t.question.probeKey && beh.probeKeys.includes(t.question.probeKey));
     // 仅当推进到终态阶段后，才允许把终局作答作为兜底证据（对应 golden 中 D4.3 引用
     // answer-05 的口径）；提前提交不兜底，未问到的指标按「未观察到」处理。
     const lastTurn = withAnswers[withAnswers.length - 1];
     const fallbackTurn = lastTurn && lastTurn.phaseCode === TERMINAL_PHASE ? lastTurn : undefined;
-    const turn = probeTurn ?? fallbackTurn;
-    const student = turn?.utterances.find((u) => u.role === "student");
-    const segment = student?.segments?.[0];
-
-    if (!turn || !student || !segment) {
+    if (!probeTurns.length && !fallbackTurn) {
       return {
         code: beh.code,
         status: "not_observed" as const,
@@ -983,32 +1103,22 @@ export function buildReport(session: MockSession): Report {
         note: "本次练习未出现考察该指标的提问或作答机会。",
       };
     }
-    if (level === null || level === undefined) {
+    const turn = probeTurns.find(t => !negative.has(t)) ?? fallbackTurn;
+    const evidence = turn && !negative.has(turn) ? evidenceFor(turn) : [];
+    if (!evidence.length || level === null || level === undefined) {
       return {
         code: beh.code,
         status: "not_observed" as const,
         notObservedReason: "no_valid_evidence" as const,
-        note: GOLDEN_TEXT[beh.code]?.note ?? "作答中没有可采纳的有效证据，这不计入低分。",
+        note: (evidence.length ? GOLDEN_TEXT[beh.code]?.note : undefined) ?? "作答中没有可采纳的有效证据，这不计入低分。",
       };
     }
-    const segmentPoints = Array.from(segment.text);
-    const quote = segmentPoints.slice(0, 120).join("");
-    // 短引必须是原文精确子串，省略号不属于证据正文。
-    const quoteEndCp = Math.min(segmentPoints.length, 120);
     const stability = GOLDEN_STABILITY[beh.code];
     return {
       code: beh.code,
       status: "observed" as const,
       level,
-      evidence: [
-        {
-          utteranceId: student.utteranceId,
-          segmentId: segment.segmentId,
-          quote,
-          startCp: 0,
-          endCp: quoteEndCp,
-        },
-      ],
+      evidence,
       // 浏览器演示只借用样例等级。样例人物的表现不能当作当前用户的评语。
       finding: `本项演示如何评价「${beh.description}」。`,
       action: `对照原话自查。${beh.observable}`,
@@ -1106,6 +1216,7 @@ export function buildReport(session: MockSession): Report {
     scenarioTitle: scenario.title,
     releaseId: RELEASE_ID,
     state: "REPORT_READY",
+    ...(session.conversationEnd && {conversationEnd: session.conversationEnd}),
     quality,
     overallScore,
     overallScoreDisplay: overallScore === null ? null : overallScore.toFixed(1),
@@ -1223,6 +1334,7 @@ export function toSessionDetail(session: MockSession, principalKind: PrincipalKi
     scenarioTitle: session.scenarioTitle,
     releaseId: session.releaseId,
     state: session.state,
+    ...(session.conversationEnd && {conversationEnd: session.conversationEnd}),
     revision: session.revision,
     modality: session.modality,
     phaseCode: session.phaseCode,

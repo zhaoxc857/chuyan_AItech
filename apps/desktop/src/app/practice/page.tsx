@@ -14,6 +14,7 @@ import { errorGuidance, turnFailureText } from "@/utils/errors";
 import { countCodePoints, hasVisibleText } from "@/lib/answer-counter";
 import { RolePortrait, roleProfile } from "@/components/domain/RolePortrait";
 import { PracticeThread } from "@/components/domain/PracticeThread";
+import { sessionEnding } from "@/lib/engagement";
 import { ScoringWait } from "@/components/domain/ScoringWait";
 import { TextPlanSummary, textPlanLabel } from "@/components/domain/TextPlanSummary";
 import { modelIssueMessage } from "@/lib/actor-source";
@@ -255,7 +256,7 @@ function PracticeContent(): React.JSX.Element {
 
       // 阶段推进：只播「阶段变化」这一种中间态（design.md §6.3 允许清单），
       // 播报用阶段名与序号，不播 phaseCode 原值。
-      if (lastPhaseRef.current !== null && lastPhaseRef.current !== result.phaseCode) {
+      if (result.state === "OPEN" && lastPhaseRef.current !== null && lastPhaseRef.current !== result.phaseCode) {
         const message = `已进入第 ${phaseIndex(result, result.phaseCode)} 阶段：${phaseName(result, result.phaseCode)}`;
         setPhaseNotice(message);
         announce(message);
@@ -271,6 +272,17 @@ function PracticeContent(): React.JSX.Element {
       }
       lastStateRef.current = result.state;
 
+      // 收场可能使同一份回执同时完成本轮、提交评分。先停止本轮等待，再处理会话状态。
+      if (pendingTurnId && (result.state !== "OPEN" || result.recentTurns.some(
+        (turn) => turn.turnId === pendingTurnId && turn.state === "COMPLETE",
+      ))) {
+        dismissedTurnIdsRef.current.add(pendingTurnId);
+        hydratedTurnRef.current = pendingTurnId;
+        initializedDraftKeyRef.current = null;
+        setPendingTurnId(null);
+        setTurnDetail(null);
+        setTurnPollPaused(false);
+      }
       const storedAwaitingId = readAwaitingAudioTurnId(result.sessionId);
       if (result.state !== "OPEN") {
         finishAfterTurnRef.current = null;
@@ -290,17 +302,6 @@ function PracticeContent(): React.JSX.Element {
         !dismissedTurnIdsRef.current.has(pendingTurn.turnId)
       ) {
         turnPolling.pollNow();
-      }
-      // 会话和轮次并行刷新，先到达的完成回执即解除当前轮次的等待。
-      if (pendingTurnId && result.recentTurns.some(
-        (turn) => turn.turnId === pendingTurnId && turn.state === "COMPLETE",
-      )) {
-        dismissedTurnIdsRef.current.add(pendingTurnId);
-        hydratedTurnRef.current = pendingTurnId;
-        initializedDraftKeyRef.current = null;
-        setPendingTurnId(null);
-        setTurnDetail(null);
-        setTurnPollPaused(false);
       }
       if (storedAwaitingId) {
         if (
@@ -1136,6 +1137,7 @@ function PracticeContent(): React.JSX.Element {
   const remainingTurns = Math.max(0, progress.maxCompletedTurns - progress.completedTurns);
   const turnLimitReached = progress.completedTurns >= progress.maxCompletedTurns;
   const waitingTurn =
+    session.state === "OPEN" &&
     pendingTurnId !== null &&
     awaitingAudioTurnId !== pendingTurnId &&
     (!turnDetail || turnDetail.state === "ASR_PENDING" || turnDetail.state === "ROLE_PENDING");
@@ -1153,7 +1155,8 @@ function PracticeContent(): React.JSX.Element {
       : ["training_notice", "text_egress"];
 
   const who = roleProfile(session.scenarioStableKey);
-  const activePhase = turnLimitReached ? "已完成" : phaseName(session, session.phaseCode);
+  const conversationEnd = sessionEnding(session);
+  const activePhase = conversationEnd ? "对方已结束" : turnLimitReached ? "已完成" : phaseName(session, session.phaseCode);
   const progressPanel = (
     <div className="practice-info">
       <div className="practice-landscape" aria-hidden="true" />
@@ -1220,6 +1223,11 @@ function PracticeContent(): React.JSX.Element {
           accepted={acceptedText?.id === pendingTurnId ? acceptedText : null}
           waiting={waitingTurn} recording={isVoiceRecording} tts={tts}>
           {phaseNotice && !turnLimitReached && session.state === "OPEN" && <p className="chat-phase-update">{phaseNotice}</p>}
+          {conversationEnd && (
+            <p className="chat-phase-update" role="status">
+              第 {conversationEnd.turn} 轮再次出现人身攻击，{who.label}结束了对话。已确认的回答已自动提交评分。
+            </p>
+          )}
         </PracticeThread>
         <div className="chat-composer" data-mode={showVoicePanel ? "voice" : "text"}>
           {session.state === "OPEN" && <div className="chat-mode">
@@ -1242,7 +1250,7 @@ function PracticeContent(): React.JSX.Element {
                     : acceptedPlanId === null ? "继续练习前，请确认本次使用的模型。"
                       : "对话或评审配置已变化，请重新确认。"}</p>
                   {textPlan && <TextPlanSummary plan={textPlan} />}
-                  <p className="mt-2 text-ink-soft">确认只更新选择，不会自动发送作答。后续回复和评分可能产生用量。</p>
+                  <p className="mt-2 text-ink-soft">确认只更新选择，不会自动发送作答。后续回复和评分可能产生用量。{!session.controlledMode && "若反复人身攻击导致对方结束对话，已确认的回答会自动提交评分。"}</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {textPlanId && <Button size="sm" variant="primary" disabled={submitting}
                       onClick={() => { setAcceptedPlanId(textPlanId); announce("已确认模型，可继续作答或评分。"); }}>
@@ -1422,7 +1430,8 @@ function PracticeContent(): React.JSX.Element {
           {session.state === "REPORT_READY" ? (
             <Card className="mt-6" title="报告就绪">
               <p className="text-body text-ink-soft">
-                看看哪些回答有说服力，哪些地方还可以说得更具体。
+                {conversationEnd ? `回看第 ${conversationEnd.turn} 轮，看看哪句话让对方决定结束，试着换一种说法。` :
+                  "看看哪些回答有说服力，哪些地方还可以说得更具体。"}
               </p>
               <div className="mt-5">
                 <LinkButton href={`/report?session=${encodeURIComponent(session.sessionId)}`} variant="primary">

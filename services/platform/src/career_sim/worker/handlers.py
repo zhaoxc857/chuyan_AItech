@@ -13,10 +13,11 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 import uuid
 from collections.abc import Iterable
 from copy import deepcopy
-from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -67,8 +68,10 @@ from career_sim.domain.session_rules import Question, plan_question
 from career_sim.enums import RoleMode
 from career_sim.jobs.queue import EnqueueRequest, mark_score_failed
 from career_sim.jobs.worker import JobContext, JobResult
+from career_sim.providers.answer_focus import answer_probe
 from career_sim.providers.base import (
     ActorProvider,
+    ActorRequest,
     AsrProvider,
     JudgeProvider,
     ProviderError,
@@ -84,6 +87,7 @@ from career_sim.providers.profiles import (
     provider_profile_digest,
     review_protocol_supported,
 )
+from career_sim.providers.reaction import scripted_response
 from career_sim.providers.resolver import ProviderProfileDriftError, ProviderResolver
 
 if TYPE_CHECKING:
@@ -110,8 +114,11 @@ from career_sim.usecases.release_content import (
     build_judge_request,
     confirmed_answers,
     hidden_reference_texts,
+    last_warning_index,
+    presented_plan,
     release_pack_from_db,
 )
+from career_sim.usecases.training import submit_session
 
 
 def _request_key(job_type: str, logical_key: str, generation: int) -> str:
@@ -158,6 +165,36 @@ class EchoHandler:
 # ---------------------------------------------------------------------------
 
 
+def _asks_after_limit(request: ActorRequest, reply: str) -> bool:
+    if "？" in reply or "?" in reply:
+        return True
+    if request.end_reason:
+        return False
+    if not request.controlled_mode:
+        # 只排除明确的申请状态，保留“请再核实”“你先申请”等新任务。
+        reply = re.sub(r"(?:已(?:经)?|尚未|还没(?:有)?|未)申请", "", reply)
+    return "请" in reply
+
+
+def _echoes_original_probe(request: ActorRequest, reply: str) -> bool:
+    """只拦可定向追问时照搬原题的回复，允许模型自行承接作答或换一种问法。"""
+    if request.controlled_mode or not request.probe_text:
+        return False
+
+    def compact(text: str) -> str:
+        return "".join(
+            c for c in unicodedata.normalize("NFKC", text)
+            if not c.isspace() and not unicodedata.category(c).startswith("P")
+        )
+
+    original = compact(request.probe_text)
+    body = compact(reply.replace(request.prewritten_text, "", 1) if request.prewritten_text else reply)
+    if not original or body not in (original, "好的" + original, "收到" + original):
+        return False
+    probe = answer_probe(request)
+    return bool(probe and compact(probe) != original)
+
+
 class ActorTurnHandler:
     """``training.actor_turn``：用固定阶段上下文请求扮演，校验后固化角色话轮。"""
 
@@ -180,18 +217,29 @@ class ActorTurnHandler:
         payload = dict(ctx.job.payload)
         turn_id = uuid.UUID(str(payload["turnId"]))
         resolve_error: ProviderError | None = None
+        profile: dict[str, Any] | None = None
         with self._session_factory() as session:
+            # 角色回复和自动提交已落库，作业确认前进程可能退出。重领时只核验租约并确认。
+            saved = session.get(Turn, turn_id)
+            if saved is not None and saved.state == TurnState.COMPLETE:
+                lock_job_training(
+                    session, ctx, saved.session_id,
+                    states=(SessionState.OPEN.value, SessionState.SUBMITTED.value,
+                            SessionState.REPORT_READY.value, SessionState.SCORE_FAILED.value),
+                )
+                return JobResult.success({"skipped": "turn_already_saved"})
             turn, training = lock_job_turn(session, ctx, turn_id)
+            if turn.state == TurnState.COMPLETE:
+                return JobResult.success({"skipped": "turn_already_saved"})
             pack = release_pack_from_db(session, training.release_id)
             if self._resolver is not None:
                 try:
-                    profile = None
-                    if "textPlanId" in payload:
-                        profile = self._resolver.resolve_runtime_profile(
-                            session, principal_id=training.principal_id, pack=pack,
-                        )
-                        if self._resolver.text_plan_id(training.principal_id, profile) != payload["textPlanId"]:
-                            raise ProviderProfileDriftError()
+                    profile = self._resolver.resolve_runtime_profile(
+                        session, principal_id=training.principal_id, pack=pack,
+                    )
+                    if ("textPlanId" in payload
+                            and self._resolver.text_plan_id(training.principal_id, profile) != payload["textPlanId"]):
+                        raise ProviderProfileDriftError()
                     provider_name, actor_provider, actor_cfg = self._resolver.resolve_actor(
                         session, principal_id=training.principal_id, pack=pack, profile=profile,
                     )
@@ -226,10 +274,9 @@ class ActorTurnHandler:
                     actor_config=actor_cfg,
                     next_question=planned,
                     controlled_mode=bool(training.controlled_mode),
+                    boundary_start=last_warning_index(session, training.id, answers),
                 )
-                # 连续降级改用已选题时，也要使用同一份核对过归因的文字。
-                if planned and request.probe_text and request.probe_text != planned[1].text:
-                    planned = (planned[0], replace(planned[1], text=request.probe_text))
+                planned = presented_plan(request, planned)
 
         if resolve_error is not None:
             if not resolve_error.retryable or ctx.job.attempts >= ctx.job.max_attempts:
@@ -248,7 +295,7 @@ class ActorTurnHandler:
             #   - 输出不合法/疑似越权（不可重试）→ 改用当前阶段预审固定话术，
             #     轮次照常 COMPLETE 并记录 roleMode=script_fallback。
             # 两种情况都保留学生已提交的有效作答，不伪造模型答复。
-            if exc.retryable:
+            if exc.retryable and not request.end_reason:
                 self._mark_turn_failed(ctx, turn_id, consent, exc)
                 return JobResult.failure(
                     exc.kind.value, exc.detail or str(exc), retryable=True
@@ -260,7 +307,7 @@ class ActorTurnHandler:
                 detail=exc.detail or str(exc),
             )
             issue = text_model_issue(provider_name, exc.kind.value, exc.detail)
-            return self._degrade(ctx, turn_id, training, pack, check, consent, planned, asked, issue=issue)
+            return self._degrade(ctx, turn_id, profile, pack, check, consent, planned, asked, request, issue=issue)
 
         check = validate_actor_output(
             reply.reply,
@@ -286,64 +333,57 @@ class ActorTurnHandler:
                 check = ActorOutputCheck(ok=False, reason="missing_disclosure")
             elif planned and request.controlled_mode and planned[1].text not in reply_text:
                 check = ActorOutputCheck(ok=False, reason="controlled_question_changed")
-        if check.ok and planned is None and any(token in reply_text for token in ("？", "?", "请")):
+            elif planned and _echoes_original_probe(request, reply_text):
+                check = ActorOutputCheck(ok=False, reason="unadapted_probe")
+        if check.ok and planned is None and _asks_after_limit(request, reply_text):
             check = ActorOutputCheck(ok=False, reason="question_after_limit")
         if not check.ok:
             issue = text_model_issue(provider_name, "invalid_output", None)
-            return self._degrade(ctx, turn_id, training, pack, check, consent, planned, asked, issue=issue)
+            return self._degrade(ctx, turn_id, profile, pack, check, consent, planned, asked, request, issue=issue)
 
-        role_mode = RoleMode.MODEL
-        source = UtteranceSource.ROLE_MODEL
-        detail = ""
+        self._complete(
+            ctx, turn_id, consent, request, profile, reply_text, RoleMode.MODEL,
+            self._prompt_metadata(planned, actor_provider, reply.model_id),
+        )
+        return JobResult.success({
+            "turnId": str(turn_id), "roleMode": RoleMode.MODEL.value,
+            "degraded": False, "reason": None, "modelId": reply.model_id,
+        })
 
+    def _complete(
+        self, ctx: JobContext, turn_id: uuid.UUID, consent: DispatchConsent | None,
+        request: ActorRequest, profile: dict[str, Any] | None, reply_text: str,
+        role_mode: RoleMode, metadata: dict,
+    ) -> None:
+        """最后一句、轮次完成与可选的封存评分共用事务，重试不能拆开这些操作。"""
         with self._session_factory() as session:
             turn, training = lock_job_turn(session, ctx, turn_id)
             require_writeback_consent(session, training, consent)
-            existing = session.execute(
-                select(Utterance.id).where(
-                    Utterance.turn_id == turn_id,
-                    Utterance.kind == UtteranceKind.ROLE_REPLY.value,
+            if turn.state == TurnState.COMPLETE:
+                return
+            if request.end_reason:
+                metadata["endReason"] = request.end_reason
+            elif request.boundary_warning:
+                metadata["boundaryWarning"] = True
+            source = (UtteranceSource.ROLE_MODEL if role_mode == RoleMode.MODEL
+                      else UtteranceSource.ROLE_SCRIPT_FALLBACK)
+            session.add(Utterance(
+                session_id=turn.session_id, turn_id=turn_id, speaker=UtteranceSpeaker.ROLE,
+                utterance_key=f"role-{turn.ordinal:02d}", ordinal=turn.ordinal,
+                kind=UtteranceKind.ROLE_REPLY, source=source, text=reply_text, quality=metadata,
+                text_digest=text_digest(reply_text), segments=_segments_payload(reply_text),
+            ))
+            now = self._clock.now()
+            turn.state = TurnState.COMPLETE
+            turn.role_mode = role_mode
+            turn.completed_at = turn.updated_at = now
+            turn.failure_code = turn.failure_detail = None
+            if request.end_reason:
+                session.flush()
+                submit_session(
+                    session, training=training, now=now, queue=ctx.queue, actor_profile=profile,
                 )
-            ).scalar_one_or_none()
-            if existing is None:
-                session.add(
-                    Utterance(
-                        session_id=turn.session_id,
-                        turn_id=turn_id,
-                        speaker=UtteranceSpeaker.ROLE,
-                        utterance_key=f"role-{turn.ordinal:02d}",
-                        ordinal=turn.ordinal,
-                        kind=UtteranceKind.ROLE_REPLY,
-                        source=source,
-                        text=reply_text,
-                        quality=self._prompt_metadata(planned, actor_provider, reply.model_id),
-                        text_digest=text_digest(reply_text),
-                        segments=_segments_payload(reply_text),
-                    )
-                )
-            session.execute(
-                update(Turn)
-                .where(Turn.id == turn_id)
-                .values(
-                    state=TurnState.COMPLETE.value,
-                    role_mode=role_mode.value,
-                    completed_at=self._clock.now(),
-                    failure_code=None,
-                    failure_detail=None,
-                    updated_at=self._clock.now(),
-                )
-            )
             session.commit()
-
-        return JobResult.success(
-            {
-                "turnId": str(turn_id),
-                "roleMode": role_mode.value,
-                "degraded": not check.ok,
-                "reason": detail or None,
-                "modelId": reply.model_id,
-            }
-        )
 
     @staticmethod
     def _prompt_metadata(
@@ -377,12 +417,13 @@ class ActorTurnHandler:
         self,
         ctx: JobContext,
         turn_id: uuid.UUID,
-        training: TrainingSession,
+        profile: dict[str, Any] | None,
         pack: ReleasePack,
         check: ActorOutputCheck,
         consent: DispatchConsent | None,
         planned: tuple[str, Question] | None,
         asked: set[str],
+        request: ActorRequest,
         *,
         issue: str | None,
     ) -> JobResult:
@@ -393,13 +434,23 @@ class ActorTurnHandler:
         只有「连兜底话术都没有」时才让轮次进 FAILED（那已无可展示内容）。
         """
         reply_text = "谢谢你的说明，本次交流到此结束。"
-        if planned:
+        reaction = scripted_response(request)
+        if not reaction and (probe := answer_probe(request)):
+            # 情绪前缀重复或过长时，仍可单独使用已校验长度、未问过的定向追问。
+            reaction = (request.prewritten_text or "") + probe
+        if reaction and not repeats_question(reaction, asked):
+            # 固定回应保留原追问键、阶段披露与脚本来源，不把模型的不当归因带入下一轮。
+            reply_text = reaction
+        elif planned and (request.boundary_warning or request.boundary_pause):
+            reply_text = planned[1].text
+        elif planned:
             phase_code, question = planned
             fallback = pack.fallback_probe(phase_code) or {}
             reply_text = normalize_text(str(fallback.get("text", "")))
-            if repeats_question(reply_text, asked):
-                # 连续降级时改用同阶段尚未问过的发布题文，保留降级标记。
-                reply_text = question.text
+            disclosure = "" if request.controlled_mode else request.prewritten_text or ""
+            if repeats_question(reply_text, asked) or disclosure not in reply_text:
+                # 兜底题重复或只简述了披露内容时，改用完整披露与同阶段的原题。
+                reply_text = disclosure + question.text
             else:
                 planned = (phase_code, Question("fallback", fallback.get("probeKey"), reply_text))
         if not reply_text:
@@ -414,48 +465,12 @@ class ActorTurnHandler:
                 retryable=False,
             )
 
-        now = self._clock.now()
-        with self._session_factory() as session:
-            turn, training = lock_job_turn(session, ctx, turn_id)
-            require_writeback_consent(session, training, consent)
-            existing = session.execute(
-                select(Utterance.id).where(
-                    Utterance.turn_id == turn_id,
-                    Utterance.kind == UtteranceKind.ROLE_REPLY.value,
-                )
-            ).scalar_one_or_none()
-            if existing is None:
-                session.add(
-                    Utterance(
-                        session_id=turn.session_id,
-                        turn_id=turn_id,
-                        speaker=UtteranceSpeaker.ROLE,
-                        utterance_key=f"role-{turn.ordinal:02d}",
-                        ordinal=turn.ordinal,
-                        kind=UtteranceKind.ROLE_REPLY,
-                        source=UtteranceSource.ROLE_SCRIPT_FALLBACK,
-                        text=reply_text,
-                        quality={
-                            **self._prompt_metadata(planned, None),
-                            **({"actorIssue": issue} if issue else {}),
-                        },
-                        text_digest=text_digest(reply_text),
-                        segments=_segments_payload(reply_text),
-                    )
-                )
-            session.execute(
-                update(Turn)
-                .where(Turn.id == turn_id)
-                .values(
-                    state=TurnState.COMPLETE.value,
-                    role_mode=RoleMode.SCRIPT_FALLBACK.value,
-                    completed_at=now,
-                    failure_code=None,
-                    failure_detail=None,
-                    updated_at=now,
-                )
-            )
-            session.commit()
+        metadata = self._prompt_metadata(planned, None)
+        if issue:
+            metadata["actorIssue"] = issue
+        self._complete(
+            ctx, turn_id, consent, request, profile, reply_text, RoleMode.SCRIPT_FALLBACK, metadata,
+        )
 
         return JobResult.success(
             {
@@ -929,6 +944,7 @@ class JudgeScoreHandler:
                 request_key=_request_key(ctx.job_type, ctx.job.logical_key, ctx.job.generation),
                 approved_reference_facts=hidden_reference_texts(pack),
                 judge_config=judge_cfg,
+                controlled_mode=bool(training.controlled_mode),
             )
 
         try:
@@ -1373,7 +1389,7 @@ class ReportBuildHandler:
        不在供应商还在重试时判质量；
     2. 主采样彻底失败 → 作业终态失败，会话转 ``SCORE_FAILED``
        （始终无法解析输出不是 0 分）；
-    3. 两次复采样差超过容忍度 → 入队一次追加复评后重跑；
+    3. 两次采样差超过容忍度 → 追加一次复评，由复评成功写回时重新安排报告；
     4. 聚合与写报告**同一个事务**，会话转 ``REPORT_READY``。
     """
 
@@ -1437,6 +1453,9 @@ class ReportBuildHandler:
             status = outcome.get("status")
 
             if status == "waiting":
+                if outcome.get("reason") == "adjudication_pending":
+                    # 兼容已退避的旧版任务。等复评成功后另行入队，避免耗尽报告重试次数。
+                    return JobResult.success({"waitingFor": SLOT_ADJUDICATE})
                 # 采样还没跑完：按退避重排，不判质量。
                 session.commit()
                 return JobResult.failure(
@@ -1459,11 +1478,7 @@ class ReportBuildHandler:
                     ),
                 )
                 session.commit()
-                return JobResult.failure(
-                    "rater_disagreement",
-                    "两次复采样差超过容忍度，已追加一次复评",
-                    retryable=True,
-                )
+                return JobResult.success({"waitingFor": SLOT_ADJUDICATE})
 
             session.commit()
             result = {

@@ -51,6 +51,22 @@ def actor_reply_info(turn: Turn, reply: Utterance) -> dict[str, str]:
     return info
 
 
+def conversation_end(session: Session, training_id: uuid.UUID) -> dict:
+    """只取最后一条已完成回复上的服务端标记，旧会话不按新规则重判。"""
+    last = session.scalar(
+        select(Utterance).join(Turn, Turn.id == Utterance.turn_id)
+        .where(
+            Utterance.session_id == training_id, Turn.session_id == training_id,
+            Turn.state == TurnState.COMPLETE, Utterance.speaker == UtteranceSpeaker.ROLE,
+            Utterance.kind == UtteranceKind.ROLE_REPLY,
+        )
+        .order_by(Turn.ordinal.desc()).limit(1)
+    )
+    if last and isinstance(last.quality, dict) and last.quality.get("endReason") == "repeated_hostility":
+        return {"conversationEnd": {"reason": "repeated_hostility", "turn": last.ordinal, "message": last.text}}
+    return {}
+
+
 def actor_summary(session: Session, training_id: uuid.UUID, completed: int) -> dict[str, str]:
     """单一来源才显示该来源，历史缺记录时不能推断为 AI。"""
     rows = session.execute(

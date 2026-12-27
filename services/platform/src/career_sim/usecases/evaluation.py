@@ -22,6 +22,8 @@ from career_sim.domain.models import (
     AssessmentSnapshot,
     CriterionResult,
     EvidenceSpan,
+    Job,
+    JobState,
     Quality,
     Report,
     ReportStatus,
@@ -53,7 +55,7 @@ from career_sim.providers.profiles import (
     provider_profile_digest,
     review_protocol_supported,
 )
-from career_sim.usecases.actor_provenance import actor_summary
+from career_sim.usecases.actor_provenance import actor_summary, conversation_end
 from career_sim.usecases.release_content import release_pack_from_db
 
 
@@ -194,11 +196,17 @@ def maybe_enqueue_report(
     by_slot = {str(slot): _value_of(status) for slot, status in rows}
     if any(by_slot.get(slot) != SampleStatus.SUCCEEDED.value for slot in needed):
         return False
+    key = f"snapshot:{snapshot.id}:report"
+    # 未执行的报告可以直接读取复评。若首次裁决仍持有租约，复评写回需独立入队。
+    if SLOT_ADJUDICATE in needed and session.scalar(select(Job.id).where(
+        Job.job_type == REPORT_JOB_TYPE, Job.logical_key == key, Job.state == JobState.LEASED,
+    )) is not None:
+        key += "_after_adjudication"
     queue.enqueue(
         session,
         EnqueueRequest(
             job_type=REPORT_JOB_TYPE,
-            logical_key=f"snapshot:{snapshot.id}:report",
+            logical_key=key,
             payload={
                 "snapshotId": str(snapshot.id),
                 "sessionId": str(training.id),
@@ -355,12 +363,20 @@ def _generated_by(
     }
 
 
-def _snapshot_policy(pack: ReleasePack, snapshot: AssessmentSnapshot) -> SamplingPolicy:
+def _snapshot_policy(
+    pack: ReleasePack, snapshot: AssessmentSnapshot, *, controlled_mode: bool,
+) -> SamplingPolicy:
     """Use only the validated frozen profile here, never the current default."""
     policy = SamplingPolicy.from_pack(pack.sampling_policy)
-    if snapshot.provider_profile["judge"].get("localReviewFormat") in ("ref-v5", "ref-v6"):
-        return replace(policy, abstain_on_extremes=True)
-    return policy
+    judge = snapshot.provider_profile["judge"]
+    local_format = judge.get("localReviewFormat")
+    return replace(
+        policy,
+        abstain_on_extremes=local_format in ("ref-v5", "ref-v6", "ref-v7"),
+        bidirectional_evidence=not controlled_mode and (
+            judge.get("reviewProtocol") == "rev-v5" or local_format == "ref-v7"
+        ),
+    )
 
 
 def resolve_and_publish(
@@ -392,7 +408,7 @@ def resolve_and_publish(
         pack, samples, frozen_digest=snapshot.release_content_digest
     )
     # 先拒绝内容漂移，避免畸形策略的解析异常绕过永久失败门禁而触发技术重试。
-    policy = _snapshot_policy(pack, snapshot)
+    policy = _snapshot_policy(pack, snapshot, controlled_mode=bool(training.controlled_mode))
 
     primary = samples.get(SLOT_PRIMARY)
     resample = samples.get(SLOT_RESAMPLE)
@@ -416,8 +432,10 @@ def resolve_and_publish(
         )
 
     resample_verification = _sample_verification(resample)
-    if resample is None or resample.status == SampleStatus.PENDING.value:
+    if resample is None or resample.status != SampleStatus.SUCCEEDED.value:
         return {"status": "waiting", "reason": "resample_sample_pending"}
+    if adjudicate is not None and adjudicate.status != SampleStatus.SUCCEEDED.value:
+        return {"status": "waiting", "reason": "adjudication_pending"}
 
     resolved = resolve_criteria(
         bound_criteria=pack.bound_criteria,
@@ -517,10 +535,12 @@ def resolve_and_publish(
         comparison_key=comparison,
         generated_by=generated_by,
         generated_at=now,
-        summary=build_summary(aggregation, pack.title, explain_disagreements=policy.abstain_on_extremes),
+        summary=build_summary(aggregation, pack.title, explain_disagreements=policy.explain_disagreements),
+        low_grade_guidance=policy.bidirectional_evidence,
         samples_used=samples_used,
         auxiliary_metrics=report.auxiliary_metrics,
     )
+    payload.update(conversation_end(session, training.id))
     return {"status": "published", "payload": payload, "quality": aggregation.quality}
 
 
@@ -753,7 +773,7 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
 
     # 仅从已校验的冻结采样恢复稳定性。保留原报告采信的等级、证据与文案；
     # 历史裁决与新规则冲突时不得将新裁决冒充为旧报告的依据。
-    policy = _snapshot_policy(pack, snapshot)
+    policy = _snapshot_policy(pack, snapshot, controlled_mode=bool(training.controlled_mode))
     sample_results = {
         item.code: item
         for item in resolve_criteria(
@@ -864,7 +884,7 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
         pack, frozen_profile, judge_model_id, samples.get(SLOT_PRIMARY),
         actor_summary(session, training.id, aggregation.coverage.completed_turns),
     )
-    return build_report_payload(
+    payload = build_report_payload(
         report_id=report.id,
         session_id=training.id,
         snapshot_id=snapshot.id,
@@ -876,10 +896,13 @@ def report_payload(session: Session, report: Report) -> dict[str, Any]:
         comparison_key=comparison,
         generated_by=generated_by,
         generated_at=report.published_at,
-        summary=build_summary(aggregation, pack.title, explain_disagreements=policy.abstain_on_extremes),
+        summary=build_summary(aggregation, pack.title, explain_disagreements=policy.explain_disagreements),
+        low_grade_guidance=policy.bidirectional_evidence,
         samples_used=len(samples) or 1,
         auxiliary_metrics=report.auxiliary_metrics,
     )
+    payload.update(conversation_end(session, training.id))
+    return payload
 
 
 def _utterance_key(session: Session, utterance_id: uuid.UUID) -> str:

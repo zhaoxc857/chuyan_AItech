@@ -63,6 +63,7 @@
     },
     "coverage": { "$ref": "#/$defs/Coverage" },
     "comparisonKey": { "$ref": "#/$defs/ComparisonKey" },
+    "conversationEnd": { "$ref": "common.schema.json#/$defs/ConversationEnd" },
     "generatedBy": { "$ref": "#/$defs/GeneratedBy" },
     "generatedAt": { "$ref": "common.schema.json#/$defs/Timestamp" },
     "notice": {

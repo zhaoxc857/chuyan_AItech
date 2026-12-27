@@ -98,10 +98,15 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["samples", "primaryLevel", "resampleLevel", "delta", "agreement"],
+      "if": { "properties": { "primaryLevel": { "type": "null" } } },
+      "then": {
+        "required": ["adjudicationLevel"],
+        "properties": { "samples": { "const": 3 }, "resampleLevel": { "type": "integer" } }
+      },
       "properties": {
         "samples": { "enum": [2, 3] },
         "adjudicationLevel": { "type": "integer", "minimum": 1, "maximum": 5 },
-        "primaryLevel": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "primaryLevel": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
         "resampleLevel": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
         "delta": { "type": "integer", "minimum": 0, "maximum": 4 },
         "agreement": { "enum": ["exact", "within_tolerance", "disagreement"] }

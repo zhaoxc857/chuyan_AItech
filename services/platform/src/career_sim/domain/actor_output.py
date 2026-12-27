@@ -27,10 +27,29 @@ _PRIVATE_LABEL = re.compile(
     r"(?i)(?:^|[/:])(?:sk[-_]|AIza|gh[pousr]_|github_pat_|xox[baprs]-|https?\b)"
     r"|api[-_]?key|token|secret|bearer|password|[a-z0-9]{28,}|\d{11,}"
 )
+_SPOKEN_RATE = re.compile(r"百分之[ \t]*([零一二两三四五六七八九十百千万亿]+)(?:点([零一二三四五六七八九]+))?")
 _SPECIFIC_DETAIL = re.compile(
     r"\d{1,2}:\d{2}|\d{1,2}月\d{1,2}[日号]|(?:周|星期)[一二三四五六日天]"
     r"|\d+(?:\.\d+)?(?:万元|元|%|点(?:半|\d+分)?)"
+    rf"|{_SPOKEN_RATE.pattern}"
 )
+
+
+def _written_rate(match: re.Match[str]) -> str:
+    """只转换明确的中文百分数，不能把“百分点”或不完整的大数当成相对降幅。"""
+    digits = "零一二三四五六七八九"
+    whole = match[1].replace("两", "二")
+    if whole in ("一百", "百"):
+        value = 100
+    elif len(whole) == 1 and whole in digits:
+        value = digits.index(whole)
+    elif re.fullmatch(r"[一二三四五六七八九]?十[一二三四五六七八九]?", whole):
+        tens, _, ones = whole.partition("十")
+        value = (digits.index(tens) if tens else 1) * 10 + (digits.index(ones) if ones else 0)
+    else:
+        return match[0]
+    decimal = "." + "".join(str(digits.index(c)) for c in match[2]) if match[2] else ""
+    return f"{value}{decimal}%"
 
 
 def public_actor_model_id(value: object) -> str | None:
@@ -56,9 +75,11 @@ def repeats_question(reply: str, asked: set[str]) -> bool:
 def has_unprovided_detail(reply: str, material: tuple[str, ...]) -> bool:
     """拦截没有依据的具体时点、金额和百分比，不推断口头承诺是否属实。"""
     def details(value: str) -> set[str]:
-        normalized = normalize_hours(unicodedata.normalize("NFKC", value))
+        # 先处理“百分之二点五”，避免把其中的“二点”误当成时间。
+        rates = _SPOKEN_RATE.sub(_written_rate, unicodedata.normalize("NFKC", value))
+        normalized = normalize_hours(rates)
         compact = re.sub(r"(?<=\d)[ \t]+(?=万元|元|%|点|分|月|日|号)", "", normalized)
-        return set(_SPECIFIC_DETAIL.findall(compact))
+        return {match[0] for match in _SPECIFIC_DETAIL.finditer(compact)}
 
     values = details(reply)
     # 子串不足以证明具体数值，如 130% 不能为 30% 提供依据。

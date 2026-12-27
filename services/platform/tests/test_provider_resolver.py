@@ -68,7 +68,7 @@ def test_resolver_auto_mode_zero_config_selects_local_asr_and_tts(sqlite_session
     resolver = ProviderResolver(Settings.from_env({"PLATFORM_PROVIDER_MODE": "auto"}))
     frozen = resolver.resolve_runtime_profile(sqlite_session, principal_id=None, pack=pack)
     assert frozen["asr"]["provider"] == "local-sherpa"
-    assert frozen["judge"]["modelId"] == "mock-judge-demo-v6"
+    assert frozen["judge"]["modelId"] == "mock-judge-demo-v8"
     assert is_snapshot_profile_valid(frozen, pack.provider_profile)
     for version in ("v2", "v3"):
         previous = {**frozen, "judge": {**frozen["judge"], "modelId": "mock-judge-demo-" + version}}

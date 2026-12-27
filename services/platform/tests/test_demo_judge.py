@@ -108,8 +108,8 @@ def _item(pack, code, *lines, **kwargs):
 def test_frozen_demo_retries_keep_previous_rules_and_match_dispatched_version(pack):
     resolver = ProviderResolver(Settings.from_env({"PLATFORM_PROVIDER_MODE": "auto"}))
     current = resolver.resolve_runtime_profile(None, principal_id=None, pack=pack)
-    assert current["judge"]["modelId"] == "mock-judge-demo-v6"
-    for version in ("v2", "v3", "v4", "v5"):
+    assert current["judge"]["modelId"] == "mock-judge-demo-v8"
+    for version in ("v2", "v3", "v4", "v5", "v6", "v7"):
         old = {**current, "judge": {**current["judge"], "modelId": "mock-judge-demo-" + version}}
         assert is_snapshot_profile_valid(old, pack.provider_profile, dispatched_profile=old)
         assert not is_snapshot_profile_valid(old, pack.provider_profile, dispatched_profile=current)
@@ -119,6 +119,32 @@ def test_frozen_demo_retries_keep_previous_rules_and_match_dispatched_version(pa
     old_item = _item(pack, "D5.1", "您定吧。", model="mock-judge-demo-v2")
     assert old_item.level == 3 and old_item.evidence[0].quote == "您定吧。"
     assert _item(pack, "D5.1", "您定吧。").status == "not_observed"
+
+
+def test_repeated_attack_uses_only_its_own_words_and_preserves_other_skills():
+    path = Path(__file__).resolve().parents[3] / "content/c02/release.c02.json"
+    customer = load_pack(str(path), from_path=True)
+    lines = ("我理解您担心影响上线，先确认管理层看哪些指标。", "你是傻子", "对不起。", "你是傻子")
+    item = _item(customer, "D5.1", *lines)
+    assert item.level == 1
+    assert [e.utterance_id for e in item.evidence] == ["answer-02", "answer-04"]
+    assert _item(customer, "D5.1", *lines, model="mock-judge-demo-v7").level != 1
+    assert _item(customer, "D5.1", "他说你是傻子。", "我不同意。").level != 1
+    assert _item(customer, "D5.1", "你是傻子", "你是傻子", "对不起，我先确认需求。").level != 1
+
+
+def test_frozen_v6_keeps_its_turn_and_document_rules(pack, interview_pack):
+    model = "mock-judge-demo-v6"
+    answers = ("我现在不想安排", "这你不生气？", "？", "？", "？")
+    assert _item(pack, "D5.1", *answers, model=model).status == "not_observed"
+    assert _item(pack, "D1.1", "先说几句。", "结论是延期一天。", model=model).status == "not_observed"
+    blame = "全怪外包团队，跟我一点关系都没有。"
+    assert _item(interview_pack, "D4.1", blame, model=model).level == 1
+    assert _item(interview_pack, "D4.1", blame, "我刚才说错了，我也有责任。", model=model).status == "not_observed"
+    line = "我今天下午四点前发变更单，列明字段、影响和验收标准。"
+    row = _item(pack, "D6.2", line, model=model)
+    assert row.level and row.evidence[0].quote == line
+    assert row.finding and "「" not in row.finding
 
 
 @pytest.mark.parametrize("text", [

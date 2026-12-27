@@ -6,6 +6,7 @@ import type { SessionDetail, TurnDetail, TurnSummary } from "@/types/models";
 import type { TtsTarget, useTtsPlayer } from "@/lib/tts-player";
 import { actorInterface, actorIssueMessage, publicModelLabel } from "@/lib/actor-source";
 import { formatDateTime } from "@/utils/time";
+import { sessionEnding } from "@/lib/engagement";
 import { IconDown, IconSound } from "../ui/icons";
 import { roleProfile, RolePortrait } from "./RolePortrait";
 
@@ -67,11 +68,18 @@ export function conversation(session: SessionDetail, pending: Props["pending"], 
       audio: turn.state === "COMPLETE" ? { key: "turn:" + turn.turnId, source: "turn", turnId: turn.turnId } : undefined,
     });
   }
+  if (session.state !== "OPEN") {
+    const ending = sessionEnding(session);
+    if (ending && !turns.some(turn => turn.ordinal === ending.turn && turn.roleReply?.text.trim())) {
+      role("ending", ending.message);
+    }
+    return messages;
+  }
   const currentId = pending?.turnId ?? accepted?.id;
   if (currentId && !turns.some(t => t.turnId === currentId)) {
     role("q-" + currentId, pending?.question?.text ?? session.nextQuestion?.text);
     addAnswer(currentId, pending?.ordinal ?? session.progress.completedTurns + 1);
-  } else if (session.state === "OPEN" && !currentId &&
+  } else if (!currentId &&
       session.progress.completedTurns < session.progress.maxCompletedTurns && session.allowedActions.includes("create_turn")) {
     role("next-" + session.progress.completedTurns, session.nextQuestion?.text);
   }

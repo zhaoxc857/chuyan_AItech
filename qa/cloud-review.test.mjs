@@ -47,7 +47,7 @@ test('DeepSeek 与套餐来自冻结配置，只认同一对中的两份不同�
 test('新旧云评审来源可读，但跨协议不能配对',()=>{
  for(const service of ['chatgpt','deepseek']){
    const a=sample('A',service), b=sample('B',service);
-   for (const v of [1,2,3]) {
+   for (const v of [1,2,3,4,5]) {
      for (const item of [b,a]) {
        const base=item.generatedBy.providerProfileId.replace(/-rev-v[0-9]+$/, "");
        item.comparisonKey.providerProfileId=item.generatedBy.providerProfileId=base+"-rev-v"+v;

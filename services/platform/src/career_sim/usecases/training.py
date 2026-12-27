@@ -78,7 +78,7 @@ from career_sim.textutil import (
     segment_text,
     text_digest,
 )
-from career_sim.usecases.actor_provenance import actor_reply_info
+from career_sim.usecases.actor_provenance import actor_reply_info, conversation_end
 from career_sim.usecases.catalog import REQUIRED_CONSENT_PURPOSES, current_release_id
 from career_sim.usecases.identity import (
     TARGET_KIND,
@@ -424,6 +424,8 @@ def session_detail(session: Session, training: TrainingSession, principal_kind: 
         "expiresAt": iso_utc(training.expires_at or training.created_at + timedelta(minutes=SESSION_OPEN_MINUTES)),
         "links": {"statusUrl": f"/api/v1/sessions/{training.id}"},
     }
+    if training.submitted_at is not None:
+        detail.update(conversation_end(session, training.id))
     if training.state == SessionState.SUBMITTED:
         detail["scoringProgress"] = _scoring_progress(session, training, datetime.now(UTC))
     elif training.state == SessionState.SCORE_FAILED:
@@ -1291,6 +1293,7 @@ def submit_session(
     queue: JobQueue,
     resolver=None,
     expected_plan: str | None = None,
+    actor_profile: dict[str, Any] | None = None,
 ) -> SubmissionResult:
     """提交封存并排队评分：快照与评分入队同事务。"""
     from career_sim.providers.base import ProviderError
@@ -1308,7 +1311,10 @@ def submit_session(
             f"至少需要 {pack.min_completed_turns} 个已完成作答才能提交",
         )
 
-    if resolver is not None:
+    if actor_profile is not None:
+        # 角色结束交流时沿用派发前核对过的配置，不随生成途中的连接切换而更换评审。
+        frozen_profile = actor_profile
+    elif resolver is not None:
         try:
             frozen_profile = resolver.resolve_runtime_profile(
                 session,

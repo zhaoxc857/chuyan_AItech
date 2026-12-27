@@ -167,6 +167,35 @@ async function roundReviewFixture(change = () => {}) {
   };
 }
 
+test("报告首屏交代客户提前结束的原因和评分范围，受控或结束回执不一致时不推断", async () => {
+  for (const mode of ["ordinary", "reportOnly", "sessionOnly", "controlled", "mismatch", "missingOtherTurn"]) {
+    const view = await roundReviewFixture(({report, session, turns}) => {
+      const message = "我已经提醒过了，今天谈到这里。";
+      turns[2].studentAnswer.text = "滚开";
+      turns[2].roleReply.text = message;
+      report.conversationEnd = { reason: "repeated_hostility", turn: 3, message };
+      session.conversationEnd = { ...report.conversationEnd, turn: mode === "mismatch" ? 2 : 3 };
+      if (mode === "reportOnly") delete session.conversationEnd;
+      if (mode === "sessionOnly") delete report.conversationEnd;
+      session.controlledMode = mode === "controlled";
+      report.quality = "insufficient";
+      report.overallScore = report.overallScoreDisplay = null;
+      report.criteria = mode === "missingOtherTurn"
+        ? [{code: "D1.1", status: "not_observed", evidence: [{utteranceId: "a0"}]}] : [];
+      if (mode === "missingOtherTurn") turns[0].turnId = "unknown";
+    });
+    if (!["controlled", "mismatch"].includes(mode)) {
+      assert.match(view.conclusion(), /第 3 轮.*结束.*人身攻击.*评分/s);
+      assert.match(view.conclusion(), /综合分.*证据不足/s);
+      assert.doesNotMatch(view.conclusion(), /暂不评分/);
+      assert.match(view.text(), /滚开.*我已经提醒过了.*1 \/ 5/s);
+    } else {
+      assert.doesNotMatch(view.conclusion(), /人身攻击/);
+      assert.doesNotMatch(view.text(), /我已经提醒过了/);
+    }
+  }
+});
+
 test("报告第一屏重点指向有证据的第二轮，标出另一指标的可保留原话，M1 装配后提供真实重答入口", async () => {
   const view = await roundReviewFixture();
   const conclusion = view.conclusion();
@@ -177,6 +206,51 @@ test("报告第一屏重点指向有证据的第二轮，标出另一指标的�
   assert.doesNotMatch(conclusion, /重答第 1 轮/);
   assert.match(conclusion, /值得保留.*先给结论.*第 1 轮.*周四交付/s);
   assert.match(view.text(), /脱稿重答/);
+});
+
+test("负向原话单独支撑 1 级时，即便维度未计分也显示原话、评语和重答入口", async () => {
+  const view = await roundReviewFixture(({ report, session, turns, details }) => {
+    const text = "你是傻子";
+    const answer = turns[0].studentAnswer;
+    answer.text = answer.segments[0].text = details[0].utterances[0].text = text;
+    const profile = "byok-deepseek-json-v1-claims-v1-rev-v5";
+    Object.assign(report.generatedBy, { judgeProvider: "openai-compatible", providerProfileId: profile });
+    report.comparisonKey.providerProfileId = profile;
+    report.quality = session.report.quality = "insufficient";
+    report.overallScore = report.overallScoreDisplay = null;
+    report.summary = "本次练习中，暂未找到足以评分的作答依据。";
+    report.coverage = { observedCriteria: 1, boundCriteria: 2 };
+    report.dimensions = [{ code: "D5", name: "沟通协作", status: "not_observed", score: null,
+      criteria: ["D5.1", "D5.2"], observedCriteria: 1, weight: 1 }];
+    report.criteria = [
+      { code: "D5.1", status: "observed", level: 1, finding: "人身攻击让合作难以继续。", action: "先道歉，再说明分歧。",
+        stability: { samples: 3, primaryLevel: null, resampleLevel: 1, adjudicationLevel: 1, agreement: "exact", delta: 0 },
+        evidence: [{ utteranceId: "a0", segmentId: "s", startCp: 0, endCp: text.length, quote: text }] },
+      { code: "D5.2", status: "not_observed", notObservedReason: "no_opportunity" },
+    ];
+  });
+  assert.match(view.conclusion(), /优点.*不足.*评分.*缺少依据/s);
+  assert.match(view.conclusion(), /已评单项.*未生成综合分.*D5\.1 · 1 级.*你是傻子.*人身攻击让合作难以继续.*重答第 1 轮/s);
+  assert.doesNotMatch(view.conclusion(), /暂不评分|暂未找到足以评分|值得保留/);
+  assert.match(view.text(), /DeepSeek API 评审.*整场评审.*引用了这轮原话.*D5\.1.*1 级.*你是傻子.*人身攻击让合作难以继续.*本机补充建议.*刚才语气太冲/s);
+  assert.doesNotMatch(view.text(), /本机自检分|1\s*\/\s*5/);
+  const cards = setupReportPage({ report: view.report, progressResource: {data: null}, sources: view.sources, renderCards: true });
+  assert.match(cards.text, /沟通协作.*仅单项等级/s);
+  assert.match(cards.text, /首次未给出有效等级.*第二次 1 级.*追加复评 1 级/);
+  assert.doesNotMatch(cards.text, /首次\s*级|首次 0 级/);
+});
+
+test("同段原话在一项得高分、另一项得低分时，不把有争议的句子单独推荐为值得保留", async () => {
+  const view = await roundReviewFixture(({ report }) => {
+    report.criteria[1].level = 2;
+    report.criteria[1].evidence = [{ utteranceId: "a0", segmentId: "s", quote: "周四", startCp: 7, endCp: 9 }];
+  });
+  assert.doesNotMatch(view.conclusion(), /值得保留/);
+  assert.match(view.conclusion(), /D4\.2 · 2 级.*周四.*重答第 1 轮/s);
+  assert.match(view.text(), /D4\.2.*2 级.*D1\.1.*4 级/s);
+  // 同轮另一段低分引文没有重叠，保留独立的亮点。
+  Object.assign(view.report.criteria[1].evidence[0], { quote: "我来协调", startCp: 0, endCp: 4 });
+  assert.match(view.conclusion(), /值得保留.*周四交付/s);
 });
 
 function allStrong({ report }) {
@@ -804,6 +878,17 @@ test("同一型号按各轮冻结的服务范围显示，评审配置和型号�
   }
 });
 
+test("DeepSeek 评审来源识别新版及旧版快照，保留未知版本的兼容接口标记", () => {
+  const { judgeSource } = createSourceLoader()("lib/actor-source.ts");
+  for (const source of ["http", "byok"]) {
+    for (const version of [1, 2, 3, 4, 5, 6]) {
+      const providerProfileId = `${source}-deepseek-json-v1-claims-v1-rev-v${version}`;
+      const report = { generatedBy: { judgeProvider: "openai-compatible", providerProfileId } };
+      assert.equal(judgeSource(report), version === 6 ? "兼容接口评审" : "DeepSeek API 评审");
+    }
+  }
+});
+
 test("同名的 DeepSeek 型号按实际连接逐轮标注，不能把旧记录或其他接口当成官方来源", async () => {
   const view = await roundReviewFixture(({ report, turns }) => {
     Object.assign(report.generatedBy, { judgeProvider: "openai-compatible", providerProfileId: "byok-deepseek-json-v1-claims-v1-rev-v3" });
@@ -1215,7 +1300,8 @@ test("报告只按本次本机评审配置说明候选引文筛选，保留旧�
   assert.match(current, /漏掉同义表达.*误解.*核对原话.*不能用于正式评定/);
   assert.match(current, /任务综合分68\.0/);
   assert.doesNotMatch(current, /外部评审模型|sk-test-invalid|http-openai-compatible/);
-  for (const old of ["http-openai-compatible-ref-v3", profile + "-other", undefined]) {
+  assert.match(show("byok-openai-compatible-ref-v7"), /本机 AI 评审.*候选短引.*优点和不足都能作为评分依据/);
+  for (const old of ["http-openai-compatible-ref-v3", "byok-openai-compatible-ref-v8", profile + "-other", undefined]) {
     const previous = show(old);
     assert.match(previous, /兼容接口评审.*AI 根据已确认的作答/);
     assert.doesNotMatch(previous, /本机 AI 评审|候选短引/);

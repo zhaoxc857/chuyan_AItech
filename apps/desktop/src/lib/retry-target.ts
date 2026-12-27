@@ -466,27 +466,34 @@ export function selectKeepableHighlight(
   if (!report) return null;
   const verifiedByCode = precomputed ?? buildVerifiedEvidence(report, sources);
   const candidates: KeepableHighlight[] = [];
+  // 同一句话可能结论清晰却伤害合作。只比对核验后的原文位置，避免把低分依据单独推荐给用户照搬。
+  const lowQuotes = report.criteria
+    .filter(c => c.level === 1 || c.level === 2)
+    .flatMap(c => verifiedByCode.get(c.code) ?? [])
+    .flatMap(round => round.quotes);
   for (const criterion of report.criteria) {
     if (criterion.code === excludeCode) continue;
     if (criterion.status !== "observed" || (criterion.level !== 4 && criterion.level !== 5)) continue;
     if (!Object.hasOwn(CRITERION_NAMES, criterion.code)) continue;
     const rounds = verifiedByCode.get(criterion.code);
     if (!rounds?.length) continue;
+    const quotes = rounds.flatMap(({target, quotes}) => quotes.map(q => ({
+      ordinal: target.ordinal,
+      utteranceId: target.utteranceId,
+      quote: q.quote,
+      startCp: q.startCp!,
+      endCp: q.endCp!,
+    })));
+    if (quotes.some(q => lowQuotes.some(low =>
+      q.utteranceId === low.utteranceId && q.startCp < low.endCp! && low.startCp! < q.endCp
+    ))) continue;
     candidates.push({
       code: criterion.code,
       name: CRITERION_NAMES[criterion.code],
       level: criterion.level,
       ordinals: rounds.map((r) => r.target.ordinal),
       multiTurn: rounds.length > 1,
-      quotes: rounds.flatMap((r) =>
-        r.quotes.map((q) => ({
-          ordinal: r.target.ordinal,
-          utteranceId: r.target.utteranceId,
-          quote: q.quote,
-          startCp: q.startCp!,
-          endCp: q.endCp!,
-        })),
-      ),
+      quotes,
     });
   }
   candidates.sort(

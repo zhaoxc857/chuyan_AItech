@@ -517,6 +517,51 @@ test("真实 Chrome / React：报告证据码点定位、失配护栏与原文�
     assert.deepEqual(state.requests, requests);
     await quiet();
   });
+  await t.test("连续回避后未被引的轮次也有回应分和改写建议，窄屏可读，受控时隐藏", async () => {
+    for (const controlled of [false, true]) {
+      const data = makeData();
+      data.session.controlledMode = controlled;
+      data.report.criteria = [data.criterion];
+      data.session.recentTurns = data.session.recentTurns.filter(turn => turn.turnId === data.primaryTurn.turnId);
+      data.turns = [data.primaryTurn];
+      const added = ["我现在不想安排", "这你不生气？", "？", "？", "？", "抱歉，我先核对数据。"];
+      const start = data.session.recentTurns.length;
+      for (const [i, text] of added.entries()) {
+        const extra = structuredClone(data.session.recentTurns[0]);
+        extra.turnId = "local-round-" + i;
+        extra.ordinal = start + i + 1;
+        extra.question.text = i === 3 ? "怎么验收？" : "下个月要看的经营看板，有什么问题？";
+        Object.assign(extra.studentAnswer, { utteranceId: "local-answer-" + i, text, segments: [{segmentId: "s1", text}] });
+        data.session.recentTurns.push(extra);
+      }
+      await begin(data);
+      await releaseSources();
+      await ready();
+      const panel = "document.getElementById('report-rounds')";
+      const requests = [...state.requests];
+      const select = async i => {
+        const ordinal = start + i;
+        const button = `[...${panel}.querySelectorAll('button[aria-pressed]')].find(b => b.innerText.trim() === '第 ${ordinal} 轮')`;
+        await evaluate(cdp, `(${button}).click()`);
+        await wait(() => evaluate(cdp, `(${button}).getAttribute('aria-pressed') === 'true'`), "复盘切换");
+        return evaluate(cdp, `${panel}.innerText`);
+      };
+      if (controlled) {
+        assert.doesNotMatch(await select(3), /^本轮回应|本机自检|可以这样接/m);
+        continue;
+      }
+      assert.match(await select(1), /本轮回应.*1 \/ 5.*只表达了拒绝/s);
+      assert.match(await select(2), /2 \/ 5.*对方的情绪/s);
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: false });
+      const fourth = await select(4);
+      assert.match(fourth, /1 \/ 5.*本机自检.*连续 4 轮.*可以这样接.*验收/s);
+      assert.doesNotMatch(fourth, /这轮没有对应的评分引用/);
+      assert.ok(await evaluate(cdp, `${panel}.scrollWidth <= ${panel}.clientWidth + 1`));
+      assert.match(await select(6), /对话重新接上了/);
+      await cdp.send("Emulation.clearDeviceMetricsOverride");
+      assert.deepEqual(state.requests, requests);
+    }
+  });
   await t.test("受控记录不开放改写练习", async () => {
     const data = makeData();
     data.session.controlledMode = true;

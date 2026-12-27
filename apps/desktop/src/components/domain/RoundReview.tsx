@@ -9,6 +9,7 @@ import { actorIssueMessage, judgeSource, replySource } from "@/lib/actor-source"
 import { useAuth } from "@/stores/auth";
 import type { CriterionReceipt, EvidenceRef, Report, TurnDetail, TurnSummary } from "@/types/models";
 import { resolveSource } from "@/lib/answer-evidence";
+import { responseNotes, type ResponseNote } from "@/lib/response-notes";
 import type { RetryTarget } from "@/lib/retry-target";
 import { plainFeedback, ReportFinding } from "./ReportFinding";
 
@@ -55,10 +56,11 @@ function feedbackFor(turn: TurnSummary, detail: TurnDetail | undefined, report: 
   return { items, unverified };
 }
 
-function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, resumeCriterion, retryTargets, consolidationTarget, onRetry, onDraftEditor }: Pick<RoundReviewProps,
-  "report" | "turns" | "allowRewrite" | "simulated" | "resumeCriterion" | "retryTargets" | "consolidationTarget" | "onRetry" | "onDraftEditor"> & { turn: TurnSummary; detail?: TurnDetail }) {
+function RoundContent({ report, turns, turn, detail, note, allowRewrite, simulated, resumeCriterion, retryTargets, consolidationTarget, onRetry, onDraftEditor }: Pick<RoundReviewProps,
+  "report" | "turns" | "allowRewrite" | "simulated" | "resumeCriterion" | "retryTargets" | "consolidationTarget" | "onRetry" | "onDraftEditor"> & { turn: TurnSummary; detail?: TurnDetail; note?: ResponseNote }) {
   const { principal } = useAuth();
   const answer = turn.studentAnswer?.confirmedAt && turn.studentAnswer.text.trim() ? turn.studentAnswer : null;
+  const closing = allowRewrite && report.conversationEnd?.turn === turn.ordinal ? report.conversationEnd : undefined;
   const issue = actorIssueMessage(turn);
   const judgeLabel = simulated ? "本地模拟评审" : judgeSource(report);
   const { items, unverified } = feedbackFor(turn, detail, report);
@@ -86,6 +88,18 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
   const roundRetryTarget = focus
     ? roundTargets.find((target) => target.criterionCode === focus.criterion.code)
     : roundTargets[0];
+  // 模型已有可核验等级时，本机只补充练习建议，避免同轮出现两套分数。
+  const modelGraded = !simulated && available.length > 0;
+  const guidance = note && (
+    <>
+      <p className="mt-3 text-body font-semibold text-ink">{note.title}</p>
+      <p className="mt-1 text-body text-ink-soft">{note.reason}</p>
+      {note.example && <div className="mt-3 border-l-2 border-primary pl-3">
+        <p className="text-help font-semibold text-primary">{closing ? "回到这轮，可以这样挽回" : "可以这样接"}</p>
+        <p className="mt-1 text-body text-ink">{note.example}</p>
+      </div>}
+    </>
+  );
   return (
     <div className="mt-5 grid min-w-0 gap-5 break-words lg:grid-cols-2">
       <div className="min-w-0 space-y-3">
@@ -100,22 +114,32 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
         <div>
           <h3 className="text-help font-semibold text-ink-soft">角色回应 · {replySource(turn, detail)}</h3>
           <p className="mt-1 whitespace-pre-wrap text-body text-ink">
-            {turn.roleReply?.text?.trim() ? turn.roleReply.text : "未记录本轮回应。"}
+            {turn.roleReply?.text?.trim() ? turn.roleReply.text : closing?.message ?? "未记录本轮回应。"}
           </p>
           {issue && <p className="mt-1 text-help text-ink-soft">{issue}</p>}
         </div>
       </div>
       <div className="min-w-0 rounded-lg bg-sunken p-4">
-        <h3 className="text-body font-semibold text-ink">关联点评 <span className="ml-2 text-help font-normal text-ink-soft">{judgeLabel}</span></h3>
+        {answer && note && !modelGraded && (
+          <div className={items.length || unverified ? "mb-4 border-b border-line pb-4" : ""}>
+            <h3 className="flex flex-wrap items-baseline gap-x-3 font-semibold text-ink">
+              <span className="text-body">本轮回应</span>
+              {note.score && <span className="text-h3 tabular-nums text-primary">{note.score} / 5</span>}
+              <span className="text-help font-normal text-ink-soft">{note.score ? "本机自检分不计入整场分数" : "本机自检"}</span>
+            </h3>
+            {guidance}
+          </div>
+        )}
+        {(!note || unverified || items.length > 0) && <h3 className="text-body font-semibold text-ink">关联点评 <span className="ml-2 text-help font-normal text-ink-soft">{judgeLabel}</span></h3>}
         {answer && items.length > 0 && (
-          <p className="mt-1 text-help text-ink-soft">下列指标引用了这轮作答，点评针对整次练习。</p>
+          <p className="mt-1 text-help text-ink-soft">整场评审在以下指标中引用了这轮原话。</p>
         )}
         {!answer ? (
           <p className="mt-3 text-body text-ink-soft">没有可核验的作答，无法关联点评。</p>
         ) : (
           <>
             {unverified && <p className="mt-3 text-help text-ink-soft">部分评分引用未能核验，已隐藏相应引用。可在下方评分依据中查看原因。</p>}
-            {!unverified && !items.length && <p className="mt-3 text-body text-ink-soft">这轮没有对应的评分引用。可以回看作答，未被引用不代表答错。</p>}
+            {!note && !unverified && !items.length && <p className="mt-3 text-body text-ink-soft">这轮没有对应的评分引用。可以回看作答，未被引用不代表答错。</p>}
             {items.map(({ criterion, quotes, multiTurn }, index) => {
               const dimension = report.dimensions.find((d) => d.code === criterion.code.split(".")[0]);
               const level = criterion.level != null ? `${criterion.level} 级` : null;
@@ -156,6 +180,12 @@ function RoundContent({ report, turns, turn, detail, allowRewrite, simulated, re
                 </details>
               );
             })}
+            {modelGraded && guidance && (
+              <details className="mt-3 border-t border-line pt-3">
+                <summary className="cursor-pointer text-help font-semibold text-ink-soft">本机补充建议</summary>
+                {guidance}
+              </details>
+            )}
           </>
         )}
       </div>
@@ -203,9 +233,11 @@ export function RoundReview({ report, turns, details, loading, allowRewrite, sim
   const [selected, setSelected] = useState<string | null>(null);
   const rounds = useRef<HTMLElement>(null);
   const located = useRef(false);
-  const preferredUtterance = resumeUtterance || consolidationTarget?.utteranceId;
+  const notes = allowRewrite ? responseNotes(turns, details, report) : undefined;
   const active = turns.find((turn) => turn.turnId === selected)
-    ?? (preferredUtterance ? turns.find(turn => turn.studentAnswer?.utteranceId === preferredUtterance) : undefined)
+    ?? (resumeUtterance ? turns.find(turn => turn.studentAnswer?.utteranceId === resumeUtterance) : undefined)
+    ?? (allowRewrite && report.conversationEnd ? turns.find(turn => turn.ordinal === report.conversationEnd?.turn) : undefined)
+    ?? (consolidationTarget ? turns.find(turn => turn.studentAnswer?.utteranceId === consolidationTarget.utteranceId) : undefined)
     ?? turns[0];
   // 异步加载后浏览器不会重试片段定位。只在首次就绪时定位，保留用户已移走的焦点。
   useEffect(() => {
@@ -240,6 +272,7 @@ export function RoundReview({ report, turns, details, loading, allowRewrite, sim
               ))}
             </div>
             <RoundContent key={active.turnId} turns={turns} turn={active} report={report} simulated={simulated}
+              note={notes?.get(active.turnId)}
               onDraftEditor={onDraftEditor}
               resumeCriterion={active.studentAnswer?.utteranceId === resumeUtterance ? resumeCriterion : null}
               detail={details.find((turn) => turn.turnId === active.turnId)} allowRewrite={allowRewrite}

@@ -96,6 +96,9 @@ def _dimension_scores_for_rubric(
 def _series_key(report: Report, session: TrainingSession, mode: str, *, isolated: bool) -> str:
     """完整冻结配置参与分组；摘要避免长前缀截断后的游标碰撞。"""
     identity = f"{mode}|{session.release_id}|{session.modality}|{report.comparison_key or ''}"
+    # 受控施测不启用练习中的回应评审。只拆分成长分组，保留已发布报告的比较键。
+    if session.controlled_mode:
+        identity += "|controlled"
     if isolated:
         identity += f"|report:{report.id}"
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()
@@ -127,7 +130,7 @@ class _Measurement:
 
 def _recommendation_protocol(
     profile: dict, provider: str | None, model: str | None, *, policy: str,
-    prompt: str, language: str, input_contract: str, modality: str, series: str,
+    prompt: str, language: str, input_contract: str, modality: str, series: str, controlled_mode: bool,
 ) -> str:
     """比较键的摘要包含题目专属量规，跨题筛选只能用冻结的公共评审字段。"""
     judge = profile.get("judge")
@@ -144,6 +147,8 @@ def _recommendation_protocol(
         for v in fields.values()
     ):
         fields["legacySeries"] = series
+    if controlled_mode:
+        fields["controlledMode"] = True
     # 旧版可能使用相同 profileId。保留实际服务和评审格式，不按登录或连接编号拆组。
     return provider_profile_digest({
         **fields, "localReviewFormat": judge.get("localReviewFormat"),
@@ -215,8 +220,8 @@ def progress(
         .options(
             load_only(Report.session_id, Report.release_id, Report.quality, Report.comparison_key,
                       Report.published_at, Report.overall_score),
-            load_only(TrainingSession.release_id, TrainingSession.modality, TrainingSession.state,
-                      TrainingSession.report_ready_at),
+            load_only(TrainingSession.release_id, TrainingSession.modality, TrainingSession.controlled_mode,
+                      TrainingSession.state, TrainingSession.report_ready_at),
         )
         .options(selectinload(Report.criterion_results).load_only(
             CriterionResult.dimension_code, CriterionResult.criterion_code,
@@ -279,6 +284,7 @@ def progress(
         protocol = key if isolated else _recommendation_protocol(
             profile, judge, model, policy=policy, prompt=prompt, language=language,
             input_contract=input_contract, modality=training.modality, series=key,
+            controlled_mode=training.controlled_mode,
         )
         candidates[mode].append(_Measurement(scenario, key, protocol, report, scores))
         group = groups.setdefault(key, {

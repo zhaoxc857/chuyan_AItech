@@ -56,6 +56,7 @@ from career_sim.providers.faults import (
     FaultSpec,
     spec,
 )
+from career_sim.providers.reaction import scripted_response
 from career_sim.textutil import count_code_points, normalize_text
 
 JUDGE_OUTPUT_SCHEMA_VERSION = "1.0.0"
@@ -220,6 +221,8 @@ class MockActorProvider:
 
         if request.closing:
             step_reply, step_probe = "谢谢你的说明，本次交流到此结束。", None
+        elif request.boundary_warning or request.boundary_pause:
+            step_reply, step_probe = "等一下，我们先把刚才那句话说清楚。", None
         elif request.probe_text:
             # 下一题由发布包与已完成作答共同决定，不能用阶段目标替代提问。
             prefix = normalize_text(request.prewritten_text or "").strip()
@@ -255,7 +258,8 @@ class MockActorProvider:
                     step_reply = f"{role_prefix}围绕「{phase_label}」：{objective}"
                 else:
                     step_reply = self._generic_reply
-        reply_text = self._custom_replies.get(request.phase_code, step_reply)
+        reaction = scripted_response(request, follow_up=None if request.prewritten_text else step_reply)
+        reply_text = self._custom_replies.get(request.phase_code, reaction or step_reply)
         probe_key = self._custom_probes.get(request.phase_code, step_probe)
         if not request.closing and probe_key not in request.probe_candidates and request.probe_candidates:
             probe_key = request.probe_candidates[0]

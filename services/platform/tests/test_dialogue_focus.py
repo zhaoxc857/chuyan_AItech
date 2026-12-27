@@ -9,13 +9,14 @@ import pytest
 
 from career_sim.content.loader import load_and_validate_pack
 from career_sim.content_path import default_content_dir
+from career_sim.domain.actor_output import repeats_question
 from career_sim.domain.models import Turn
 from career_sim.domain.session_rules import Question, plan_question
-from career_sim.providers.base import ActorRequest, ConfirmedAnswer
+from career_sim.providers.base import ActorRequest, ConfirmedAnswer, ProviderInvalidOutput
 from career_sim.providers.dialogue import follow_up
 from career_sim.providers.mock import MockActorProvider
 from career_sim.providers.openai_compatible import ChatGPTActorProvider, OpenAIActorProvider
-from career_sim.usecases.release_content import build_actor_request
+from career_sim.usecases.release_content import build_actor_request, presented_plan
 
 
 def _turn(question, *answers):
@@ -210,7 +211,7 @@ def _sent_via(monkeypatch, request, channel, *, window=8):
         return 200, raw, 1
 
     monkeypatch.setattr("career_sim.providers.openai_compatible._dispatch_request", dispatch)
-    actor.generate(request)
+    actor.generate(replace(request, model_id=actor.model_id))
     return captured["system"], captured["context"]
 
 
@@ -223,20 +224,211 @@ def _journey(contracts, key, *texts, controlled=False):
     turns, answers, requests = [], [], []
     question = pack.opening["roleText"]
     actor = MockActorProvider()
+    plan = plan_question(pack, turns)
     for n, text in enumerate(texts, 1):
-        phase, planned = plan_question(pack, turns)
-        turn = Turn(phase_code=phase, probe_key=planned.probe_key, question_text=question)
+        assert plan is not None
+        phase, planned = plan
+        turn = Turn(phase_code=phase, question_kind=planned.kind, probe_key=planned.probe_key, question_text=question)
         turns.append(turn)
         answers.append(ConfirmedAnswer(
             f"u{n}", n, text, (("s1", text),), question=question, probe_key=turn.probe_key,
         ))
+        plan = plan_question(pack, turns)
         request = build_actor_request(
             pack, turn=turn, answers=answers, request_key=f"r{n}",
-            next_question=plan_question(pack, turns), controlled_mode=controlled,
+            next_question=plan, controlled_mode=controlled,
         )
+        plan = presented_plan(request, plan)
         requests.append(request)
         question = actor.generate(request).reply
     return requests
+
+
+def test_boundary_and_hostile_response_have_different_tones(contracts):
+    limit = "我没法承诺月底交付，因为排期已满。我可以先整理可选方案。"
+    turns = _journey(contracts, "c02", limit, "滚开！", limit)
+    replies = [MockActorProvider().generate(turn).reply for turn in turns]
+    assert "理解" in replies[0] and "生气" not in replies[0]
+    assert "尊重" in replies[1] and "滚开" not in replies[1]
+    assert "谢谢" in replies[2]
+
+
+def test_customer_stops_agreeing_with_non_answers_and_allows_repair(contracts):
+    replies = MockActorProvider()
+    turns = _journey(
+        contracts, "c02", "我现在不想安排", "这你不生气？", "？", "？", "？",
+        "抱歉，刚才我没说清楚。我会先核对看板用途，请您确认。",
+        "先确认管理层的使用范围和数据口径。", "？",
+    )
+    lines = [replies.generate(turn).reply for turn in turns]
+    assert "不满" in lines[0] or "着急" in lines[0]
+    assert "不想安排" in lines[0] and "下个月" in lines[0] and "管理层" in lines[0]
+    assert "生气" in lines[1]
+    assert all(turn.boundary_pause and not turn.boundary_warning and turn.phase_code == turns[0].phase_code
+               and not (turn.probe_candidates or turn.probe_text or turn.prewritten_text) for turn in turns[:5])
+    assert all(not any(word in line for word in ("权限", "销售部", "运营部", "验收", "梳理", "第一步"))
+               for line in lines[:5])
+    assert all("标点" in line or "问号" in line for line in lines[2:5])
+    assert all(line.count("？") == 1 for line in lines[:4])
+    assert "？" not in lines[4] and "愿意说" in lines[4]
+    assert all("你说" not in line and "我认" not in line and "我同意" not in line for line in lines[:5])
+    assert "明确" in lines[3] and "先停" in lines[4]
+    assert "谢谢" in lines[5] and "不满" not in lines[5]
+    assert turns[5].probe_candidates == ("probe.req.restate",)
+    assert turns[6].probe_candidates == ("probe.req.users",)
+    assert turns[7].closing and turns[7].boundary_pause and not turns[7].prewritten_text
+    assert "？" not in lines[7] and "请" not in lines[7] and "谢谢你的说明" not in lines[7]
+    assert all(len(line) <= turn.max_reply_chars for turn, line in zip(turns, lines, strict=True))
+
+
+@pytest.mark.parametrize("line", ["我不管了", "这你还不生气？", "？", "烦不烦！"])
+def test_disclosure_waits_for_first_substantive_turn_after_stall(contracts, line):
+    before = ("我先确认用途。", "管理层关注哪些变化？")
+    resume = "我没法承诺月底交付，因为排期已满。我可以先整理可选方案。"
+    normal = _journey(contracts, "c02", *before, resume)[-1]
+    assert normal.prewritten_text and normal.probe_candidates == ("probe.req.acceptance",)
+    stalled, recovered, following = _journey(contracts, "c02", *before, line, resume, "先列口径。")[2:]
+    assert stalled.boundary_pause and not (stalled.boundary_warning or stalled.end_reason)
+    assert not (stalled.probe_candidates or stalled.probe_text or stalled.prewritten_text)
+    assert stalled.phase_code != normal.phase_code and not any("销售部" in fact for fact in stalled.allowed_facts)
+    assert recovered.phase_code == normal.phase_code and recovered.probe_candidates == normal.probe_candidates
+    assert recovered.prewritten_text == normal.prewritten_text and not following.prewritten_text
+    assert following.presented_questions[-1].count(normal.prewritten_text) == 1
+    controlled = _journey(contracts, "c02", *before, line, controlled=True)[-1]
+    assert not controlled.boundary_pause and controlled.prewritten_text == normal.prewritten_text
+    assert controlled.probe_candidates == normal.probe_candidates
+
+
+@pytest.mark.parametrize("key", ["c02", "p02", "i01"])
+@pytest.mark.parametrize("answer", ["随便你", "这你不生气？", "？", "真烦！"])
+def test_stalled_until_limit_avoids_duplicate_questions_and_closes(contracts, key, answer):
+    from career_sim.providers.reaction import missed_reaction, reaction_signal
+
+    actor = MockActorProvider()
+    turns = _journey(contracts, key, *(answer,) * 8)
+    for turn in turns:
+        result = actor.generate(turn)
+        assert turn.boundary_pause and not turn.end_reason and not result.suggested_probe_key
+        assert not repeats_question(result.reply, set(turn.presented_questions))
+        assert not missed_reaction(reaction_signal(turn), result.reply, answer)
+    assert turns[-1].closing and not set("请？?").intersection(result.reply)
+
+
+def test_ambiguous_punctuation_is_not_hostility_and_controlled_text_stays_fixed():
+    actor = MockActorProvider()
+    item = _turn("什么情况会影响交付？", "?")
+    first = actor.generate(item).reply
+    assert "不清楚" in first and "生气" not in first
+    assert actor.generate(replace(item, controlled_mode=True)).reply == item.probe_text
+    assert actor.generate(replace(item, max_reply_chars=len(item.probe_text))).reply == item.probe_text
+    for answer in ("哪个部门？", "我现在不能安排，因为口径还没定，能先确认一下使用对象吗？"):
+        assert actor.generate(replace(item, confirmed_answers=(answer,))).reply == item.probe_text
+    tense = replace(item, confirmed_answers=("我现在不想安排", "这你不生气？"))
+    assert len({actor.generate(replace(tense, role_name=name)).reply
+                for name in ("面试官", "项目经理", "客户方对接人")}) == 3
+
+
+@pytest.mark.parametrize("key", ["c01", "p01", "i01", "i03", "c07", "c04"])
+def test_stalled_scripts_pause_without_presuming_a_plan_or_repeating_the_disclosure(contracts, key):
+    turns = _journey(contracts, key, "我现在不想安排", "这你不生气？", *("？",) * 6)
+    actor = MockActorProvider()
+    fourth, fifth = (actor.generate(turn).reply for turn in turns[3:5])
+    assert "问号" in fourth and "先停" in fifth
+    assert "您建议的" not in fifth and "按你选的" not in fifth
+    for turn in turns[2:]:
+        text = actor.generate(turn).reply
+        assert len(text) < len(turn.prewritten_text or "") + 50
+        assert not repeats_question(text, set(turn.presented_questions))
+        if turn.prewritten_text and not turn.closing:
+            assert turn.prewritten_text in text
+
+
+def test_reassurance_is_conditional_and_can_follow_a_responsible_refusal(monkeypatch):
+    actor = MockActorProvider()
+    refusal = _turn("能确认一下交付范围吗？", "我现在不能安排，因为口径还没定，想先了解使用对象。")
+    system, _ = _sent(monkeypatch, refusal)
+    assert "合理拒绝" in system and "安心" in system and "疑惑" in system
+    assert "安心" not in _sent(monkeypatch, replace(refusal, controlled_mode=True))[0]
+    item = _turn("能确认一下交付范围吗？", "我理解您担心错过汇报，我会先核对数据。")
+    assert _sent(monkeypatch, item)[1]["interaction"]["tone"] == "有保留地认可"
+    first = actor.generate(item).reply
+    second = actor.generate(replace(item, presented_questions=(first,))).reply
+    assert "放心" in first and first.endswith(item.probe_text) and second != first
+    assert actor.generate(replace(item, controlled_mode=True)).reply == item.probe_text
+
+
+def test_no_generic_progress_when_student_only_asks_about_anger(monkeypatch):
+    actor = OpenAIActorProvider(
+        base_url="https://api.deepseek.com", model_id="deepseek-flash", api_key="offline-only",
+    )
+    question = "看板的查看权限要先找我确认什么？"
+    item = _turn(question, "我现在不想安排", "这你不生气？")
+    line = "我这边能确定的就是下个月给管理层看经营趋势。"
+
+    def complete(payload, timeout_ms):
+        return json.dumps({"reply": line + question}), 0, 0, 1
+
+    monkeypatch.setattr(actor, "_complete", complete)
+    first = _turn(question, "我现在不想安排")
+    with pytest.raises(ProviderInvalidOutput):
+        actor.generate(first)
+    with pytest.raises(ProviderInvalidOutput):
+        actor.generate(item)
+    line = "你说的「不想安排」让我有些意外。"
+    assert actor.generate(first).reply == line + question
+    line = "是有点生气。光说不想安排，我怎么知道卡在哪里。"
+    assert actor.generate(item).reply == line + question
+
+
+@pytest.mark.parametrize("channel", ["deepseek", "chatgpt", "local"])
+def test_bounded_reaction_context_never_relabels_questions_as_answers(monkeypatch, channel):
+    if channel == "chatgpt":
+        actor = ChatGPTActorProvider(model_id="plan", token="offline-only", timeout_ms=3000)
+    elif channel == "local":
+        actor = OpenAIActorProvider(
+            base_url="http://127.0.0.1:11434/v1", model_id="qwen3.5:4b", api_key="offline-only", allow_local=True,
+        )
+    else:
+        actor = OpenAIActorProvider(base_url="https://api.deepseek.com", model_id="deepseek-flash", api_key="offline-only")
+    item = _turn("你们能先梳理哪些内容？", "我现在不想安排", "这你不生气？", "？", "？")
+    contexts = []
+    line = "只收到问号，我确实有些不满，没法替你决定分工。"
+
+    def complete(payload, timeout_ms):
+        request = json.loads(payload)
+        contexts.append(json.loads(request["messages"][1]["content"]))
+        reply = {"reply": line}
+        if channel == "local":
+            reply["question"] = item.probe_text
+        else:
+            reply["reply"] += item.probe_text
+        return json.dumps(reply), 0, 0, 1
+
+    monkeypatch.setattr(actor, "_complete", complete)
+    assert actor.generate(item).reply.startswith(line)
+    assert contexts[-1]["interaction"]["tone"] == "明确界限"
+    assert "我现在不想安排" not in str(contexts[-1]["interaction"])
+    actor.max_history_turns = 1
+    line = "只看到问号，我不确定你哪里没听清。"
+    actor.generate(item)
+    assert contexts[-1]["interaction"]["tone"] == "困惑"
+    actor.generate(replace(item, controlled_mode=True))
+    assert "interaction" not in contexts[-1]
+    actor.max_history_turns = 8
+    line = "谢谢你把安排说清楚了。"
+    actor.generate(replace(item, confirmed_answers=(*item.confirmed_answers, "抱歉，我会先列出双方分工，今天发给您确认。")))
+    assert contexts[-1]["interaction"]["tone"] == "缓和"
+    for bad_reply in (
+        "你说的「你们先梳理、我这边拍板」这个分法我认。",
+        "你问的这些角色和权限限制，我得跟你一起捋。",
+        "只回问号我也有点着急。但你提的分工挺好，就照这个办。",
+        "行，那先不安排。",
+        "你们负责梳理，我负责拍板，这个安排我同意。",
+        "",
+    ):
+        line = bad_reply
+        with pytest.raises(ProviderInvalidOutput):
+            actor.generate(item)
 
 
 @pytest.fixture(scope="module")
@@ -446,7 +638,8 @@ def test_intern_repeated_candidate_after_fallback_is_not_first_turn(contracts, m
     assert MockActorProvider().generate(second).reply == second.probe_text
     for channel in ("chatgpt", "deepseek"):
         _, sent = _sent_via(monkeypatch, second, channel, window=1)
-        assert sent["confirmedAnswers"] == ["我们完成了改造。"]
+        assert sent["latestAnswer"] == "我们完成了改造。"
+        assert sent["latestQuestion"] == "说说分工。" and sent["priorTurns"] == []
         assert "followUp" not in sent
 
 
@@ -458,7 +651,7 @@ def test_intern_repeated_candidate_after_fallback_is_not_first_turn(contracts, m
     ("i01", "probe.intern.evidence", "查询耗时降低了30%。", "查询耗时下降了两成。",
      "如果现在让我核对，有哪条压测记录、PR 编号或线上监控日志能直接证明你的改动生效？"),
     ("i01", "probe.intern.adjust", "统计口径调整过，我会修正收益表述。", "我核对了订单。",
-     "如果只看你自己负责的脚本部分，你会怎样说明口径调整对结果的影响，让我们对这块的评估达成一致？"),
+     "如果统计口径变了，你会怎样说明它对你负责的那部分结果有什么影响？"),
     ("i03", "probe.proj.followup", "我负责 API 和 SQL 的优化。", "我设计了自动分发流程。",
      "为了让业务同学听懂，你能换个业务类比重新讲一遍，并确认大家对方案价值达成一致吗？"),
 ])
@@ -472,8 +665,9 @@ def test_only_attribute_details_the_candidate_confirmed(
     phase = next(phase for phase in pack.phases if key in phase.probe_keys)
     original = pack.probe(key)["text"]
     planned = (phase.code, Question("probe", key, original))
+    confirmed = original.replace("你自己负责的脚本部分", "你实际负责的工作")
     for answer, controlled, expected in (
-        (unrelated, False, neutral), (unrelated, True, original), (positive, False, original),
+        (unrelated, False, neutral), (unrelated, True, original), (positive, False, confirmed),
     ):
         request = build_actor_request(
             pack, turn=Turn(phase_code=phase.code),

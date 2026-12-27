@@ -163,6 +163,7 @@
         }
       }
     },
+    "conversationEnd": { "$ref": "common.schema.json#/$defs/ConversationEnd" },
     "recentTurns": {
       "title": "最近轮次",
       "description": "按 ordinal 升序；用于刷新后恢复当前阶段。",

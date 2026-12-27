@@ -93,6 +93,14 @@ export function checkBackendFreshness(distDir = DEFAULT_DIST_DIR) {
     }
   }
 
+  // The UI inlines these rules, while the backend reads the bundled copy at runtime.
+  const rules = path.join(distDir, "contracts", "engagement.json");
+  if (!statSync(rules, { throwIfNoEntry: false })?.isFile()) {
+    issues.push(`stale: missing bundled artifact (${rules})`);
+  } else if (!readFileSync(rules).equals(readFileSync(path.join(CONTRACTS_DIR, "engagement.json")))) {
+    issues.push("stale: bundled engagement.json differs from contracts/engagement.json");
+  }
+
   const srcCatalogPath = path.join(CONTENT_DIR, "catalog.json");
   const packDirs = new Set();
   // Enumerate files from source so a truncated bundled manifest cannot hide a missing part.

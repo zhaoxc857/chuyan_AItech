@@ -17,7 +17,7 @@ from career_sim.providers.openai_compatible import (
 
 REVIEW_PROTOCOL_CHANGED = "原云评审规则已无法复现，已停止评分并保留作答。请重新开始练习，按同一套新规则评审。"
 # 仅用于读取和导出历史报告。旧协议不可沿用当前适配器继续派发。
-_READABLE_REVIEW_PROTOCOLS = ("rev-v1", "rev-v2", CLOUD_REVIEW_PROTOCOL)
+_READABLE_REVIEW_PROTOCOLS = ("rev-v1", "rev-v2", "rev-v3", "rev-v4", CLOUD_REVIEW_PROTOCOL)
 
 
 def uses_cloud_review(judge: dict[str, Any]) -> bool:
@@ -134,11 +134,11 @@ def is_snapshot_profile_valid(
             and judge.get("timeoutMs") == 90000 and judge.get("maxOutputTokens") == 4096
         )
     fmt = judge.get("localReviewFormat")
-    if profile_id.endswith(("-ref-v5", "-ref-v6")) or fmt in ("ref-v5", "ref-v6"):
+    if profile_id.endswith(("-ref-v5", "-ref-v6", "-ref-v7")) or fmt in ("ref-v5", "ref-v6", "ref-v7"):
         source = snapshot_profile.get("source")
         return (
             source in ("http", "byok")
-            and fmt in ("ref-v5", "ref-v6")
+            and fmt in ("ref-v5", "ref-v6", "ref-v7")
             and profile_id == f"{source}-openai-compatible-{fmt}"
             and snapshot_profile.get("status") == "approved"
             and judge.get("provider") == "openai-compatible"

@@ -17,6 +17,7 @@ from career_sim.domain.models import (
     PENDING_TURN_STATES,
     TrainingSession,
     Turn,
+    TurnQuestionKind,
     TurnState,
 )
 from career_sim.enums import AllowedAction, SessionState
@@ -239,7 +240,11 @@ def plan_question(pack: ReleasePack, answered: list[Turn]) -> tuple[str, Questio
     phase_code = pack.opening_phase_code
     if answered:
         current = answered[-1].phase_code
-        same_phase = [turn for turn in answered if turn.phase_code == current]
+        # 角色设限或接住道歉的回应没有业务追问键。它占用一轮，但不提前触发新阶段披露。
+        same_phase = [
+            turn for turn in answered if turn.phase_code == current
+            and not (turn.question_kind == TurnQuestionKind.PROBE and turn.probe_key is None)
+        ]
         phase_code = next_phase_code(
             pack,
             current,

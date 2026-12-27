@@ -72,6 +72,12 @@ class SamplingPolicy:
     on_disagreement: str = "abstain_with_disagreement"
     # Ref-v5 resolves opposite endpoints before applying the ordinary pair rule.
     abstain_on_extremes: bool = False
+    # 新版普通练习允许后两次评审共同确认首轮未找到的正向或负向证据。
+    bidirectional_evidence: bool = False
+
+    @property
+    def explain_disagreements(self) -> bool:
+        return self.abstain_on_extremes or self.bidirectional_evidence
 
     @classmethod
     def from_pack(cls, raw: dict[str, Any]) -> SamplingPolicy:
@@ -132,6 +138,38 @@ def _stability_block(
     }
 
 
+def _confirm_single_grade(
+    grade: AcceptedCriterion,
+    third: AcceptedCriterion | None,
+    *,
+    from_primary: bool,
+    tolerance: int,
+) -> ResolvedCriterion:
+    """前两次只有一条可采信评分，须由独立复评确认，保留原采样槽位。"""
+    if (
+        grade.level is not None and third is not None
+        and third.status == CriterionStatus.OBSERVED.value and third.level is not None
+    ):
+        gap = abs(grade.level - third.level)
+        if gap <= tolerance:
+            stability = _stability_block(
+                grade.level if from_primary else None,
+                None if from_primary else grade.level,
+                gap, "exact" if gap == 0 else "within_tolerance",
+            )
+            stability.update(samples=3, adjudicationLevel=third.level)
+            return _observed(grade, stability=stability)
+    return ResolvedCriterion(
+        code=grade.code,
+        status=CriterionStatus.NOT_OBSERVED.value,
+        not_observed_reason=NotObservedReason.RATER_DISAGREEMENT.value,
+        note=(
+            "复采样缺少可核对的证据，未取得两次一致的有效评分。" if from_primary
+            else "首次评审未找到证据，后续评审未取得两次一致的有效评分。"
+        ),
+    )
+
+
 def resolve_criteria(
     *,
     bound_criteria: tuple[str, ...],
@@ -190,6 +228,17 @@ def resolve_criteria(
             continue
 
         if main.status != CriterionStatus.OBSERVED.value or main.level is None:
+            # 只复核评审自身的缺证判断。拒收/漏项已在上面退出，原话冲突、
+            # 越界引文等服务端拦截会附带说明，不得把这些结果改判为有分。
+            if (
+                policy.bidirectional_evidence and policy.resamples > 0
+                and main.status == CriterionStatus.NOT_OBSERVED.value
+                and main.not_observed_reason == DEFAULT_NOT_OBSERVED_REASON and not main.note
+                and other is not None and other.status == CriterionStatus.OBSERVED.value
+                and other.level is not None
+            ):
+                resolved.append(_confirm_single_grade(other, third, from_primary=False, tolerance=tolerance))
+                continue
             resolved.append(
                 ResolvedCriterion(
                     code=code,
@@ -206,23 +255,7 @@ def resolve_criteria(
             if policy.resamples == 0:
                 resolved.append(_observed(main, stability=None))
                 continue
-            if third is not None and third.status == CriterionStatus.OBSERVED.value and third.level is not None:
-                gap = abs(main.level - third.level)
-                if gap <= tolerance:
-                    stability = _stability_block(
-                        main.level, None, gap, "exact" if gap == 0 else "within_tolerance"
-                    )
-                    stability.update(samples=3, adjudicationLevel=third.level)
-                    resolved.append(_observed(main, stability=stability))
-                    continue
-            resolved.append(
-                ResolvedCriterion(
-                    code=code,
-                    status=CriterionStatus.NOT_OBSERVED.value,
-                    not_observed_reason=NotObservedReason.RATER_DISAGREEMENT.value,
-                    note="复采样缺少可核对的证据，未取得两次一致的有效评分。",
-                )
-            )
+            resolved.append(_confirm_single_grade(main, third, from_primary=True, tolerance=tolerance))
             continue
 
         delta = abs(int(main.level) - int(other.level))
@@ -550,6 +583,7 @@ def build_report_payload(
     samples_used: int,
     notice: str = NOTICE,
     auxiliary_metrics: dict[str, Any] | None = None,
+    low_grade_guidance: bool = False,
 ) -> dict[str, Any]:
     """按 contracts/schemas/report.schema.json 组装报告（固定模板，不再调模型）。"""
     criteria_payload: list[dict[str, Any]] = []
@@ -571,9 +605,14 @@ def build_report_payload(
                 }
                 for span in item.evidence
             ]
-            entry["finding"] = item.finding or "本次观察到相应行为。"
-            entry["action"] = item.action or "下一次可保持当前做法。"
-            entry["example"] = item.example or "示范：请按本次报告的行动建议继续练习。"
+            if low_grade_guidance and item.level in (1, 2):
+                entry["finding"] = item.finding or "评审给出了较低等级，但没有说明具体理由。"
+                entry["action"] = item.action or "对照当时的问题，找出原话中需要改动的一句，试着重新回答。"
+                entry["example"] = item.example or "通用示例「我重新说一下。【直接回应问题】，依据是【已核实的信息】。」"
+            else:
+                entry["finding"] = item.finding or "本次观察到相应行为。"
+                entry["action"] = item.action or "下一次可保持当前做法。"
+                entry["example"] = item.example or "示范：请按本次报告的行动建议继续练习。"
             if item.stability is not None:
                 entry["stability"] = dict(item.stability)
         else:

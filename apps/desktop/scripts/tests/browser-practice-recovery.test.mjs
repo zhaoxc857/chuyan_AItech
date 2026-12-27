@@ -3,10 +3,71 @@ import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import test from "node:test";
 import { buttonExpression, evaluate, openStaticBrowser, textExpression, waitFor } from "./browser-driver.mjs";
+import { createSourceLoader } from "./load-source.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("../../../../contracts/fixtures/session-detail-sample.json", import.meta.url), "utf8"));
 const sessionId = fixture.sessionId;
 const sessionPath = `/api/v1/sessions/${sessionId}`;
+
+test("真实 Chrome / React：客户提醒、再次冒犯、自动评分、报告逐轮复盘和改写", { timeout: 60000 }, async t => {
+  const { cdp, origin, errors } = await openStaticBrowser(t, "practice");
+  const files = ["c01-release-pack", "report-receipt-sample"];
+  const db = createSourceLoader({ mocks: Object.fromEntries(files.map(name => [
+    "../../../../../contracts/fixtures/" + name + ".json",
+    JSON.parse(readFileSync(new URL("../../../../contracts/fixtures/" + name + ".json", import.meta.url), "utf8")),
+  ])) })("lib/mock/db.ts");
+  const principal = db.createPrincipal("guest", "mock-client-only", null);
+  for (const name of ["training_notice", "text_egress"]) {
+    Object.assign(principal.consents[name], { granted: true, grantedAt: new Date().toISOString() });
+  }
+  const token = db.issueToken(principal.id);
+  const session = db.createSession(principal.id, "text");
+  const wait = (predicate, label) => waitFor(predicate, label, errors);
+  const visible = text => evaluate(cdp, textExpression(text));
+  await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `
+      localStorage.setItem('career-sim.desktop.settings', JSON.stringify({version:2, mode:'mock', theme:'dark', apiBaseUrl:''}));
+      localStorage.setItem('career-sim.mock.speed', 'fast');
+      if (!localStorage.getItem('career-sim.mock.v1')) {
+        localStorage.setItem('career-sim.mock.v1', ${JSON.stringify(JSON.stringify(db.getState()))});
+        localStorage.setItem('career-sim.mock.session-token', ${JSON.stringify(token)});
+      }
+    `,
+  });
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: false });
+  await cdp.send("Page.navigate", {url: origin + "/practice/?session=" + session.sessionId});
+  const send = async text => {
+    await wait(() => evaluate(cdp, "!!document.querySelector('textarea:not(:disabled)')"), "允许输入回答");
+    await evaluate(cdp, "document.querySelector('textarea').focus()");
+    await cdp.send("Input.insertText", {text});
+    const button = buttonExpression("发送回答");
+    await wait(() => evaluate(cdp, `(${button})?.disabled === false`), "允许发送");
+    await evaluate(cdp, `(${button}).click()`);
+  };
+  await send("你是傻子");
+  await wait(() => visible("您再这样骂人"), "客户第一次设限");
+  await send("滚开！");
+  await wait(() => visible("自动提交评分"), "看到当轮回应和自动提交说明");
+  await wait(() => visible("查看诊断报告"), "自动评分进入报告");
+  assert.equal(await visible("发送回答"), false);
+  assert.equal(await visible("正在回复"), false);
+  const responses = await evaluate(cdp, "[...document.querySelectorAll('[data-speaker=role]')].map(el=>el.innerText)");
+  assert.equal(responses.filter(text => text.includes("别再骂人")).length, 1);
+  assert.doesNotMatch(responses.at(-1), /[?？]/);
+  await evaluate(cdp, "[...document.links].find(a => a.textContent.trim() === '查看诊断报告').click()");
+  await wait(() => visible("客户代表提前结束了对话"), "报告说明原因").catch(async error => {
+    t.diagnostic(await evaluate(cdp, "location.pathname + location.search + '\\n' + document.body.innerText.slice(0,1400)"));
+    throw error;
+  });
+  await evaluate(cdp, "document.querySelector('a[href=\"#report-rounds\"]').click()");
+  const review = "document.getElementById('report-rounds')";
+  const text = await evaluate(cdp, review + ".innerText");
+  assert.match(text, /滚开！.*别再骂人.*1 \/ 5.*本机自检.*回到这轮.*抱歉.*D5.1/s);
+  assert.doesNotMatch(text, /未被引用不代表答错/);
+  assert.ok(await evaluate(cdp, "document.documentElement.scrollWidth <= innerWidth"));
+  await evaluate(cdp, `(${buttonExpression("动手改写")}).click()`);
+  await wait(() => evaluate(cdp, review + ".querySelector('textarea') !== null"), "可以现场改写");
+});
 
 // 有意独立于 test:ui：需要本机 Chrome 和本次源码的静态构建，缺失时失败而非跳过。
 test("真实 Chrome / React：评分重试版本冲突后的自动只读恢复", { timeout: 120000 }, async (t) => {

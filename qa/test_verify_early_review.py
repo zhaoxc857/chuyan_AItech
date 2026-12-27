@@ -87,7 +87,7 @@ class EarlyReviewChecks(unittest.TestCase):
 
     def publish(self, client, path, revision):
         self.assertEqual(revision, 2)
-        by = {"providerProfileId": "byok-openai-compatible-ref-v6"}
+        by = {"providerProfileId": "byok-openai-compatible-ref-v7"}
         for role in self.slots:
             by[role + "Provider"] = qa.PROVIDER
             by[role + "ModelId"] = self.model

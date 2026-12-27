@@ -15,6 +15,7 @@ from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.orm import Session
 
 from career_sim.content.pack import ReleasePack
+from career_sim.domain.engagement import assess_dialogue, confrontation, is_direct_attack
 from career_sim.domain.models import (
     PromptVersion,
     Release,
@@ -240,6 +241,22 @@ def answer_index(answers: list[ConfirmedAnswer]) -> dict[str, Any]:
     }
 
 
+def last_warning_index(session: Session, training_id: uuid.UUID, answers: list[ConfirmedAnswer]) -> int:
+    """旧版 OPEN 会话无实际提醒时，只从本轮开始设限。弃轮造成的 ordinal 空洞不能当下标。"""
+    candidates = {a.turn_ordinal: i for i, a in enumerate(answers[:-1]) if is_direct_attack(a.text)}
+    if candidates:
+        rows = session.execute(
+            select(Utterance.ordinal, Utterance.quality).where(
+                Utterance.session_id == training_id, Utterance.kind == UtteranceKind.ROLE_REPLY,
+                Utterance.speaker == UtteranceSpeaker.ROLE, Utterance.ordinal.in_(candidates.keys()),
+            ).order_by(Utterance.ordinal.desc())
+        )
+        for ordinal, quality in rows:
+            if isinstance(quality, dict) and quality.get("boundaryWarning") is True:
+                return candidates[ordinal]
+    return max(0, len(answers) - 1)
+
+
 def build_actor_request(
     pack: ReleasePack,
     *,
@@ -249,25 +266,41 @@ def build_actor_request(
     actor_config: dict[str, Any] | None = None,
     next_question: tuple[str, Question] | None = None,
     controlled_mode: bool = False,
+    boundary_start: int = 0,
 ) -> ActorRequest:
     """组装一次扮演调用（docs/ai-and-scoring.md §3.1 的上下文口径）。"""
+    confirmed = tuple(answer.text for answer in answers)
+    role = pack.role
+    conflict = None if controlled_mode else confrontation(confirmed[boundary_start:], str(role.get("name", "")))
+    warning = conflict is not None and conflict.stage == "warning"
+    ended = conflict is not None and conflict.ended
+    pause = conflict is not None and (conflict.paused or conflict.stage == "apology")
+    if confirmed and conflict is not None and not conflict.active:
+        # 只暂停本轮明确的整句回避。语气、短答或有理由的拒绝不阻止恢复业务。
+        # 与人身攻击区分，不记警告，也不触发提前结束。
+        pause = bool(assess_dialogue(confirmed[-1:])[0].streak)
+    hold = warning or ended or pause
+    if hold:
+        # 对话暂停时不释放下一阶段的材料，也不把没问过的业务追问记为已问。
+        next_question = None
     phase = pack.phase(next_question[0] if next_question else turn.phase_code)
     prompt = next_question[1] if next_question else None
-    confirmed = tuple(answer.text for answer in answers)
-    probe_text = prompt.text if prompt else None
-    if prompt and prompt.kind == "probe" and not controlled_mode:
-        probe_text = grounded_question(prompt.probe_key, prompt.text, confirmed)
-    role = pack.role
     allowed = pack.allowed_facts(phase.code)
     prewritten: str | None = None
     for rule in allowed:
-        if rule.get("visibleFromPhase") != phase.code or (
+        if hold or rule.get("visibleFromPhase") != phase.code or (
             next_question is not None and phase.code == turn.phase_code
         ):
             continue  # 仅在进入披露阶段的那次追问使用预审话术。
         if str(rule.get("channel")) == "prewritten" and rule.get("prewrittenText"):
             prewritten = str(rule["prewrittenText"])
             break
+    allowed_facts = tuple(str(rule.get("fact", "")) for rule in allowed)
+    probe_text = prompt.text if prompt else None
+    if prompt and prompt.kind == "probe" and not controlled_mode:
+        probe_text = grounded_question(
+            prompt.probe_key, prompt.text, confirmed, disclosure=prewritten, allowed_facts=allowed_facts,
+        )
     effective_cfg = actor_config if actor_config is not None else pack.actor_config
     return ActorRequest(
         request_key=request_key,
@@ -279,20 +312,39 @@ def build_actor_request(
         role_stance=str(role.get("stance", "")),
         role_knowledge_boundary=str(role.get("knowledgeBoundary", "")),
         role_emotion_tone=str(role.get("emotionTone", "")),
-        allowed_facts=tuple(str(rule.get("fact", "")) for rule in allowed),
+        allowed_facts=allowed_facts,
         prewritten_text=prewritten,
         confirmed_answers=confirmed,
         presented_questions=tuple(answer.question for answer in answers),
         controlled_mode=controlled_mode,
-        probe_candidates=(prompt.probe_key,) if prompt and prompt.probe_key else phase.probe_keys,
+        probe_candidates=() if hold else (
+            (prompt.probe_key,) if prompt and prompt.probe_key else phase.probe_keys
+        ),
         probe_text=probe_text,
-        closing=len(answers) >= pack.max_completed_turns,
+        closing=ended or len(answers) >= pack.max_completed_turns,
+        end_reason="repeated_hostility" if ended else None,
+        boundary_warning=warning,
+        boundary_pause=pause,
+        boundary_start=boundary_start,
         max_reply_chars=pack.max_reply_chars,
         model_id=str(effective_cfg.get("modelId", "")),
         temperature=float(effective_cfg.get("temperature", 0.4)),
         max_output_tokens=int(effective_cfg.get("maxOutputTokens", 400)),
         timeout_ms=int(effective_cfg.get("timeoutMs", 8000)),
     )
+
+
+def presented_plan(
+    request: ActorRequest, planned: tuple[str, Question] | None,
+) -> tuple[str, Question] | None:
+    """冻结实际出示的阶段和提问。角色生成、故障降级与离线回放共用。"""
+    if request.closing:
+        return None
+    if request.boundary_warning or request.boundary_pause:
+        return request.phase_code, Question("probe", None, "我们先把刚才那句话说清楚。")
+    if planned and request.probe_text and request.probe_text != planned[1].text:
+        return planned[0], replace(planned[1], text=request.probe_text)
+    return planned
 
 
 def _opportunity_turns(
@@ -335,6 +387,7 @@ def build_judge_request(
     request_key: str,
     approved_reference_facts: tuple[str, ...] = (),
     judge_config: dict[str, Any] | None = None,
+    controlled_mode: bool = False,
 ) -> JudgeRequest:
     """组装一次评审调用（docs/ai-and-scoring.md §3.2 的隔离输入口径）。"""
     from career_sim.providers.base import JudgeConfig
@@ -343,6 +396,7 @@ def build_judge_request(
     return JudgeRequest(
         request_key=request_key,
         snapshot_id=snapshot_id,
+        controlled_mode=controlled_mode,
         scenario_stable_key=pack.scenario_stable_key,
         scenario_title=pack.title,
         scenario_goal=str(pack.scenario.get("goal", "")),
@@ -387,7 +441,9 @@ __all__ = [
     "build_judge_request",
     "confirmed_answers",
     "hidden_reference_texts",
+    "last_warning_index",
     "load_session",
     "load_turn",
+    "presented_plan",
     "release_pack_from_db",
 ]
