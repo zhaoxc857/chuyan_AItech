@@ -1,14 +1,16 @@
 # AI 职业情境模拟与能力诊断平台
 
-> 面向在校大学生的**纯桌面端、无服务器**职业情境训练与能力诊断原型（`v0.7.2`）。平台以「角色卡 + 任务脚本 + 行为量表 + 原文证据锚定」为核心架构，将开放式模拟对话约束为可重复、可量化、可追溯的职业能力训练闭环。平台定位为**训练与教学辅助工具**，不用于招聘筛选、心理测评、人员排名或自动淘汰决策。
+> 面向在校大学生的**纯桌面端、无服务器**职业情境训练与能力诊断原型（`v0.8.0`）。平台以「角色卡 + 任务脚本 + 行为量表 + 原文证据锚定」为核心架构，将开放式模拟对话约束为可重复、可量化、可追溯的职业能力训练闭环。平台定位为**训练与教学辅助工具**，不用于招聘筛选、心理测评、人员排名或自动淘汰决策。
 
 ---
 
-**当前版本 v0.7.2 · Windows x64 · 中文 MSI**
+**[下载 v0.8.0 · Windows x64](https://github.com/zhaoxc857/chuyan_AItech/releases/tag/v0.8.0)**
 
-本轮新增跨轮更正核对、复练目标与本机草稿、可选的岗位 AI 追问，以及按角色和行为筛题。详见 [v0.6.8 至 v0.7.2 验收记录](docs/releases/roadmap-068-072.md)。
+在普通练习里，客户、项目经理和面试官会根据前文回应质疑、更正和道歉。连续人身攻击可能导致角色提前结束谈话，已确认的回答会自动提交评分，之后可查看复盘。评审会引用正面和负面证据，区分未观察到的能力与已有依据的低分。复练时可以带着一个目标重答，再对照两次原话。
 
-当前安装包 `CareerSim-0.7.2-windows-x64-zh-CN.msi` 在本机按生产配置构建，未签名。请在[版本清单](VERSION.md)核对 SHA-256。本轮用模拟响应验证 ChatGPT 订阅与 DeepSeek 流程。[上次真实 ChatGPT 订阅测试](docs/releases/chatgpt-windows-check.md)对应 v0.6.7。
+下载中文 MSI 或 EXE，任选其一。安装包未签名，请先在[版本清单](VERSION.md)核对 SHA-256。升级前请等待云评审完成，退出旧版并备份练习数据。仍在使用旧规则的未完成云评审可能停止，届时需按提示重新练习。使用外部模型需自行配置并确认发送，可能产生费用。未配置时可以使用离线演示。
+
+[本版更新与验证范围](docs/releases/0.8.0.md) · [v0.6.8 至 v0.7.2 验收记录](docs/releases/roadmap-068-072.md) · [历史 ChatGPT 订阅测试](docs/releases/chatgpt-windows-check.md)
 
 本地服务的首选端口都不可用时，程序会在本机申请空闲端口。显式指定中文数据目录时，桌面端会验证英文路径与原目录指向同一位置。ChatGPT 订阅支持本机回环代理，适配了虚拟网卡的地址解析。AI 评审要求逐项返回指标编号，缺失全部有效编号时会报告无效输出。详见 [Windows 安装与 ChatGPT 验收](docs/releases/chatgpt-windows-check.md)。
 
@@ -89,7 +91,7 @@ pnpm --dir apps/desktop dev
 ### 2. 单独启动后端（无桌面壳，本地 PostgreSQL）
 
 ```bash
-# 初始化迁移（0001 -> 0008）并导入全部 18 套发布任务包（幂等）
+# 初始化迁移（0001 -> 0008）并导入全部 22 套发布任务包（幂等）
 cd services/platform
 PLATFORM_DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5432/career_sim" \
   PLATFORM_CONTRACTS_DIR="$PWD/../../contracts" \
@@ -111,7 +113,7 @@ PLATFORM_DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5432/car
 ### 3. 构建 Windows 完整桌面安装包（冻结后端 + 内嵌 PostgreSQL + Tauri）
 
 ```bash
-# 第一步：构建冻结 Python 后端（内嵌 PostgreSQL 16.4、18 套内容包、契约与 0001..0008 迁移）
+# 第一步：构建冻结 Python 后端（内嵌 PostgreSQL 16.4、22 套内容包、契约与 0001..0008 迁移）
 python services/platform/packaging/build.py --clean
 
 # 第二步：校验后端新鲜度并打包 Windows 安装包（.exe / .msi / -setup.exe）
@@ -146,7 +148,7 @@ pnpm --dir apps/desktop desktop:build
 | [`qa/`](qa/) | 全量 PostgreSQL 回归运行器（`run_postgres_checks.py`）、四层黑盒端到端测试套件（`qa/e2e_suite/`）、浏览器无障碍/联调脚本与验收记录 |
 | [`docs/`](docs/) | 总体架构、领域与接口契约、任务与评分设计、交付与实证计划及历史归档文档 |
 | [`design.md`](design.md) | 全站视觉与无障碍设计规范（砚蓝 / 青瓷 / 暖赭色系、浅深双主题、WCAG 2.2 AA 130 对对比度约束） |
-| [`VERSION.md`](VERSION.md) | 源码组件版本、依赖锁、契约/内容及已构建 `0.7.2` Windows MSI 的 SHA-256 校验清单 |
+| [`VERSION.md`](VERSION.md) | 源码组件版本、依赖锁、契约/内容及已构建 `0.8.0` Windows 安装包的 SHA-256 校验清单 |
 
 ---
 
@@ -224,7 +226,7 @@ python qa/e2e_suite/run_e2e.py --tier all --require-ready -v
 | 文档 | 内容说明 |
 | :--- | :--- |
 | [`design.md`](design.md) | 视觉令牌、组件规范、布局与 WCAG 2.2 AA 无障碍验收基准 |
-| [`VERSION.md`](VERSION.md) | 版本基线、迁移链、关键输入与 `0.7.2` MSI SHA-256 清单 |
+| [`VERSION.md`](VERSION.md) | 版本基线、迁移链、关键输入与 `0.8.0` 安装包 SHA-256 清单 |
 | [`docs/architecture.md`](docs/architecture.md) | 总体系统边界、模块化单体架构决策与组件职责 |
 | [`docs/domain-and-api.md`](docs/domain-and-api.md) | 会话/轮次状态机、PostgreSQL 数据模型、HTTP 契约与隐私留存边界 |
 | [`docs/ai-and-scoring.md`](docs/ai-and-scoring.md) | 22 题建模、双模型隔离编排、原文证据锚定、规则计分与声学观察口径 |
@@ -234,7 +236,7 @@ python qa/e2e_suite/run_e2e.py --tier all --require-ready -v
 
 ## 已知边界与如实披露
 
-1. **自动化验证 ≠ 实证研究与专家审定结论**：多槽位真实模型与语音转写链路均已通过本地 OpenAI 兼容模拟桩完成全链路自动化验证；但 18 套题库的专家两轮德尔菲审定、真实外部商用 API 联调以及 60 人四周人类实证研究属于后续人工与科研实施环节，软件构建通过不代表信效度指标（α、ICC、效应量 d）已达成。
+1. **验证范围**　本版使用合成作答和真实 DeepSeek API 检查对话与评审。语音转写等链路另有模拟服务测试。专家审定与真人训练效果研究尚未完成，自动化测试结果不能说明量表信效度或学习效果。
 2. **隐私清除边界**：应用已实现活跃本地数据库的账号/会话物理清理、作业租约吊销与审计回执；用户已主动导出到本地磁盘的文件、系统备份及已发送至第三方模型供应商的数据副本不在本机数据库清理追回范围内。
 3. **Windows 桌面分发提示**：当前安装包未附加商业代码签名证书与在线自动更新服务，Windows 首次运行可能触发 SmartScreen 提示（需手动选择「仍要运行」）。
 4. **个人材料隔离**：原始立项申请书及可能含个人信息的工作材料均通过 `.gitignore` 排除在 Git 仓库之外，仓库内仅保留去标识的代码、设计文档与合成样例。

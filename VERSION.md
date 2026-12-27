@@ -1,28 +1,28 @@
 # 版本清单
 
-**0.7.2 · Windows x64 · 中文 MSI · 2026-12-26**
+**0.8.0 · Windows x64 · 中文 MSI 和 EXE · 2026-12-27**
 
-本机工作区构建，详见[分版验收记录](docs/releases/roadmap-068-072.md)与[模型连接说明](docs/chatgpt-and-feedback.md)。v1.0.0 仍在验收准备阶段。下方 0.1.3 信息作为历史记录保留。
+[下载 Windows x64 安装包](https://github.com/zhaoxc857/chuyan_AItech/releases/tag/v0.8.0) · [版本说明及验证范围](docs/releases/0.8.0.md) · [模型连接说明](docs/chatgpt-and-feedback.md)
 
 ## 1. 组件与业务基线
 
 | 组件 | 当前源码版本 / 标识 | 来源与边界 |
 | --- | --- | --- |
-| Python API / Worker | `career-sim-platform 0.7.2`，`__version__=0.7.2` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
-| Web UI | `@career-sim/desktop 0.7.2` | `apps/desktop/package.json` |
-| Tauri 壳 | `career-sim-desktop 0.7.2` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
+| Python API / Worker | `career-sim-platform 0.8.0`，`__version__=0.8.0` | `services/platform/pyproject.toml`、`src/career_sim/__init__.py` |
+| Web UI | `@career-sim/desktop 0.8.0` | `apps/desktop/package.json` |
+| Tauri 壳 | `career-sim-desktop 0.8.0` | `Cargo.toml`、`Cargo.lock`、`tauri.conf.json` |
 | 契约 | OpenAPI `1.2.0` | `contracts/openapi/v1.json` |
 | 枚举基线 | `schemaVersion=1.2.0` | `contracts/enums.json` |
 | 数据库结构 | 28 张模型表，迁移 head `0008`，链 `0001→0002→0003→0004→0005→0006→0007→0008` | SQLAlchemy 模型及 `services/platform/migrations/versions/`；`0004` 增加 BYOK 连接元数据表，`0005` 增加 `assessment_snapshots.release_content_digest`，`0006` 支持 BYOK 多槽位与辅助指标，`0007` 增加受控施测字段（`controlled_mode`、`study_arm`、`timepoint`、`form_id`），`0008` 增加本机复练草稿与目标 |
 | 内容目录 | 22 个发布任务（`I01–I09`、`C01-v4/C02–C07`、`P01–P06`），其中 18 道日常练习。保留卷 A（`I01+C01-v4`）、B（`I02+P01`）各覆盖 18 项指标 | `content/catalog.json`；mock 基线，量规锚点待两轮专家审定 |
 | C01 发布内容 | `c01 v4`，摘要 `sha256:2503658344f48cd574e26daccb19361fbdfafe218646773b3fc3817507938076` | `content/c01/release.c01.json` |
-| 云评审规则 | `rev-v3` | v1、v2 及未标记协议的历史报告可回读，不跨规则续评或计算分差 |
-| 训练模型配置 | `mock-poc-01`（默认回落）+ 运行时 `ProviderResolver` | 新建桌面离线演示评审使用 `mock-judge-demo-v6`，v2/v3/v4/v5 在途任务按原规则重试。运行时按 `PLATFORM_PROVIDER_MODE`（桌面默认 `auto`）解析 BYOK 槽位或回落 mock |
-| DeepSeek API | 角色与评审分别设置 Flash 或 Pro，官方地址启用结构化输出 | 预设只写入草稿。本版用合成响应回归，真实 API 额度与模型质量待验 |
-| ChatGPT 套餐 | 本机账号可自选已授权模型，须确认后测试 | [上次安装验收](docs/releases/chatgpt-windows-check.md)使用旧版 0.6.7，完成 4 轮真实订阅角色对话和两次评审。本轮采用模拟服务 |
+| 云评审规则 | `rev-v5` | 支持回读历史协议报告，复盘时核对原话与跨轮更正 |
+| 训练模型配置 | `mock-poc-01` 与运行时 `ProviderResolver` | 新建离线演示评审使用 `mock-judge-demo-v8`，普通练习支持配置外部模型 |
+| DeepSeek API | 角色和评审可分别配置 | 本轮开发使用合成作答和真实 `deepseek-flash` 进行训练接口测试，详见[实测范围](docs/releases/0.8.0.md) |
+| ChatGPT 套餐 | 本机账号可选已授权模型 | [历史订阅验收](docs/releases/chatgpt-windows-check.md)对应 0.6.7，本次未使用真实 ChatGPT 账号复测 |
 | BYOK | `actor / judge / asr` 多槽位配置、安全凭据管理与真实双模型/ASR 接入 | 已支持基于 `ProviderResolver` 与本地 OpenAI 兼容模拟桩的全链路验证；外部真实供应商密钥按需联调 |
 
-新增本机复练记录、自愿开启的岗位追问、四个专项任务及跨题原话对照。详见[逐版验证](docs/releases/roadmap-068-072.md)。
+本轮完善普通练习中的角色反应、负面证据、逐轮复盘和复练对照。历史版本详见[逐版验证](docs/releases/roadmap-068-072.md)。
 
 ## 2. 关键输入与依赖锁摘要
 
@@ -31,14 +31,23 @@
 | 文件 | SHA-256 |
 | --- | --- |
 | `apps/desktop/pnpm-lock.yaml` | `190aaf3fcc30a16138b5d2765b6f4e3315757583d498c82dc8f3bcd0845358c3` |
-| `services/platform/uv.lock` | `b63fdc9d00147bbf6afe48121c1750ff803c8a9d02434c52d2e5981a93099088` |
-| `apps/desktop/src-tauri/Cargo.lock` | `ea8739f7aa7b65bb9e59f34a8d6ecf1dff76aca01a005c5dd19cf043eeda0c75` |
-| `contracts/openapi/v1.json` | `04909e7bc58a9c2ec70b5088861135a5f19559a90666a7941b56f24046108619` |
+| `services/platform/uv.lock` | `cbe780a529cebdc7a87edc5fef7abbcea371621a72968eb5ed8799e3e7236745` |
+| `apps/desktop/src-tauri/Cargo.lock` | `3cd8a5c0f267c1027ea53550b02a6c9e66e2613fa9b8cfe8c4c82367a6e87970` |
+| `contracts/openapi/v1.json` | `0e8e6d88e879c04cde28179741879aa5158af88db7b139aea635c64b10849424` |
 | `contracts/enums.json` | `9ca8856b387963537da4bace32c69576881a01ff957dffdfc0136e4f036dfc2d` |
 | `content/catalog.json` | `c4ed7dce63a8313ef9c48935ee6d091cc9d1cc3a02df82024b29f064d0d9769f` |
 | `content/c01/release.c01.json` | `d327caedea7be671d74530dedfc38893f24415fa1d5652a106dde84b06457156` |
 
-### Windows 安装包（`0.7.2`）
+### Windows 安装包（`0.8.0`）
+
+两个 Windows x64 安装包均未签名，任选其一。请核对下表或下载 [SHA256SUMS.txt](https://github.com/zhaoxc857/chuyan_AItech/releases/download/v0.8.0/SHA256SUMS.txt)。升级前请退出程序并备份本机练习数据。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| `CareerSim-0.8.0-windows-x64-setup.exe` | `7a7fa78b26e0efe06eac9afae412d3335b7b874ab594bef12f90aa7f5bdc4fc0` |
+| `CareerSim-0.8.0-windows-x64-zh-CN.msi` | `29273cf9a19c76d6184df5eac7289ec052db96b3a317c0dbb91de155dd7cc529` |
+
+### 历史 Windows 安装包（`0.7.2`）
 
 按生产配置构建后端、前端和桌面程序，仅本版生成中文 x64 MSI，未签名。测试条件和使用边界见[逐版验证](docs/releases/roadmap-068-072.md)。
 
@@ -293,6 +302,7 @@ GitHub 上的安装包使用简短文件名。文件内容与上表对应的 MSI
 
 | 日期 | 版本 | 说明 |
 | --- | --- | --- |
+| 2026-12-27 | 0.8.0 | 普通练习区分角色反应和重复冒犯，支持根据正反证据评分、按轮改写和复练原话对照。云评审更新至 rev-v5。 |
 | 2026-12-26 | 0.7.2 | 增至 22 题，按角色、维度和行为联合筛选。云评审升级到 rev-v3，保留旧版报告。修正复练日期和报告失败后的任务恢复 |
 | 2026-12-26 | 0.7.1 | 云评审 rev-v2 加入跨轮更正核对，支持同指标跨题原话对照 |
 | 2026-12-26 | 0.7.0 | 本机目标、草稿与可选的岗位 AI 追问，数据库迁移至 0008 |
