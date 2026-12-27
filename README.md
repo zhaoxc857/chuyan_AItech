@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/cover-dark.webp">
-    <img src="docs/assets/readme/cover-light.webp" width="100%" alt="雏雁计划 CareerSim · 重要的对话，先在这里练一遍">
+    <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/zhaoxc857/chuyan_AItech@4458ab75c362283886bb4351555bba2da397ae3f/docs/assets/readme/cover-dark.webp">
+    <img src="https://cdn.jsdelivr.net/gh/zhaoxc857/chuyan_AItech@4458ab75c362283886bb4351555bba2da397ae3f/docs/assets/readme/cover-light.webp" width="100%" alt="雏雁计划 CareerSim · 重要的对话，先在这里练一遍">
   </picture>
 </h1>
 
@@ -21,8 +21,8 @@
 现在是 14:00，16:00 的宣讲会临时从东楼换到西楼。只有校方联络员能群发通知，15:20 后就不再办理。志愿者 15:30 才能到场。**从交文案到旧址有人引路，各由谁在几点前办妥什么？**
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/practice-dark.webp">
-  <img src="docs/assets/readme/practice-light.webp" width="100%" alt="宣讲会临时换场，第六轮。面试官追问通知和引路的安排，右侧显示练习进度。">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/zhaoxc857/chuyan_AItech@4458ab75c362283886bb4351555bba2da397ae3f/docs/assets/readme/practice-dark.webp">
+  <img src="https://cdn.jsdelivr.net/gh/zhaoxc857/chuyan_AItech@4458ab75c362283886bb4351555bba2da397ae3f/docs/assets/readme/practice-light.webp" width="100%" alt="宣讲会临时换场，第六轮。面试官追问通知和引路的安排，右侧显示练习进度。">
 </picture>
 
 > 我 14:30 前交文案，再请校方发，之后安排志愿者指路。
@@ -32,11 +32,11 @@
 在报告的 **逐轮复盘** 里选第 6 轮，点 **动手改写**。这次，把“请校方发”改成“请校方确认能否在 15:00 前群发并回传记录”，再补上“我在 15:25 前挂好路牌”。点 **查看改动** 对照两次回答。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/rewrite-dark.webp">
-  <img src="docs/assets/readme/rewrite-light.webp" width="100%" alt="改写前后对照。新稿请校方确认能否在 15:00 前群发并回传记录，由我在 15:25 前挂好路牌，志愿者 15:30 到东楼接岗。">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/zhaoxc857/chuyan_AItech@4458ab75c362283886bb4351555bba2da397ae3f/docs/assets/readme/rewrite-dark.webp">
+  <img src="https://cdn.jsdelivr.net/gh/zhaoxc857/chuyan_AItech@4458ab75c362283886bb4351555bba2da397ae3f/docs/assets/readme/rewrite-light.webp" width="100%" alt="改写前后对照。新稿请校方确认能否在 15:00 前群发并回传记录，由我在 15:25 前挂好路牌，志愿者 15:30 到东楼接岗。">
 </picture>
 
-<sub>截图来自 v0.8.0 的本地模拟练习。<a href="content/i07/samples/i07-medium.json">原答样例</a>和<a href="content/i07/samples/i07-good.json">改写样例</a>均为合成作答。</sub>
+<sub><a href="docs/assets/readme/">界面截图</a>来自 v0.8.0 的本地模拟练习。<a href="content/i07/samples/i07-medium.json">原答样例</a>和<a href="content/i07/samples/i07-good.json">改写样例</a>均为合成作答。</sub>
 
 换到 [I08「版本提测遇到阻塞」](content/i08/scenario.i08.v1.json) 再试一次。导入 12 件商品却多出一条记录，主管 14:00 要决定是否发布。除了“我会跟进”，你能说清谁来排查、几点复测、来不及验证时怎么处理吗？
 
